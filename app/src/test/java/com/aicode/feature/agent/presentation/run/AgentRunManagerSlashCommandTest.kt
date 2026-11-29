@@ -57,6 +57,10 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -431,5 +435,93 @@ class AgentRunManagerSlashCommandTest {
                 any<suspend (com.aicode.feature.agent.domain.workflow.AgentEvent) -> Unit>()
             )
         }
+    }
+
+    @Test
+    fun concurrentEnqueue_neverRunsTwoTurnsOnOneSession() {
+        val gate = CompletableDeferred<Unit>()
+        val running = AtomicInteger(0)
+        val maxRunning = AtomicInteger(0)
+        val started = AtomicInteger(0)
+        every { agentWorkflow.executeEvents(any(), any(), any()) } answers {
+            flow {
+                started.incrementAndGet()
+                val now = running.incrementAndGet()
+                maxRunning.updateAndGet { maxOf(it, now) }
+                try {
+                    gate.await()
+                } finally {
+                    running.decrementAndGet()
+                }
+            }
+        }
+
+        val threads = 8
+        val ready = CountDownLatch(threads)
+        val go = CountDownLatch(1)
+        val workers = (1..threads).map { i ->
+            thread {
+                ready.countDown()
+                go.await()
+                manager.enqueueAgentRequest(
+                    request = "req-$i",
+                    projectRoot = workspace,
+                    targetSessionId = sessionId
+                )
+            }
+        }
+        ready.await()
+        go.countDown()
+        workers.forEach { it.join() }
+
+        coVerify(timeout = 2000) { agentWorkflow.executeEvents(any(), any(), any()) }
+        Thread.sleep(300)
+        assertEquals(1, started.get())
+        assertEquals(1, maxRunning.get())
+        assertEquals(threads - 1, manager.queuedRequests.value[sessionId].orEmpty().size)
+        gate.complete(Unit)
+    }
+
+    @Test
+    fun turnFinish_withPendingNotificationAndQueuedRequest_startsOnlyOneNextTurn() {
+        val notification = com.aicode.feature.agent.domain.notification.PendingNotification(
+            kind = com.aicode.feature.agent.domain.notification.AgentNotificationKind.BACKGROUND_TASK,
+            sourceId = "tab-1",
+            title = "bg",
+            outcome = com.aicode.feature.agent.domain.notification.NotificationOutcome.COMPLETED,
+            exitCode = 0,
+            seq = 1L
+        )
+        every { agentNotificationCenter.peek(sessionId) } returns listOf(notification)
+
+        val firstGate = CompletableDeferred<Unit>()
+        val secondGate = CompletableDeferred<Unit>()
+        val running = AtomicInteger(0)
+        val maxRunning = AtomicInteger(0)
+        val started = AtomicInteger(0)
+        every { agentWorkflow.executeEvents(any(), any(), any()) } answers {
+            val index = started.incrementAndGet()
+            flow {
+                val now = running.incrementAndGet()
+                maxRunning.updateAndGet { maxOf(it, now) }
+                try {
+                    (if (index == 1) firstGate else secondGate).await()
+                } finally {
+                    running.decrementAndGet()
+                }
+            }
+        }
+
+        manager.enqueueAgentRequest(request = "first", projectRoot = workspace, targetSessionId = sessionId)
+        coVerify(timeout = 2000) { agentWorkflow.executeEvents("first", any(), any()) }
+        manager.enqueueAgentRequest(request = "queued", projectRoot = workspace, targetSessionId = sessionId)
+
+        firstGate.complete(Unit)
+        coVerify(timeout = 2000) { agentWorkflow.executeEvents(any(), any(), any()) }
+        Thread.sleep(500)
+
+        assertEquals(2, started.get())
+        assertEquals(1, maxRunning.get())
+        secondGate.complete(Unit)
     }
 }
