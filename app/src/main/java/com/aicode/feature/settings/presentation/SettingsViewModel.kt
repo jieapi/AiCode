@@ -2864,6 +2864,11 @@ class SettingsViewModel @Inject constructor(
                 executionBackendSwitchCoordinator.cleanup(executionBackendRegistry.currentBackend())
             }
             containerSettingsRepository.deleteCustomProfile(profile.id)
+            if (_defaultContainerId.value == profile.id) {
+                val next = _customProfiles.value
+                    .firstOrNull { it.id != profile.id && it.mode == ExecutionMode.LOCAL_PROOT }
+                containerSettingsRepository.setDefaultContainerId(next?.id ?: ContainerProfile.BUILTIN_ID)
+            }
             cleanRootfsWithProgress(profile)
             if (_activeProfileId.value == profile.id) {
                 // 删除的是当前激活项：切到剩余第一个；列表空则回退内置 id（引擎 Alpine 兜底）

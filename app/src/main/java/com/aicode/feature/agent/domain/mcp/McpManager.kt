@@ -9,7 +9,6 @@ import com.aicode.feature.agent.domain.mcp.auth.McpOAuthManager
 import com.aicode.feature.agent.domain.tool.ToolRegistry
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
-import com.aicode.feature.settings.data.repository.ExecutionMode
 import com.aicode.feature.settings.data.repository.ExecutionModeHolder
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import kotlinx.coroutines.CancellationException
@@ -23,7 +22,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -257,26 +255,8 @@ class McpManager @Inject constructor(
     }
 
     /** 解析 stdio server 的运行时容器：本地容器后端用当前本地 profile，远程或远端插件后端回退默认本地容器。 */
-    private suspend fun resolveMcpRuntimeProfile(): ContainerProfile {
-        if (usesDefaultLocalContainer()) return resolveDefaultContainerProfile()
-        val active = currentActiveProfile()
-        return if (active.mode == ExecutionMode.LOCAL_PROOT) active else resolveDefaultContainerProfile()
-    }
-
-    /** 当前激活 profile：按 id 从配置列表解析，找不到回退内置 Alpine。 */
-    private suspend fun currentActiveProfile(): ContainerProfile {
-        val id = containerSettingsRepository.activeProfileIdFlow.first()
-        val profiles = containerSettingsRepository.customProfilesFlow.first()
-        return profiles.firstOrNull { it.id == id } ?: ContainerProfile.BUILTIN_ALPINE
-    }
-
-    /** 默认容器：设置的 id 且为本地 PRoot 模式；找不到/被删/是远程则回退内置 Alpine。 */
-    private suspend fun resolveDefaultContainerProfile(): ContainerProfile {
-        val id = containerSettingsRepository.defaultContainerIdFlow.first()
-        val profiles = containerSettingsRepository.customProfilesFlow.first()
-        return profiles.firstOrNull { it.id == id && it.mode == ExecutionMode.LOCAL_PROOT }
-            ?: ContainerProfile.BUILTIN_ALPINE
-    }
+    private suspend fun resolveMcpRuntimeProfile(): ContainerProfile =
+        containerSettingsRepository.resolveRuntimeProfile(usesDefaultLocalContainer())
 
     /**
      * 容器相关配置变化后重建所有 stdio server（HTTP 不依赖容器，不动）。

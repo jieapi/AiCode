@@ -2,12 +2,11 @@ package com.aicode.feature.plugin.runtime
 
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.container.ContainerInstaller
-import com.aicode.feature.agent.domain.container.ContainerProfile
 import com.aicode.feature.agent.domain.container.LinuxContainerEngine
 import com.aicode.feature.plugin.data.PluginPackageReader
 import com.aicode.feature.plugin.domain.PluginRuntime
 import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
-import com.aicode.feature.settings.data.repository.ExecutionMode
+import com.aicode.feature.settings.data.repository.ExecutionModeHolder
 import java.io.File
 import java.io.IOException
 import java.nio.file.FileVisitResult
@@ -19,7 +18,6 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -48,13 +46,16 @@ sealed interface PluginDependencyResult {
 class PluginDependencyPreparer @Inject constructor(
     private val installer: ContainerInstaller,
     private val engine: LinuxContainerEngine,
-    private val containerSettingsRepository: ContainerSettingsRepository
+    private val containerSettingsRepository: ContainerSettingsRepository,
+    private val executionModeHolder: ExecutionModeHolder
 ) {
 
     suspend fun prepare(runtime: PluginRuntime): PluginDependencyResult {
         val dependency = runtime.dependencies
             ?: return PluginDependencyResult.Ready("")
-        val profile = runtimeProfile()
+        val profile = containerSettingsRepository.resolveRuntimeProfile(
+            executionModeHolder.currentBackend().capabilities.isRemoteEnvironment
+        )
         engine.notReadyHintFor(profile)?.let {
             return PluginDependencyResult.MissingRuntime(it)
         }
@@ -186,13 +187,6 @@ class PluginDependencyPreparer @Inject constructor(
     }
 
     private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
-
-    private suspend fun runtimeProfile(): ContainerProfile {
-        val id = containerSettingsRepository.defaultContainerIdFlow.first()
-        val profiles = containerSettingsRepository.customProfilesFlow.first()
-        return profiles.firstOrNull { it.id == id && it.mode == ExecutionMode.LOCAL_PROOT }
-            ?: ContainerProfile.BUILTIN_ALPINE
-    }
 
     private companion object {
         const val TAG = "PluginDeps"

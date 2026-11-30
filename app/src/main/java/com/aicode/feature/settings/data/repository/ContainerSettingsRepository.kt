@@ -11,6 +11,7 @@ import com.aicode.feature.agent.domain.container.versionFromDownloadFileName
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -98,6 +99,32 @@ class ContainerSettingsRepository @Inject constructor(
         profiles.firstOrNull { it.id == id }
             ?: profiles.firstOrNull()
             ?: ContainerProfile.BUILTIN_ALPINE
+    }
+
+    /**
+     * 解析默认容器：设置的 id 且为本地 PRoot 模式；id 为空、已被删除或是远程时回退列表里第一个本地容器，
+     * 没有本地容器才回退内置 Alpine，避免指向一个并未初始化的内置容器。
+     */
+    private suspend fun resolveDefaultProfile(): ContainerProfile {
+        val id = defaultContainerIdFlow.first()
+        val local = customProfilesFlow.first().filter { it.mode == ExecutionMode.LOCAL_PROOT }
+        return local.firstOrNull { it.id == id }
+            ?: local.firstOrNull()
+            ?: ContainerProfile.BUILTIN_ALPINE
+    }
+
+    /**
+     * 本地服务（MCP stdio、插件进程）的运行容器。本地模式跟随用户当前选中的容器；
+     * 当前后端是远程（[useDefault] 为 true）或选中的不是本地 PRoot 容器时，用默认容器。
+     */
+    suspend fun resolveRuntimeProfile(useDefault: Boolean): ContainerProfile {
+        if (!useDefault) {
+            val id = activeProfileIdFlow.first()
+            val active = customProfilesFlow.first().firstOrNull { it.id == id }
+                ?: ContainerProfile.BUILTIN_ALPINE
+            if (active.mode == ExecutionMode.LOCAL_PROOT) return active
+        }
+        return resolveDefaultProfile()
     }
 
     suspend fun setActiveProfile(id: String) {

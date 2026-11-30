@@ -13,7 +13,6 @@ import com.aicode.feature.plugin.domain.PluginRuntime
 import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
 import com.aicode.feature.plugin.overlay.PluginOverlayException
 import com.aicode.feature.plugin.overlay.PluginOverlayManager
-import com.aicode.feature.settings.data.repository.ExecutionMode
 import com.aicode.feature.settings.data.repository.ExecutionModeHolder
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.feature.workspace.domain.FileAccessProvider
@@ -30,7 +29,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -457,13 +455,11 @@ class PluginRuntimeManager @Inject constructor(
         eventBus.publish(pluginId, params)
     }
 
-    /** 本地默认容器；SSH 模式下插件进程仍跑在手机端，与 MCP stdio 一致。 */
-    private suspend fun runtimeProfile(): ContainerProfile {
-        val id = containerSettingsRepository.defaultContainerIdFlow.first()
-        val profiles = containerSettingsRepository.customProfilesFlow.first()
-        return profiles.firstOrNull { it.id == id && it.mode == ExecutionMode.LOCAL_PROOT }
-            ?: ContainerProfile.BUILTIN_ALPINE
-    }
+    /** 本地模式跟随当前选中的容器；SSH 等远程模式下插件进程仍跑在手机端的默认容器，与 MCP stdio 一致。 */
+    private suspend fun runtimeProfile(): ContainerProfile =
+        containerSettingsRepository.resolveRuntimeProfile(
+            executionModeHolder.currentBackend().capabilities.isRemoteEnvironment
+        )
 
     /** 宿主文件路径映射到容器内路径：插件目录由 `.aicode` 绑定挂载到 `/root/.aicode`。 */
     private fun containerDir(file: File): String = installer.containerPathFor(file)
