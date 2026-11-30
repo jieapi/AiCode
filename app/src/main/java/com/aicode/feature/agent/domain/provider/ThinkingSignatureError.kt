@@ -26,12 +26,17 @@ private val MESSAGE_POSITION = Regex("""messages\.(\d+)\.content\.(\d+)""")
  * 从 400 响应体解析要清理的起始消息 id；不是签名错误时返回 null。
  * 识别只看文案，位置解析失败不影响降级（fromMessageId 为 null 表示清理全部）。
  */
-internal fun thinkingSignatureError(body: String, sourceIds: List<String>): ThinkingSignatureInvalidException? {
+internal fun thinkingSignatureError(
+    body: String,
+    sourceIds: List<String>,
+    cause: Throwable? = null
+): ThinkingSignatureInvalidException? {
     if (THINKING_SIGNATURE_MARKERS.none { body.contains(it) }) return null
     val messageIndex = MESSAGE_POSITION.find(body)?.groupValues?.get(1)?.toIntOrNull()
     return ThinkingSignatureInvalidException(
         fromMessageId = messageIndex?.let { sourceIds.getOrNull(it) },
-        message = "thinking 块签名校验失败（400）"
+        message = "thinking 块签名校验失败（400）",
+        cause = cause
     )
 }
 
@@ -43,5 +48,5 @@ internal fun Throwable.asThinkingSignatureInvalid(sourceIds: List<String>): Thin
     if (this !is HttpException || code() != 400) return null
     // extractRawErrorBody 会把原文缓存给后续 enrich/日志复用，这里消费 body 不影响诊断。
     val body = extractRawErrorBody() ?: return null
-    return thinkingSignatureError(body, sourceIds)?.also { it.initCause(this) }
+    return thinkingSignatureError(body, sourceIds, this)
 }

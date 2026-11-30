@@ -1,9 +1,13 @@
 package com.aicode.feature.agent.domain.provider
 
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
 
 class ThinkingSignatureErrorTest {
 
@@ -27,6 +31,28 @@ class ThinkingSignatureErrorTest {
 
         assertNotNull(error)
         assertNull(error!!.fromMessageId)
+    }
+
+    @Test
+    fun keeps_original_exception_as_cause() {
+        val body = """messages.1.content.0: Invalid `signature` in `thinking` block"""
+        val origin = RuntimeException("HTTP 400")
+
+        val error = thinkingSignatureError(body, sourceIds, origin)
+
+        assertSame(origin, error!!.cause)
+    }
+
+    @Test
+    fun maps_http_400_signature_error_without_losing_cause() {
+        val body = """{"error":{"message":"messages.2.content.0: Invalid `signature` in `thinking` block"}}"""
+        val http = HttpException(Response.error<Any>(400, body.toResponseBody(null)))
+
+        val error = http.asThinkingSignatureInvalid(sourceIds)
+
+        assertNotNull(error)
+        assertEquals("m2", error!!.fromMessageId)
+        assertSame(http, error.cause)
     }
 
     @Test
