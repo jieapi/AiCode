@@ -2193,7 +2193,6 @@
 
     <!-- Plugins -->
     <string name="settings_plugins">Plugins</string>
-    <string name="plugins_more_in_drawer">More plugins</string>
     <string name="plugin_sessions_title">Plugin sessions</string>
     <string name="plugin_sessions_refresh">Refresh</string>
     <string name="plugin_sessions_empty">No plugin sessions available</string>
@@ -2342,7 +2341,6 @@
     <string name="plugins_session_cap_rename">Rename</string>
     <string name="plugins_session_cap_pin">Pin</string>
     <string name="plugins_session_cap_delete">Delete</string>
-    <string name="plugins_ext_entry_subtitle">Plugin %1$s</string>
     <string name="settings_plugin_page_title">Plugin page</string>
     <string name="plugin_web_page_failed">Page failed to load</string>
     <string name="plugin_web_page_retry">Retry</string>

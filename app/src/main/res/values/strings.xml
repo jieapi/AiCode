@@ -2192,7 +2192,6 @@
 
     <!-- 插件 -->
     <string name="settings_plugins">插件</string>
-    <string name="plugins_more_in_drawer">更多插件</string>
     <string name="plugin_sessions_title">插件会话</string>
     <string name="plugin_sessions_refresh">刷新</string>
     <string name="plugin_sessions_empty">没有可用的插件会话</string>
@@ -2341,7 +2340,6 @@
     <string name="plugins_session_cap_rename">重命名</string>
     <string name="plugins_session_cap_pin">置顶</string>
     <string name="plugins_session_cap_delete">删除</string>
-    <string name="plugins_ext_entry_subtitle">插件 %1$s</string>
     <string name="settings_plugin_page_title">插件页面</string>
     <string name="plugin_web_page_failed">页面加载失败</string>
     <string name="plugin_web_page_retry">重试</string>

@@ -2541,7 +2541,7 @@ internal fun SettingsMenu(
 
 }
 
-/** 插件槽位入口行：按槽位追加到对应分组末尾，副标题标明来源。 */
+/** 插件槽位入口行：按槽位追加到对应分组末尾。 */
 @Composable
 private fun PluginSettingsRows(
     pages: List<PluginPage>,
@@ -2554,7 +2554,6 @@ private fun PluginSettingsRows(
         SettingsRow(
             icon = pluginPageIcon(page.icon),
             title = page.title.resolve(languageTag),
-            subtitle = stringResource(R.string.plugins_ext_entry_subtitle, page.pluginId),
             onClick = { onOpen(page) }
         )
     }

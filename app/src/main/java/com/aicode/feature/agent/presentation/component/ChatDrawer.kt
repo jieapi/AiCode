@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -100,7 +101,6 @@ import com.aicode.core.ui.rememberSaveableListSelectionState
 import com.aicode.feature.settings.presentation.component.ModelSearchField
 import com.aicode.feature.settings.presentation.component.SettingsDivider
 import com.aicode.feature.settings.presentation.component.SettingsGroup
-import com.aicode.feature.settings.presentation.component.SettingsGroupHeader
 import com.aicode.feature.settings.presentation.component.SettingsRow
 import com.aicode.feature.settings.presentation.component.settingsPageBackground
 import com.aicode.feature.agent.domain.model.ChatSession
@@ -170,6 +170,8 @@ private fun DrawerProgressIndicator(
         )
     }
 }
+
+private val DrawerPluginListMaxHeight = 240.dp
 
 /**
  * 侧边栏内容：顶部 Tab 切换「会话」/「文件」，底部「设置」入口卡片。
@@ -247,7 +249,8 @@ fun ChatDrawerContent(
     var pendingExternalDelete by remember { mutableStateOf<ExternalSessionSummary?>(null) }
     var pendingExternalRename by remember { mutableStateOf<ExternalSessionSummary?>(null) }
     var menuExternalSession by remember { mutableStateOf<ExternalSessionSummary?>(null) }
-    var showAllPlugins by remember { mutableStateOf(false) }
+    // 插件分组默认折叠：数量不可控，展开只占固定高度、超出组内滚动，不挤压会话列表。
+    var pluginsExpanded by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val allSessionIds: List<String> = remember(sessions, subSessionsByParent) {
@@ -388,24 +391,28 @@ fun ChatDrawerContent(
         }
 
         if (pluginEntries.isNotEmpty()) {
-            SettingsGroupHeader(text = stringResource(R.string.settings_plugins))
-            SettingsGroup {
-                pluginEntries.take(3).forEachIndexed { index, entry ->
-                    if (index > 0) SettingsDivider()
-                    SettingsRow(
-                        icon = pluginPageIcon(entry.icon),
-                        title = entry.title.resolve(pluginLanguageTag),
-                        subtitle = stringResource(R.string.plugins_ext_entry_subtitle, entry.pluginId),
-                        onClick = { onPluginEntry(entry) }
-                    )
-                }
-                if (pluginEntries.size > 3) {
-                    SettingsDivider()
-                    SettingsRow(
-                        icon = FeatherIcons.ChevronRight,
-                        title = stringResource(R.string.plugins_more_in_drawer),
-                        onClick = { showAllPlugins = true }
-                    )
+            CollapsibleSessionGroupHeader(
+                text = stringResource(R.string.settings_plugins),
+                count = pluginEntries.size,
+                expanded = pluginsExpanded,
+                onClick = { pluginsExpanded = !pluginsExpanded }
+            )
+            if (pluginsExpanded) {
+                SettingsGroup {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = DrawerPluginListMaxHeight)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        pluginEntries.forEachIndexed { index, entry ->
+                            if (index > 0) SettingsDivider()
+                            SettingsRow(
+                                icon = pluginPageIcon(entry.icon),
+                                title = entry.title.resolve(pluginLanguageTag),
+                                onClick = { onPluginEntry(entry) }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -425,32 +432,6 @@ fun ChatDrawerContent(
                 onClick = onNavigateToSettings,
                 modifier = Modifier.onboardingTarget(OnboardingStep.ENTER_SETTINGS)
             )
-        }
-    }
-
-    if (showAllPlugins && pluginEntries.isNotEmpty()) {
-        AdaptiveModalBottomSheet(onDismissRequest = { showAllPlugins = false }) {
-            Text(
-                text = stringResource(R.string.settings_plugins),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)
-            )
-            Column(modifier = Modifier.padding(bottom = Spacing.xl)) {
-                pluginEntries.forEachIndexed { index, entry ->
-                    if (index > 0) SettingsDivider()
-                    SettingsRow(
-                        icon = pluginPageIcon(entry.icon),
-                        title = entry.title.resolve(pluginLanguageTag),
-                        subtitle = stringResource(R.string.plugins_ext_entry_subtitle, entry.pluginId),
-                        onClick = {
-                            showAllPlugins = false
-                            onPluginEntry(entry)
-                        }
-                    )
-                }
-            }
         }
     }
 

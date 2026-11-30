@@ -564,11 +564,7 @@ private fun LocalBackupTab(
                 SettingsRow(
                     icon = pluginPageIcon(entry.icon),
                     title = entry.title.resolve(languageTag),
-                    subtitle = if (authorized) {
-                        stringResource(R.string.plugins_ext_entry_subtitle, entry.pluginId)
-                    } else {
-                        stringResource(R.string.plugins_backup_permission_required)
-                    },
+                    subtitle = if (authorized) null else stringResource(R.string.plugins_backup_permission_required),
                     trailing = {
                         AppSwitch(
                             checked = authorized && entry.key !in disabledPluginDataKeys,
