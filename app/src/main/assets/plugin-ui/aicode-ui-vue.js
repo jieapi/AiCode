@@ -1,11 +1,11 @@
 /*
  * AiCode Vue WebView 组件库。
  *
- * 依赖 vue.global.prod.js 暴露的全局 Vue；样式来自 /__aicode/ui.css 与 theme.css，
+ * 依赖 vue.global.prod.js 暴露的全局 Vue；样式来自 /__aicove/ui.css 与 theme.css，
  * 与设置页 Compose 组件同一套尺寸和排版。用法：
  *
- *   <script src="/__aicode/vue.global.prod.js"></script>
- *   <script src="/__aicode/aicode-ui-vue.js"></script>
+ *   <script src="/__aicove/vue.global.prod.js"></script>
+ *   <script src="/__aicove/aicode-ui-vue.js"></script>
  *   const app = Vue.createApp({...});
  *   app.use(AicodeUI);
  *   app.mount('#app');
@@ -171,9 +171,9 @@
   function applyMarkdownTheme() {
     if (!markdownAssetState.themeLink) return;
     var dark = markdownThemeIsDark();
-    var markdown = '/__aicode/markdown/' +
+    var markdown = '/__aicove/markdown/' +
       (dark ? 'github-markdown-dark.css' : 'github-markdown-light.css');
-    var highlight = '/__aicode/markdown/' +
+    var highlight = '/__aicove/markdown/' +
       (dark ? 'highlight-github-dark.min.css' : 'highlight-github.min.css');
     if (markdownAssetState.themeLink.getAttribute('href') !== markdown) {
       markdownAssetState.themeLink.href = markdown;
@@ -189,9 +189,9 @@
     if (markdownAssetState.ready) return Promise.resolve();
     if (markdownAssetState.loading) return markdownAssetState.loading;
     markdownAssetState.loading = Promise.all([
-      loadScript('/__aicode/markdown/marked.min.js'),
-      loadScript('/__aicode/markdown/purify.min.js'),
-      loadScript('/__aicode/markdown/highlight.min.js')
+      loadScript('/__aicove/markdown/marked.min.js'),
+      loadScript('/__aicove/markdown/purify.min.js'),
+      loadScript('/__aicove/markdown/highlight.min.js')
     ]).then(function () {
       markdownAssetState.ready = true;
     }).catch(function (error) {

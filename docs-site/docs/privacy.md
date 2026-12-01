@@ -93,5 +93,5 @@ AiCode（以下简称“本应用”）是一款运行在 Android 上的开源 A
 
 - 开发者：jieapi（个人开发者）
 - 联系邮箱：xiaojieapi@qq.com
-- GitHub Issues：<https://github.com/jieapi/aicode/issues>
+- GitHub Issues：<https://github.com/jieapi/aicove/issues>
 - 项目主页：<https://github.com/jieapi/aicode>

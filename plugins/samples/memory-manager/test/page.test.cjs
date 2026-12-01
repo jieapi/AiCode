@@ -15,8 +15,8 @@ const stripped = transformSync(vueScript, { loader: 'ts' }).code
   .replace('export default', 'const __component =');
 const source = `${stripped}\nVue.createApp(__component).mount('#app');`;
 const script = new vm.Script(source, { filename: 'memory.vue' });
-const GLOBAL = '/root/.aicode/memory';
-const PROJECT = '/root/workspace/.aicode/memory';
+const GLOBAL = '/root/.aicove/memory';
+const PROJECT = '/root/workspace/.aicove/memory';
 
 function memory(name, description, content) {
   return `---\nname: "${name}"\ndescription: "${description}"\n---\n${content}`;

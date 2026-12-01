@@ -60,7 +60,7 @@ const SOURCES: BackupSource[] = [
   {
     scope: 'project',
     root: '',
-    entries: ['.aicode/memory', '.aicode/skills', '.aicode/agents', '.aicode/mcp.json']
+    entries: ['.aicove/memory', '.aicove/skills', '.aicove/agents', '.aicove/mcp.json']
   }
 ];
 
@@ -204,7 +204,7 @@ async function restoreSection(
       const data = await hostCall<BinaryInfo>('host.fs.readBinary', {
         path: `${stagingDir}/${file.scope}/${file.path}`
       });
-      const target = file.scope === 'global' ? `~/.aicode/${file.path}` : file.path;
+      const target = file.scope === 'global' ? `~/.aicove/${file.path}` : file.path;
       await hostCall('host.fs.writeBinary', { path: target, base64: data.base64 });
       restored += 1;
     } catch {

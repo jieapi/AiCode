@@ -9,10 +9,10 @@
 结合当前仓库实现，现有远程会话与插件适配存在以下结构性限制：
 
 1. **执行后端被写死为全局二元枚举**
-   - `ExecutionMode`（`app/src/main/java/com/aicode/feature/settings/data/repository/ExecutionModeRepository.kt`）仅有 `LOCAL_PROOT` 与 `REMOTE_SSH`。
+   - `ExecutionMode`（`app/src/main/java/com/aicove/feature/settings/data/repository/ExecutionModeRepository.kt`）仅有 `LOCAL_PROOT` 与 `REMOTE_SSH`。
    - `DelegatingCommandEngine`、`DelegatingFileAccess`、`DelegatingTerminalSessionProvider` 仅在内置实现之间二选一；`ProjectAicodeRoot`、`SystemPromptProvider`、`FileChangeHub`、`GitRepository`、`PortForwardManager`、`McpManager` 等多处直接判断 `ExecutionMode.REMOTE_SSH`，插件无法作为第三种执行后端接入。
 2. **工作区发现假定单一父目录**
-   - `WorkspaceRepository`（`app/src/main/java/com/aicode/feature/workspace/data/repository/WorkspaceRepository.kt`）固定扫描本地 `filesDir/projects` 或远程 `remoteWorkspacePath` 子目录，无法原生承接分散在不同目录/主机上的外部工作区。
+   - `WorkspaceRepository`（`app/src/main/java/com/aicove/feature/workspace/data/repository/WorkspaceRepository.kt`）固定扫描本地 `filesDir/projects` 或远程 `remoteWorkspacePath` 子目录，无法原生承接分散在不同目录/主机上的外部工作区。
 3. **远程 Agent 靠 OpenAI Gateway 与分叉运行器绕行**
    - `PluginRemoteRunManager` 通过伪装成 OpenAI Provider 加自定义头（`X-AiCode-Session-Id` / `X-AiCode-Subscribe-Only` / `X-AiCode-Operation-Id`）驱动远端执行，遇工具调用直接报错 `REMOTE_TOOL_CALLS_NOT_SUPPORTED`，工具进度再另走 `PluginSessionEventBus` 拼补丁。
    - `AIAgentViewModel` 中存在 `session.executionMode == "remote"` 分叉与硬编码事件名 `ds-harness.session`，并绕开了 `AgentRunManager`（丢失进程级托管、排队、通知、Goal 循环、Room 持久化等通用能力）。
@@ -71,7 +71,7 @@ data class BackendCapabilities(
 ```
 
 各模块不再判断 `executionModeHolder.currentMode() == ExecutionMode.REMOTE_SSH`，改为读取当前激活后端的 `capabilities`：
-- `ProjectAicodeRoot`：按 `projectConfigLocation` 决定项目级 `.aicode` 放在工作区目录还是 `filesDir/aicode/projects/<key>`。
+- `ProjectAicodeRoot`：按 `projectConfigLocation` 决定项目级 `.aicode` 放在工作区目录还是 `filesDir/aicove/projects/<key>`。
 - `SystemPromptProvider`：向后端查询环境描述文案与缓存隔离键 `environmentKey`（不再写死 `"local"` / `"remote:..."`）。
 - `FileChangeHub` / `GitRepository` / `PortForwardManager`：按 `fileWatch` / `command` / `portForward` 能力决定是否启用，不按枚举类型分支。
 

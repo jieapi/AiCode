@@ -93,5 +93,5 @@ If you have questions about this Privacy Policy, contact us through the followin
 
 - Developer: jieapi (individual developer)
 - Contact email: xiaojieapi@qq.com
-- GitHub Issues: <https://github.com/jieapi/aicode/issues>
+- GitHub Issues: <https://github.com/jieapi/aicove/issues>
 - Project home: <https://github.com/jieapi/aicode>

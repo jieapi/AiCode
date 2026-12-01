@@ -28,7 +28,7 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: 'Guide', link: '/en/guide/quick-start', activeMatch: '/en/guide/' },
-          { text: 'Download', link: 'https://github.com/jieapi/aicode/releases/latest' },
+          { text: 'Download', link: 'https://github.com/jieapi/aicove/releases/latest' },
           { text: 'User Agreement', link: '/en/terms' },
           { text: 'Privacy', link: '/en/privacy' }
         ],
@@ -59,7 +59,7 @@ export default defineConfig({
         sidebarMenuLabel: 'Menu',
         returnToTopLabel: 'Back to top',
         editLink: {
-          pattern: 'https://github.com/jieapi/aicode/edit/main/docs-site/docs/:path',
+          pattern: 'https://github.com/jieapi/aicove/edit/main/docs-site/docs/:path',
           text: 'Edit this page on GitHub'
         },
         footer: {
@@ -97,7 +97,7 @@ export default defineConfig({
     nav: [
       { text: '使用手册', link: '/guide/quick-start', activeMatch: '/guide/' },
       { text: '进阶教程', link: '/advanced/build-android-app', activeMatch: '/advanced/' },
-      { text: '下载', link: 'https://github.com/jieapi/aicode/releases/latest' },
+      { text: '下载', link: 'https://github.com/jieapi/aicove/releases/latest' },
       { text: '用户协议', link: '/terms' },
       { text: '隐私政策', link: '/privacy' }
     ],
@@ -249,7 +249,7 @@ export default defineConfig({
     sidebarMenuLabel: '菜单',
     returnToTopLabel: '回到顶部',
     editLink: {
-      pattern: 'https://github.com/jieapi/aicode/edit/main/docs-site/docs/:path',
+      pattern: 'https://github.com/jieapi/aicove/edit/main/docs-site/docs/:path',
       text: '在 GitHub 上编辑此页'
     },
     footer: {

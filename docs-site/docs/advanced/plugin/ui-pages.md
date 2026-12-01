@@ -50,17 +50,17 @@
 
 ## 加载资源
 
-HTML 壳的完整写法见[页面构建](/advanced/plugin/source-build#html-壳)。`/__aicode/theme.css` 提供主题变量，`/__aicode/aicode.js` 注入页面桥，`/__aicode/vue.global.prod.js` 与 `aicode-ui-vue.js` 提供 Vue 和组件库。
+HTML 壳的完整写法见[页面构建](/advanced/plugin/source-build#html-壳)。`/__aicove/theme.css` 提供主题变量，`/__aicove/aicode.js` 注入页面桥，`/__aicove/vue.global.prod.js` 与 `aicode-ui-vue.js` 提供 Vue 和组件库。
 
 页面入口使用包内 `.html` / `.htm`，资源经宿主虚拟域加载；页面大小限制见[安装限制](/advanced/plugin/packaging#安装限制)。
 
 ## 页面路由
 
-宿主还提供 `/__aicode/vue-router.global.prod.js`（Vue Router 4.x 的官方 global prod 构建）。需要路由的页面在 Vue 之后引入它：
+宿主还提供 `/__aicove/vue-router.global.prod.js`（Vue Router 4.x 的官方 global prod 构建）。需要路由的页面在 Vue 之后引入它：
 
 ```html
-<script src="/__aicode/vue.global.prod.js"></script>
-<script src="/__aicode/vue-router.global.prod.js"></script>
+<script src="/__aicove/vue.global.prod.js"></script>
+<script src="/__aicove/vue-router.global.prod.js"></script>
 ```
 
 通过 `VueRouter.createRouter({history: VueRouter.createWebHashHistory(), routes})` 创建路由，并在组件中放置 `<router-view>`。必须使用 hash 模式：`createWebHistory()` 生成的路径会被 WebView 主框架导航拦截。页面的返回处理见[返回键](#返回键)。
@@ -71,7 +71,7 @@ HTML 壳的完整写法见[页面构建](/advanced/plugin/source-build#html-壳)
 
 - 页面脚本应随插件包提供。HTML 响应带 `Content-Security-Policy`：`script-src` 只允许虚拟域与内联脚本，远程脚本、`<iframe>` 与 `<object>` 会被直接阻断；需要联网时使用 `fetch` / `XMLHttpRequest`（`connect-src` 允许 http/https）或 `aicode.http.request`。
 - 桥 `window.aicode` 只对虚拟域主 frame 生效。WebView 支持 WebMessageListener 时，宿主在回调里校验 `isMainFrame` 与来源的 scheme/host，子 frame 与其他来源的调用会被丢弃；系统不支持时回退 `addJavascriptInterface`，此时桥对所有 frame 可见，安全性依赖上述 CSP 只允许包内脚本执行。
-- 插件包资源与宿主 `/__aicode/` 资源在进程内缓存字节，避免每次拦截请求都读盘：插件资源按 canonical path + mtime + size 缓存，宿主资源按路径缓存，LRU 上限约 64 项 / 8 MiB。响应头仍为 `Cache-Control: no-store`，插件同版本覆盖与 APK 更新后不会命中旧浏览器缓存；`/__aicode/theme.css` 跟随主题动态生成，不缓存。
+- 插件包资源与宿主 `/__aicove/` 资源在进程内缓存字节，避免每次拦截请求都读盘：插件资源按 canonical path + mtime + size 缓存，宿主资源按路径缓存，LRU 上限约 64 项 / 8 MiB。响应头仍为 `Cache-Control: no-store`，插件同版本覆盖与 APK 更新后不会命中旧浏览器缓存；`/__aicove/theme.css` 跟随主题动态生成，不缓存。
 
 ## 宿主接口
 

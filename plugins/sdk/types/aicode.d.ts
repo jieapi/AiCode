@@ -1,7 +1,7 @@
 /**
  * AiCode 插件页面宿主桥类型声明。
  *
- * 与宿主资源 `/__aicode/aicode.js` 对应：页面加载该脚本后，`window.aicode` 即为本文件描述的
+ * 与宿主资源 `/__aicove/aicode.js` 对应：页面加载该脚本后，`window.aicode` 即为本文件描述的
  * 桥对象。本文件只含类型，没有运行时代码；通过 `@jieapi/plugin-sdk/page` 引入后生效。
  *
  * 宿主请求返回 Promise；失败时 reject 一个带 `code` 与 `message` 的 Error，见
@@ -727,7 +727,7 @@ export interface OverlayMessage {
   [key: string]: JsonValue;
 }
 
-/** 宿主注入的页面桥；页面脚本加载 `/__aicode/aicode.js` 后可用。 */
+/** 宿主注入的页面桥；页面脚本加载 `/__aicove/aicode.js` 后可用。 */
 export interface AicodeBridge {
   /** 读取当前页面上下文；未使用的字段不出现。 */
   context(): Promise<AicodeContext>;
@@ -986,7 +986,7 @@ export interface AicodeBridge {
   applyTheme(variables: Record<string, string | number>): void;
 }
 
-/** 宿主注入的组件库全局对象（`/__aicode/aicode-ui-vue.js`）。 */
+/** 宿主注入的组件库全局对象（`/__aicove/aicode-ui-vue.js`）。 */
 export interface AicodeUI {
   install(app: unknown): void;
   renderMarkdown(text: string): string;

@@ -96,20 +96,20 @@ handler 的键必须与清单中的 `handler` 一致。工具参数由 `inputSch
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="/__aicode/theme.css">
-  <link rel="stylesheet" href="/__aicode/ui.css">
+  <link rel="stylesheet" href="/__aicove/theme.css">
+  <link rel="stylesheet" href="/__aicove/ui.css">
 </head>
 <body>
   <div id="app"></div>
-  <script src="/__aicode/vue.global.prod.js"></script>
-  <script src="/__aicode/aicode-ui-vue.js"></script>
-  <script src="/__aicode/aicode.js"></script>
+  <script src="/__aicove/vue.global.prod.js"></script>
+  <script src="/__aicove/aicode-ui-vue.js"></script>
+  <script src="/__aicove/aicode.js"></script>
   <script type="module" src="./config.ts"></script>
 </body>
 </html>
 ```
 
-`/__aicode/*` 由宿主提供，不参与打包。页面使用宿主 Vue runtime，业务代码和其他资源随插件发布。
+`/__aicove/*` 由宿主提供，不参与打包。页面使用宿主 Vue runtime，业务代码和其他资源随插件发布。
 
 ### Vue 入口
 

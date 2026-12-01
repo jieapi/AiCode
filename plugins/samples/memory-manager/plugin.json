@@ -10,8 +10,8 @@
   "publisher": "demo",
   "repository": "https://github.com/jieapi/AiCode",
   "description": {
-    "zh-CN": "在设置中管理现有的全局与项目记忆，直接读写 ~/.aicode/memory 与工作区 .aicode/memory。",
-    "en": "Manage existing global and project memories in Settings by reading and writing ~/.aicode/memory and the workspace .aicode/memory."
+    "zh-CN": "在设置中管理现有的全局与项目记忆，直接读写 ~/.aicove/memory 与工作区 .aicove/memory。",
+    "en": "Manage existing global and project memories in Settings by reading and writing ~/.aicove/memory and the workspace .aicove/memory."
   },
   "license": "MIT",
   "icon": "book",

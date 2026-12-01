@@ -71,5 +71,5 @@ AI 模型、搜索、网站、MCP 服务、软件仓库、Git 托管、远程服
 
 - 开发者：jieapi（个人开发者）
 - 联系邮箱：xiaojieapi@qq.com
-- GitHub Issues：<https://github.com/jieapi/aicode/issues>
+- GitHub Issues：<https://github.com/jieapi/aicove/issues>
 - 项目主页：<https://github.com/jieapi/aicode>

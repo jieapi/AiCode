@@ -71,5 +71,5 @@ For questions about this agreement or the App, use the contact details below. Gi
 
 - Developer: jieapi (individual developer)
 - Email: xiaojieapi@qq.com
-- GitHub Issues: <https://github.com/jieapi/aicode/issues>
+- GitHub Issues: <https://github.com/jieapi/aicove/issues>
 - Project homepage: <https://github.com/jieapi/aicode>

@@ -1,11 +1,11 @@
 /**
- * AiCode 插件页面组件库（`/__aicode/aicode-ui-vue.js`）的模板类型声明。
+ * AiCode 插件页面组件库（`/__aicove/aicode-ui-vue.js`）的模板类型声明。
  *
  * 组件库在运行时挂到全局 `window.AicodeUI`，页面通过 `app.use(AicodeUI)` 注册。
  * 本文件由 `@jieapi/plugin-sdk/page/vue` 导出，把同名组件并入 Vue 的 `GlobalComponents`，
  * 让 Volar / vue-tsc 在模板里补全 `<AicodeButton>`、`<aicode-button>` 等标签与它们的 props。
  *
- * 需要项目安装 `vue`（仅用于类型，构建时仍使用 `/__aicode/vue.global.prod.js`）。
+ * 需要项目安装 `vue`（仅用于类型，构建时仍使用 `/__aicove/vue.global.prod.js`）。
  */
 
 import type {

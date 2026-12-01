@@ -24,7 +24,7 @@ function vueGlobalPlugin() {
       if (id !== VUE_GLOBAL_ID) return null;
       return [
         'const Vue = window.Vue;',
-        'if (!Vue) throw new Error("Aicode page requires /__aicode/vue.global.prod.js");',
+        'if (!Vue) throw new Error("Aicode page requires /__aicove/vue.global.prod.js");',
         'export default Vue;',
         ...VUE_EXPORT_NAMES.map((name) => `export const ${name} = Vue.${name};`)
       ].join('\n');

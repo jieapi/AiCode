@@ -7,8 +7,8 @@
 在页面 HTML 壳中引用主题和组件样式；Vue 与桥脚本的统一引入方式见[页面构建](/advanced/plugin/source-build#html-壳)：
 
 ```html
-<link rel="stylesheet" href="/__aicode/theme.css">
-<link rel="stylesheet" href="/__aicode/ui.css">
+<link rel="stylesheet" href="/__aicove/theme.css">
+<link rel="stylesheet" href="/__aicove/ui.css">
 ```
 
 可用 CSS 变量：

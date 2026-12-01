@@ -12,7 +12,7 @@ const VUE_EXPORT_NAMES = Object.keys(VueRuntime).filter(
   (name) => name !== 'default' && /^[A-Za-z_$][\w$]*$/.test(name)
 );
 
-// 页面运行时使用宿主注入的 /__aicode/vue.global.prod.js，不把 Vue 打进产物。
+// 页面运行时使用宿主注入的 /__aicove/vue.global.prod.js，不把 Vue 打进产物。
 function vueGlobalPlugin() {
   return {
     name: 'aicode-vue-global',
@@ -25,7 +25,7 @@ function vueGlobalPlugin() {
       if (id !== VUE_GLOBAL_ID) return null;
       return [
         'const Vue = window.Vue;',
-        'if (!Vue) throw new Error("Aicode page requires /__aicode/vue.global.prod.js");',
+        'if (!Vue) throw new Error("Aicode page requires /__aicove/vue.global.prod.js");',
         'export default Vue;',
         ...VUE_EXPORT_NAMES.map((name) => `export const ${name} = Vue.${name};`)
       ].join('\n');
