@@ -316,4 +316,42 @@ class RetryPolicyTest {
         assertNull(IOException().toRetryErrorInfo().statusCode)
         assertNull(StreamApiException("server_is_overloaded", "m").toRetryErrorInfo().statusCode)
     }
+
+    /**
+     * 中转/官方对历史思考块的确定性拒绝（code=30000）：同一份历史重发多少次都一样，
+     * 不能让它白等一整条退避，也不能误交给多 Key 切换。
+     */
+    @Test
+    fun provider_code_30000_is_not_retriable_and_blocks_key_switch() {
+        val verifyFailure = IOException(
+            "a2 The encrypted content gAAA could not be verified. Reason: Encrypted content could not be decrypted or parsed. [code=30000]"
+        )
+        assertEquals(false, isRetriableNetworkError(verifyFailure))
+        assertEquals(false, isRetriableNetworkError(IllegalStateException("wrap", verifyFailure)))
+        assertEquals(false, isRetriableNetworkError(StreamApiException("30000", "opaque provider error")))
+        // 普通网络异常不受影响。
+        assertEquals(true, isRetriableNetworkError(IOException("connection reset by peer")))
+    }
+
+    /** 空流是确定性失败：重发同一请求只会再空一次。 */
+    @Test
+    fun empty_response_stream_code_is_not_retriable() {
+        assertEquals(false, isRetriableNetworkError(StreamApiException("empty_response", "empty")))
+    }
+
+    /** 中转的「并发超限」文案要归到限流类，才能走限流退避而不是被当成未知错误。 */
+    @Test
+    fun concurrency_limit_message_maps_to_rate_limit_kind() {
+        val error = StreamApiException("concurrency_limited", "Concurrency limit exceeded for user, please retry later")
+        assertEquals(RetryErrorKind.RATE_LIMIT, error.toRetryErrorInfo().kind)
+    }
+
+    /** Retry-After 可能被包在外层异常里（enrich 后），沿 cause 链也要读到。 */
+    @Test
+    fun retry_after_is_found_through_cause_chain() {
+        val inner = HttpException(
+            Response.error<Any>(429, "{}".toResponseBody(null), okhttp3.Headers.headersOf("Retry-After", "7"))
+        )
+        assertEquals(7_000L, extractRetryAfterMillis(IllegalStateException("wrap", inner)))
+    }
 }

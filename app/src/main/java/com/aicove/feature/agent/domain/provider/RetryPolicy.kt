@@ -216,9 +216,59 @@ private val NON_RETRYABLE_STREAM_CODES = setOf(
     "insufficient_quota",
     "rate_limit_exceeded",
     "rate_limit_error",
+    "30000",
     "invalid_image_request",
-    "response_too_large"
+    "response_too_large",
+    // 空流：上游回 200 但一个字没回。同一请求重发多少次都一样，不该白等一整条退避。
+    "empty_response"
 )
+
+/**
+ * 服务端对历史思考块的确定性拒绝（如中转回「加密内容无法校验」）。
+ * 同一份历史重发多少次结果都一样，重试只会让用户白等一整条退避；直接失败更诚实。
+ * 只看异常链上的文案，不读 errorBody——那里要被后续 enrich 重复使用。
+ */
+private val NON_RETRYABLE_MESSAGES = listOf(
+    "could not be verified",
+    "encrypted content could not be decrypted"
+)
+
+private val NON_RETRYABLE_ERROR_CODE_PATTERN = Regex(
+    """\bcode\b\s*['"]?\s*[:=]\s*['"]?30000\b""",
+    RegexOption.IGNORE_CASE
+)
+
+private const val MAX_ERROR_CODE_BODY_BYTES = 64L * 1024L
+
+private fun Throwable.matchesNonRetryableProviderCode(): Boolean {
+    var current: Throwable? = this
+    var depth = 0
+    while (current != null && depth < MAX_CAUSE_DEPTH) {
+        if (current is StreamApiException && current.code?.trim()?.equals("30000", ignoreCase = true) == true) return true
+        if (current.message?.let(NON_RETRYABLE_ERROR_CODE_PATTERN::containsMatchIn) == true) return true
+        if (current is HttpException) {
+            val body = runCatching {
+                current.response()?.raw()?.peekBody(MAX_ERROR_CODE_BODY_BYTES)?.string()
+            }.getOrNull()
+            if (body?.let(NON_RETRYABLE_ERROR_CODE_PATTERN::containsMatchIn) == true) return true
+        }
+        current = current.cause
+        depth++
+    }
+    return false
+}
+
+private fun Throwable.matchesNonRetryableMessage(): Boolean {
+    var current: Throwable? = this
+    var depth = 0
+    while (current != null && depth < MAX_CAUSE_DEPTH) {
+        val message = current.message?.lowercase()
+        if (message != null && NON_RETRYABLE_MESSAGES.any { message.contains(it) }) return true
+        current = current.cause
+        depth++
+    }
+    return false
+}
 
 /**
  * 对应 opencode 的 isTransientError，并兼容 Android 的网络异常类型。
@@ -230,6 +280,9 @@ private val NON_RETRYABLE_STREAM_CODES = setOf(
  */
 fun isRetriableNetworkError(t: Throwable): Boolean {
     if (t is CancellationException) return false
+    if (t.matchesNonRetryableProviderCode()) return false
+    if (isRateLimitError(t)) return false
+    if (t.matchesNonRetryableMessage()) return false
 
     if (t is StreamApiException) {
         return !NON_RETRYABLE_STREAM_CODES.contains(t.code)
@@ -263,6 +316,7 @@ private val RATE_LIMIT_STREAM_CODES = setOf(
 private val RATE_LIMIT_MESSAGES = listOf(
     "rate limit",
     "too many requests",
+    "concurrency limit exceeded",
     "http 429"
 )
 
@@ -331,6 +385,7 @@ fun Throwable.toRetryErrorInfo(): RetryErrorInfo = when {
         code() >= 500 -> RetryErrorInfo(RetryErrorKind.SERVER_ERROR, code())
         else -> RetryErrorInfo(RetryErrorKind.UNKNOWN, code())
     }
+    isRateLimitError(this) -> RetryErrorInfo(RetryErrorKind.RATE_LIMIT)
     this is StreamApiException -> when (code) {
         "rate_limit_exceeded", "rate_limit_error", "insufficient_quota" -> RetryErrorInfo(RetryErrorKind.RATE_LIMIT)
         "server_is_overloaded", "overloaded" -> RetryErrorInfo(RetryErrorKind.SERVER_OVERLOADED)
@@ -379,8 +434,8 @@ private fun isConnectionReset(e: IOException): Boolean {
  * 解析失败也返回 null（降级到指数退避）。
  */
 fun extractRetryAfterMillis(t: Throwable): Long? {
-    if (t !is HttpException) return null
-    val header = t.response()?.headers()?.get("Retry-After") ?: return null
+    val http = findHttpException(t) ?: return null
+    val header = http.response()?.headers()?.get("Retry-After") ?: return null
 
     // 格式 1：纯秒数
     header.toLongOrNull()?.let { seconds ->
@@ -396,6 +451,23 @@ fun extractRetryAfterMillis(t: Throwable): Long? {
         val delay = retryTime - System.currentTimeMillis()
         if (delay > 0) delay else null
     }.getOrNull()
+}
+
+/**
+ * 沿 cause 链找第一个 [HttpException]；找不到返回 null。
+ *
+ * 深度上限用 [MAX_CAUSE_DEPTH]（与 [isRateLimitError] 同一个常量），畸形的自引用 cause
+ * 不会让遍历停不下来。
+ */
+private fun findHttpException(t: Throwable): HttpException? {
+    var current: Throwable? = t
+    var depth = 0
+    while (current != null && depth < MAX_CAUSE_DEPTH) {
+        if (current is HttpException) return current
+        current = current.cause
+        depth++
+    }
+    return null
 }
 
 /**
@@ -455,12 +527,12 @@ suspend fun <T> retryStaircase(
         } catch (e: Throwable) {
             coroutineContext.ensureActive()
             if (!isRetriableNetworkError(e)) {
-                if (onKeyFailure?.invoke(e, true) == true) {
+                if (!e.matchesNonRetryableProviderCode() && onKeyFailure?.invoke(e, true) == true) {
                     attempt = 0
                     continue
                 }
-                // 无 Key 可切（单 Key）时的限流退避重试：429 是瞬时限流，等待后重试优于直接失败
-                if (!isRateLimitError(e)) throw e
+                // 仅对真正的瞬时限流做退避；确定性 provider code 即使伴随 HTTP 429 也不重发。
+                if (!isRateLimitError(e) || e.matchesNonRetryableProviderCode()) throw e
             }
             if (attempt >= maxRetries) throw e
             val wait = retryDelayMillis(attempt, e)
@@ -503,12 +575,12 @@ suspend fun streamWithStaircaseRetry(
         } catch (e: Throwable) {
             coroutineContext.ensureActive()
             if (!isRetriableNetworkError(e)) {
-                if (onKeyFailure?.invoke(e, !receivedContent) == true) {
+                if (!e.matchesNonRetryableProviderCode() && onKeyFailure?.invoke(e, !receivedContent) == true) {
                     attempt = 0
                     continue
                 }
-                // 限流且尚未吐字、又无 Key 可切（单 Key）→ 退避重试；已吐字不重发，保持原行为
-                if (!(isRateLimitError(e) && !receivedContent)) throw e
+                // 仅对真正的瞬时限流重试；确定性 provider code 不因 HTTP 429 而重发。
+                if (!(isRateLimitError(e) && !receivedContent && !e.matchesNonRetryableProviderCode())) throw e
             }
             if (attempt >= maxRetries) throw e
             val wait = retryDelayMillis(attempt, e)
