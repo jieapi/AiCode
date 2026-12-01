@@ -435,7 +435,8 @@ class PluginManager internal constructor(
 
     /**
      * 安装暂存包。插件清单里的贡献随启用生效，安装不再逐项授权。
-     * 同 ID 已安装时整体替换并沿用原启用状态，来源记录为本次安装的来源。
+     * 新装插件默认停用，需使用者手动启用；同 ID 已安装时整体替换并沿用原启用状态，
+     * 来源记录为本次安装的来源。
      */
     suspend fun install(
         token: String,
@@ -474,7 +475,7 @@ class PluginManager internal constructor(
         val record = PluginRecord(
             id = manifest.id,
             version = manifest.version.toString(),
-            enabled = existing?.record?.enabled ?: true,
+            enabled = existing?.record?.enabled ?: false,
             installedAt = clock(),
             origin = origin.kind,
             archiveSha256 = pending.pkg.archiveSha256,
