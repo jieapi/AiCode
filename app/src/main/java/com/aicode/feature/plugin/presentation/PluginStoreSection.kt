@@ -7,8 +7,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -35,12 +40,14 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -67,9 +75,13 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.AdaptiveModalBottomSheet
 import com.aicode.core.ui.AppTextField
+import com.aicode.core.ui.SegmentedTabs
 import com.aicode.core.ui.dialogTextFieldColors
 import com.aicode.core.ui.THUMBNAIL_MAX_EDGE
 import com.aicode.core.ui.decodeSampledBitmap
+import com.aicode.feature.agent.presentation.component.MarkdownContent
+import com.aicode.feature.plugin.data.index.PluginReleaseNote
+import com.aicode.feature.plugin.data.index.PluginTags
 import com.aicode.feature.settings.presentation.component.LazyGroupItem
 import com.aicode.feature.settings.presentation.component.McpPill
 import com.aicode.feature.settings.presentation.component.ModelSearchField
@@ -79,17 +91,21 @@ import com.aicode.feature.settings.presentation.component.SettingsGroup
 import com.aicode.feature.settings.presentation.component.SettingsGroupHeader
 import com.aicode.feature.settings.presentation.component.SettingsRow
 import com.aicode.feature.settings.presentation.component.openUrl
+import com.aicode.feature.settings.presentation.component.settingsPageBackground
 import java.net.URI
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.AlertCircle
 import compose.icons.feathericons.Book
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.CloudOff
+import compose.icons.feathericons.Download
 import compose.icons.feathericons.Github
 import compose.icons.feathericons.Globe
 import compose.icons.feathericons.Package
 import compose.icons.feathericons.Server
 import compose.icons.feathericons.ShoppingBag
+import compose.icons.feathericons.Smartphone
+import compose.icons.feathericons.Star
 import compose.icons.feathericons.Tag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -110,6 +126,7 @@ internal fun PluginStoreSection(
     val context = LocalContext.current
     val languageTag = currentLanguageTag()
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedTag by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(state.preview) {
         state.preview?.let { preview ->
@@ -128,21 +145,30 @@ internal fun PluginStoreSection(
         }
     }
 
-    val filteredItems = remember(state.items, searchQuery, languageTag) {
+    val availableTags = remember(state.items) {
+        val present = state.items.flatMap { it.plugin.tags }.toSet()
+        PluginTags.ORDER.filter { it in present }
+    }
+    LaunchedEffect(availableTags, selectedTag) {
+        val activeTag = selectedTag
+        if (activeTag != null && activeTag !in availableTags) selectedTag = null
+    }
+
+    val activeTag = selectedTag
+    val filteredItems = remember(state.items, searchQuery, activeTag, languageTag) {
         val query = searchQuery.trim().lowercase()
-        if (query.isEmpty()) {
-            state.items
-        } else {
-            state.items.filter { item ->
+        state.items.filter { item ->
+            val matchesQuery = query.isEmpty() ||
                 item.plugin.name.resolve(languageTag).lowercase().contains(query) ||
-                    item.plugin.id.lowercase().contains(query) ||
-                    item.plugin.author.lowercase().contains(query) ||
-                    item.plugin.description.resolve(languageTag).lowercase().contains(query)
-            }
+                item.plugin.id.lowercase().contains(query) ||
+                item.plugin.author.lowercase().contains(query) ||
+                item.plugin.description.resolve(languageTag).lowercase().contains(query)
+            val matchesTag = activeTag == null || activeTag in item.plugin.tags
+            matchesQuery && matchesTag
         }
     }
     // 安装/下载错误归属具体插件，只在该插件详情页展示；整页错误只处理索引错误。
-    val indexError = state.error?.takeIf { it.pluginId == null }
+    val indexError = state.error?.takeIf { it.itemKey == null }
 
     PullToRefreshBox(
         isRefreshing = state.refreshing,
@@ -190,6 +216,16 @@ internal fun PluginStoreSection(
                                 query = searchQuery,
                                 onQueryChange = { searchQuery = it },
                                 placeholder = stringResource(R.string.plugins_search_placeholder),
+                                modifier = Modifier.padding(bottom = Spacing.xs)
+                            )
+                        }
+                    }
+                    if (availableTags.isNotEmpty()) {
+                        item(key = "tags", contentType = "tags") {
+                            PluginTagFilterRow(
+                                tags = availableTags,
+                                selected = selectedTag,
+                                onSelect = { selectedTag = it },
                                 modifier = Modifier.padding(bottom = Spacing.xs)
                             )
                         }
@@ -269,7 +305,76 @@ private fun StorePluginLogo(
     }
 }
 
-/** 商店列表与已安装列表同版式：图标 + 名称 + 描述；商店不需要开关，点击进入独立详情页。 */
+/** 商店顶部的横向分类筛选：固定顺序展示存在的标签，选中项用主题色胶囊区分。 */
+@Composable
+private fun PluginTagFilterRow(
+    tags: List<String>,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+    ) {
+        item(key = "all") {
+            PluginTagChip(
+                text = stringResource(R.string.plugins_store_tag_all),
+                selected = selected == null,
+                onClick = { onSelect(null) }
+            )
+        }
+        items(tags, key = { it }) { tag ->
+            PluginTagChip(
+                text = pluginTagLabel(tag),
+                selected = selected == tag,
+                onClick = { onSelect(if (selected == tag) null else tag) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PluginTagChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(Radius.pill),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.semanticColors.capsuleSurface,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+        else MaterialTheme.colorScheme.onSurfaceVariant
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun pluginTagLabel(tag: String): String = when (tag) {
+    PluginTags.PROVIDER -> stringResource(R.string.plugins_store_tag_provider)
+    PluginTags.TOOL -> stringResource(R.string.plugins_store_tag_tool)
+    PluginTags.SKILL -> stringResource(R.string.plugins_store_tag_skill)
+    PluginTags.AGENT -> stringResource(R.string.plugins_store_tag_agent)
+    PluginTags.MCP -> stringResource(R.string.plugins_store_tag_mcp)
+    PluginTags.UI -> stringResource(R.string.plugins_store_tag_ui)
+    PluginTags.INTEGRATION -> stringResource(R.string.plugins_store_tag_integration)
+    PluginTags.OTHER -> stringResource(R.string.plugins_store_tag_other)
+    else -> tag
+}
+
+@Composable
+private fun pluginTagText(tags: List<String>): String {
+    val labels = mutableListOf<String>()
+    for (tag in tags) labels += pluginTagLabel(tag)
+    return labels.joinToString(" · ")
+}
+
+/** 商店列表与已安装列表同版式：图标 + 名称 + 作者/版本 + 简介；商店不需要开关。 */
 @Composable
 private fun StorePluginRow(
     item: PluginStoreItem,
@@ -287,18 +392,18 @@ private fun StorePluginRow(
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(44.dp)
                 .background(
                     color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(Radius.mdLarge)
                 ),
             contentAlignment = Alignment.Center
         ) {
             StorePluginLogo(
                 url = item.plugin.logo,
                 viewModel = viewModel,
-                iconSize = 22.dp,
-                shape = RoundedCornerShape(8.dp),
+                iconSize = 24.dp,
+                shape = RoundedCornerShape(Radius.mdLarge),
                 refreshVersion = refreshVersion
             )
         }
@@ -327,11 +432,21 @@ private fun StorePluginRow(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = listOf(item.plugin.author, pluginVersionText(item.plugin.version))
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = item.plugin.description.resolve(languageTag),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.semanticColors.subtleText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth()
@@ -359,126 +474,410 @@ internal fun PluginStoreDetailSection(
     val latest = state.items.firstOrNull {
         it.source.id == item.source.id && it.plugin.id == item.plugin.id
     } ?: item
-    val context = LocalContext.current
     val languageTag = currentLanguageTag()
-    val installing = state.installingPluginId == latest.plugin.id
+    val installing = state.installingItemKey == latest.storeItemKey()
     var confirmingUnofficialInstall by rememberSaveable(latest.source.id, latest.plugin.id) {
         mutableStateOf(false)
+    }
+    var selectedTab by rememberSaveable(latest.source.id, latest.plugin.id) { mutableIntStateOf(0) }
+    val repoStatsState = state.repoStatsByItemKey[latest.repoStatsKey()]
+    // 安装/下载错误归属具体插件，只在该插件详情页展示；整页错误只处理索引错误。
+    val installError = state.error?.takeIf {
+        it.itemKey == latest.storeItemKey() &&
+            (it.code == PluginStoreErrorCode.DOWNLOAD_FAILED ||
+                it.code == PluginStoreErrorCode.NO_COMPATIBLE_RELEASE ||
+                it.code == PluginStoreErrorCode.PREVIEW_FAILED)
     }
 
     LaunchedEffect(state.preview) {
         // 预览是全局单槽状态；只弹出当前插件的预览，避免 A 的安装结果覆盖到 B 的详情页。
-        val preview = state.preview?.takeIf { it.preview.manifest.id == latest.plugin.id }
+        val preview = state.preview?.takeIf {
+            it.preview.manifest.id == latest.plugin.id && it.origin.sourceId == latest.source.id
+        }
             ?: return@LaunchedEffect
         onShowPreview(preview)
         viewModel.consumePreview()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = Spacing.lg)
-            .padding(top = Spacing.md, bottom = Spacing.xl)
-    ) {
-        StoreHeaderCard(
-            item = latest,
-            languageTag = languageTag,
-            viewModel = viewModel,
-            refreshVersion = state.logoRefreshVersion
-        )
+    // 进入详情页按需拉取一次仓库信息；同一插件在 1 小时缓存内不会重复请求。
+    LaunchedEffect(latest.source.id, latest.plugin.id, latest.plugin.repository) {
+        viewModel.loadRepoStats(latest)
+    }
 
-        SettingsGroupHeader(text = stringResource(R.string.plugins_section_info))
-        SettingsGroup {
-            SettingsRow(
-                icon = FeatherIcons.Tag,
-                title = stringResource(R.string.plugins_store_detail_version),
-                trailing = { StoreInfoValue(pluginVersionText(latest.plugin.version)) }
+    val contentBottomPadding = if (installing || installError != null) 160.dp else 104.dp
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.lg)
+                .padding(top = Spacing.md, bottom = contentBottomPadding)
+        ) {
+            StoreHeaderCard(
+                item = latest,
+                languageTag = languageTag,
+                viewModel = viewModel,
+                refreshVersion = state.logoRefreshVersion
             )
-            if (latest.plugin.tags.isNotEmpty()) {
-                SettingsDivider()
-                SettingsRow(
-                    icon = FeatherIcons.Package,
-                    title = stringResource(R.string.plugins_store_detail_tags),
-                    trailing = { StoreInfoValue(latest.plugin.tags.joinToString(" · ")) }
-                )
-            }
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Server,
-                title = stringResource(R.string.plugins_store_detail_index_source),
-                trailing = { StoreInfoValue(latest.source.name) }
+
+            Spacer(modifier = Modifier.height(Spacing.sm))
+            StoreMetricsCard(item = latest, statsState = repoStatsState)
+
+            Spacer(modifier = Modifier.height(Spacing.md))
+            SegmentedTabs(
+                selected = selectedTab,
+                labels = listOf(
+                    stringResource(R.string.plugins_store_tab_overview),
+                    stringResource(R.string.plugins_store_tab_changelog)
+                ),
+                onSelect = { selectedTab = it }
             )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Github,
-                title = stringResource(R.string.plugins_store_detail_source),
-                onClick = { openUrl(context, latest.plugin.repository) }
-            )
-            latest.plugin.license?.let { license ->
-                SettingsDivider()
-                SettingsRow(
-                    icon = FeatherIcons.Book,
-                    title = stringResource(R.string.plugins_store_detail_license),
-                    trailing = { StoreInfoValue(license) }
-                )
-            }
-            latest.plugin.homepage?.let { homepage ->
-                SettingsDivider()
-                SettingsRow(
-                    icon = FeatherIcons.Globe,
-                    title = stringResource(R.string.plugins_store_detail_homepage),
-                    onClick = { openUrl(context, homepage) }
+            Spacer(modifier = Modifier.height(Spacing.sm))
+
+            if (selectedTab == 0) {
+                StoreOverviewContent(item = latest, languageTag = languageTag)
+            } else {
+                StoreChangelogContent(
+                    state = repoStatsState,
+                    onRetry = { viewModel.loadRepoStats(latest, forceRefresh = true) }
                 )
             }
         }
 
-        Button(
-            onClick = {
+        StoreInstallBar(
+            item = latest,
+            installing = installing,
+            progress = state.downloadProgress,
+            error = installError,
+            onInstall = {
                 if (latest.official) viewModel.install(latest)
                 else confirmingUnofficialInstall = true
             },
-            enabled = latest.compatible && !installing &&
-                (latest.installedVersion == null || latest.updateAvailable),
+            onCancel = viewModel::cancelInstall,
+            onRetry = {
+                if (latest.official) viewModel.install(latest)
+                else confirmingUnofficialInstall = true
+            },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+
+    if (confirmingUnofficialInstall) {
+        UnofficialPluginInstallSheet(
+            item = latest,
+            viewModel = viewModel,
+            refreshVersion = state.logoRefreshVersion,
+            onInstall = {
+                confirmingUnofficialInstall = false
+                viewModel.install(latest, confirmedUnofficial = true)
+            },
+            onDismiss = { confirmingUnofficialInstall = false }
+        )
+    }
+}
+
+/** 商店详情顶部指标：下载量、星标、版本与最低兼容版本；仓库信息拉取期间只给占位与转圈。 */
+@Composable
+private fun StoreMetricsCard(item: PluginStoreItem, statsState: PluginRepoStatsUiState?) {
+    val stats = statsState?.stats
+    val loading = statsState == null || (statsState.loading && stats == null)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Radius.lg),
+        color = MaterialTheme.semanticColors.cardSurface
+    ) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = Spacing.lg)
+                .padding(vertical = Spacing.md),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (installing) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
-                Spacer(modifier = Modifier.width(Spacing.sm))
-            }
-            Text(
-                when {
-                    installing -> stringResource(R.string.plugins_installing)
-                    !latest.compatible -> latest.plugin.minAppVersion?.let { minimum ->
-                        stringResource(R.string.plugins_store_requires_min_version, minimum)
-                    } ?: stringResource(R.string.plugins_store_incompatible)
-                    latest.installedVersion != null && !latest.updateAvailable ->
-                        stringResource(R.string.plugins_store_installed)
-                    latest.updateAvailable -> stringResource(R.string.plugins_store_update)
-                    else -> stringResource(R.string.plugins_store_install)
-                }
+            StoreMetricCell(
+                icon = FeatherIcons.Download,
+                value = stats?.downloads?.let(::formatPluginCount),
+                label = stringResource(R.string.plugins_store_metric_downloads),
+                loading = loading
+            )
+            StoreMetricDivider()
+            StoreMetricCell(
+                icon = FeatherIcons.Star,
+                value = stats?.stars?.toLong()?.let(::formatPluginCount),
+                label = stringResource(R.string.plugins_store_metric_stars),
+                loading = loading
+            )
+            StoreMetricDivider()
+            StoreMetricCell(
+                icon = FeatherIcons.Package,
+                value = pluginVersionText(item.plugin.version),
+                label = stringResource(R.string.plugins_store_metric_version),
+                loading = false
+            )
+            StoreMetricDivider()
+            StoreMetricCell(
+                icon = FeatherIcons.Smartphone,
+                value = item.plugin.minAppVersion?.let { "≥ $it" },
+                label = stringResource(R.string.plugins_store_metric_min_app),
+                loading = false
             )
         }
-        val installError = state.error?.takeIf {
-            it.pluginId == latest.plugin.id &&
-                (it.code == PluginStoreErrorCode.DOWNLOAD_FAILED ||
-                    it.code == PluginStoreErrorCode.NO_COMPATIBLE_RELEASE ||
-                    it.code == PluginStoreErrorCode.PREVIEW_FAILED)
+    }
+}
+
+@Composable
+private fun RowScope.StoreMetricCell(
+    icon: ImageVector,
+    value: String?,
+    label: String,
+    loading: Boolean
+) {
+    Column(
+        modifier = Modifier.weight(1f),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (loading) {
+            Box(modifier = Modifier.height(18.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 1.5.dp)
+            }
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
         }
-        if (installing) {
+        Spacer(modifier = Modifier.height(Spacing.xs))
+        Text(
+            text = value ?: "—",
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun StoreMetricDivider() {
+    VerticalDivider(
+        modifier = Modifier.height(36.dp),
+        color = MaterialTheme.semanticColors.subtleBorder
+    )
+}
+
+@Composable
+private fun StoreOverviewContent(item: PluginStoreItem, languageTag: String) {
+    val context = LocalContext.current
+    SettingsGroupHeader(text = stringResource(R.string.plugins_section_summary))
+    SettingsGroup {
+        Text(
+            text = item.plugin.description.resolve(languageTag),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Spacing.lg)
+        )
+    }
+
+    SettingsGroupHeader(text = stringResource(R.string.plugins_section_info))
+    SettingsGroup {
+        SettingsRow(
+            icon = FeatherIcons.Tag,
+            title = stringResource(R.string.plugins_store_detail_version),
+            trailing = { StoreInfoValue(pluginVersionText(item.plugin.version)) }
+        )
+        if (item.plugin.tags.isNotEmpty()) {
+            SettingsDivider()
+            SettingsRow(
+                icon = FeatherIcons.Package,
+                title = stringResource(R.string.plugins_store_detail_tags),
+                trailing = { StoreInfoValue(pluginTagText(item.plugin.tags)) }
+            )
+        }
+        SettingsDivider()
+        SettingsRow(
+            icon = FeatherIcons.Github,
+            title = stringResource(R.string.plugins_store_detail_source),
+            onClick = { openUrl(context, item.plugin.repository) }
+        )
+        item.plugin.license?.let { license ->
+            SettingsDivider()
+            SettingsRow(
+                icon = FeatherIcons.Book,
+                title = stringResource(R.string.plugins_store_detail_license),
+                trailing = { StoreInfoValue(license) }
+            )
+        }
+        item.plugin.homepage?.let { homepage ->
+            SettingsDivider()
+            SettingsRow(
+                icon = FeatherIcons.Globe,
+                title = stringResource(R.string.plugins_store_detail_homepage),
+                onClick = { openUrl(context, homepage) }
+            )
+        }
+        SettingsDivider()
+        SettingsRow(
+            icon = FeatherIcons.Server,
+            title = stringResource(R.string.plugins_store_detail_index_source),
+            trailing = { StoreInfoValue(item.source.name) }
+        )
+    }
+}
+
+@Composable
+private fun StoreChangelogContent(state: PluginRepoStatsUiState?, onRetry: () -> Unit) {
+    val stats = state?.stats
+    val releases = stats?.releases.orEmpty()
+    when {
+        state == null || (state.loading && stats == null) -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 48.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+            }
+        }
+        releases.isEmpty() && state?.failed == true -> {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    .padding(vertical = 40.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
-                val progress = state.downloadProgress
+                Text(
+                    text = stringResource(R.string.plugins_store_changelog_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = onRetry) {
+                    Text(stringResource(R.string.plugins_store_retry))
+                }
+            }
+        }
+        releases.isEmpty() -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 40.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.plugins_store_changelog_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        else -> {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                releases.forEach { release ->
+                    PluginReleaseCard(release)
+                }
+                if (stats?.stale == true) {
+                    Text(
+                        text = stringResource(R.string.plugins_store_changelog_cached),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.semanticColors.subtleText,
+                        modifier = Modifier.padding(start = Spacing.xs)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PluginReleaseCard(release: PluginReleaseNote) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Radius.lg),
+        color = MaterialTheme.semanticColors.cardSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                McpPill(
+                    text = release.tag.ifBlank { "—" },
+                    textColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    backgroundColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+                if (release.prerelease) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    McpPill(
+                        text = stringResource(R.string.plugins_store_changelog_prerelease),
+                        textColor = MaterialTheme.semanticColors.onWarningContainer,
+                        backgroundColor = MaterialTheme.semanticColors.warningContainer
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                releaseDateText(release.publishedAt)?.let { date ->
+                    Text(
+                        text = date,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.semanticColors.subtleText
+                    )
+                }
+            }
+            release.title?.takeIf { it.isNotBlank() && it != release.tag }?.let { title ->
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            if (release.body.isNotBlank()) {
+                MarkdownContent(
+                    text = release.body,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                    compact = true
+                )
+            }
+        }
+    }
+}
+
+private fun releaseDateText(value: String?): String? = value?.let {
+    runCatching { java.time.OffsetDateTime.parse(it).toLocalDate().toString() }.getOrNull()
+}
+
+@Composable
+private fun StoreInstallBar(
+    item: PluginStoreItem,
+    installing: Boolean,
+    progress: Float?,
+    error: PluginStoreError?,
+    onInstall: () -> Unit,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = settingsPageBackground()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            if (installing) {
                 if (progress == null) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     Text(
@@ -498,58 +897,60 @@ internal fun PluginStoreDetailSection(
                     )
                 }
             }
-            TextButton(
-                onClick = viewModel::cancelInstall,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.plugins_store_download_cancel))
-            }
-        }
-        if (installError != null) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Spacing.md),
-                shape = RoundedCornerShape(Radius.mdLarge),
-                color = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer
-            ) {
+            if (error != null) {
                 Row(
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
-                    Icon(FeatherIcons.AlertCircle, contentDescription = null)
+                    Icon(
+                        imageVector = FeatherIcons.AlertCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Text(
-                        text = storeErrorMessage(installError),
+                        text = storeErrorMessage(error),
                         style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(
-                        onClick = {
-                            if (latest.official) viewModel.install(latest)
-                            else confirmingUnofficialInstall = true
-                        }
-                    ) {
+                    TextButton(onClick = onRetry) {
                         Text(stringResource(R.string.plugins_store_retry))
                     }
                 }
             }
+            Button(
+                onClick = onInstall,
+                enabled = item.compatible && !installing &&
+                    (item.installedVersion == null || item.updateAvailable),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(installButtonLabel(item = item, installing = installing))
+            }
+            if (installing) {
+                TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.plugins_store_download_cancel))
+                }
+            }
         }
     }
+}
 
-    if (confirmingUnofficialInstall) {
-        UnofficialPluginInstallSheet(
-            item = latest,
-            viewModel = viewModel,
-            refreshVersion = state.logoRefreshVersion,
-            onInstall = {
-                confirmingUnofficialInstall = false
-                viewModel.install(latest, confirmedUnofficial = true)
-            },
-            onDismiss = { confirmingUnofficialInstall = false }
-        )
-    }
+@Composable
+private fun installButtonLabel(item: PluginStoreItem, installing: Boolean): String = when {
+    installing -> stringResource(R.string.plugins_installing)
+    !item.compatible -> item.plugin.minAppVersion?.let { minimum ->
+        stringResource(R.string.plugins_store_requires_min_version, minimum)
+    } ?: stringResource(R.string.plugins_store_incompatible)
+    item.installedVersion != null && !item.updateAvailable -> stringResource(R.string.plugins_store_installed)
+    item.updateAvailable -> stringResource(R.string.plugins_store_update)
+    else -> stringResource(R.string.plugins_store_install)
+}
+
+private fun formatPluginCount(value: Long): String = when {
+    value >= 1_000_000L -> "%.1fM".format(value / 1_000_000.0)
+    value >= 1_000L -> "%.1fk".format(value / 1_000.0)
+    else -> value.toString()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -778,6 +1179,7 @@ private fun repositoryConfirmationValue(repository: String): String {
     return uri.path.trim('/').removeSuffix(".git")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StoreHeaderCard(
     item: PluginStoreItem,
@@ -787,7 +1189,7 @@ private fun StoreHeaderCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radius.lg),
         color = MaterialTheme.semanticColors.cardSurface
     ) {
         Row(
@@ -798,18 +1200,18 @@ private fun StoreHeaderCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(56.dp)
                     .background(
                         color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(Radius.lg)
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 StorePluginLogo(
                     url = item.plugin.logo,
                     viewModel = viewModel,
-                    iconSize = 26.dp,
-                    shape = RoundedCornerShape(12.dp),
+                    iconSize = 30.dp,
+                    shape = RoundedCornerShape(Radius.lg),
                     refreshVersion = refreshVersion
                 )
             }
@@ -837,7 +1239,9 @@ private fun StoreHeaderCard(
                     }
                 }
                 Text(
-                    text = item.plugin.author,
+                    text = listOf(item.plugin.author, pluginVersionText(item.plugin.version))
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -851,6 +1255,21 @@ private fun StoreHeaderCard(
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+                if (item.plugin.tags.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(Spacing.xs))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        item.plugin.tags.take(4).forEach { tag ->
+                            McpPill(
+                                text = pluginTagLabel(tag),
+                                textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                backgroundColor = MaterialTheme.semanticColors.capsuleSurface
+                            )
+                        }
+                    }
                 }
             }
         }

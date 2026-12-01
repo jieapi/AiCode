@@ -8,10 +8,12 @@ import com.aicode.feature.plugin.data.index.PluginIndexClient
 import com.aicode.feature.plugin.data.index.PluginIndexException
 import com.aicode.feature.plugin.data.index.PluginIndexPlugin
 import com.aicode.feature.plugin.data.index.PluginLogoCacheEntry
+import com.aicode.feature.plugin.data.index.PluginRepoStats
 import com.aicode.feature.plugin.data.index.PluginIndexSource
 import com.aicode.feature.plugin.data.index.PluginOfficialRepositories
 import com.aicode.feature.plugin.data.index.PluginIndexSourceRepository
 import com.aicode.feature.plugin.data.index.isPluginIndexCacheFresh
+import com.aicode.feature.plugin.data.index.isPluginRepoStatsCacheFresh
 import com.aicode.feature.plugin.domain.PluginError
 import com.aicode.feature.plugin.domain.PluginInstallOrigin
 import com.aicode.feature.plugin.domain.PluginManager
@@ -45,6 +47,12 @@ data class PluginStoreItem(
     val official: Boolean
 )
 
+/** 商店内同一插件 ID 可能来自不同索引源，安装状态按「来源 + 插件」隔离。 */
+internal fun PluginStoreItem.storeItemKey(): String = "${source.id}:${plugin.id}"
+
+internal fun PluginStoreItem.repoStatsKey(): String =
+    "${storeItemKey()}:${plugin.repository.lowercase()}"
+
 data class PluginStorePreview(
     val preview: PluginPreview,
     val origin: PluginInstallOrigin,
@@ -66,8 +74,16 @@ data class PluginStoreError(
     val code: PluginStoreErrorCode,
     val detail: String? = null,
     val pluginError: PluginError? = null,
-    /** 安装/下载错误所属的插件；索引错误为 null。 */
-    val pluginId: String? = null
+    /** 失败所属的商店条目（来源 + 插件）；索引错误为 null。 */
+    val itemKey: String? = null
+)
+
+/** 商店详情页的 GitHub 仓库信息加载态；按来源 + 插件隔离。 */
+data class PluginRepoStatsUiState(
+    val loading: Boolean = false,
+    val stats: PluginRepoStats? = null,
+    /** 非 GitHub 仓库或网络失败且没有可用缓存。 */
+    val failed: Boolean = false
 )
 
 data class PluginStoreUiState(
@@ -80,9 +96,11 @@ data class PluginStoreUiState(
     /** 每个已安装插件可用的最高版本更新条目；供已安装页展示「可更新」。 */
     val updatesByPluginId: Map<String, PluginStoreItem> = emptyMap(),
     val error: PluginStoreError? = null,
-    val installingPluginId: String? = null,
+    val installingItemKey: String? = null,
     val downloadProgress: Float? = null,
-    val preview: PluginStorePreview? = null
+    val preview: PluginStorePreview? = null,
+    /** 商店详情页的仓库指标；进入详情时按需拉取，避免列表预取耗尽 GitHub 匿名限额。 */
+    val repoStatsByItemKey: Map<String, PluginRepoStatsUiState> = emptyMap()
 )
 
 @HiltViewModel
@@ -150,6 +168,51 @@ class PluginStoreViewModel @Inject constructor(
 
     suspend fun readPluginLogoCache(url: String): PluginLogoCacheEntry? =
         client.readPluginLogoCache(url)
+
+    /**
+     * 进入商店详情页时拉取仓库星标、插件下载量与更新日志。
+     * 已有数据时默认复用；[forceRefresh] 用于「更新日志」加载失败后的重试。
+     */
+    fun loadRepoStats(item: PluginStoreItem, forceRefresh: Boolean = false) {
+        val key = item.repoStatsKey()
+        val current = _state.value.repoStatsByItemKey[key]
+        val previousStats = current?.stats
+        if (current?.loading == true) return
+        val fresh = previousStats != null &&
+            isPluginRepoStatsCacheFresh(previousStats.fetchedAt, System.currentTimeMillis())
+        if (!forceRefresh && fresh) return
+        _state.update { state ->
+            state.copy(
+                repoStatsByItemKey = state.repoStatsByItemKey + (
+                    key to (current ?: PluginRepoStatsUiState()).copy(
+                        loading = true,
+                        failed = false
+                    )
+                )
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val stats = try {
+                client.fetchRepoStats(item.plugin, forceRefresh)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            _state.update { state ->
+                val resolvedStats = stats ?: previousStats
+                state.copy(
+                    repoStatsByItemKey = state.repoStatsByItemKey + (
+                        key to PluginRepoStatsUiState(
+                            loading = false,
+                            stats = resolvedStats,
+                            failed = resolvedStats == null
+                        )
+                    )
+                )
+            }
+        }
+    }
 
     suspend fun refreshPluginLogo(url: String): PluginLogoCacheEntry? =
         client.refreshPluginLogo(url)
@@ -243,9 +306,9 @@ class PluginStoreViewModel @Inject constructor(
 
     fun install(item: PluginStoreItem, confirmedUnofficial: Boolean = false) {
         if (!item.compatible) return
-        if (_state.value.installingPluginId != null) return
+        if (_state.value.installingItemKey != null) return
         _state.update {
-            it.copy(installingPluginId = item.plugin.id, downloadProgress = null, error = null)
+            it.copy(installingItemKey = item.storeItemKey(), downloadProgress = null, error = null)
         }
         val job = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val currentJob = currentCoroutineContext()[Job]
@@ -254,7 +317,7 @@ class PluginStoreViewModel @Inject constructor(
                 val packageFile = client.download(asset) { downloadedBytes, totalBytes ->
                     val progress = (downloadedBytes.toFloat() / totalBytes.coerceAtLeast(1L)).coerceIn(0f, 1f)
                     _state.update { current ->
-                        if (current.installingPluginId == item.plugin.id) {
+                        if (current.installingItemKey == item.storeItemKey()) {
                             current.copy(downloadProgress = progress)
                         } else {
                             current
@@ -275,11 +338,11 @@ class PluginStoreViewModel @Inject constructor(
                             manager.discard(preview.token)
                             _state.update {
                                 it.copy(
-                                    installingPluginId = null,
+                                    installingItemKey = null,
                                     downloadProgress = null,
                                     error = PluginStoreError(
                                         code = PluginStoreErrorCode.PREVIEW_FAILED,
-                                        pluginId = item.plugin.id
+                                        itemKey = item.storeItemKey()
                                     )
                                 )
                             }
@@ -288,7 +351,7 @@ class PluginStoreViewModel @Inject constructor(
                         val official = item.official
                         _state.update {
                             it.copy(
-                                installingPluginId = null,
+                                installingItemKey = null,
                                 downloadProgress = null,
                                 preview = PluginStorePreview(
                                     preview = preview,
@@ -310,12 +373,12 @@ class PluginStoreViewModel @Inject constructor(
                     }
                     is PluginPreviewResult.Failed -> _state.update {
                         it.copy(
-                            installingPluginId = null,
+                            installingItemKey = null,
                             downloadProgress = null,
                             error = PluginStoreError(
                                 code = PluginStoreErrorCode.PREVIEW_FAILED,
                                 pluginError = result.errors.firstOrNull(),
-                                pluginId = item.plugin.id
+                                itemKey = item.storeItemKey()
                             )
                         )
                     }
@@ -326,12 +389,12 @@ class PluginStoreViewModel @Inject constructor(
                 FileLogger.w(TAG, "解析插件版本失败: ${item.plugin.id}", e)
                 _state.update {
                     it.copy(
-                        installingPluginId = null,
+                        installingItemKey = null,
                         downloadProgress = null,
                         error = PluginStoreError(
                             code = PluginStoreErrorCode.NO_COMPATIBLE_RELEASE,
                             detail = e.message,
-                            pluginId = item.plugin.id
+                            itemKey = item.storeItemKey()
                         )
                     )
                 }
@@ -339,12 +402,12 @@ class PluginStoreViewModel @Inject constructor(
                 FileLogger.w(TAG, "下载插件失败: ${item.plugin.id}", e)
                 _state.update {
                     it.copy(
-                        installingPluginId = null,
+                        installingItemKey = null,
                         downloadProgress = null,
                         error = PluginStoreError(
                             code = PluginStoreErrorCode.DOWNLOAD_FAILED,
                             detail = e.message,
-                            pluginId = item.plugin.id
+                            itemKey = item.storeItemKey()
                         )
                     )
                 }
@@ -357,13 +420,13 @@ class PluginStoreViewModel @Inject constructor(
     }
 
     fun cancelInstall() {
-        val pluginId = _state.value.installingPluginId ?: return
+        val itemKey = _state.value.installingItemKey ?: return
         val job = installJob ?: return
         installJob = null
         job.cancel()
         _state.update { current ->
-            if (current.installingPluginId == pluginId) {
-                current.copy(installingPluginId = null, downloadProgress = null, error = null)
+            if (current.installingItemKey == itemKey) {
+                current.copy(installingItemKey = null, downloadProgress = null, error = null)
             } else {
                 current
             }

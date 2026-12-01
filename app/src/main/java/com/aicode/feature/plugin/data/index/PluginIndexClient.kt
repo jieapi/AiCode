@@ -2,6 +2,7 @@ package com.aicode.feature.plugin.data.index
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import com.aicode.core.util.FileLogger
 import com.aicode.feature.plugin.data.PluginStoreSettingsRepository
 import com.aicode.feature.plugin.domain.SemVer
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -21,6 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.Serializable
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -43,14 +45,40 @@ data class PluginLogoCacheEntry(
     val lastModified: Long
 )
 
+/** 一条 Release 更新日志；[body] 是 Release 正文的 Markdown。 */
+data class PluginReleaseNote(
+    val tag: String,
+    val title: String?,
+    val publishedAt: String?,
+    val body: String,
+    val prerelease: Boolean
+)
+
+/**
+ * 商店详情页的 GitHub 仓库指标：[downloads] 是该插件最近 300 个 Release 中
+ * 所有版本 zip 资产的下载量之和，[releases] 是只包含该插件资产的 Release 更新日志（新到旧）。
+ */
+data class PluginRepoStats(
+    val stars: Int?,
+    val downloads: Long?,
+    val releases: List<PluginReleaseNote>,
+    val fetchedAt: Long,
+    /** 网络刷新失败时返回了过期缓存。 */
+    val stale: Boolean = false
+)
+
 internal const val PLUGIN_LOGO_CACHE_TTL_MS = 7L * 24 * 60 * 60 * 1000
 internal const val PLUGIN_INDEX_CACHE_TTL_MS = 60L * 60 * 1000
+internal const val PLUGIN_REPO_STATS_CACHE_TTL_MS = 60L * 60 * 1000
 
 internal fun isPluginIndexCacheFresh(lastFetchedAt: Long, now: Long): Boolean =
     lastFetchedAt > 0L && now - lastFetchedAt < PLUGIN_INDEX_CACHE_TTL_MS
 
 internal fun isPluginLogoCacheFresh(lastModified: Long, now: Long): Boolean =
     now - lastModified < PLUGIN_LOGO_CACHE_TTL_MS
+
+internal fun isPluginRepoStatsCacheFresh(fetchedAt: Long, now: Long): Boolean =
+    fetchedAt > 0L && now - fetchedAt < PLUGIN_REPO_STATS_CACHE_TTL_MS
 
 data class PluginReleaseAsset(
     val version: String,
@@ -88,6 +116,7 @@ class PluginIndexClient @Inject constructor(
     private val cacheRoot = File(context.filesDir, "plugin-index-cache")
     private val logoCacheRoot = File(context.cacheDir, "plugin-store-icons")
     private val logoRefreshLocks = ConcurrentHashMap<String, Mutex>()
+    private val repoStatsLocks = ConcurrentHashMap<String, Mutex>()
 
     private val hostAppVersion: SemVer? = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName?.let(SemVer::parse)
@@ -138,6 +167,47 @@ class PluginIndexClient @Inject constructor(
             }
         }
     }
+
+    /**
+     * 读取商店详情所需的仓库指标：星标数、该插件 zip 的累计下载量与 Release 更新日志。
+     * 缓存有效期内直接复用；刷新失败时回退到过期缓存，两者都没有则返回 null。
+     * 非 GitHub 仓库或网络不可用时返回 null，不影响详情页其余内容。
+     */
+    suspend fun fetchRepoStats(plugin: PluginIndexPlugin, forceRefresh: Boolean = false): PluginRepoStats? =
+        withContext(Dispatchers.IO) {
+            val repo = parseGitHubRepo(plugin.repository) ?: return@withContext null
+            val file = repoStatsCacheFile(plugin)
+            val lock = repoStatsLocks.computeIfAbsent(file.name) { Mutex() }
+            lock.withLock {
+                val cached = readRepoStatsCache(file)
+                if (!forceRefresh && cached != null &&
+                    isPluginRepoStatsCacheFresh(cached.fetchedAt, System.currentTimeMillis())
+                ) {
+                    return@withLock cached.toStats(stale = false)
+                }
+                try {
+                    val (owner, name) = repo
+                    val repoInfo = apiGet<GitHubRepo>("$GITHUB_API/repos/$owner/$name")
+                    val releases = fetchAllReleases(owner, name)
+                    val stats = RepoStatsCache(
+                        stars = repoInfo.stargazersCount,
+                        downloads = sumPluginDownloads(plugin.id, releases),
+                        releases = pluginReleaseNotes(plugin.id, releases),
+                        fetchedAt = System.currentTimeMillis()
+                    )
+                    // 缓存写失败不影响本次展示，下次仍会重新拉取。
+                    try {
+                        writeRepoStatsCache(file, stats)
+                    } catch (e: IOException) {
+                        FileLogger.w(TAG, "写入插件仓库缓存失败: ${plugin.id}", e)
+                    }
+                    stats.toStats(stale = false)
+                } catch (e: IOException) {
+                    FileLogger.w(TAG, "读取插件仓库信息失败: ${plugin.id}", e)
+                    cached?.toStats(stale = true)
+                }
+            }
+        }
 
     fun isCompatible(plugin: PluginIndexPlugin): Boolean {
         val minimum = plugin.minAppVersion?.let { SemVer.parse(it) ?: return false } ?: return true
@@ -219,11 +289,36 @@ class PluginIndexClient @Inject constructor(
 
     private fun assetName(id: String, version: String): String = "${id}_$version.zip"
 
-    private fun assetVersion(id: String, name: String): String? {
-        val prefix = "${id}_"
-        if (!name.startsWith(prefix) || !name.endsWith(".zip")) return null
-        val version = name.removePrefix(prefix).removeSuffix(".zip")
-        return version.takeIf { !it.startsWith("v") && SemVer.parse(it) != null }
+    private fun assetVersion(id: String, name: String): String? = pluginAssetVersion(id, name)
+
+    /** 按页拉取全部 Release；仓库通常只有一页，超过上限时只统计最近的一部分。 */
+    private suspend fun fetchAllReleases(owner: String, repo: String): List<GitHubRelease> {
+        val releases = mutableListOf<GitHubRelease>()
+        for (page in 1..MAX_RELEASE_PAGES) {
+            val batch = apiGet<List<GitHubRelease>>(
+                "$GITHUB_API/repos/$owner/$repo/releases?per_page=100&page=$page"
+            )
+            releases += batch
+            if (batch.size < 100) break
+        }
+        return releases
+    }
+
+    private fun repoStatsCacheFile(plugin: PluginIndexPlugin): File {
+        val key = sha256("${plugin.repository.lowercase()}#${plugin.id}".toByteArray())
+        return File(File(cacheRoot, "meta"), "$key.json")
+    }
+
+    private fun writeRepoStatsCache(file: File, stats: RepoStatsCache) {
+        file.parentFile?.mkdirs()
+        val temp = File(file.parentFile, "${file.name}.tmp")
+        temp.writeText(PluginIndexJson.encodeToString(stats))
+        temp.renameTo(file)
+    }
+
+    private fun readRepoStatsCache(file: File): RepoStatsCache? {
+        if (!file.isFile) return null
+        return runCatching { PluginIndexJson.decodeFromString<RepoStatsCache>(file.readText()) }.getOrNull()
     }
 
     private fun parseGitHubRepo(repository: String): Pair<String, String>? {
@@ -389,21 +484,63 @@ class PluginIndexClient @Inject constructor(
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     @Serializable
-    private data class GitHubRelease(
+    private data class GitHubRepo(
+        @SerialName("stargazers_count") val stargazersCount: Int? = null
+    )
+
+    @Serializable
+    internal data class GitHubRelease(
         @SerialName("tag_name") val tagName: String = "",
+        val name: String? = null,
+        val body: String? = null,
         val draft: Boolean = false,
         val prerelease: Boolean = false,
+        @SerialName("published_at") val publishedAt: String? = null,
         val assets: List<GitHubAsset> = emptyList()
     )
 
     @Serializable
-    private data class GitHubAsset(
+    internal data class GitHubAsset(
         val name: String,
         @SerialName("browser_download_url") val browserDownloadUrl: String,
-        val size: Long = 0
+        val size: Long = 0,
+        @SerialName("download_count") val downloadCount: Int = 0
     )
 
-    private companion object {
+    @Serializable
+    internal data class RepoStatsCache(
+        val stars: Int? = null,
+        val downloads: Long? = null,
+        val releases: List<ReleaseNoteCache> = emptyList(),
+        @SerialName("fetched_at") val fetchedAt: Long = 0
+    ) {
+        fun toStats(stale: Boolean): PluginRepoStats = PluginRepoStats(
+            stars = stars,
+            downloads = downloads,
+            releases = releases.map { it.toNote() },
+            fetchedAt = fetchedAt,
+            stale = stale
+        )
+    }
+
+    @Serializable
+    internal data class ReleaseNoteCache(
+        val tag: String = "",
+        val title: String? = null,
+        @SerialName("published_at") val publishedAt: String? = null,
+        val body: String = "",
+        val prerelease: Boolean = false
+    ) {
+        fun toNote(): PluginReleaseNote = PluginReleaseNote(
+            tag = tag,
+            title = title,
+            publishedAt = publishedAt,
+            body = body,
+            prerelease = prerelease
+        )
+    }
+
+    internal companion object {
         const val GITHUB_API = "https://api.github.com"
         val MIRRORED_HOSTS = setOf(
             "raw.githubusercontent.com",
@@ -411,9 +548,53 @@ class PluginIndexClient @Inject constructor(
             "objects.githubusercontent.com",
             "codeload.github.com"
         )
+        const val TAG = "PluginIndexClient"
         const val MAX_INDEX_BYTES = 2L * 1024 * 1024
         const val MAX_ARCHIVE_BYTES = 16L * 1024 * 1024
         const val MAX_LOGO_BYTES = 5L * 1024 * 1024
         const val MAX_LOGO_URL_LENGTH = 1024
+        const val MAX_RELEASE_PAGES = 3
+        const val MAX_CHANGELOG_RELEASES = 10
+        const val MAX_CHANGELOG_BODY_CHARS = 8_000
+
+        /** 判断资产名是否属于该插件的某个版本；格式固定为 `{id}_{version}.zip`。 */
+        internal fun pluginAssetVersion(id: String, name: String): String? {
+            val prefix = "${id}_"
+            if (!name.startsWith(prefix) || !name.endsWith(".zip")) return null
+            val version = name.removePrefix(prefix).removeSuffix(".zip")
+            return version.takeIf { !it.startsWith("v") && SemVer.parse(it) != null }
+        }
+
+        /** 累计该插件在已拉取 Release（最多 300 个）中的 zip 资产下载量；没有匹配资产返回 null。 */
+        internal fun sumPluginDownloads(id: String, releases: List<GitHubRelease>): Long? {
+            var matched = false
+            var total = 0L
+            releases.asSequence().filterNot { it.draft }.forEach { release ->
+                release.assets.forEach { asset ->
+                    if (pluginAssetVersion(id, asset.name) != null) {
+                        matched = true
+                        total += asset.downloadCount.coerceAtLeast(0)
+                    }
+                }
+            }
+            return if (matched) total else null
+        }
+
+        /** 只保留包含该插件资产的 Release，按接口返回的新到旧顺序截取更新日志。 */
+        internal fun pluginReleaseNotes(id: String, releases: List<GitHubRelease>): List<ReleaseNoteCache> =
+            releases.asSequence()
+                .filterNot { it.draft }
+                .filter { release -> release.assets.any { pluginAssetVersion(id, it.name) != null } }
+                .take(MAX_CHANGELOG_RELEASES)
+                .map { release ->
+                    ReleaseNoteCache(
+                        tag = release.tagName,
+                        title = release.name?.takeIf { it.isNotBlank() },
+                        publishedAt = release.publishedAt,
+                        body = release.body.orEmpty().take(MAX_CHANGELOG_BODY_CHARS),
+                        prerelease = release.prerelease
+                    )
+                }
+                .toList()
     }
 }

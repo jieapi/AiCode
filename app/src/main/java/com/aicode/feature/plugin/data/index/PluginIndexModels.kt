@@ -97,4 +97,7 @@ object PluginTags {
     const val OTHER = "other"
 
     val ALL = setOf(PROVIDER, TOOL, SKILL, AGENT, MCP, UI, INTEGRATION, OTHER)
+
+    /** 商店筛选栏的固定展示顺序。 */
+    val ORDER = listOf(PROVIDER, TOOL, SKILL, AGENT, MCP, UI, INTEGRATION, OTHER)
 }
