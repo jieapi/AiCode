@@ -45,6 +45,7 @@ import com.aicode.feature.plugin.runtime.PluginHookDispatcher
 import com.aicode.feature.plugin.runtime.PluginProviderRegistrar
 import com.aicode.feature.plugin.runtime.PluginProviderService
 import com.aicode.feature.plugin.runtime.PluginRuntimeManager
+import com.aicode.feature.plugin.runtime.PluginRuntimeStatus
 import com.aicode.feature.plugin.runtime.PluginShizukuRunner
 import com.aicode.feature.plugin.runtime.PluginTerminalRunner
 import com.aicode.feature.plugin.runtime.PluginTipManager
@@ -245,6 +246,11 @@ class PluginsViewModel @Inject constructor(
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
+    /** 插件运行时容器状态；null 表示尚未检测完成。 */
+    private val _runtimeStatus = MutableStateFlow<PluginRuntimeStatus?>(null)
+    val runtimeStatus: StateFlow<PluginRuntimeStatus?> = _runtimeStatus.asStateFlow()
+    private var runtimeStatusJob: Job? = null
+
     private var devWatcherJob: Job? = null
     private val devLastLoaded = mutableMapOf<String, Long>()
 
@@ -272,6 +278,7 @@ class PluginsViewModel @Inject constructor(
                 _downloadMirror.value = storeSettingsRepository.downloadMirror.first()
             }
         }
+        refreshRuntimeStatus()
     }
 
     fun import(uri: Uri) {
@@ -404,6 +411,16 @@ class PluginsViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             indexSourceRepository.setCustomSources(_indexSourceText.value.lines())
             storeSettingsRepository.setDownloadMirror(_downloadMirror.value)
+        }
+    }
+
+    /** 重新检测插件运行时容器状态；进入插件页、回到前台和下拉刷新时调用。 */
+    fun refreshRuntimeStatus() {
+        runtimeStatusJob?.cancel()
+        runtimeStatusJob = viewModelScope.launch(Dispatchers.IO) {
+            runCatching { pluginRuntimeManager.runtimeStatus() }
+                .onSuccess { _runtimeStatus.value = it }
+                .onFailure { FileLogger.w(TAG, "读取插件运行时状态失败", it) }
         }
     }
 

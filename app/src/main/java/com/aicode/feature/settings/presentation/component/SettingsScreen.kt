@@ -112,6 +112,7 @@ import com.aicode.feature.plugin.presentation.PluginStoreDetailSection
 import com.aicode.feature.plugin.presentation.PluginStoreItem
 import com.aicode.feature.plugin.presentation.PluginThemeTokens
 import com.aicode.feature.plugin.presentation.PluginPageHost
+import com.aicode.feature.plugin.presentation.PluginRuntimeStatusAction
 import com.aicode.feature.plugin.presentation.pluginPageIcon
 import com.aicode.feature.plugin.presentation.PluginWebBridgeInstaller
 import com.aicode.feature.plugin.presentation.PluginWebViewCache
@@ -452,6 +453,7 @@ fun SettingsScreen(
     val pluginDevRefreshing by pluginsViewModel.devRefreshing.collectAsStateWithLifecycle()
     val pluginIndexSourceText by pluginsViewModel.indexSourceText.collectAsStateWithLifecycle()
     val pluginDownloadMirror by pluginsViewModel.downloadMirror.collectAsStateWithLifecycle()
+    val pluginRuntimeStatus by pluginsViewModel.runtimeStatus.collectAsStateWithLifecycle()
     var selectedPluginId by remember { mutableStateOf<String?>(null) }
     var selectedStoreItem by remember { mutableStateOf<PluginStoreItem?>(null) }
     var selectedDevProject by remember { mutableStateOf<PluginDevProject?>(null) }
@@ -1088,6 +1090,10 @@ fun SettingsScreen(
                             }
                         }
                         SettingsSection.Plugins -> {
+                            PluginRuntimeStatusAction(
+                                status = pluginRuntimeStatus,
+                                onRefresh = pluginsViewModel::refreshRuntimeStatus
+                            )
                             IconButton(onClick = { showPluginSettingsSheet = true }) {
                                 Icon(
                                     FeatherIcons.Settings,
@@ -1684,7 +1690,11 @@ fun SettingsScreen(
                     devRootPath = pluginsViewModel.devRootPath,
                     refreshing = pluginsRefreshing,
                     devRefreshing = pluginDevRefreshing,
-                    onRefresh = pluginsViewModel::refresh,
+                    onRefresh = {
+                        pluginsViewModel.refresh()
+                        pluginsViewModel.refreshRuntimeStatus()
+                    },
+                    onRefreshRuntimeStatus = pluginsViewModel::refreshRuntimeStatus,
                     onRefreshDevProjects = pluginsViewModel::refreshDevProjects,
                     onOpenDevDetail = {
                         selectedDevProject = it

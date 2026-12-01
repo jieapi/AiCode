@@ -42,6 +42,13 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
+/** 插件运行时容器的环境状态：未安装、已安装但未初始化、已就绪。 */
+enum class PluginRuntimeStatus {
+    NOT_INSTALLED,
+    NOT_INITIALIZED,
+    READY
+}
+
 /**
  * 插件运行时的宿主门面：按插件版本管理容器内进程，把工具/hook 调用转成 JSON-RPC。
  *
@@ -453,6 +460,19 @@ class PluginRuntimeManager @Inject constructor(
             return
         }
         eventBus.publish(pluginId, params)
+    }
+
+    /**
+     * 当前插件运行时容器的环境状态。插件进程始终跑在本地容器，SSH 模式下也取默认本地容器，
+     * 因此这里按 [runtimeProfile] 判断，而不是跟随当前执行后端。
+     */
+    suspend fun runtimeStatus(): PluginRuntimeStatus {
+        val profile = runtimeProfile()
+        return when {
+            !installer.isInstalledFor(profile) -> PluginRuntimeStatus.NOT_INSTALLED
+            !engine.isProvisionedFor(profile) -> PluginRuntimeStatus.NOT_INITIALIZED
+            else -> PluginRuntimeStatus.READY
+        }
     }
 
     /** 本地模式跟随当前选中的容器；SSH 等远程模式下插件进程仍跑在手机端的默认容器，与 MCP stdio 一致。 */
