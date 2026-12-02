@@ -1,12 +1,15 @@
 package com.aicode.feature.agent.domain.workflow
 
 import android.os.SystemClock
+import com.aicode.feature.agent.data.remote.anthropic.AnthropicApi
+import com.aicode.feature.agent.data.remote.anthropic.AnthropicMessageRequest
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
 import com.aicode.feature.agent.domain.provider.AIStreamChunk
+import com.aicode.feature.agent.domain.provider.AnthropicAdapter
 import com.aicode.feature.agent.domain.provider.ProviderInstanceFactory
 import com.aicode.feature.agent.domain.provider.RetryErrorInfo
 import com.aicode.feature.agent.domain.provider.RetryErrorKind
@@ -28,12 +31,17 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import retrofit2.Call
+import retrofit2.Callback
+import retrofit2.Response
 
 class StatefulAgentWorkflowTest {
     private val tools = mockk<ToolRegistry>()
@@ -118,6 +126,55 @@ class StatefulAgentWorkflowTest {
             }
         }
         return events
+    }
+
+    @Test
+    fun anthropicChatUsesModelOutputLimitWithinRemainingContext() = runTest {
+        val modelId = "claude-sonnet-5-5"
+        val modelMetadata = ModelMetadata(id = modelId, contextTokens = 1_000_000, outputTokens = 128_000)
+        coEvery { defaultSettings.getDefaultModel() } returns modelId
+        coEvery { providers.getProviderById("provider") } returns AIProviderConfig(
+            id = "provider", name = "Provider", type = ProviderType.ANTHROPIC,
+            apiKey = "test-key", baseUrl = "", defaultModel = modelId, models = listOf(modelId)
+        )
+        coEvery { metadata.resolve("provider", ProviderType.ANTHROPIC, modelId) } returns modelMetadata
+        val api = mockk<AnthropicApi>()
+        val requests = mutableListOf<AnthropicMessageRequest>()
+        val call = mockk<Call<ResponseBody>>()
+        every { call.enqueue(any()) } answers {
+            val body = """
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"done"}}
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}
+                data: {"type":"message_stop"}
+            """.trimIndent().toResponseBody()
+            firstArg<Callback<ResponseBody>>().onResponse(call, Response.success(body))
+        }
+        every { api.streamMessage(any(), any(), any(), any(), capture(requests)) } returns call
+        val adapter = AnthropicAdapter(api).apply {
+            providerId = "provider"
+            apiKey = "test-key"
+            model = modelId
+            maxOutputTokens = modelMetadata.outputTokens
+        }
+        coEvery { factory.create(any(), any()) } returns adapter
+
+        val shortContext = context.copy(reasoningEffort = "high")
+        val longContext = shortContext.copy(
+            history = listOf(
+                AgentMessage.UserMessage(content = "earlier request"),
+                AgentMessage.AssistantMessage(content = "earlier reply", inputTokens = 970_000)
+            ),
+            lastInputTokens = 970_000
+        )
+        val shortEvents = collectEvents(shortContext)
+        val longEvents = collectEvents(longContext)
+        val longUsage = longEvents.filterIsInstance<AgentEvent.ContextUsage>().first()
+
+        assertEquals(listOf(128_000, 1_000_000 - longUsage.inputTokens), requests.map { it.max_tokens })
+        assertEquals(991_808, longUsage.inputBudget)
+        assertEquals(128_000, adapter.maxOutputTokens)
+        assertEquals("done", shortEvents.filterIsInstance<AgentEvent.AssistantText>().single().content)
+        assertEquals("done", longEvents.filterIsInstance<AgentEvent.AssistantText>().single().content)
     }
 
     @Test

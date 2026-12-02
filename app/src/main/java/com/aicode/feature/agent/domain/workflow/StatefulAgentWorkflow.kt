@@ -61,6 +61,7 @@ import com.aicode.feature.agent.domain.provider.wireSummary
 import com.aicode.feature.plugin.runtime.PluginProviderIds
 import com.aicode.feature.settings.domain.model.ProviderType
 import com.aicode.feature.settings.domain.model.ModelContextPolicy
+import com.aicode.feature.settings.domain.model.ModelMetadata
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
 import com.aicode.feature.workspace.domain.FileAccessProvider
 import kotlinx.coroutines.CancellationException
@@ -543,10 +544,6 @@ class StatefulAgentWorkflow @Inject constructor(
         }, aiProvider.model)
         // 思考能力随模型走：每次请求刷新，切模型后档位集合立即变化（resolver 用它判断能否关闭与降级目标）。
         aiProvider.reasoningCapability = metadata.toReasoningCapability()
-        val inputBudget = ModelContextPolicy.effectiveInputBudget(metadata)
-        if (aiProvider is AnthropicAdapter) {
-            aiProvider.maxOutputTokens = ModelContextPolicy.outputReserveTokens(metadata)
-        }
         val lastAssistantIndex = currentContext.history.indexOfLast { it is AgentMessage.AssistantMessage && it.inputTokens > 0 }
         var baselineEstimate = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             ContextTokenEstimator.estimate(systemPrompt,
@@ -582,7 +579,7 @@ class StatefulAgentWorkflow @Inject constructor(
                             tools = currentTools,
                             provider = aiProvider,
                             systemPrompt = systemPrompt,
-                            inputBudget = inputBudget,
+                            modelMetadata = metadata,
                             baselineEstimate = baselineEstimate,
                             baselineUsage = baselineUsage,
                             compactionAttemptFailed = compactionAttemptFailed,
@@ -742,7 +739,7 @@ class StatefulAgentWorkflow @Inject constructor(
         tools: List<AgentTool>,
         provider: AIProvider,
         systemPrompt: String,
-        inputBudget: Int,
+        modelMetadata: ModelMetadata,
         baselineEstimate: Int,
         baselineUsage: Int,
         compactionAttemptFailed: Boolean,
@@ -808,6 +805,7 @@ class StatefulAgentWorkflow @Inject constructor(
             currentBaselineEstimate,
             currentBaselineUsage
         )
+        val inputBudget = ModelContextPolicy.effectiveInputBudget(modelMetadata)
         sendEvent(AgentEvent.ContextUsage(predictedInput, inputBudget, true))
         if (predictedInput >= inputBudget) {
             return LlmCallResult(
@@ -847,13 +845,24 @@ class StatefulAgentWorkflow @Inject constructor(
         try {
             val supportsVision = activeModelSupportsVision(context)
             val messagesToSend = sanitizeImagesForModel(compactedMessages, supportsVision)
-            provider.completeStream(
-                systemPrompt = systemPrompt,
-                messages = messagesToSend,
-                tools = tools,
-                reasoningEffort = context.reasoningEffort,
-                fastMode = context.fastMode
-            ).collect { stream.onChunk(it) }
+            val modelOutputLimit = provider.maxOutputTokens
+            if (provider is AnthropicAdapter) {
+                // 部分 Messages 端点会在生成前校验输入与 max_tokens 的总和。
+                val contextWindow = modelMetadata.contextTokens.takeIf { it > 0 } ?: ModelContextPolicy.DEFAULT_CONTEXT_TOKENS
+                val outputLimit = modelOutputLimit?.takeIf { it > 0 } ?: ModelContextPolicy.outputReserveTokens(modelMetadata)
+                provider.maxOutputTokens = outputLimit.coerceAtMost(contextWindow - predictedInput)
+            }
+            try {
+                provider.completeStream(
+                    systemPrompt = systemPrompt,
+                    messages = messagesToSend,
+                    tools = tools,
+                    reasoningEffort = context.reasoningEffort,
+                    fastMode = context.fastMode
+                ).collect { stream.onChunk(it) }
+            } finally {
+                if (provider is AnthropicAdapter) provider.maxOutputTokens = modelOutputLimit
+            }
             callDurationMillis = stream.durationElapsed?.toInt()
                 ?: (SystemClock.elapsedRealtime() - callStartElapsed).toInt()
             stream.flush()
