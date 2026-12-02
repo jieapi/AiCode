@@ -5,13 +5,30 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.aicode.feature.agent.data.local.database.AgentDatabase
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
+import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicode.feature.agent.domain.model.AgentMessage
+import com.aicode.feature.agent.domain.model.CONTEXT_COMPACTION_MARKER
 import com.aicode.feature.agent.domain.model.id
+import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
+import com.aicode.feature.agent.domain.provider.AIProvider
+import com.aicode.feature.agent.domain.provider.AIResponse
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
+import com.aicode.feature.agent.domain.workflow.AgentEvent
+import com.aicode.feature.agent.domain.workflow.ContextCompactor
+import com.aicode.feature.agent.domain.workflow.TurnPersistence
+import com.aicode.feature.settings.data.remote.ModelMetadataService
+import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
+import com.aicode.feature.settings.domain.model.ModelMetadata
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -150,7 +167,114 @@ class AgentMessageDaoRewindTest {
         assertTrue(legacy.isCompacted)
     }
 
+    @Test
+    fun automaticRoomCompactionPersistsMarkerSummaryAndTailForNextTurn() = runTest {
+        val originalRows = seedCompactionHistory()
+        val persistence = MessagePersistenceUseCase(dao, db)
+        val original = persistence.buildHistory(SESSION, "pending")
+        assertEquals(originalRows.map { it.id }, original.map { it.id })
+        val sink = mockk<TurnPersistence>(relaxed = true)
+        val provider = summaryProvider()
+        val result = compactor(persistence).compactIfNeeded(original, provider, sessionId = SESSION, persistence = sink)
+
+        assertTrue(result.compacted)
+        val persisted = dao.getMessagesBySessionOnce(SESSION)
+        val marker = persisted.single { it.isCompactionMarker }
+        val summary = persisted.single { it.isContextSummary }
+        assertEquals(
+            originalRows.first().copy(isCompacted = true, compactedBySummaryId = summary.id),
+            persisted.single { it.id == "old" }
+        )
+        val replay = persistence.buildHistory(SESSION, "pending")
+        val summaryPair = listOf(
+            AgentMessage.UserMessage(id = marker.id, content = CONTEXT_COMPACTION_MARKER),
+            AgentMessage.AssistantMessage(id = summary.id, content = SUMMARY)
+        )
+        assertEquals(summaryPair + original.drop(1), replay)
+        assertEquals(result.messages, replay)
+        assertEquals(0, db.chatSessionDao().getById(SESSION)!!.lastInputTokens)
+        coVerify(atLeast = 1) { sink.recordLlmCall(match { it.kind == "compaction" && it.status == "success" }) }
+        coVerify(exactly = 0) { sink.publishTransientInstruction(any(), any()) }
+    }
+
+    @Test
+    fun automaticRoomCompactionReplacesOlderSummaryWithoutPersistedMarker() = runTest {
+        seedCompactionHistory()
+        dao.insert(message("legacy-summary", 50, role = "ASSISTANT", summary = true))
+        val persistence = MessagePersistenceUseCase(dao, db)
+        val original = persistence.buildHistory(SESSION, "pending")
+        val result = compactor(persistence).compactIfNeeded(original, summaryProvider(), sessionId = SESSION)
+
+        assertTrue(result.compacted)
+        val persisted = dao.getMessagesBySessionOnce(SESSION)
+        assertTrue(persisted.single { it.id == "legacy-summary" }.isCompacted)
+        assertEquals(result.messages, persistence.buildHistory(SESSION, "pending"))
+    }
+
+    @Test
+    fun automaticRoomCompactionKeepsHistoryWhenCandidateContentChangesDuringSummary() = runTest {
+        val originalRows = seedCompactionHistory()
+        val persistence = MessagePersistenceUseCase(dao, db)
+        val original = persistence.buildHistory(SESSION, "pending")
+        val editedTail = originalRows.last().copy(content = "updated request")
+        val sink = mockk<TurnPersistence>(relaxed = true)
+        val provider = summaryProvider()
+        coEvery { provider.complete(any(), any(), any(), any(), any()) } coAnswers {
+            dao.insert(editedTail)
+            AIResponse(SUMMARY, stopReason = "stop")
+        }
+        val events = mutableListOf<AgentEvent>()
+        val result = compactor(persistence).compactIfNeeded(
+            original, provider, sessionId = SESSION, onEvent = { events.add(it) }, persistence = sink
+        )
+
+        assertFalse(result.compacted)
+        assertSame(original, result.messages)
+        assertEquals("History changed while summarizing", events.filterIsInstance<AgentEvent.CompactionFailed>().single().reason)
+        assertEquals(originalRows.dropLast(1) + editedTail, dao.getMessagesBySessionOnce(SESSION))
+        val replay = MessagePersistenceUseCase(dao, db).buildHistory(SESSION, "pending")
+        assertEquals(
+            original.dropLast(1) + AgentMessage.UserMessage(id = editedTail.id, content = editedTail.content),
+            replay
+        )
+        assertEquals(LAST_INPUT_TOKENS, db.chatSessionDao().getById(SESSION)!!.lastInputTokens)
+        coVerify(exactly = 0) { sink.publishTransientInstruction(any(), any()) }
+    }
+
+    private suspend fun seedCompactionHistory(): List<AgentMessageEntity> {
+        db.chatSessionDao().upsert(
+            ChatSessionEntity(id = SESSION, title = "Session", createdAt = 1, updatedAt = 300, lastInputTokens = LAST_INPUT_TOKENS)
+        )
+        val rows = listOf(
+            message("old", 100).copy(content = "汉".repeat(10_400)),
+            message("tail-reply", 200, role = "ASSISTANT"),
+            message("tail-goal", 300)
+        )
+        dao.insertAll(rows)
+        return rows
+    }
+
+    private fun compactor(persistence: MessagePersistenceUseCase): ContextCompactor {
+        val metadata = mockk<ModelMetadataService>()
+        coEvery { metadata.resolve(any(), any(), any()) } returns ModelMetadata(id = "summary", contextTokens = 16_000)
+        val settings = mockk<GeneralSettingsRepository>()
+        coEvery { settings.compactionThresholdPercent() } returns 70
+        val prompts = mockk<SystemPromptProvider>()
+        every { prompts.resolvePrompt(any()) } returns "{{INSTRUCTION}}"
+        return ContextCompactor(dao, metadata, prompts, db.llmCallRecordDao(), settings, persistence)
+    }
+
+    private fun summaryProvider(): AIProvider = mockk<AIProvider>().also { provider ->
+        every { provider.providerId } returns "provider"
+        every { provider.model } returns "summary"
+        every { provider.maxOutputTokens } returns 8_000
+        every { provider.maxOutputTokens = any() } returns Unit
+        coEvery { provider.complete(any(), any(), any(), any(), any()) } returns AIResponse(SUMMARY, stopReason = "stop")
+    }
+
     private companion object {
         const val SESSION = "session"
+        const val SUMMARY = "Concise handoff"
+        const val LAST_INPUT_TOKENS = 10_400
     }
 }

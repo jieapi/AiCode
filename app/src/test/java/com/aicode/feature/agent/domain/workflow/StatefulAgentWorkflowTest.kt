@@ -5,6 +5,8 @@ import com.aicode.feature.agent.data.remote.anthropic.AnthropicApi
 import com.aicode.feature.agent.data.remote.anthropic.AnthropicMessageRequest
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentMessage
+import com.aicode.feature.agent.domain.model.CONTEXT_COMPACTION_MARKER
+import com.aicode.feature.agent.domain.model.id
 import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
@@ -13,6 +15,7 @@ import com.aicode.feature.agent.domain.provider.AnthropicAdapter
 import com.aicode.feature.agent.domain.provider.ProviderInstanceFactory
 import com.aicode.feature.agent.domain.provider.RetryErrorInfo
 import com.aicode.feature.agent.domain.provider.RetryErrorKind
+import com.aicode.feature.agent.domain.provider.StreamApiException
 import com.aicode.feature.agent.domain.tool.ToolCall
 import com.aicode.feature.agent.domain.tool.ToolRegistry
 import com.aicode.feature.settings.data.remote.ModelMetadataService
@@ -23,10 +26,12 @@ import com.aicode.feature.settings.domain.model.ModelMetadata
 import com.aicode.feature.settings.domain.model.ProviderType
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -286,6 +291,109 @@ class StatefulAgentWorkflowTest {
         assertEquals(4, stats.cacheCreationTokens)
         assertEquals(1, stats.retryCount)
     }
+
+    @Test
+    fun roomTurnPassesRoomIdToAutomaticCompactionBeforeSending() = runTest {
+        val sink = mockk<TurnPersistence>(relaxed = true)
+        val turn = compactionContext(SessionRef.Room("room-session"), sink, "汉".repeat(13_200))
+        coEvery { metadata.resolve(any(), any(), any()) } returns ModelMetadata(id = "model", contextTokens = 16_000)
+        coEvery {
+            compactor.compactIfNeeded(any(), any(), any(), false, any(), any(), any(), any(), any(), any())
+        } answers { compactedHistory(firstArg()) }
+        val requests = mutableListOf<List<AgentMessage>>()
+        every { provider.completeStream(any(), capture(requests), any(), any(), any()) } returns
+            flowOf(AIStreamChunk.Final(AIResponse("done")))
+
+        val events = collectEvents(turn)
+
+        coVerify(exactly = 1) {
+            compactor.compactIfNeeded(
+                match { it.map { message -> message.id } == listOf("old", "request") },
+                provider, "room-session", false, provider, "system", emptyList(),
+                match { it in 12_960 until 14_400 }, any(), sink
+            )
+        }
+        assertEquals(listOf("marker", "summary", "request"), requests.single().map { it.id })
+        assertEquals("done", events.filterIsInstance<AgentEvent.AssistantText>().single().content)
+    }
+
+    @Test
+    fun roomTurnPassesRoomIdToStopReasonOverflowRecovery() = runTest {
+        assertOverflowCompaction(
+            flowOf(AIStreamChunk.Final(AIResponse("", stopReason = "model_context_window_exceeded"))),
+            SessionRef.Room("room-session"), "room-session"
+        )
+    }
+
+    @Test
+    fun roomTurnPassesRoomIdToExceptionOverflowRecovery() = runTest {
+        assertOverflowCompaction(
+            flow { throw StreamApiException("context_window_exceeded", "Input too large") },
+            SessionRef.Room("room-session"), "room-session"
+        )
+    }
+
+    @Test
+    fun externalTurnPassesNullToAutomaticAndOverflowCompaction() = runTest {
+        assertOverflowCompaction(
+            flowOf(AIStreamChunk.Final(AIResponse("", stopReason = "model_context_window_exceeded"))),
+            SessionRef.External(owner = "plugin", opaqueId = "external-session"), null
+        )
+    }
+
+    private suspend fun assertOverflowCompaction(
+        firstReply: Flow<AIStreamChunk>,
+        sessionRef: SessionRef,
+        expectedRoomId: String?
+    ) {
+        val sink = mockk<TurnPersistence>(relaxed = true)
+        val runContext = compactionContext(sessionRef, sink, "earlier request")
+        coEvery {
+            compactor.compactIfNeeded(any(), any(), any(), true, any(), any(), any(), any(), any(), any())
+        } answers { compactedHistory(firstArg()) }
+        val requests = mutableListOf<List<AgentMessage>>()
+        every { provider.completeStream(any(), capture(requests), any(), any(), any()) } returnsMany listOf(
+            firstReply,
+            flowOf(AIStreamChunk.Final(AIResponse("done")))
+        )
+
+        val events = collectEvents(runContext)
+
+        coVerify(exactly = 2) {
+            compactor.compactIfNeeded(any(), provider, expectedRoomId, false, provider, "system", emptyList(), any(), any(), sink)
+        }
+        coVerify(exactly = 1) {
+            compactor.compactIfNeeded(
+                match { it.map { message -> message.id } == listOf("old", "request") },
+                provider, expectedRoomId, true, provider, "system", emptyList(), any(), any(), sink
+            )
+        }
+        assertEquals(
+            listOf(listOf("old", "request"), listOf("marker", "summary", "request")),
+            requests.map { request -> request.map { it.id } }
+        )
+        assertEquals("done", events.filterIsInstance<AgentEvent.AssistantText>().single().content)
+        assertTrue(events.none { it is AgentEvent.Failed })
+    }
+
+    private fun compactionContext(sessionRef: SessionRef, sink: TurnPersistence, oldContent: String) = context.copy(
+        sessionId = "request-scope",
+        history = listOf(AgentMessage.UserMessage(id = "old", content = oldContent)),
+        inputMessageId = "request",
+        turn = WorkflowTurnContext(
+            runId = "run", sessionRef = sessionRef, providerId = "provider", model = "model",
+            workflowState = null, permissionMode = context.mode, persistence = sink
+        )
+    )
+
+    private fun compactedHistory(messages: List<AgentMessage>) = CompactionResult(
+        listOf(
+            AgentMessage.UserMessage(id = "marker", content = CONTEXT_COMPACTION_MARKER),
+            AgentMessage.AssistantMessage(id = "summary", content = "Concise handoff"),
+            messages.last()
+        ),
+        compacted = true
+    )
 
     @Test
     fun retryAndKeySwitchKeepResponseIdWhileResettingAccumulatedContent() = runTest {

@@ -3,6 +3,7 @@ package com.aicode.feature.agent.domain.tool.browser
 import android.content.Context
 import com.aicode.R
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.model.AgentContext
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ParameterType
@@ -12,7 +13,9 @@ import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.workspace.domain.FileAccessProvider
 import android.util.Base64
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -38,7 +41,7 @@ class BrowserTool @Inject constructor(
 
     override val name = "browser"
     override val description = "控制内置浏览器执行自动化操作，支持多标签与后台运行。" +
-        "需查看页面视觉内容时显式调用 action=\"screenshot\"。"
+        "需查看页面视觉内容时显式调用 action=\"screenshot\"。切换工作区会关闭旧标签；请勿复用旧 tabId 或页面元素引用。"
     override val capabilities = setOf(ToolCapability.NETWORK_READ, ToolCapability.NETWORK_WRITE)
 
     private val actionEnum = listOf(
@@ -100,15 +103,20 @@ class BrowserTool @Inject constructor(
         else setOf(ToolCapability.NETWORK_READ, ToolCapability.NETWORK_WRITE)
     }
 
-    override suspend fun execute(args: Map<String, JsonElement>): ToolResult {
+    override suspend fun execute(args: Map<String, JsonElement>): ToolResult = staleWorkspace()
+
+    override suspend fun executeWithContext(args: Map<String, JsonElement>, context: AgentContext): ToolResult {
+        val token = context.browserWorkspaceToken ?: return staleWorkspace()
         val action = args["action"]?.jsonPrimitive?.contentOrNull?.trim()
             ?: return ToolResult.Error("缺少必需参数：action", "MISSING_ACTION")
         val tabId = args["tabId"]?.jsonPrimitive?.contentOrNull?.trim()
 
         return try {
-            browserManager.withAutomation {
-                executeAction(action, tabId, args)
+            browserManager.withAutomation(token) {
+                executeAction(action, tabId, args, token)
             }
+        } catch (_: StaleBrowserWorkspaceException) {
+            staleWorkspace()
         } catch (e: TimeoutCancellationException) {
             ToolResult.Error("操作超时：$action", "TIMEOUT")
         } catch (e: CancellationException) {
@@ -124,7 +132,17 @@ class BrowserTool @Inject constructor(
         }
     }
 
-    private suspend fun executeAction(action: String, tabId: String?, args: Map<String, JsonElement>): ToolResult {
+    private fun staleWorkspace() = ToolResult.Error(
+        appContext.getString(R.string.tool_browser_workspace_changed),
+        "BROWSER_WORKSPACE_CHANGED"
+    )
+
+    private suspend fun executeAction(
+        action: String,
+        tabId: String?,
+        args: Map<String, JsonElement>,
+        token: BrowserWorkspaceToken
+    ): ToolResult {
         return when (action) {
             "newTab" -> {
                 val url = args["url"]?.jsonPrimitive?.contentOrNull
@@ -165,18 +183,19 @@ class BrowserTool @Inject constructor(
 
             "listTabs" -> {
                 FileLogger.i(TAG, "listTabs")
+                val activeTabId = browserManager.getActiveTabId()
                 val tabs = browserManager.listTabs().map { tab ->
                     JsonObject(mapOf(
                         "id" to JsonPrimitive(tab.id),
                         "url" to JsonPrimitive(tab.url),
                         "title" to JsonPrimitive(tab.title),
                         "loading" to JsonPrimitive(tab.loading),
-                        "active" to JsonPrimitive(tab.id == browserManager.getActiveTabId())
+                        "active" to JsonPrimitive(tab.id == activeTabId)
                     ))
                 }
                 buildOk(action, mapOf(
                     "tabs" to JsonArray(tabs),
-                    "activeTabId" to JsonPrimitive(browserManager.getActiveTabId())
+                    "activeTabId" to JsonPrimitive(activeTabId)
                 ))
             }
 
@@ -276,8 +295,14 @@ class BrowserTool @Inject constructor(
                     val savePath = if (!customPath.isNullOrEmpty()) customPath else "$DEFAULT_SCREENSHOT_DIR/screenshot_${timestamp}_$resolvedTabId.jpg"
 
                     try {
-                        val bytes = Base64.decode(image.base64Data, Base64.DEFAULT)
-                        fileAccess.writeBytes(savePath, bytes, overwrite = true)
+                        withContext(Dispatchers.IO) {
+                            val bytes = Base64.decode(image.base64Data, Base64.DEFAULT)
+                            val destination = fileAccess.backendFor(savePath)
+                            browserManager.requireWorkspace(token)
+                            destination.writeBytes(savePath, bytes, overwrite = true)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         FileLogger.e(TAG, "保存截图到文件失败: $savePath", e)
                     }

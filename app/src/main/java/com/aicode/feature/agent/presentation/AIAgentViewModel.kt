@@ -1491,6 +1491,7 @@ class AIAgentViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val contextUsages: StateFlow<Map<String, AgentEvent.ContextUsage>> = agentRunManager.contextUsages
+    val rewindContextUsages = agentRunManager.rewindContextUsages
 
     val llmCallEvents: SharedFlow<LlmCallEvent> = agentRunManager.llmCallEvents
 
@@ -1967,6 +1968,7 @@ class AIAgentViewModel @Inject constructor(
             return
         }
         val sid = _currentSessionId.value ?: return
+        agentRunManager.clearContextUsage(sid)
         viewModelScope.launch {
             sessionUseCase.updateProviderModel(sid, providerId, model)
             agentRunManager.clearContextUsage(sid)
@@ -2288,6 +2290,8 @@ class AIAgentViewModel @Inject constructor(
             history = historySnapshot,
             providerId = session.providerId,
             model = session.model,
+            workspaceId = session.workspaceId,
+            backendId = session.backendId,
             onCommittedEvent = { event ->
                 if (_activeExternalSession.value?.id != session.id) return@launchExternalTurn
                 val appended = when (event) {
@@ -2436,32 +2440,23 @@ class AIAgentViewModel @Inject constructor(
         val sessionId = _currentSessionId.value ?: return@launch
         dismissRewindMenu()
 
-        // 1. 停止当前正在运行的 Agent 任务及后续排队，清空运行态
-        agentRunManager.suspendSessionForRewind(sessionId)
-        checkpointManager.setActiveCheckpointId(sessionId, null)
+        agentRunManager.withSessionRewind(sessionId) {
+            val target = agentMessageDao.getMessageById(messageId) ?: return@withSessionRewind
+            if (target.sessionId != sessionId || target.isCompactionMarker || target.isContextSummary) return@withSessionRewind
+            checkpointManager.setActiveCheckpointId(sessionId, null)
 
-        val checkpoint = checkpointDao.getCheckpointBySessionAndMessage(sessionId, messageId)
-        val targetMsgEntity = agentMessageDao.getMessageById(messageId) ?: return@launch
-        if (targetMsgEntity.isCompactionMarker || targetMsgEntity.isContextSummary) return@launch
-        val attachments = targetMsgEntity.toUIMessage().attachments
-
-        when (option) {
-            RewindOption.RESTORE_CODE_AND_CONVERSATION -> {
+            if (option != RewindOption.RESTORE_CONVERSATION) {
+                val checkpoint = checkpointDao.getCheckpointBySessionAndMessage(sessionId, messageId)
                 if (checkpoint != null) {
                     val result = checkpointManager.restoreCodeToCheckpoint(sessionId, checkpoint.id)
                     _rewindConflicts.value = result.skipped
                 }
-                messagePersistenceUseCase.rewindConversation(sessionId, targetMsgEntity.timestamp)
-                withContext(Dispatchers.Main) { onFillPrompt(targetMsgEntity.content, attachments) }
             }
-            RewindOption.RESTORE_CONVERSATION -> {
-                messagePersistenceUseCase.rewindConversation(sessionId, targetMsgEntity.timestamp)
-                withContext(Dispatchers.Main) { onFillPrompt(targetMsgEntity.content, attachments) }
-            }
-            RewindOption.RESTORE_CODE -> {
-                if (checkpoint != null) {
-                    val result = checkpointManager.restoreCodeToCheckpoint(sessionId, checkpoint.id)
-                    _rewindConflicts.value = result.skipped
+            if (option != RewindOption.RESTORE_CODE) {
+                messagePersistenceUseCase.rewindConversation(sessionId, target.timestamp)
+                agentRunManager.estimateRewoundContext(sessionId)
+                if (_currentSessionId.value == sessionId && _activeExternalSession.value == null) {
+                    onFillPrompt(target.content, target.toUIMessage().attachments)
                 }
             }
         }

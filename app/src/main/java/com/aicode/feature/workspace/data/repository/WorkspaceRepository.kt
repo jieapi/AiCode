@@ -16,6 +16,7 @@ import com.aicode.feature.agent.domain.container.RemoteConnectionConfig
 import com.aicode.feature.agent.domain.container.RemoteSshConnection
 import com.aicode.feature.agent.domain.container.WorkspaceDiscoveryMode
 import com.aicode.feature.agent.domain.session.SessionUseCase
+import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceToken
 import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
 import com.aicode.feature.credentials.domain.repository.CredentialRepository
 import com.aicode.feature.plugin.runtime.PluginExecutionBackendAdapter
@@ -29,6 +30,7 @@ import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -113,29 +116,45 @@ class WorkspaceRepository internal constructor(
     private class BackendOperation(
         val backend: ExecutionBackend,
         val instanceId: String,
-        val generation: Long
+        val backendGeneration: Long
     ) {
         val mutex = Mutex()
+        val initialization = Mutex()
         @Volatile
         var initialized = false
         @Volatile
         var initializedRemoteConfig: RemoteConnectionConfig? = null
     }
 
-    private val operationLock = Any()
-    private var nextGeneration = 0L
+    private val browserWorkspace = executionBackendRegistry.browserWorkspaceState
+    private val operationLock = browserWorkspace.lock
+    private val currentTransition = Mutex()
     @Volatile
-    private var currentOperation = activeBackend().let { BackendOperation(it, it.instanceId, 0L) }
+    private var currentOperation = synchronized(operationLock) {
+        activeBackend().let { BackendOperation(it, it.instanceId, browserWorkspace.backendGeneration) }
+    }
 
     private fun operation(): BackendOperation = currentOperation
+
+    internal val browserWorkspaceToken: StateFlow<BrowserWorkspaceToken?> get() = browserWorkspace.token
+
+    fun bindBrowserWorkspace(expectedRef: WorkspaceRef?): BrowserWorkspaceToken? = synchronized(operationLock) {
+        browserWorkspace.token.value?.takeIf { it.workspaceRef == expectedRef && _current.value?.ref == expectedRef }
+    }
+
+    internal suspend fun withCurrentWorkspace(expectedRef: WorkspaceRef?, action: suspend () -> Boolean): Boolean =
+        currentTransition.withLock {
+            if (_current.value?.ref != expectedRef) return@withLock false
+            action()
+        }
 
     fun isInitializedForActiveBackend(): Boolean = synchronized(operationLock) {
         isInitializedFor(currentOperation, activeBackend())
     }
 
     private fun isInitializedFor(operation: BackendOperation, backend: ExecutionBackend): Boolean =
-        operation.initialized && operation.backend.id == backend.id &&
-            operation.instanceId == backend.instanceId &&
+        operation.initialized && operation.backend === backend &&
+            operation.backendGeneration == browserWorkspace.backendGeneration &&
             (!isBuiltinRemoteSsh(backend) || operation.initializedRemoteConfig == remoteSshConnection.config)
 
     private suspend fun checkCurrent(operation: BackendOperation) {
@@ -144,11 +163,12 @@ class WorkspaceRepository internal constructor(
     }
 
     private fun requireCurrent(operation: BackendOperation) {
-        val backend = activeBackend()
-        if (currentOperation !== operation || operation.generation != currentOperation.generation ||
-            backend !== operation.backend || backend.instanceId != operation.instanceId
-        ) {
-            throw CancellationException("Workspace backend changed")
+        synchronized(operationLock) {
+            if (currentOperation !== operation || operation.backendGeneration != browserWorkspace.backendGeneration ||
+                activeBackend() !== operation.backend
+            ) {
+                throw CancellationException("Workspace backend changed")
+            }
         }
     }
 
@@ -261,6 +281,22 @@ class WorkspaceRepository internal constructor(
     }
 
     init {
+        val initialBackendGeneration = currentOperation.backendGeneration
+        scope.launch {
+            browserWorkspace.backendChanges.collectLatest { generation ->
+                try {
+                    if (generation != initialBackendGeneration) {
+                        initialize()
+                    } else if (browserWorkspace.token.value == null) {
+                        prepareBackend()
+                    }
+                } catch (e: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                } catch (e: Exception) {
+                    FileLogger.w(TAG, "Workspace backend initialization failed", e)
+                }
+            }
+        }
         scope.launch {
             pluginWorkspaceRegistry.workspacesByBackend
                 .drop(1)
@@ -276,26 +312,81 @@ class WorkspaceRepository internal constructor(
 
     /** 扫描并恢复上次选中的工作区；首次启动按后端发现模式决定是否创建默认工作区。应在 App/ViewModel 启动时调用一次。 */
     suspend fun initialize() = withContext(Dispatchers.IO) {
-        val operation = synchronized(operationLock) {
-            val backend = activeBackend()
-            if (isInitializedFor(currentOperation, backend)) return@withContext
-            BackendOperation(backend, backend.instanceId, ++nextGeneration).also {
-                currentOperation = it
-                _current.value = null
+        val operation = prepareBackend()
+        operation.initialization.withLock {
+            checkCurrent(operation)
+            val backend = operation.backend
+            if (synchronized(operationLock) { isInitializedFor(operation, backend) }) return@withLock
+            if (isBuiltinRemoteSsh(backend)) {
+                waitForConnection(operation)
+                if (!remoteSshConnection.isConnected() && _current.value?.instanceId == operation.instanceId) {
+                    return@withLock
+                }
+            }
+            refreshAndRestore(operation)
+            val target = current.value?.takeIf { it.instanceId == operation.instanceId }
+            val location = when {
+                isBuiltinLocal(backend) -> projectsRoot.absolutePath
+                isBuiltinRemoteSsh(backend) -> remoteSshConnection.config?.remoteWorkspacePath.orEmpty()
+                else -> backend.displayName
+            }
+            FileLogger.i(TAG, "工作区初始化完成，后端: ${backend.id}，当前: ${target?.name}，根目录: $location")
+        }
+    }
+
+    private suspend fun prepareBackend(): BackendOperation = currentTransition.withLock {
+        synchronized(operationLock) {
+            if (browserWorkspace.token.value != null) return@withLock prepareBackendLocked()
+        }
+        withContext(NonCancellable) {
+            browserWorkspace.drainAndClear()
+            synchronized(operationLock) { prepareBackendLocked() }
+        }
+    }
+
+    private fun prepareBackendLocked(): BackendOperation {
+        val backend = activeBackend()
+        val generation = browserWorkspace.backendGeneration
+        val changed = currentOperation.backendGeneration != generation
+        if (changed || currentOperation.backend !== backend) {
+            currentOperation = BackendOperation(backend, backend.instanceId, generation)
+            if (changed) {
+                publishCurrentLocked(null, browserReady = false)
                 _workspaces.value = emptyList()
                 _initError.value = null
             }
         }
-        val backend = operation.backend
-        if (isBuiltinRemoteSsh(backend)) waitForConnection(operation)
-        refreshAndRestore(operation)
-        val target = current.value?.takeIf { it.instanceId == operation.instanceId }
-        val location = when {
-            isBuiltinLocal(backend) -> projectsRoot.absolutePath
-            isBuiltinRemoteSsh(backend) -> remoteSshConnection.config?.remoteWorkspacePath.orEmpty()
-            else -> backend.displayName
+        return currentOperation
+    }
+
+    private suspend fun setCurrent(
+        operation: BackendOperation,
+        target: Workspace?,
+        beforePublish: suspend () -> Unit = {}
+    ) = currentTransition.withLock {
+        checkCurrent(operation)
+        val changed = synchronized(operationLock) {
+            requireCurrent(operation)
+            (_current.value?.ref != target?.ref).also { if (it) browserWorkspace.invalidate() }
         }
-        FileLogger.i(TAG, "工作区初始化完成，后端: ${backend.id}，当前: ${target?.name}，根目录: $location")
+        try {
+            if (changed) withContext(NonCancellable) { browserWorkspace.drainAndClear() }
+            checkCurrent(operation)
+            beforePublish()
+            publish(operation) { publishCurrentLocked(target) }
+        } catch (e: CancellationException) {
+            synchronized(operationLock) {
+                if (changed && operation.backendGeneration == browserWorkspace.backendGeneration) {
+                    browserWorkspace.activate(_current.value?.ref)
+                }
+            }
+            throw e
+        }
+    }
+
+    private fun publishCurrentLocked(target: Workspace?, browserReady: Boolean = true) {
+        if (browserReady) browserWorkspace.activate(target?.ref)
+        _current.value = target
     }
 
     private suspend fun refreshAndRestore(operation: BackendOperation) {
@@ -348,8 +439,7 @@ class WorkspaceRepository internal constructor(
 
     private suspend fun restoreAndActivate(operation: BackendOperation) {
         val target = restoreTargetWorkspace(operation)
-        onWorkspaceActivated(operation, target)
-        publish(operation) { _current.value = target }
+        setCurrent(operation, target) { onWorkspaceActivated(operation, target) }
     }
 
     private suspend fun restoreTargetWorkspace(operation: BackendOperation): Workspace? {
@@ -444,7 +534,9 @@ class WorkspaceRepository internal constructor(
         val operation = operation()
         if (isBuiltinRemoteSsh(operation.backend) && !remoteSshConnection.isConnected()) return@withContext
         val initialized = operation.mutex.withLock { operation.initialized }
-        if (initialized) {
+        if (!initialized && _current.value?.instanceId == operation.instanceId) {
+            initialize()
+        } else if (initialized) {
             refreshAndRestore(operation)
             if (isBuiltinRemoteSsh(operation.backend)) {
                 operation.mutex.withLock {
@@ -547,35 +639,32 @@ class WorkspaceRepository internal constructor(
         val current = _current.value?.takeIf { it.instanceId == operation.instanceId } ?: return
         val matched = _workspaces.value.firstOrNull { it.ref == current.ref }
         if (matched != null && matched.available) {
-            if (matched != current) publish(operation) { _current.value = matched }
-            if (isBuiltinRemoteSsh(backend)) {
-                // SSH 重连会清掉本地的注入状态；即使工作区仍可用，也必须重新上传配置并恢复环境注入。
-                onWorkspaceActivated(operation, matched)
+            setCurrent(operation, matched) {
+                if (isBuiltinRemoteSsh(backend)) {
+                    // SSH 重连会清掉本地的注入状态；即使工作区仍可用，也必须重新上传配置并恢复环境注入。
+                    onWorkspaceActivated(operation, matched)
+                }
             }
             return
         }
-        var fallback = _workspaces.value.firstOrNull { it.available }
-        if (fallback == null && isBuiltinLocal(backend)) {
-            fallback = createLocalFallbackWorkspaceLocked(operation)
-        }
-        publish(operation) { _current.value = fallback }
-        context.workspaceDataStore.edit { prefs ->
-            checkCurrent(operation)
-            val key = currentWorkspaceKey(operation)
-            if (fallback != null) {
-                prefs[key] = fallback.id
-            } else {
-                prefs.remove(key)
+        val fallback = _workspaces.value.firstOrNull { it.available }
+            ?: if (isBuiltinLocal(backend)) createLocalFallbackWorkspaceLocked(operation) else null
+        setCurrent(operation, fallback) {
+            context.workspaceDataStore.edit { prefs ->
+                checkCurrent(operation)
+                val key = currentWorkspaceKey(operation)
+                if (fallback != null) {
+                    prefs[key] = fallback.id
+                } else {
+                    prefs.remove(key)
+                }
             }
+            onWorkspaceActivated(operation, fallback)
         }
-        checkCurrent(operation)
         if (fallback != null && fallback.ref != current.ref) {
             publish(operation) {
                 _initError.value = context.getString(R.string.workspace_unavailable_fallback, current.name, fallback.name)
             }
-        }
-        if (fallback != null) {
-            onWorkspaceActivated(operation, fallback)
         }
         FileLogger.w(TAG, "当前工作区不可用，回退: ${current.name} -> ${fallback?.name}")
     }
@@ -671,12 +760,13 @@ class WorkspaceRepository internal constructor(
             operation.mutex.withLock {
                 checkCurrent(operation)
                 val target = _workspaces.value.firstOrNull { it.ref == ref && it.available } ?: return@withLock
-                onWorkspaceActivated(operation, target)
-                context.workspaceDataStore.edit {
-                    checkCurrent(operation)
-                    it[currentWorkspaceKey(operation)] = target.id
+                setCurrent(operation, target) {
+                    onWorkspaceActivated(operation, target)
+                    context.workspaceDataStore.edit {
+                        checkCurrent(operation)
+                        it[currentWorkspaceKey(operation)] = target.id
+                    }
                 }
-                publish(operation) { _current.value = target }
                 FileLogger.i(TAG, "切换工作区: ${target.name} (${target.id})")
             }
         }

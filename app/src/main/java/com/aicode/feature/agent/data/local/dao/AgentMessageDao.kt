@@ -58,8 +58,11 @@ interface AgentMessageDao {
     @Query("DELETE FROM agent_messages WHERE sessionId = :sessionId")
     suspend fun deleteBySession(sessionId: String)
 
-    @Query("UPDATE agent_messages SET isCompacted = 1, compactedBySummaryId = :summaryId WHERE sessionId = :sessionId AND id IN (:headIds) AND isContextExcluded = 0")
-    suspend fun markMessagesCompactedByIds(sessionId: String, headIds: List<String>, summaryId: String)
+    @Query("SELECT * FROM agent_messages WHERE sessionId = :sessionId AND isCompacted = 0 AND isContextExcluded = 0 ORDER BY timestamp ASC, id ASC")
+    suspend fun getCompactionCandidates(sessionId: String): List<AgentMessageEntity>
+
+    @Query("UPDATE agent_messages SET isCompacted = 1, compactedBySummaryId = :summaryId WHERE sessionId = :sessionId AND id IN (:headIds) AND isCompacted = 0 AND isContextExcluded = 0")
+    suspend fun markMessagesCompactedByIds(sessionId: String, headIds: List<String>, summaryId: String): Int
 
     @Query("UPDATE chat_sessions SET lastInputTokens = 0 WHERE id = :sessionId")
     suspend fun resetLastInputTokens(sessionId: String)
@@ -69,10 +72,12 @@ interface AgentMessageDao {
         sessionId: String,
         headIds: List<String>,
         messages: List<AgentMessageEntity>,
-        summaryId: String
+        summaryId: String,
+        expectedHistory: List<AgentMessageEntity>
     ) {
-        headIds.chunked(900).forEach { ids ->
-            markMessagesCompactedByIds(sessionId, ids, summaryId)
+        check(getCompactionCandidates(sessionId) == expectedHistory) { "History changed while summarizing" }
+        for (ids in headIds.chunked(900)) {
+            check(markMessagesCompactedByIds(sessionId, ids, summaryId) == ids.size) { "Compaction candidates changed" }
         }
         insertAll(messages)
         resetLastInputTokens(sessionId)

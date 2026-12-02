@@ -1,5 +1,6 @@
 package com.aicode.feature.agent.domain.container
 
+import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceState
 import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionProvider
@@ -155,9 +156,10 @@ class BuiltinRemoteSshBackend @Inject constructor(
 @Singleton
 class ExecutionBackendRegistry @Inject constructor(
     private val localProotBackend: BuiltinLocalProotBackend,
-    private val remoteSshBackend: BuiltinRemoteSshBackend
+    private val remoteSshBackend: BuiltinRemoteSshBackend,
+    internal val browserWorkspaceState: BrowserWorkspaceState = BrowserWorkspaceState()
 ) {
-    private val lock = Any()
+    private val lock = browserWorkspaceState.lock
     private val builtinRevisions = mutableMapOf<String, Long>()
     private val registered = LinkedHashMap<String, ExecutionBackend>().apply {
         put(localProotBackend.id, localProotBackend)
@@ -180,15 +182,8 @@ class ExecutionBackendRegistry @Inject constructor(
      */
     fun setActiveBackend(id: String): Boolean = synchronized(lock) {
         val target = registered[id]
-        if (target != null) {
-            _activeBackendId.value = target.id
-            _activeBackend.value = target
-            true
-        } else {
-            _activeBackendId.value = BUILTIN_LOCAL_PROOT_ID
-            _activeBackend.value = localProotBackend
-            false
-        }
+        setActiveLocked(target ?: localProotBackend)
+        target != null
     }
 
     fun updateBuiltinInstance(backendId: String, identity: String) = synchronized(lock) {
@@ -280,11 +275,20 @@ class ExecutionBackendRegistry @Inject constructor(
 
     private fun publishLocked() {
         _backends.value = registered.values.toList()
-        val currentId = _activeBackendId.value
-        val active = registered[currentId] ?: localProotBackend.also {
-            _activeBackendId.value = it.id
+        setActiveLocked(registered[_activeBackendId.value] ?: localProotBackend)
+    }
+
+    private fun setActiveLocked(target: ExecutionBackend) {
+        if (_activeBackend.value.instanceId != target.instanceId || _activeBackend.value.id != target.id) {
+            browserWorkspaceState.changeBackend { publishActiveLocked(target) }
+        } else {
+            publishActiveLocked(target)
         }
-        _activeBackend.value = active
+    }
+
+    private fun publishActiveLocked(target: ExecutionBackend) {
+        _activeBackendId.value = target.id
+        _activeBackend.value = target
     }
 
     companion object {

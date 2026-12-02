@@ -14,6 +14,7 @@ import com.aicode.feature.agent.domain.tool.ToolPermissionManager
 import com.aicode.feature.agent.domain.tool.ToolPermissionPolicy
 import com.aicode.feature.agent.domain.tool.ToolRegistry
 import com.aicode.feature.agent.domain.tool.ToolResult
+import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceToken
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginManager
@@ -100,8 +101,8 @@ class PluginToolService @Inject constructor(
         val sessionId = resolveSessionId(pluginId, params)
         val timeoutMs = readTimeoutMs(params)
 
-        val context = buildContext(params, sessionId)
-        val guard = ExecutionGuard(pluginId, context.projectRoot)
+        val context = buildContext(params, sessionId, bindBrowser = name == "browser")
+        val guard = ExecutionGuard(pluginId, context.projectRoot, context.browserWorkspaceToken)
         return guard.run {
             val project = policyEngine.captureProject(context.projectRoot)
             guard.check()
@@ -217,7 +218,8 @@ class PluginToolService @Inject constructor(
 
     private inner class ExecutionGuard(
         private val pluginId: String,
-        private val workspacePath: String
+        private val workspacePath: String,
+        private val browserToken: BrowserWorkspaceToken?
     ) {
         private val backend = executionModeHolder.currentBackend()
         private val backendId = backend.id
@@ -234,6 +236,7 @@ class PluginToolService @Inject constructor(
             val error = when {
                 !pluginActive -> PluginHostException("PLUGIN_INACTIVE", "plugin is not active: $pluginId")
                 currentWorkspacePath != workspacePath ||
+                    (browserToken != null && workspaceRepository.browserWorkspaceToken.value !== browserToken) ||
                     currentBackend.id != backendId ||
                     currentBackend.environmentCacheKey() != environmentKey ->
                     PluginHostException("STALE_CONTEXT", "tool execution context has changed")
@@ -262,6 +265,9 @@ class PluginToolService @Inject constructor(
                     }
                 },
                 launch(Dispatchers.Unconfined) { remoteSshConnection.connectionState.collect { refresh() } },
+                browserToken?.let {
+                    launch(Dispatchers.Unconfined) { workspaceRepository.browserWorkspaceToken.collect { refresh() } }
+                },
                 // config 只有同步快照，没有专门的身份流；连接状态之外补充有界检查。
                 launch {
                     while (isActive) {
@@ -269,7 +275,7 @@ class PluginToolService @Inject constructor(
                         delay(CONTEXT_CHECK_INTERVAL_MS)
                     }
                 }
-            )
+            ).filterNotNull()
             val execution = async {
                 check()
                 block()
@@ -324,19 +330,26 @@ class PluginToolService @Inject constructor(
         return value.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS)
     }
 
-    private fun buildContext(params: JsonObject, sessionId: String): AgentContext {
+    private fun buildContext(params: JsonObject, sessionId: String, bindBrowser: Boolean): AgentContext {
         val raw = params["context"]
         val context = when {
             raw == null || raw is JsonNull -> null
             else -> raw as? JsonObject ?: throw paramInvalid("context must be an object")
         }
+        val workspace = workspaceRepository.current.value?.takeIf { it.path.isNotBlank() }
+            ?: throw PluginHostException("WORKSPACE_UNAVAILABLE", "no active workspace")
+        val browserToken = if (bindBrowser) {
+            workspaceRepository.bindBrowserWorkspace(workspace.ref)
+                ?: throw PluginHostException("STALE_CONTEXT", "browser workspace is changing")
+        } else null
         return AgentContext(
             currentFile = context?.let { optionalString(it, "path") },
             selectedCode = context?.let { optionalString(it, "selection") },
-            projectRoot = requireWorkspace(),
+            projectRoot = workspace.path,
             language = context?.let { optionalString(it, "language") },
             sessionId = sessionId,
-            mode = AgentMode.BUILD
+            mode = AgentMode.BUILD,
+            browserWorkspaceToken = browserToken
         )
     }
 
@@ -416,14 +429,6 @@ class PluginToolService @Inject constructor(
         pluginManager.ensureLoaded()
         pluginManager.plugins.value.firstOrNull { it.id == pluginId && it.isActive }
             ?: throw PluginHostException("PLUGIN_INACTIVE", "plugin is not active: $pluginId")
-    }
-
-    private fun requireWorkspace(): String {
-        val current = workspaceRepository.current.value
-        if (current == null || current.path.isBlank()) {
-            throw PluginHostException("WORKSPACE_UNAVAILABLE", "no active workspace")
-        }
-        return current.path
     }
 
     private fun optionalString(params: JsonObject, key: String): String? {

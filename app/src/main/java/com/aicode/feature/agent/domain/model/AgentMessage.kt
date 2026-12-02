@@ -3,6 +3,7 @@ package com.aicode.feature.agent.domain.model
 import kotlinx.serialization.Serializable
 import com.aicode.feature.agent.domain.subagent.AgentDefinition
 import com.aicode.feature.agent.domain.tool.ToolCall
+import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceToken
 import com.aicode.feature.agent.domain.workflow.WorkflowTurnContext
 
 @Serializable
@@ -89,7 +90,8 @@ data class AgentContext(
      * 系统提示词与工具集都按其配置组装（见 [com.aicode.feature.agent.domain.prompt.SystemPromptProvider]）。
      */
     val agentDefinition: AgentDefinition? = null,
-    val turn: WorkflowTurnContext? = null
+    val turn: WorkflowTurnContext? = null,
+    val browserWorkspaceToken: BrowserWorkspaceToken? = null
 ) {
     /**
      * 工具授权判定用的有效模式：goal 自主循环激活期间按 AUTO 放行（保留灾难性安全防护），

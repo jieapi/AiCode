@@ -236,7 +236,10 @@ class StatefulAgentWorkflow @Inject constructor(
         return createStandaloneProvider(config, sessionId)
     }
 
-    private suspend fun getEffectiveProvider(context: AgentContext): AIProvider {
+    private suspend fun getEffectiveProvider(context: AgentContext): AIProvider =
+        createStandaloneProvider(resolveProviderConfig(context), context.sessionId)
+
+    private suspend fun resolveProviderConfig(context: AgentContext): AIProviderConfig {
         val turn = context.turn
         val config = if (turn?.providerId.isNullOrBlank()) {
             resolveProviderConfig(context.sessionId)
@@ -246,7 +249,16 @@ class StatefulAgentWorkflow @Inject constructor(
                 ?.copy(selectedModel = turn.model?.takeIf { it.isNotBlank() } ?: selected.effectiveModel)
         } ?: throw IllegalStateException("尚未配置 AI 供应商，请到设置中添加并选择一个")
         if (config.effectiveModel.isBlank()) throw IllegalStateException("「${config.name}」未选择模型")
-        return createStandaloneProvider(config, context.sessionId)
+        return config
+    }
+
+    override suspend fun estimateContextUsage(context: AgentContext, tools: List<AgentTool>): ContextUsageEstimate {
+        val config = resolveProviderConfig(context)
+        val metadata = modelMetadataService.resolve(config.id, config.type, config.effectiveModel)
+        val systemPrompt = runInterruptible(Dispatchers.IO) { promptProvider.build(context) }
+        val tokens = withContext(Dispatchers.Default) { ContextTokenEstimator.estimate(systemPrompt, context.history, tools) }
+        val usage = AgentEvent.ContextUsage(tokens, ModelContextPolicy.effectiveInputBudget(metadata), estimated = true)
+        return ContextUsageEstimate(config.id, config.effectiveModel, usage)
     }
 
     /**
@@ -751,6 +763,10 @@ class StatefulAgentWorkflow @Inject constructor(
         sendEvent: suspend (AgentEvent) -> Unit
     ): LlmCallResult {
         val compactionProvider = resolveCompactionFallbackProvider(context.sessionId) ?: provider
+        val roomSessionId = when (val turn = context.turn) {
+            null -> context.sessionId
+            else -> (turn.sessionRef as? SessionRef.Room)?.opaqueId
+        }
         var currentState = state
         var currentBaselineEstimate = baselineEstimate
         var currentBaselineUsage = baselineUsage
@@ -770,7 +786,7 @@ class StatefulAgentWorkflow @Inject constructor(
             val compaction = contextCompactor.compactIfNeeded(
                 currentState.messages,
                 compactionProvider,
-                context.sessionId.takeIf { context.turn == null },
+                roomSessionId,
                 windowProvider = provider,
                 systemPrompt = systemPrompt,
                 tools = tools,
@@ -880,7 +896,7 @@ class StatefulAgentWorkflow @Inject constructor(
                 val recovery = contextCompactor.compactIfNeeded(
                     currentState.messages,
                     compactionProvider,
-                    context.sessionId.takeIf { context.turn == null },
+                    roomSessionId,
                     force = true,
                     windowProvider = provider,
                     systemPrompt = systemPrompt,
@@ -961,7 +977,7 @@ class StatefulAgentWorkflow @Inject constructor(
                 val recovery = contextCompactor.compactIfNeeded(
                     currentState.messages,
                     compactionProvider,
-                    context.sessionId.takeIf { context.turn == null },
+                    roomSessionId,
                     force = true,
                     windowProvider = provider,
                     systemPrompt = systemPrompt,

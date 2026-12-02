@@ -65,10 +65,12 @@
     <string name="tool_browser_screenshot_failed">暂时无法截图。可稍后重试，或用 getText/getHtml 读取页面内容。</string>
     <string name="tool_browser_condition_met">条件已满足。</string>
     <string name="tool_browser_wait_timeout">等待超时，条件尚未满足。</string>
+    <string name="tool_browser_workspace_changed">浏览器工作区已切换或不可用，请在当前工作区重新发起请求。</string>
     <string name="tool_output_saved_hint">完整内容已保存到 %1$s，可用 readFile 分段读取。</string>
     <string name="tool_output_unsaved_hint">完整内容保存失败；当前仅保留开头和结尾，可缩小输出范围后重试。</string>
     <string name="tool_output_omitted">\n\n[已省略中间 %1$d 个字符。%2$s]\n\n</string>
     <string name="chat_context_usage_estimated">预计占可用输入预算 %1$d%%</string>
+    <string name="chat_context_usage_calculating">正在估算上下文用量</string>
     <string name="agent_input_budget_exceeded">上下文超过当前模型的可用输入预算，请缩短输入或减少工具定义。</string>
 
     <!-- 设置页菜单标题 -->
