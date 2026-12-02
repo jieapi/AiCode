@@ -15,6 +15,7 @@ import com.aicode.feature.agent.domain.command.InitCommandHandler
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry
 import com.aicode.feature.agent.domain.command.UsageCommandHandler
 import com.aicode.feature.agent.domain.container.LinuxContainerEngine
+import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.GoalStatus
 import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
@@ -34,6 +35,7 @@ import com.aicode.feature.agent.domain.tool.question.AskUserQuestionManager
 import com.aicode.feature.agent.domain.workflow.AgentEvent
 import com.aicode.feature.agent.domain.workflow.AgentWorkflow
 import com.aicode.feature.agent.domain.workflow.AgentWorkflowRegistry
+import com.aicode.feature.agent.domain.workflow.ContextUsageEstimate
 import com.aicode.feature.agent.domain.workflow.WorkflowDescriptor
 import com.aicode.feature.agent.presentation.MessageRole
 import com.aicode.feature.agent.presentation.notification.AgentApprovalNotificationManager
@@ -53,6 +55,12 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -61,6 +69,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -191,8 +201,97 @@ class AgentRunManagerSlashCommandTest {
             agentNotificationCenter = agentNotificationCenter,
             agentDefinitionRepository = agentDefinitionRepository,
             pluginObservations = mockk(relaxed = true),
+            workspaceRepository = mockk {
+                every { current } returns MutableStateFlow(null)
+                every { bindBrowserWorkspace(null) } returns null
+                coEvery { withCurrentWorkspace(null, any()) } coAnswers {
+                    secondArg<suspend () -> Boolean>().invoke()
+                }
+            },
             context = context
         )
+    }
+
+    @Test
+    fun rewindWaitsForCompactionToExitAndBlocksNewRunUntilCommit() = runBlocking {
+        withTimeout(5_000) {
+            val started = CompletableDeferred<Unit>()
+            val cancelling = CompletableDeferred<Unit>()
+            val finishCancellation = CompletableDeferred<Unit>()
+            val committing = CompletableDeferred<Unit>()
+            val commitGate = CompletableDeferred<Unit>()
+            coEvery {
+                agentWorkflow.compactSession(any<com.aicode.feature.agent.domain.model.AgentContext>(), any())
+            } coAnswers {
+                started.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) {
+                        cancelling.complete(Unit)
+                        finishCancellation.await()
+                    }
+                }
+            }
+            val command = checkNotNull(manager.executeAgentRequestStream(
+                "/compress", projectRoot = workspace, targetSessionId = sessionId
+            ))
+            started.await()
+            val rewind = async {
+                manager.withSessionRewind(sessionId) {
+                    committing.complete(Unit)
+                    commitGate.await()
+                }
+            }
+            try {
+                cancelling.await()
+                assertFalse(committing.isCompleted)
+                assertNull(manager.executeAgentRequestStream("too early", targetSessionId = sessionId))
+                finishCancellation.complete(Unit)
+                committing.await()
+                assertTrue(command.isCompleted)
+                assertNull(manager.executeAgentRequestStream("/compress", targetSessionId = sessionId))
+            } finally {
+                finishCancellation.complete(Unit)
+                commitGate.complete(Unit)
+            }
+            assertTrue(rewind.await())
+            checkNotNull(manager.executeAgentRequestStream("after rewind", targetSessionId = sessionId)).join()
+        }
+    }
+
+    @Test
+    fun rewindEstimateUsesReplayedHistoryWithoutChangingUsageAndDiscardsStaleResult() = runBlocking {
+        withTimeout(5_000) {
+            val history = listOf(AgentMessage.UserMessage(content = "retained request"))
+            val estimate = ContextUsageEstimate("p1", "m1", AgentEvent.ContextUsage(640, 8_000, true))
+            val computing = CompletableDeferred<Unit>()
+            val ready = CompletableDeferred<Unit>()
+            val contexts = mutableListOf<com.aicode.feature.agent.domain.model.AgentContext>()
+            coEvery { messagePersistenceUseCase.buildHistory(sessionId, SessionUseCase.PENDING_TOOL_MARKER) } returns history
+            coEvery { agentWorkflow.estimateContextUsage(capture(contexts), any()) } returns estimate
+            manager.withSessionRewind(sessionId) { manager.estimateRewoundContext(sessionId).join() }
+            assertEquals(history, contexts.single().history)
+            assertEquals(RewindContextUsage.Ready(estimate, null, workspace), manager.rewindContextUsages.value[sessionId])
+            coVerify(exactly = 0) { chatSessionDao.updateLastInputTokens(any(), any()) }
+            coVerify(exactly = 0) { chatSessionDao.addTokenUsage(any(), any(), any()) }
+
+            coEvery { agentWorkflow.estimateContextUsage(any(), any()) } coAnswers {
+                computing.complete(Unit)
+                ready.await()
+                estimate
+            }
+            val stale = manager.estimateRewoundContext(sessionId)
+            try {
+                computing.await()
+                assertTrue(manager.rewindContextUsages.value[sessionId] is RewindContextUsage.Calculating)
+                checkNotNull(manager.executeAgentRequestStream("new run", targetSessionId = sessionId)).join()
+            } finally {
+                ready.complete(Unit)
+            }
+            stale.join()
+            assertNull(manager.rewindContextUsages.value[sessionId])
+        }
     }
 
     @Test

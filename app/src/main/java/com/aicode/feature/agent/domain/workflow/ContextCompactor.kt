@@ -25,6 +25,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -114,26 +115,35 @@ class ContextCompactor @Inject constructor(
         val markerTimestamp = if (sessionId != null) messagePersistenceUseCase.nextTimestamp() else null
         val summaryTimestamp = if (sessionId != null) messagePersistenceUseCase.nextTimestamp() else null
         try {
+            val expectedHistory = sessionId?.let { agentMessageDao.getCompactionCandidates(it) }
+            val persistedIds = expectedHistory.orEmpty().mapTo(HashSet()) { it.id }
+            if (expectedHistory != null) {
+                val summaryIds = expectedHistory.filter { it.isContextSummary }.mapTo(HashSet()) { it.id }
+                val lastPersisted = messages.indexOfLast { it.id in persistedIds }
+                check(lastPersisted >= 0) { "Retained history has no persisted timestamp anchor" }
+                // 回放可能为没有持久化标记的旧摘要补一个虚拟标记，它随摘要一起被覆盖。
+                val firstTransient = messages.indices.firstOrNull { index ->
+                    val message = messages[index]
+                    message.id !in persistedIds && !(message is AgentMessage.UserMessage &&
+                        message.content == CONTEXT_COMPACTION_MARKER &&
+                        messages.getOrNull(index + 1)?.id?.let(summaryIds::contains) == true)
+                }
+                val latestSafeSplit = minOf(firstTransient ?: lastPersisted, lastPersisted)
+                if (splitIndex > latestSafeSplit) splitIndex = CompactionText.adjustSplitIndex(messages, latestSafeSplit)
+            }
             check(splitIndex > 0) { "No compressible history before the retained tool unit" }
             val head = messages.take(splitIndex)
             val tail = messages.drop(splitIndex)
             val material = removeCompactionPairs(head)
             check(material.isNotEmpty()) { "No new history to summarize" }
             // 保留部分本身就放不进预算时，摘要再短也无济于事：先于摘要调用失败，省掉整串白跑的请求。
-            check(ContextTokenEstimator.estimate(systemPrompt, tail, tools) < inputBudget) {
+            val retainedTokens = ContextTokenEstimator.estimate(systemPrompt, tail, tools)
+            check(retainedTokens < inputBudget) {
                 "Retained history and tool definitions already exceed the main model input budget"
             }
+            if (!force && currentTokens < inputBudget && retainedTokens >= threshold) return unchanged
 
-            val headIds = head.map { it.id }.filter { it.isNotBlank() }.distinct()
-            if (sessionId != null) {
-                check(headIds.isNotEmpty() && head.all { it.id.isNotBlank() }) { "History has no stable persistence IDs" }
-                val entities = agentMessageDao.getMessagesBySessionOnce(sessionId)
-                val persistedIds = entities.mapTo(HashSet()) { it.id }
-                check(headIds.all { it in persistedIds }) { "History persistence is not complete yet" }
-                val tailIds = tail.map { it.id }.toSet()
-                check(entities.any { it.id in tailIds }) { "Retained history has no persisted timestamp anchor" }
-            }
-
+            val headIds = head.map { it.id }.filter { expectedHistory == null || it in persistedIds }.distinct()
             val summaryMetadata = modelMetadataService.resolve(aiProvider.providerId, inferProviderType(aiProvider), aiProvider.model)
             val summaryContext = summaryMetadata.contextTokens.takeIf { it > 0 } ?: ModelContextPolicy.DEFAULT_CONTEXT_TOKENS
             val outputLimit = minOf(
@@ -178,7 +188,8 @@ class ContextCompactor @Inject constructor(
             check(compactedTokens <= inputBudget) {
                 "Summary and retained history do not fit the main model input budget"
             }
-            if (sessionId != null && persistence == null) {
+            if (sessionId != null) {
+                currentCoroutineContext().ensureActive()
                 agentMessageDao.commitCompaction(
                     sessionId = sessionId,
                     headIds = headIds,
@@ -188,11 +199,11 @@ class ContextCompactor @Inject constructor(
                         AgentMessageEntity(id = summaryId, sessionId = sessionId, role = MessageRole.ASSISTANT.name,
                             content = summary, timestamp = requireNotNull(summaryTimestamp), isContextSummary = true)
                     ),
-                    summaryId = summaryId
+                    summaryId = summaryId,
+                    expectedHistory = requireNotNull(expectedHistory)
                 )
                 messagePersistenceUseCase.invalidateHistory(sessionId)
-            }
-            if (persistence != null) {
+            } else if (persistence != null) {
                 persistence.publishTransientInstruction(summaryId, summary)
             }
             FileLogger.i(TAG, "上下文压缩完成：$block 块，$estimatedTokens → $compactedTokens tokens")

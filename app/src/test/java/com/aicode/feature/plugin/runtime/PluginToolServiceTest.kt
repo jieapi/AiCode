@@ -28,6 +28,7 @@ import com.aicode.feature.agent.domain.tool.ToolPermissionManager
 import com.aicode.feature.agent.domain.tool.ToolPermissionPolicy
 import com.aicode.feature.agent.domain.tool.ToolRegistry
 import com.aicode.feature.agent.domain.tool.ToolResult
+import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceToken
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
@@ -104,6 +105,7 @@ class PluginToolServiceTest {
         val policyEngine: ToolPermissionPolicyEngine,
         val project: PermissionRulesRepository.ProjectContext,
         val workspaces: MutableStateFlow<Workspace?>,
+        val browserToken: MutableStateFlow<BrowserWorkspaceToken?>,
         val plugins: MutableStateFlow<List<InstalledPlugin>>,
         val backendRegistry: ExecutionBackendRegistry,
         val modeHolder: ExecutionModeHolder,
@@ -144,6 +146,11 @@ class PluginToolServiceTest {
         val workspaceRepository = mockk<WorkspaceRepository>(relaxed = true)
         val workspaces = MutableStateFlow(workspace?.let { Workspace(name = "project", path = it) })
         every { workspaceRepository.current } returns workspaces
+        val browserToken = MutableStateFlow<BrowserWorkspaceToken?>(workspaces.value?.let { BrowserWorkspaceToken(it.ref) })
+        every { workspaceRepository.browserWorkspaceToken } returns browserToken
+        every { workspaceRepository.bindBrowserWorkspace(any()) } answers {
+            browserToken.value?.takeIf { it.workspaceRef == firstArg() }
+        }
         val registry = ToolRegistry()
         tools.forEach { registry.register(it.name, it) }
         val policyEngine = mockk<ToolPermissionPolicyEngine>(relaxed = true)
@@ -170,7 +177,7 @@ class PluginToolServiceTest {
             executionModeHolder = modeHolder,
             remoteSshConnection = sshConnection
         )
-        return Env(service, permissionManager, policyEngine, project, workspaces, plugins, backendRegistry, modeHolder, servers, connectionState)
+        return Env(service, permissionManager, policyEngine, project, workspaces, browserToken, plugins, backendRegistry, modeHolder, servers, connectionState)
     }
 
     private fun server(
@@ -445,6 +452,26 @@ class PluginToolServiceTest {
         assertNull(tool.lastContext)
         assertNull(env.permissionManager.pendingForSession("plugin:$pluginId"))
         coVerify(exactly = 0) { env.policyEngine.remember(any(), any(), env.project) }
+    }
+
+    @Test
+    fun execute_browserApprovalCannotCrossAWorkspaceChangeAtTheSamePath() = runTest {
+        val tool = FakeTool(name = "browser", permissionPolicy = ToolPermissionPolicy.ASK)
+        val env = env(tools = listOf(tool), eval = ask())
+        val job = async { errorOf { env.service.execute(pluginId, executeParams("browser")) } }
+        runCurrent()
+        assertNotNull(env.permissionManager.pendingForSession("plugin:$pluginId"))
+        val original = checkNotNull(env.workspaces.value)
+
+        env.browserToken.value = null
+        env.workspaces.value = original.copy(id = "different")
+        env.workspaces.value = original
+        env.browserToken.value = BrowserWorkspaceToken(original.ref)
+        runCurrent()
+
+        assertEquals("STALE_CONTEXT", job.await()?.code)
+        assertNull(tool.lastContext)
+        assertNull(env.permissionManager.pendingForSession("plugin:$pluginId"))
     }
 
     @Test

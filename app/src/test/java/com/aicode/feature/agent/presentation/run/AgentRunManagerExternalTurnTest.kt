@@ -48,6 +48,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -139,6 +140,10 @@ class AgentRunManagerExternalTurnTest {
             agentNotificationCenter = agentNotificationCenter,
             agentDefinitionRepository = agentDefinitionRepository,
             pluginObservations = mockk(relaxed = true),
+            workspaceRepository = mockk {
+                every { current } returns MutableStateFlow(null)
+                every { bindBrowserWorkspace(null) } returns null
+            },
             context = context
         )
     }
