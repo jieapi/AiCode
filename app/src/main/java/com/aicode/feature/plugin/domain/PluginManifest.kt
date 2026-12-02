@@ -136,6 +136,14 @@ object PluginHookModes {
 object PluginHookEvents {
     /** App 进程启动完成；用于常驻插件初始化自己的进程与服务。 */
     const val APP_STARTED = "app.started"
+    const val APP_FOREGROUND_CHANGED = "app.foreground.changed"
+    const val WORKSPACE_CHANGED = "workspace.changed"
+    const val CHAT_SESSION_CREATED = "chat.session.created"
+    const val CHAT_SESSION_SELECTED = "chat.session.selected"
+    const val CHAT_MODEL_CHANGED = "chat.model.changed"
+    const val CHAT_MODE_CHANGED = "chat.mode.changed"
+    const val CHAT_MESSAGES_CHANGED = "chat.messages.changed"
+    const val CHAT_APPROVAL_CHANGED = "chat.approval.changed"
 
     const val AGENT_RUN_STARTED = "agent.run.started"
     const val AGENT_RUN_FINISHED = "agent.run.finished"
@@ -186,6 +194,14 @@ object PluginHookEvents {
 
     val ALL = setOf(
         APP_STARTED,
+        APP_FOREGROUND_CHANGED,
+        WORKSPACE_CHANGED,
+        CHAT_SESSION_CREATED,
+        CHAT_SESSION_SELECTED,
+        CHAT_MODEL_CHANGED,
+        CHAT_MODE_CHANGED,
+        CHAT_MESSAGES_CHANGED,
+        CHAT_APPROVAL_CHANGED,
         AGENT_RUN_STARTED,
         AGENT_RUN_FINISHED,
         AGENT_REQUEST_STARTED,

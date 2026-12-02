@@ -190,6 +190,7 @@ class AgentRunManagerSlashCommandTest {
             subAgentEventBus = subAgentEventBus,
             agentNotificationCenter = agentNotificationCenter,
             agentDefinitionRepository = agentDefinitionRepository,
+            pluginObservations = mockk(relaxed = true),
             context = context
         )
     }

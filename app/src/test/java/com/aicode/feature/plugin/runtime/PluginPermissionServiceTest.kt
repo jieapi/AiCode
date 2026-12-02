@@ -31,7 +31,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PluginPermissionServiceTest {
-    private val permissions = ToolPermissionManager()
+    private val permissions = ToolPermissionManager(PluginObservationEvents { null })
     private val plugin = mockk<InstalledPlugin>(relaxed = true) {
         every { id } returns "demo"
         every { isActive } returns true

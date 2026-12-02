@@ -42,6 +42,11 @@
         "handler": "hooks.boot"
       },
       {
+        "id": "foreground-changed",
+        "event": "app.foreground.changed",
+        "handler": "hooks.foregroundChanged"
+      },
+      {
         "id": "review",
         "event": "agent.permission.review",
         "handler": "hooks.reviewPermission",

@@ -70,6 +70,7 @@ class PluginPageEnvironmentTest {
     @Before
     fun setUp() {
         every { workspace.current } returns current
+        every { workspace.activeWorkspace() } answers { current.value }
         every { workspace.currentPath() } answers { path }
         every { connection.connectionState } returns connectionState
         every { connection.config } answers { config }
@@ -105,6 +106,15 @@ class PluginPageEnvironmentTest {
         assertNotEquals(remoteKey, environment.contextKey())
         config = remote(username = "other")
         assertNotEquals(remoteKey, environment.contextKey())
+    }
+
+    @Test
+    fun contextKey_changesWhenOnlyTheWorkspaceIdentityChanges() {
+        val environment = environment()
+        current.value = Workspace("project", path, id = "first")
+        val first = environment.contextKey()
+        current.value = current.value?.copy(id = "second")
+        assertNotEquals(first, environment.contextKey())
     }
 
     @Test

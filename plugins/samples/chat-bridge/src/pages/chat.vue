@@ -60,11 +60,9 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import type { AicodeEvent, JsonValue } from '@jieapi/plugin-sdk/page';
+import type { AicodeEvent, AicodeEventPayloads, JsonValue } from '@jieapi/plugin-sdk/page';
 
 const STORAGE_PATH = 'data://chat-bridge.json';
-const POLL_MS = 1000;
-const IDLE_FINISH_MS = 10000;
 const MAX_MESSAGES = 300;
 
 interface ChatItem {
@@ -111,17 +109,14 @@ const messagesEl = ref<HTMLElement | null>(null);
 
 let sessionId: string | null = null;
 let lastTimestamp = 0;
-let lastActivityAt = 0;
 let pageVisible = true;
-let polling = false;
+let refreshRequested = false;
+let messageRefresh: Promise<void> | null = null;
 let initializing = false;
 let optimisticId: string | null = null;
 let turnId = 0;
 let sawAssistantSinceSend = false;
-let runFinished = false;
 let offEvents: (() => void) | null = null;
-let pollTimer: ReturnType<typeof setInterval> | null = null;
-let finishTimer: ReturnType<typeof setInterval> | null = null;
 
 const visibleMessages = computed(() => messages.value.filter((message) => {
   return !message.isCompactionMarker && !message.isContextSummary && !message.isCompacted &&
@@ -272,46 +267,39 @@ function mergeMessages(incoming: ChatItem[]): boolean {
   if (messages.value.length > MAX_MESSAGES) {
     messages.value = messages.value.slice(-MAX_MESSAGES);
   }
-  if (changed) lastActivityAt = Date.now();
   return changed;
 }
 
-function maybeFinish(): void {
-  if (!pending.value) return;
-  if (runFinished) {
-    pending.value = false;
-    setStatus('已完成');
-    return;
-  }
-  if (sawAssistantSinceSend && Date.now() - lastActivityAt > IDLE_FINISH_MS) {
-    pending.value = false;
-    setStatus('已回复（未收到完成事件）');
-  }
-}
-
-async function pollOnce(): Promise<void> {
-  if (!apiReady() || !sessionId || !pageVisible || polling) return;
-  polling = true;
-  try {
-    const result = await aicode.chat.listMessages(sessionId, {
-      after: lastTimestamp,
-      limit: 100
-    });
-    mergeMessages(result.messages || []);
-    maybeFinish();
-  } catch (error) {
-    if (error.code === 'SESSION_NOT_FOUND' || error.code === 'SESSION_FORBIDDEN') {
-      try {
-        await startFreshSession();
-      } catch (freshError) {
-        setStatus('会话不可用', 'error');
+function refreshMessages(): Promise<void> {
+  if (!apiReady() || !sessionId || !pageVisible) return Promise.resolve();
+  refreshRequested = true;
+  if (!messageRefresh) {
+    messageRefresh = (async () => {
+      while (refreshRequested && sessionId && pageVisible) {
+        refreshRequested = false;
+        const id = sessionId;
+        try {
+          const result = await aicode.chat.listMessages(id, { after: lastTimestamp, limit: 100 });
+          if (id === sessionId && pageVisible) mergeMessages(result.messages || []);
+        } catch (error) {
+          if (id !== sessionId) continue;
+          if (error.code === 'SESSION_NOT_FOUND' || error.code === 'SESSION_FORBIDDEN') {
+            try {
+              await startFreshSession();
+            } catch (freshError) {
+              setStatus('会话不可用', 'error');
+            }
+          } else {
+            setStatus('读取失败：' + (error.message || error), 'error');
+          }
+        }
       }
-    } else {
-      setStatus('读取失败：' + (error.message || error), 'error');
-    }
-  } finally {
-    polling = false;
+    })().finally(() => {
+      messageRefresh = null;
+      if (refreshRequested && pageVisible) void refreshMessages();
+    });
   }
+  return messageRefresh;
 }
 
 async function readStoredSession(): Promise<string | null> {
@@ -347,7 +335,6 @@ async function loadSession(id: string): Promise<boolean> {
       if (message.timestamp > lastTimestamp) lastTimestamp = message.timestamp;
     });
     sawAssistantSinceSend = false;
-    runFinished = false;
     pending.value = false;
     setStatus('已连接');
     return true;
@@ -365,7 +352,6 @@ async function startFreshSession(): Promise<string> {
   messages.value = [];
   lastTimestamp = 0;
   pending.value = false;
-  runFinished = false;
   sawAssistantSinceSend = false;
   optimisticId = null;
   clearPermissions();
@@ -396,7 +382,7 @@ async function initialize(): Promise<void> {
     const stored = await readStoredSession();
     const loaded = stored ? await loadSession(stored) : false;
     if (!loaded) await startFreshSession();
-    await pollOnce();
+    await refreshMessages();
     await syncPendingReviews();
   } catch (error) {
     setStatus('初始化失败', 'error');
@@ -427,9 +413,7 @@ async function sendMessage(): Promise<void> {
   });
   inputText.value = '';
   pending.value = true;
-  runFinished = false;
   sawAssistantSinceSend = false;
-  lastActivityAt = Date.now();
   turnId += 1;
   setStatus('已发送，等待 AI…', 'busy');
 
@@ -450,7 +434,6 @@ async function stopRun(): Promise<void> {
   try {
     await aicode.chat.stop(sessionId);
     pending.value = false;
-    runFinished = true;
     clearPermissions();
     setStatus('已请求停止');
     addSystem('已请求停止当前 AI 轮次。');
@@ -473,7 +456,6 @@ async function newSession(): Promise<void> {
 function onRunFinished(payload: RunFinishedPayload): void {
   if (!payload || payload.sessionId !== sessionId) return;
   const finishedTurn = turnId;
-  runFinished = true;
   clearPermissions();
   if (payload.status !== 'success') {
     const reason = payload.errorCode
@@ -481,23 +463,22 @@ function onRunFinished(payload: RunFinishedPayload): void {
       : (payload.error ? ('（' + payload.error + '）') : '');
     addSystem('本轮已结束：' + payload.status + reason, 'error');
   }
-  // 完成事件之后再做一次拉取，确保最后一条 assistant 消息已经落库。
-  setTimeout(() => {
-    if (finishedTurn !== turnId) return;
-    pollOnce().then(() => {
-      if (finishedTurn !== turnId) return;
-      pending.value = false;
-      if (payload.status === 'success') {
-        setStatus('已完成');
-        if (!sawAssistantSinceSend) addSystem('本轮没有文本回复。');
-      }
-    });
-  }, 300);
+  void refreshMessages().then(() => {
+    if (finishedTurn !== turnId || payload.sessionId !== sessionId) return;
+    pending.value = false;
+    if (payload.status === 'success') {
+      setStatus('已完成');
+      if (pageVisible && !sawAssistantSinceSend) addSystem('本轮没有文本回复。');
+    }
+  });
 }
 
 function handleEvent(event: AicodeEvent): void {
   if (!event) return;
-  if (event.name === 'chat.run.finished') {
+  if (event.name === 'chat.messages.changed') {
+    const change = event.payload as AicodeEventPayloads['chat.messages.changed'];
+    if (change.sessionId === sessionId) void refreshMessages();
+  } else if (event.name === 'chat.run.finished') {
     onRunFinished(event.payload);
   } else if (event.name === 'chat.permission.requested') {
     queuePermission(event.payload);
@@ -513,7 +494,7 @@ function handleEvent(event: AicodeEvent): void {
       pageVisible = false;
     } else if (payload.reason === 'shown' || payload.reason === 'resumed') {
       pageVisible = true;
-      void pollOnce();
+      void refreshMessages();
     } else if (payload.reason === 'contextChanged') {
       startFreshSession().catch(() => {
         setStatus('切换工作区后创建会话失败', 'error');
@@ -539,15 +520,11 @@ onMounted(() => {
   if (window.aicode && aicode.events) {
     offEvents = aicode.events.on(handleEvent);
   }
-  pollTimer = setInterval(pollOnce, POLL_MS);
-  finishTimer = setInterval(maybeFinish, 1000);
   void initialize();
 });
 
 onBeforeUnmount(() => {
   if (offEvents) offEvents();
-  clearInterval(pollTimer);
-  clearInterval(finishTimer);
 });
 </script>
 

@@ -9,6 +9,7 @@ import com.aicode.feature.agent.domain.model.CONTEXT_SUMMARY_LEGACY_PREFIX
 import com.aicode.feature.agent.domain.tool.ToolCall
 import com.aicode.feature.agent.presentation.AgentAttachment
 import com.aicode.feature.agent.presentation.MessageRole
+import com.aicode.feature.plugin.runtime.PluginObservationEvents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
@@ -21,7 +22,8 @@ import javax.inject.Singleton
 @Singleton
 class MessagePersistenceUseCase @Inject constructor(
     private val agentMessageDao: AgentMessageDao,
-    private val agentDatabase: AgentDatabase
+    private val agentDatabase: AgentDatabase,
+    private val pluginObservations: PluginObservationEvents
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -105,6 +107,7 @@ class MessagePersistenceUseCase @Inject constructor(
         isCompacted: Boolean = false,
         isContextExcluded: Boolean = false
     ) {
+        val workspaceRef = pluginObservations.captureWorkspaceRef()
         agentMessageDao.insert(
             AgentMessageEntity(
                 id = id,
@@ -130,6 +133,7 @@ class MessagePersistenceUseCase @Inject constructor(
                 isContextExcluded = isContextExcluded
             )
         )
+        if (workspaceRef != null) pluginObservations.messagesChanged(sessionId, workspaceRef)
     }
 
     fun invalidateHistory(sessionId: String) {

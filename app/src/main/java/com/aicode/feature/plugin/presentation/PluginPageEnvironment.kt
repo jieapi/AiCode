@@ -39,14 +39,17 @@ class PluginPageEnvironment @Inject constructor(
     fun contextKey(): String {
         val backend = modeHolder.currentBackend()
         val identity = listOf(
-            backend.id,
+            backend.instanceId,
             backend.environmentCacheKey(),
+            workspaceRef()?.stableKey.orEmpty(),
             workspaceRepository.currentPath()
         ).joinToString("\u0000")
         return MessageDigest.getInstance("SHA-256")
             .digest(identity.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
+
+    fun workspaceRef() = workspaceRepository.activeWorkspace()?.ref
 
     fun workspaceName(): String = workspaceRepository.currentPath()
         .trimEnd('/')

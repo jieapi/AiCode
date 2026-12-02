@@ -167,7 +167,7 @@
         });
       }
     },
-    // 监听插件进程与宿主事件；返回取消订阅函数。
+    // 宿主状态事件是变更通知；页面首次显示或恢复时仍应查询当前状态。
     events: {
       on: function (handler) {
         if (typeof handler !== 'function') return function () {};

@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.aicode.feature.agent.data.local.database.AgentDatabase
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import kotlinx.coroutines.flow.first
@@ -72,6 +73,22 @@ class ChatSessionWorkspaceRefTest {
         assertEquals(listOf(b), useCase.getSessionsOfWorkspace(second).first())
         assertEquals(1, messages.getMessagesBySessionOnce(b.id).size)
         assertEquals(c, sessions.getById(c.id))
+    }
+
+    @Test
+    fun modelAndModeSwitchesReturnCommittedPreviousValuesAndIgnoreNoops() = runTest {
+        val session = useCase.newSessionEntity(first, path, "p1", "m1").copy(mode = "AUTO", lastInputTokens = 24)
+        sessions.upsert(session)
+
+        assertNull(useCase.changeProviderModel(session.id, "p1", "m1"))
+        assertEquals(24, sessions.getById(session.id)?.lastInputTokens)
+        assertEquals(session, useCase.changeProviderModel(session.id, "p2", "m1"))
+        assertEquals(AgentMode.AUTO, useCase.updateMode(session.id, "PLAN"))
+        assertNull(useCase.updateMode(session.id, "PLAN"))
+        assertEquals("p2", sessions.getById(session.id)?.providerId)
+        assertEquals("AUTO", sessions.getById(session.id)?.modeBeforePlan)
+        assertEquals(AgentMode.PLAN, useCase.updateMode(session.id, "BUILD"))
+        assertNull(sessions.getById(session.id)?.modeBeforePlan)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.aicode.feature.agent.domain.tool
 
 import com.aicode.feature.agent.domain.permission.PermissionChoice
+import com.aicode.feature.plugin.runtime.PluginObservationEvents
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -34,7 +35,7 @@ class ToolPermissionManagerTest {
 
     @Test
     fun twoSessionsPendSimultaneously_resolveByIdTargetsCorrectSession() = runBlocking {
-        val mgr = ToolPermissionManager()
+        val mgr = ToolPermissionManager(PluginObservationEvents { null })
 
         val d1 = async { mgr.awaitApproval(req("id1", "s1")) }
         val d2 = async { mgr.awaitApproval(req("id2", "s2")) }
@@ -65,7 +66,7 @@ class ToolPermissionManagerTest {
 
     @Test
     fun cancelledRequest_oldIdDoesNotApproveSameSessionReplacement() = runTest {
-        val mgr = ToolPermissionManager()
+        val mgr = ToolPermissionManager(PluginObservationEvents { null })
         val oldRequest = req("old-id", "s1")
         val old = async { mgr.awaitApproval(oldRequest) }
         runCurrent()
@@ -96,7 +97,7 @@ class ToolPermissionManagerTest {
 
     @Test
     fun pluginOriginRequestStaysOutOfChatPopup() = runTest {
-        val mgr = ToolPermissionManager()
+        val mgr = ToolPermissionManager(PluginObservationEvents { null })
         val pluginRequest = req("plugin-id", "plugin:demo")
             .copy(origin = PendingToolPermission.ORIGIN_PLUGIN)
         val plugin = async { mgr.awaitApproval(pluginRequest) }
@@ -125,7 +126,7 @@ class ToolPermissionManagerTest {
 
     @Test
     fun proactivePluginPermissionIsVisibleButCannotBeRememberedOrPersistedAsChat() = runTest {
-        val mgr = ToolPermissionManager()
+        val mgr = ToolPermissionManager(PluginObservationEvents { null })
         val request = req("explicit", "source|opaque").copy(
             origin = PendingToolPermission.ORIGIN_PLUGIN_PERMISSION,
             pluginId = "demo",
@@ -146,7 +147,7 @@ class ToolPermissionManagerTest {
 
     @Test
     fun resolveUnknownId_isNoop() = runBlocking {
-        val mgr = ToolPermissionManager()
+        val mgr = ToolPermissionManager(PluginObservationEvents { null })
         val d1 = async { mgr.awaitApproval(req("id1", "s1")) }
         withTimeout(1000) { while (mgr.pendingRequest.value == null) yield() }
 

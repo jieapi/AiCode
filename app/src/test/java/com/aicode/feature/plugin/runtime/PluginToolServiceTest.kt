@@ -150,7 +150,7 @@ class PluginToolServiceTest {
         val project = mockk<PermissionRulesRepository.ProjectContext>()
         every { policyEngine.captureProject(any()) } returns project
         coEvery { policyEngine.evaluate(any(), any(), any(), any(), any()) } returns eval
-        val permissionManager = ToolPermissionManager()
+        val permissionManager = ToolPermissionManager(PluginObservationEvents { null })
         val servers = MutableStateFlow(server)
         val connectionState = MutableStateFlow(ConnectionState.CONNECTED)
         val sshConnection = mockk<RemoteSshConnection>()

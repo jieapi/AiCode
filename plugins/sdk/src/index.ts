@@ -15,6 +15,7 @@ import type {
   HostParamsOf,
   HostResultOf,
   JsonValue,
+  PluginObservationPayloads,
   ToolDelegateContext,
   ToolDelegateEvent,
   WorkflowStreamEvent,
@@ -55,6 +56,9 @@ export type {
 } from './ipc.js';
 
 export type PluginArgs = Record<string, unknown>;
+
+export type PluginObservationPayload<Event extends keyof PluginObservationPayloads> =
+  PluginObservationPayloads[Event];
 
 export type HostParams = Record<string, unknown>;
 

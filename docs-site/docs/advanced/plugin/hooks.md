@@ -17,12 +17,20 @@ Hooks 使插件可在 AI 运行的固定节点接收通知，或在工具执行�
 | 事件 | 时机 |
 | --- | --- |
 | `app.started` | App 主进程启动完成时；用于常驻插件初始化 |
+| `app.foreground.changed` | App 进程在前台与后台之间切换；不是页面打开、关闭或 App 退出 |
+| `workspace.changed` | 当前工作区身份变化；同一工作区重连、刷新或重复选择不触发 |
+| `chat.session.created` | 使用者显式新建会话或插件调用 `chat.createSession`，成功写入后触发；不含空会话复用、启动补建及子代理创建 |
+| `chat.session.selected` | 切换到当前工作区的另一可读取会话；重复选中不触发 |
+| `chat.model.changed` | 使用者改动同一会话绑定的供应商或模型，成功写入后触发；不含默认模型补齐、Key 切换及切换会话 |
+| `chat.mode.changed` | 会话模式实际变化；AI 申请退出 PLAN 时等待使用者批准，拒绝或取消不会触发 |
+| `chat.messages.changed` | 新消息成功落库后按会话合并通知，不含流式增量、历史导入或删除 |
+| `chat.approval.changed` | 聊天中的工具授权、提问或计划审批进入待处理状态、处理完毕或取消；不含插件私有授权 |
 | `plugin.installed` | 插件安装或版本替换完成后；只通知该插件自身 |
 | `plugin.uninstalled` | 插件卸载生效前；安装目录与数据目录仍可访问 |
 | `plugin.enabled` | 插件启用生效后；只通知该插件自身 |
 | `plugin.disabled` | 插件停用生效前；此时插件仍可运行 |
 | `agent.run.started` | 一轮对话开始处理时 |
-| `agent.run.finished` | 一轮对话结束时；成功、失败或被取消都会发出 |
+| `agent.run.finished` | 一轮对话结束时；内置及插件工作流均会报告成功、失败或取消 |
 | `agent.request.started` | 一次模型请求即将发出时 |
 | `agent.request.finished` | 一次模型响应结束；成功、失败或取消都会发出 |
 | `agent.tool.started` | 一次工具调用真正开始执行时 |
@@ -31,7 +39,7 @@ Hooks 使插件可在 AI 运行的固定节点接收通知，或在工具执行�
 | `backup.export.before` | 一次备份准备写入归档前；需声明 `contributes.backup` 并由使用者授权 |
 | `backup.import.finished` | 一次还原完成、插件区段已解到暂存目录后；需声明 `contributes.backup` 并由使用者授权 |
 
-只读事件的 payload 不包含消息正文、工具参数、工具结果和模型输出。
+只读事件的 payload 不包含消息正文、工具参数、工具结果和模型输出。`chat.*` 仅开放当前工作区的宿主会话，不把外部会话源内部的变更当作本地写入。`app.foreground.changed`、`workspace.changed` 与 `chat.*` 也可由可见插件页面通过 `aicode.events.on` 监听，无需声明运行时 Hook。事件是异步通知，不作为历史记录；第一次打开或恢复时应通过相应接口读取当前状态。旧版本宿主不会接受清单中未识别的事件名。
 
 `plugin.installed` 与 `plugin.enabled` 异步派发，不阻塞安装或启用。`plugin.uninstalled` 与 `plugin.disabled` 在状态变更前同步等待，给插件清理自己数据的机会；单次最多等待 10 秒，超时或失败后继续卸载/停用，插件不能阻止操作。这四个事件只派发给事件对应的插件，不广播给其他插件。
 
@@ -149,6 +157,14 @@ definePlugin({ handlers: {
 | `agent.tool.finished` | `callId`、`toolName`、`status`（`success`/`error`）、`durationMs` |
 | `agent.compaction` | `compacted=true`、`estimatedInputTokens` |
 | `app.started` | `launchId`、`startedAt`、`appVersion`、`process`（不含 run/session 公共字段） |
+| `app.foreground.changed` | `isForeground` |
+| `workspace.changed` | `previousWorkspaceKey`、`workspaceKey`（不透明标识，无选中项时为 `null`）、当前 `backendId` |
+| `chat.session.created` | `sessionId`、`source`（`user` / `plugin`） |
+| `chat.session.selected` | `sessionId` |
+| `chat.model.changed` | `sessionId`、`previousProviderId`、`previousModel`（首次绑定时可为 `null`）、`providerId`、`model` |
+| `chat.mode.changed` | `sessionId`、`previousMode`、`mode`（`BUILD` / `PLAN` / `AUTO`）、`source`（`user` / `agent` / `goal`） |
+| `chat.messages.changed` | `sessionId`；用 `chat.listMessages` 增量读取正文 |
+| `chat.approval.changed` | `sessionId`、`requestId`、`kind`（`tool` / `question` / `plan`）、`status`（`pending` / `resolved` / `cancelled`）；不区分允许与拒绝 |
 | `plugin.installed` | `pluginId`、`version`、`installedAt`、`previousVersion`（首次安装为 null） |
 | `plugin.uninstalled` | `pluginId`、`version` |
 | `plugin.enabled` | `pluginId`、`version` |
@@ -234,7 +250,7 @@ const handlers = {
 
 ### 后台审批
 
-需要用户在后台确认时，插件可创建 `visibilityPolicy: "background"` 的浮层并轮询 `host.app.isForeground`；App 回到前台后应返回 `pass`，将请求交回应用内确认框，避免审批持续至超时。
+需要用户在后台确认时，插件可创建 `visibilityPolicy: "background"` 的浮层，开始时用 `host.app.isForeground` 校准状态，再监听 `app.foreground.changed`。App 回到前台时让仍在等待的代审核返回 `pass`，把请求交回应用内确认框。
 
 ## 执行顺序与超时
 
@@ -244,7 +260,7 @@ const handlers = {
 - 超时、异常或返回值格式不合法时跳过该 hook 并保持当前值，不会因此自动放行或拒绝；
 - 同一 `pluginId/localId` 的 hook 连续 3 次调用失败或超时后熔断 60 秒，期间跳过该 hook；成功后计数清零，冷却结束后的首次调用作为半开尝试；`agent.permission.review` 的 allow/deny/pass 结果不算失败，只有调用本身失败才累计；
 - 代审核同样顺序执行，首个 `allow`/`deny` 生效；单次最多等待 5 分钟、总预算 5 分钟；超时或异常按 `pass` 继续，最终无人处理时回到用户确认；
-- 只读 hook 异步派发，不进入 Agent 主流程；单项超时为 30 秒，超时将关闭该插件的运行时；同时执行的 hook 运行时调用最多 8 个，等待并发额度也计入各自超时预算；连续失败不会自动停用插件。
+- 只读 hook 异步派发，不进入 Agent 主流程；单项超时为 30 秒。常规 hook 并发上限为 8，另为前后台变化保留 1 个执行位，避免回到前台的通知被正在等待用户的代审占住。等待并发额度也计入超时预算。
 
 ## 调试输出
 

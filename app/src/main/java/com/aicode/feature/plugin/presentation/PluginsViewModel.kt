@@ -42,6 +42,7 @@ import com.aicode.feature.plugin.runtime.PluginSecretStore
 import com.aicode.feature.plugin.runtime.PluginSystemService
 import com.aicode.feature.plugin.runtime.PluginEventBus
 import com.aicode.feature.plugin.runtime.PluginHookDispatcher
+import com.aicode.feature.plugin.runtime.PluginObservationEvents
 import com.aicode.feature.plugin.runtime.PluginProviderRegistrar
 import com.aicode.feature.plugin.runtime.PluginProviderService
 import com.aicode.feature.plugin.runtime.PluginRuntimeManager
@@ -158,6 +159,7 @@ class PluginsViewModel @Inject constructor(
     private val eventBus: PluginEventBus,
     private val pluginRuntimeManager: PluginRuntimeManager,
     private val pluginHookDispatcher: PluginHookDispatcher,
+    private val pluginObservations: PluginObservationEvents,
     private val pluginTerminalRunner: PluginTerminalRunner,
     private val pluginProviderRegistrar: PluginProviderRegistrar,
     private val shizukuPermissionRepository: PluginShizukuPermissionRepository,
@@ -763,6 +765,7 @@ class PluginsViewModel @Inject constructor(
             pluginRuntimeManager = pluginRuntimeManager,
             modelService = modelService,
             agentRunStateStore = agentRunStateStore,
+            pluginObservations = pluginObservations,
             hostApiDispatcher = hostApiDispatcher,
             environment = pageEnvironment,
             theme = theme,

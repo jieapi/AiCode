@@ -1,13 +1,16 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.tool.ToolResult
+import com.aicode.feature.plugin.data.PluginPackageReader
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginHook
 import com.aicode.feature.plugin.domain.PluginHookEvents
 import com.aicode.feature.plugin.domain.PluginHookModes
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.overlay.AppForegroundMonitor
+import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -22,6 +25,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
@@ -66,6 +70,8 @@ class PluginHookDispatcher @Inject constructor(
 
     /** 热路径共享的 hook 并发额度：观察型事件再多，同时执行的运行时 RPC 也不超过这个数。 */
     private val invokeSlots = Semaphore(MAX_CONCURRENT_HOOKS)
+    // 用户回到前台的通知需要在代审核仍等待决定时送达。
+    private val foregroundSlots = Semaphore(1)
 
     @Volatile
     private var hookSnapshot: HookSnapshot? = null
@@ -138,6 +144,56 @@ class PluginHookDispatcher @Inject constructor(
                 put("process", "main")
             }
         )
+    }
+
+    fun startObserving(
+        appScope: CoroutineScope,
+        observations: PluginObservationEvents,
+        workspaces: WorkspaceRepository,
+        sessions: SessionUseCase
+    ) {
+        appScope.launch {
+            appForegroundMonitor.isForeground.drop(1).collect { foreground ->
+                val name = PluginHookEvents.APP_FOREGROUND_CHANGED
+                val payload = buildJsonObject { put("isForeground", foreground) }
+                observations.publishPage(name, payload)
+                dispatch(name, payload)
+            }
+        }
+        appScope.launch {
+            var previous = workspaces.committedSelection.value?.ref
+            workspaces.committedSelection.collect { workspace ->
+                val current = workspace?.ref
+                if (current == previous) return@collect
+                val name = PluginHookEvents.WORKSPACE_CHANGED
+                val payload = buildJsonObject {
+                    put("previousWorkspaceKey", previous?.stableKey?.let { PluginPackageReader.sha256Hex(it.toByteArray()) })
+                    put("workspaceKey", current?.stableKey?.let { PluginPackageReader.sha256Hex(it.toByteArray()) })
+                    put("backendId", workspace?.backendId)
+                }
+                previous = current
+                observations.publishPage(name, payload, current)
+                dispatch(name, payload) { workspaces.activeWorkspace()?.ref == current }
+            }
+        }
+        appScope.launch {
+            observations.changes.collect { event ->
+                if (!observations.hasPageObservers() && hooksFor(event.name, PluginHookModes.OBSERVE).isEmpty()) return@collect
+                val workspace = workspaces.activeWorkspace()?.takeIf { it.ref == event.workspaceRef } ?: return@collect
+                val session = try {
+                    sessions.getSessionById(event.sessionId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    FileLogger.w(TAG, "会话事件归属检查失败: ${e.javaClass.simpleName}")
+                    null
+                } ?: return@collect
+                if (!session.belongsToPluginWorkspace(workspace)) return@collect
+                if (workspaces.activeWorkspace()?.ref != event.workspaceRef) return@collect
+                observations.publishPage(event.name, event.payload, event.workspaceRef)
+                dispatch(event.name, event.payload) { workspaces.activeWorkspace()?.ref == event.workspaceRef }
+            }
+        }
     }
 
     /** 插件安装或版本替换完成；只通知该插件自身，[previousVersion] 非空表示更新。 */
@@ -717,19 +773,21 @@ class PluginHookDispatcher @Inject constructor(
         hook: PluginHook,
         version: String,
         payload: JsonObject,
-        timeoutMs: Long
+        timeoutMs: Long,
+        canInvoke: (() -> Boolean)? = null
     ): JsonElement? {
-        if (timeoutMs <= 0L) return null
+        if (timeoutMs <= 0L || canInvoke?.invoke() == false) return null
         if (!allowHookCall(hook)) {
             FileLogger.d(TAG, "hook 熔断中，跳过: ${hook.pluginId}/${hook.localId}")
             return null
         }
+        val slots = if (hook.event == PluginHookEvents.APP_FOREGROUND_CHANGED) foregroundSlots else invokeSlots
         var remaining = timeoutMs
-        if (!invokeSlots.tryAcquire()) {
+        if (!slots.tryAcquire()) {
             val deadline = System.currentTimeMillis() + timeoutMs
             val acquired = try {
                 withTimeoutOrNull(timeoutMs) {
-                    invokeSlots.acquire()
+                    slots.acquire()
                     true
                 } ?: false
             } catch (e: CancellationException) {
@@ -744,7 +802,7 @@ class PluginHookDispatcher @Inject constructor(
             remaining = deadline - System.currentTimeMillis()
         }
         try {
-            if (remaining <= 0L) {
+            if (remaining <= 0L || canInvoke?.invoke() == false) {
                 releaseProbe(hook)
                 return null
             }
@@ -766,7 +824,7 @@ class PluginHookDispatcher @Inject constructor(
             recordHookFailure(hook, e)
             throw e
         } finally {
-            invokeSlots.release()
+            slots.release()
         }
     }
 
@@ -864,13 +922,13 @@ class PluginHookDispatcher @Inject constructor(
         var probeInFlight = false
     }
 
-    private fun dispatch(event: String, payload: JsonObject) {
+    private fun dispatch(event: String, payload: JsonObject, canInvoke: (() -> Boolean)? = null) {
         scope.launch {
             val targets = hooksFor(event, PluginHookModes.OBSERVE)
             if (targets.isEmpty()) return@launch
             coroutineScope {
                 targets.map { (version, hook) ->
-                    async { invoke(version, hook, payload) }
+                    async { invoke(version, hook, payload, canInvoke = canInvoke) }
                 }.awaitAll()
             }
         }
@@ -880,12 +938,13 @@ class PluginHookDispatcher @Inject constructor(
         version: String,
         hook: PluginHook,
         payload: JsonObject,
-        timeoutMs: Long = HOOK_TIMEOUT_MS
+        timeoutMs: Long = HOOK_TIMEOUT_MS,
+        canInvoke: (() -> Boolean)? = null
     ) {
         // 派发是异步的：执行前再确认 hook 仍生效且未撤权，避免停用后旧任务继续跑。
         if (!isActiveHook(hook, PluginHookModes.OBSERVE)) return
         try {
-            val result = performHookCall(hook, version, payload, timeoutMs) ?: return
+            val result = performHookCall(hook, version, payload, timeoutMs, canInvoke) ?: return
             writeHookLogs(hook, result)
         } catch (e: CancellationException) {
             throw e

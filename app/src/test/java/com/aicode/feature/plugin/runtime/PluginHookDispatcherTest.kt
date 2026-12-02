@@ -1,5 +1,7 @@
 package com.aicode.feature.plugin.runtime
 
+import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.plugin.data.PluginRecord
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginContent
@@ -11,6 +13,12 @@ import com.aicode.feature.plugin.domain.PluginManifest
 import com.aicode.feature.plugin.domain.PluginRuntime
 import com.aicode.feature.plugin.domain.PluginStatus
 import com.aicode.feature.plugin.overlay.AppForegroundMonitor
+import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.model.Workspace
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -32,10 +40,11 @@ class PluginHookDispatcherTest {
 
     private val manager = mockk<PluginManager>()
     private val runtime = mockk<PluginRuntimeManager>()
+    private val foreground = mockk<AppForegroundMonitor>(relaxed = true)
     private val dispatcher = PluginHookDispatcher(
         pluginManager = manager,
         runtime = runtime,
-        appForegroundMonitor = mockk<AppForegroundMonitor>(relaxed = true)
+        appForegroundMonitor = foreground
     )
 
     private val record = PluginRecord(
@@ -84,6 +93,54 @@ class PluginHookDispatcherTest {
         every { manager.plugins } returns MutableStateFlow(plugins)
         every { manager.activeHooks() } returns activeHooks
         coEvery { runtime.invoke(any(), any(), any(), any(), any(), any(), any()) } returns JsonNull
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun hostObservationsOnlyPublishRealTransitionsAndMatchWorkspaceIdentity() = runTest {
+        stubPlugin(emptyList(), emptyList())
+        val appState = MutableStateFlow(false)
+        every { foreground.isForeground } returns appState
+        val a = Workspace(name = "a", path = "/same/path", id = "same-id", instanceId = "backend-a")
+        val b = a.copy(instanceId = "backend-b")
+        val current = MutableStateFlow<Workspace?>(a)
+        val committed = MutableStateFlow<Workspace?>(a)
+        val workspaces = mockk<WorkspaceRepository>()
+        every { workspaces.committedSelection } returns committed
+        every { workspaces.activeWorkspace() } answers { current.value }
+        val sessions = mockk<SessionUseCase>()
+        val session = ChatSessionEntity("s1", "Test", 0, 0, a.path, backendInstanceId = a.instanceId, workspaceId = a.id)
+        coEvery { sessions.getSessionById(session.id) } returns session
+        coEvery { sessions.getSessionById("legacy") } returns session.copy(id = "legacy", backendInstanceId = null, workspaceId = null)
+        val observations = PluginObservationEvents { current.value?.ref }
+        val events = mutableListOf<PluginObservationEvents.PageEvent>()
+        backgroundScope.launch { observations.pageChanges.collect { events.add(it) } }
+        dispatcher.startObserving(backgroundScope, observations, workspaces, sessions)
+        runCurrent()
+        assertTrue(events.isEmpty())
+
+        current.value = null
+        runCurrent()
+        current.value = a.copy(name = "refreshed")
+        committed.value = current.value
+        runCurrent()
+        assertTrue(events.isEmpty())
+
+        observations.sessionSelected(null, "s1")
+        runCurrent()
+        assertEquals(a.ref, events.single().workspaceRef)
+        observations.sessionSelected(null, "legacy")
+        current.value = b
+        committed.value = b
+        runCurrent()
+        observations.sessionSelected(null, "s1")
+        appState.value = true
+        runCurrent()
+
+        assertEquals(listOf("chat.session.selected", "workspace.changed", "app.foreground.changed"), events.map { it.name })
+        assertEquals(setOf("previousWorkspaceKey", "workspaceKey", "backendId"), events[1].payload.keys)
+        assertTrue(!events[1].payload.toString().contains(a.path))
+        assertEquals(JsonPrimitive(true), events[2].payload["isForeground"])
     }
 
     @Test

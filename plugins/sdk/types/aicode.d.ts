@@ -12,7 +12,9 @@
 // 基础类型
 // ---------------------------------------------------------------------------
 
+import type { PluginObservationPayloads } from './host';
 export type { JsonObject, JsonPrimitive, JsonValue } from './common';
+export type { PluginObservationPayloads } from './host';
 
 /** 宿主失败时 reject 的错误；`code` 为稳定错误码，例如 `FILE_EXISTS`、`STALE_CONTEXT`。 */
 export interface AicodeError extends Error {
@@ -165,7 +167,7 @@ export type AicodeContext = AicodePageContext | AicodeOverlayContext;
  * 已知事件的 payload 形状。`events.on` 的回调拿到的是通用 `AicodeEvent`；
  * 可按事件名取这里的类型断言 payload，或在调用 `on` 时显式指定泛型参数。
  */
-export interface AicodeEventPayloads {
+export interface AicodeEventPayloads extends PluginObservationPayloads {
   'fs.changed': FsChangeEvent;
   'ui.lifecycle': { visible: boolean; reason: string; contextKey: string };
   'chat.run.started': { sessionId: string; startedAt: number };

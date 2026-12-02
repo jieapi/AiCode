@@ -18,7 +18,8 @@ class PluginWorkflowRegistrar @Inject constructor(
     private val pluginManager: PluginManager,
     private val runtimeManager: PluginRuntimeManager,
     private val workflowEventBus: PluginWorkflowEventBus,
-    private val workflowRegistry: AgentWorkflowRegistry
+    private val workflowRegistry: AgentWorkflowRegistry,
+    private val hookDispatcher: PluginHookDispatcher
 ) {
 
     /** 将指定插件当前激活状态下的工作流同步到注册表；停用或不再声明时移除。 */
@@ -46,7 +47,8 @@ class PluginWorkflowRegistrar @Inject constructor(
             val adapter: AgentWorkflow = PluginAgentWorkflowAdapter(
                 definition = def,
                 runtimeManager = runtimeManager,
-                workflowEventBus = workflowEventBus
+                workflowEventBus = workflowEventBus,
+                hookDispatcher = hookDispatcher
             )
             descriptor to adapter
         }

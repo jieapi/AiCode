@@ -2,7 +2,6 @@ import { definePlugin, hostCall, type PluginArgs, type PluginHandler } from '@ji
 
 const BALL_SIZE = 48;
 const REVIEW_TIMEOUT_MS = 4.5 * 60 * 1000;
-const FOREGROUND_POLL_MS = 1000;
 const PREVIEW_LIMIT = 1800;
 
 type ReviewDecision = 'allow' | 'deny' | 'pass';
@@ -69,7 +68,6 @@ interface ApprovalState {
   ballPromise: Promise<string> | null;
   active: QueueItem | null;
   queue: QueueItem[];
-  pollTimer: ReturnType<typeof setInterval> | null;
   pumping: boolean;
   publishing: Promise<void>;
   requestSeq: number;
@@ -80,7 +78,6 @@ const state: ApprovalState = {
   ballPromise: null,
   active: null,
   queue: [],
-  pollTimer: null,
   pumping: false,
   publishing: Promise.resolve(),
   requestSeq: 0
@@ -168,33 +165,11 @@ function refreshState(): void {
   void publishState().catch(() => {});
 }
 
-function stopForegroundPoll(): void {
-  if (state.pollTimer) {
-    clearInterval(state.pollTimer);
-    state.pollTimer = null;
-  }
-}
-
-function startForegroundPoll(): void {
-  stopForegroundPoll();
-  state.pollTimer = setInterval(async () => {
-    const active = state.active;
-    if (!active) {
-      stopForegroundPoll();
-      return;
-    }
-    if ((await isAppForeground()) && state.active === active) {
-      finishActive('pass', 'App 已回到前台');
-    }
-  }, FOREGROUND_POLL_MS);
-}
-
 function finishActive(decision: ReviewDecision, reason: string): void {
   const active = state.active;
   if (!active) return;
   state.active = null;
   clearTimeout(active.timer);
-  stopForegroundPoll();
   active.resolve({ decision, reason, logs: [reason] });
   if (state.queue.length > 0) {
     void pump();
@@ -236,8 +211,10 @@ async function pump(): Promise<void> {
     const next = state.queue.shift();
     if (!next) return;
     state.active = next;
-    startForegroundPoll();
     await publishState();
+    if (state.active === next && (await isAppForeground()) && state.active === next) {
+      finishActive('pass', 'App 已回到前台');
+    }
   } catch (error) {
     const detail = errorCode(error) ?? errorMessage(error);
     finishActive('pass', '审批浮层不可用: ' + detail);
@@ -269,6 +246,13 @@ const handlers = {
         code: errorCode(error) ?? 'OVERLAY_FAILED',
         message: errorMessage(error)
       };
+    }
+  },
+
+  'hooks.foregroundChanged': async (payload: PluginArgs): Promise<void> => {
+    const active = state.active;
+    if (payload.isForeground === true && active && (await isAppForeground()) && state.active === active) {
+      finishActive('pass', 'App 已回到前台');
     }
   },
 

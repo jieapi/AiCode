@@ -27,6 +27,8 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -229,7 +231,8 @@ class PluginAgentWorkflowAdapterTest {
             )
         }
 
-        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus)
+        val hooks = mockk<PluginHookDispatcher>(relaxed = true)
+        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus, hooks)
         val events = adapter.executeEvents(
             userRequest = "check readme",
             context = pluginContext(),
@@ -273,6 +276,12 @@ class PluginAgentWorkflowAdapterTest {
         assertEquals(AgentEvent.Completed, events[18])
 
         assertTrue(events.any { it is AgentEvent.WorkflowStateChanged })
+        val observedRunId = slot<String>()
+        verify(exactly = 1) { hooks.dispatchRunStarted("sess-1", capture(observedRunId), "BUILD", "main", null) }
+        assertTrue(observedRunId.captured != "run-1")
+        verify(exactly = 1) {
+            hooks.dispatchRunFinished("sess-1", observedRunId.captured, "BUILD", "main", null, "success", 1, null)
+        }
     }
 
     @Test
@@ -321,7 +330,7 @@ class PluginAgentWorkflowAdapterTest {
             buildJsonObject { put("accepted", true) }
         }
 
-        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus)
+        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus, mockk(relaxed = true))
         val events = adapter.executeEvents(
             userRequest = "hi",
             context = AgentContext(null, null, "/ws/demo", null, sessionId = "sess-1"),
@@ -368,7 +377,8 @@ class PluginAgentWorkflowAdapterTest {
             buildJsonObject { put("ok", true) }
         }
 
-        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus)
+        val hooks = mockk<PluginHookDispatcher>(relaxed = true)
+        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus, hooks)
         val received = mutableListOf<AgentEvent>()
         val job = launch {
             try {
@@ -390,6 +400,24 @@ class PluginAgentWorkflowAdapterTest {
         coVerify(exactly = 1) {
             runtimeManager.invokeWorkflow("demo.codex", "1.0.0", runtime, "wf.cancelTurn", any(), any())
         }
+        verify(exactly = 1) { hooks.dispatchRunFinished("sess-1", any(), "BUILD", "main", null, "cancelled", 0, null) }
+    }
+
+    @Test
+    fun executeEvents_reportsPluginFailureWithoutForwardingTheErrorBodyToHooks() = runTest {
+        val runtimeManager = mockk<PluginRuntimeManager>()
+        every { runtimeManager.openWorkflowStream("demo.codex", "1.0.0", runtime, "wf.startTurn", any()) } returns
+            flowOf(BinaryStreamChunk(meta = buildJsonObject {
+                put("type", "failed")
+                put("message", "remote error details")
+            }))
+        val hooks = mockk<PluginHookDispatcher>(relaxed = true)
+        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, PluginWorkflowEventBus(), hooks)
+
+        assertEquals(listOf(AgentEvent.Failed("remote error details")), adapter.executeEvents("test", pluginContext(), emptyList()).toList())
+        verify(exactly = 1) {
+            hooks.dispatchRunFinished("sess-1", any(), "BUILD", "main", null, "error", 0, "PLUGIN_WORKFLOW_FAILED")
+        }
     }
 
     @Test
@@ -409,7 +437,7 @@ class PluginAgentWorkflowAdapterTest {
             runtimeManager.invokeWorkflow("demo.codex", "1.0.0", runtime, "wf.title", any(), any())
         } returns buildJsonObject { put("title", "  Generated Title  ") }
 
-        val fullAdapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus)
+        val fullAdapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus, mockk(relaxed = true))
         val compactEvents = mutableListOf<AgentEvent>()
         assertTrue(fullAdapter.compactSession(pluginContext()) { compactEvents += it })
         assertEquals(
@@ -423,7 +451,8 @@ class PluginAgentWorkflowAdapterTest {
         val minimalAdapter = PluginAgentWorkflowAdapter(
             definition(compact = null, generateTitle = null),
             runtimeManager,
-            eventBus
+            eventBus,
+            mockk(relaxed = true)
         )
         assertFalse(minimalAdapter.compactSession(pluginContext()))
         assertNull(minimalAdapter.generateTitle(pluginContext(), "hi"))
@@ -444,7 +473,8 @@ class PluginAgentWorkflowAdapterTest {
             pluginManager = pluginManager,
             runtimeManager = runtimeManager,
             workflowEventBus = eventBus,
-            workflowRegistry = registry
+            workflowRegistry = registry,
+            hookDispatcher = mockk(relaxed = true)
         )
         registrar.syncAll()
         assertEquals(2, registry.workflows.value.size)

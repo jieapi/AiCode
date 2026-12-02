@@ -16,7 +16,7 @@ import type {
   MethodOptions,
 } from 'vue';
 
-export type { PermissionRequest, PermissionDecision } from './host';
+export type { PermissionRequest, PermissionDecision, PluginObservationPayloads } from './host';
 
 type AicodeOption = { label: string; value: string };
 

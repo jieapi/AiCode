@@ -31,6 +31,7 @@ import com.aicode.feature.agent.domain.mcp.McpManager
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.runtime.PluginExecutionBackendRegistrar
 import com.aicode.feature.plugin.runtime.PluginHookDispatcher
+import com.aicode.feature.plugin.runtime.PluginObservationEvents
 import com.aicode.feature.plugin.runtime.PluginToolManager
 import com.aicode.feature.plugin.runtime.PluginWorkflowRegistrar
 import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
@@ -207,6 +208,12 @@ class AIEditorApp : Application(), Configuration.Provider {
     /** 插件启动 hook：派发 app.started，拉起声明该事件的插件进程。 */
     @Inject
     lateinit var pluginHookDispatcher: PluginHookDispatcher
+
+    @Inject
+    lateinit var pluginObservations: PluginObservationEvents
+
+    @Inject
+    lateinit var sessionUseCase: com.aicode.feature.agent.domain.session.SessionUseCase
 
     /** MCP 配置仓库：启动即监听 mcp.json 外部直接编辑，改动数秒内刷新列表并触发重连。 */
     @Inject
@@ -544,6 +551,7 @@ class AIEditorApp : Application(), Configuration.Provider {
         mcpManager.start()
         // 插件 AI 工具：设备支持 JS 运行时后，把生效插件声明的工具注册进同一个 ToolRegistry。
         pluginToolManager.start(appScope)
+        pluginHookDispatcher.startObserving(appScope, pluginObservations, workspaceRepository, sessionUseCase)
         // 插件启动事件：声明 app.started 的插件在此拉起进程；runtime.resident 的进程不参与空闲回收。
         appScope.launch {
             val appVersion = runCatching {

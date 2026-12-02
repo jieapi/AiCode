@@ -19,9 +19,11 @@ import com.aicode.feature.plugin.domain.PluginPage
 import com.aicode.feature.plugin.domain.PluginStatus
 import com.aicode.feature.plugin.runtime.PluginEventBus
 import com.aicode.feature.plugin.runtime.PluginModelService
+import com.aicode.feature.plugin.runtime.PluginObservationEvents
 import com.aicode.feature.plugin.runtime.PluginProviderService
 import com.aicode.feature.workspace.domain.FileAccessProvider
 import com.aicode.feature.workspace.domain.PathHomeResolver
+import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -138,6 +140,7 @@ class PluginWebBridgeTest {
             pluginRuntimeManager = mockk(relaxed = true),
             modelService = modelService,
             agentRunStateStore = runs,
+            pluginObservations = PluginObservationEvents { null },
             hostApiDispatcher = hostApiDispatcher,
             environment = environment,
             theme = { "light" },
@@ -385,6 +388,33 @@ class PluginWebBridgeTest {
 
         assertFalse(env.scripts.single().contains("fs.changed"))
         assertTrue(env.scripts.single().contains("custom-event"))
+    }
+
+    @Test
+    fun observationQueueRechecksWorkspaceIdentityAndVisibilityPeriod() {
+        val env = env()
+        val first = WorkspaceRef("backend", "a")
+        val second = WorkspaceRef("backend", "b")
+        fun message(id: String, workspace: WorkspaceRef) = PluginObservationEvents.PageEvent(
+            "chat.messages.changed", buildJsonObject { put("sessionId", id) }, workspace
+        )
+        env.bridge.setVisible(true, "shown")
+        every { env.environment.workspaceRef() } returns first
+        env.bridge.postObservation(message("old-workspace", first))
+        every { env.environment.workspaceRef() } returns second
+        env.bridge.postObservation(message("before-hide", second))
+        env.bridge.setVisible(false, "hidden")
+        env.bridge.postObservation(message("hidden-event", second))
+        env.bridge.setVisible(true, "resumed")
+        env.bridge.postObservation(message("current-event", second))
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+
+        val delivered = env.scripts.joinToString()
+        assertFalse(delivered.contains("old-workspace"))
+        assertFalse(delivered.contains("before-hide"))
+        assertFalse(delivered.contains("hidden-event"))
+        assertTrue(delivered.contains("current-event"))
     }
 
     @Test

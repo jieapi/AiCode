@@ -224,6 +224,8 @@ aicode.events.on((event) => {
 
 `status` 为 `running` / `success` / `error` / `cancelled`；这些事件只说明轮次状态，正文仍通过 `aicode.chat.listMessages` 读取。
 
+可见页面也能监听 `chat.messages.changed`。它在当前工作区某个会话有已落库消息时发出，payload 只有 `sessionId`；可以用它触发增量读取，不需要定时轮询。工作区、前后台、会话选中、模型、模式和审批事件同样通过 `events.on` 接收，字段见 [生命周期 Hooks](/advanced/plugin/hooks#事件内容)。页面首次打开或恢复时仍应主动读取当前状态。
+
 `aicode.context()` 返回当前 `contextKey` 和 `visible`。文件方法可在最后一个 `options` 参数中传入 `{contextKey}`；上下文已经变化时请求返回 `STALE_CONTEXT`，用于拦截仍在排队的旧项目操作。异步刷新结果仍应在页面侧核对上下文，正在编辑的输入不得被刷新直接覆盖。
 
 ```js

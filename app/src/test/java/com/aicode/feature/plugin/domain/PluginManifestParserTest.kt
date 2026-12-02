@@ -438,6 +438,22 @@ class PluginManifestParserTest {
     }
 
     @Test
+    fun hostStateEvents_onlyAllowObserveMode() {
+        listOf(
+            "app.foreground.changed", "workspace.changed", "chat.session.created", "chat.session.selected",
+            "chat.model.changed", "chat.mode.changed", "chat.messages.changed", "chat.approval.changed"
+        ).forEach { name ->
+            val hook = """{"id":"observe","event":"$name","handler":"hooks.observe"}"""
+            assertEquals(PluginHookModes.OBSERVE, success(hooksManifest(hooksBlock = hook)).hooks.single().mode)
+            assertRejected(
+                hooksManifest(hooksBlock = hook.dropLast(1) + ""","mode":"transform"}"""),
+                PluginErrorCode.FIELD_INVALID,
+                "contributes.hooks[0].mode"
+            )
+        }
+    }
+
+    @Test
     fun pluginLifecycleHooks_areParsed() {
         val manifest = success(
             hooksManifest(

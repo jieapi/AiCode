@@ -84,7 +84,7 @@ class AgentMessageDaoRewindTest {
         assertFalse(byId.getValue("marker").isCompacted)
 
         // 回放上下文仍是「摘要 + 保留的压缩后历史」，没有退回压缩前的全量历史。
-        val history = MessagePersistenceUseCase(dao, db).buildHistory(SESSION, "pending")
+        val history = MessagePersistenceUseCase(dao, db, com.aicode.feature.plugin.runtime.PluginObservationEvents { null }).buildHistory(SESSION, "pending")
         assertEquals(listOf("marker", "summary", "kept"), history.map { it.id })
     }
 

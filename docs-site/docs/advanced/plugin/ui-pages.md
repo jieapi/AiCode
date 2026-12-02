@@ -242,7 +242,7 @@ await aicode.chat.sendMessage(created.session.id, '用一句话介绍当前项�
 | --- | --- |
 | `aicode.events.on(handler)` | 监听插件进程推送的事件和宿主生命周期事件，返回取消订阅函数 |
 
-事件包括插件进程发送的 `plugin.event`、文件订阅的 `fs.changed`，以及页面的 `ui.lifecycle`。详细用法参见[页面样式、组件与事件](/advanced/plugin/ui-components)。
+事件包括插件进程推送、文件订阅 `fs.changed`、页面生命周期 `ui.lifecycle`、对话运行以及宿主的工作区、App 前后台和会话状态变化。详细用法参见[页面样式、组件与事件](/advanced/plugin/ui-components)。
 
 ## 返回键
 

@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicode.feature.agent.domain.model.AgentMode
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -128,6 +129,26 @@ interface ChatSessionDao {
 
     @Query("UPDATE chat_sessions SET providerId = :providerId, model = :model, lastInputTokens = 0 WHERE id = :id")
     suspend fun updateProviderModel(id: String, providerId: String?, model: String?)
+
+    @Transaction
+    suspend fun changeProviderModel(id: String, providerId: String, model: String): ChatSessionEntity? {
+        val previous = getById(id) ?: return null
+        if (previous.providerId == providerId && previous.model == model) return null
+        updateProviderModel(id, providerId, model)
+        return previous
+    }
+
+    @Query("UPDATE chat_sessions SET mode = :mode, modeBeforePlan = :modeBeforePlan WHERE id = :id")
+    suspend fun updateModeFields(id: String, mode: String, modeBeforePlan: String?)
+
+    @Transaction
+    suspend fun changeMode(id: String, mode: AgentMode): AgentMode? {
+        val session = getById(id) ?: return null
+        if (session.mode == mode.name) return null
+        val previous = AgentMode.entries.firstOrNull { it.name == session.mode }
+        updateModeFields(id, mode.name, previous?.name.takeIf { mode == AgentMode.PLAN })
+        return previous ?: AgentMode.BUILD
+    }
 
     @Query("UPDATE chat_sessions SET reasoningEffort = :effort WHERE id = :id")
     suspend fun updateReasoningEffort(id: String, effort: String)

@@ -50,7 +50,8 @@ import kotlinx.serialization.json.put
 class PluginAgentWorkflowAdapter(
     val definition: PluginWorkflowDefinition,
     private val runtimeManager: PluginRuntimeManager,
-    private val workflowEventBus: PluginWorkflowEventBus
+    private val workflowEventBus: PluginWorkflowEventBus,
+    private val hookDispatcher: PluginHookDispatcher
 ) : AgentWorkflow {
 
     override fun executeEvents(
@@ -76,6 +77,24 @@ class PluginAgentWorkflowAdapter(
         )
 
         val state = TurnStreamState(sessionId = sessionId)
+        val hookSessionId = context.sessionId ?: (turn?.sessionRef as? SessionRef.Room)?.opaqueId
+        val hookRunId = UUID.randomUUID().toString()
+        val hookScope = if (context.agentDefinition == null) "main" else "subagent"
+        val hookAgentName = context.agentDefinition?.name
+        val toolCallIds = HashSet<String>()
+        var status = "success"
+        suspend fun forward(event: AgentEvent) {
+            when (event) {
+                is AgentEvent.ToolCallStarted -> toolCallIds.add(event.id)
+                is AgentEvent.ToolCallFinished -> toolCallIds.add(event.id)
+                is AgentEvent.Failed -> status = "error"
+                else -> Unit
+            }
+            send(event)
+        }
+        if (hookSessionId != null) {
+            hookDispatcher.dispatchRunStarted(hookSessionId, hookRunId, context.mode.name, hookScope, hookAgentName)
+        }
 
         try {
             var terminalEmitted = false
@@ -88,7 +107,7 @@ class PluginAgentWorkflowAdapter(
                     args = args
                 ).collect { chunk ->
                     val eventObj = extractChunkEvent(chunk) ?: return@collect
-                    if (emitMappedEvent(eventObj, state, ::send, turn)) {
+                    if (emitMappedEvent(eventObj, state, ::forward, turn)) {
                         terminalEmitted = true
                     }
                 }
@@ -101,15 +120,16 @@ class PluginAgentWorkflowAdapter(
                         turnId = turnId,
                         args = args,
                         state = state,
-                        emit = ::send,
+                        emit = ::forward,
                         turnContext = turn
                     )
                 } else {
                     FileLogger.w(TAG, "[${definition.key}] 工作流流式调用失败: ${e.message}", e)
-                    send(AgentEvent.Failed(e.message.ifBlank { "Plugin workflow failed" }, e.code))
+                    forward(AgentEvent.Failed(e.message.ifBlank { "Plugin workflow failed" }, e.code))
                 }
             }
         } catch (e: CancellationException) {
+            status = "cancelled"
             withContext(NonCancellable) {
                 runCatching {
                     runtimeManager.invokeWorkflow(
@@ -131,7 +151,14 @@ class PluginAgentWorkflowAdapter(
             throw e
         } catch (e: Exception) {
             FileLogger.w(TAG, "[${definition.key}] 工作流执行异常: ${e.message}", e)
-            send(AgentEvent.Failed(e.message ?: "Plugin workflow failed"))
+            forward(AgentEvent.Failed(e.message ?: "Plugin workflow failed"))
+        } finally {
+            if (hookSessionId != null) {
+                hookDispatcher.dispatchRunFinished(
+                    hookSessionId, hookRunId, context.mode.name, hookScope, hookAgentName, status,
+                    toolCallIds.size, if (status == "error") "PLUGIN_WORKFLOW_FAILED" else null
+                )
+            }
         }
     }
 

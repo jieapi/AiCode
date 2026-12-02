@@ -158,6 +158,31 @@ export type PlanApprovalChoice = 'approve' | 'refine';
 /** 新建会话可用的模式。 */
 export type ChatMode = 'build' | 'plan';
 
+export type ObservedChatMode = 'BUILD' | 'PLAN' | 'AUTO';
+
+/** 用于 observe Hook，也可由可见的插件页面通过 events.on 接收。 */
+export interface PluginObservationPayloads {
+  'app.foreground.changed': { isForeground: boolean };
+  'workspace.changed': { previousWorkspaceKey: string | null; workspaceKey: string | null; backendId: string | null };
+  'chat.session.created': { sessionId: string; source: 'user' | 'plugin' };
+  'chat.session.selected': { sessionId: string };
+  'chat.model.changed': {
+    sessionId: string;
+    previousProviderId: string | null;
+    previousModel: string | null;
+    providerId: string;
+    model: string;
+  };
+  'chat.mode.changed': { sessionId: string; previousMode: ObservedChatMode; mode: ObservedChatMode; source: 'user' | 'agent' | 'goal' };
+  'chat.messages.changed': { sessionId: string };
+  'chat.approval.changed': {
+    sessionId: string;
+    requestId: string;
+    kind: 'tool' | 'question' | 'plan';
+    status: 'pending' | 'resolved' | 'cancelled';
+  };
+}
+
 /** 终端标签状态。 */
 export type TerminalState = 'running' | 'finished' | 'cancelled';
 

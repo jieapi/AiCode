@@ -365,6 +365,22 @@ test('ui.lifecycle continues reaching events.on before, during and after a file 
   assert.equal(lifecycle.length, 4);
 });
 
+test('host observation events are delivered without changing their payloads', () => {
+  const harness = loadSdk();
+  const seen = [];
+  const observations = [
+    { name: 'chat.session.created', payload: { sessionId: 's1', source: 'user' } },
+    { name: 'chat.model.changed', payload: { sessionId: 's1', previousProviderId: null, previousModel: null, providerId: 'p1', model: 'm1' } },
+    { name: 'chat.mode.changed', payload: { sessionId: 's1', previousMode: 'BUILD', mode: 'PLAN', source: 'user' } },
+    { name: 'chat.messages.changed', payload: { sessionId: 's1' } }
+  ];
+  const off = harness.sdk.events.on(event => seen.push(plain(event)));
+  for (const { name, payload } of observations) harness.event(name, payload);
+  off();
+  harness.event('chat.messages.changed', { sessionId: 's1' });
+  assert.deepEqual(seen, observations);
+});
+
 test('chat methods forward session and message parameters', async () => {
   const harness = loadSdk();
   const sdk = harness.sdk;

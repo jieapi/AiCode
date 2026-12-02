@@ -54,6 +54,7 @@ class StatefulAgentWorkflowTest {
     private val planApprovalManager = mockk<com.aicode.feature.agent.domain.tool.mode.PlanApprovalManager>(relaxed = true)
     private val notificationCenter = mockk<com.aicode.feature.agent.domain.notification.AgentNotificationCenter>(relaxed = true)
     private val eventInjector = mockk<com.aicode.feature.agent.domain.notification.AgentEventInjector>(relaxed = true)
+    private val observations = mockk<com.aicode.feature.plugin.runtime.PluginObservationEvents>(relaxed = true)
     private val workflow = StatefulAgentWorkflow(
         toolRegistry = tools,
         aiProviderRepository = providers,
@@ -76,6 +77,7 @@ class StatefulAgentWorkflowTest {
         eventInjector = eventInjector,
         fileAccess = mockk(relaxed = true),
         pluginHookDispatcher = hooks,
+        pluginObservations = observations,
         appContext = mockk(relaxed = true)
     )
 
@@ -643,5 +645,10 @@ class StatefulAgentWorkflowTest {
         )
         assertTrue(finished.first { it.id == "c3" }.isError)
         assertTrue(!finished.first { it.id == "c5" }.isError)
+        io.mockk.verifyOrder {
+            observations.modeChanged("sess-1", "AUTO", "PLAN", "agent", any())
+            observations.modeChanged("sess-1", "PLAN", "AUTO", "agent", any())
+        }
+        io.mockk.verify(exactly = 1) { observations.modeChanged("sess-1", "PLAN", "AUTO", "agent", any()) }
     }
 }

@@ -434,6 +434,14 @@
     "hookEvent": {
       "enum": [
         "app.started",
+        "app.foreground.changed",
+        "workspace.changed",
+        "chat.session.created",
+        "chat.session.selected",
+        "chat.model.changed",
+        "chat.mode.changed",
+        "chat.messages.changed",
+        "chat.approval.changed",
         "agent.run.started",
         "agent.run.finished",
         "agent.request.started",
