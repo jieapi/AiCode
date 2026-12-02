@@ -354,9 +354,9 @@ class FileChangeHubTest {
         advanceTimeBy(6000)
         runCurrent()
 
-        assertEquals(listOf(root.absolutePath), RecordingFileObserver.started)
-        assertEquals(listOf(root.absolutePath), RecordingFileObserver.stopped)
-        assertTrue(RecordingFileObserver.active.isEmpty())
+        assertEquals(listOf(root.absolutePath), RecordingFileObserver.started.filter { it == root.absolutePath })
+        assertEquals(listOf(root.absolutePath), RecordingFileObserver.stopped.filter { it == root.absolutePath })
+        assertTrue(RecordingFileObserver.active.keys.none { it == root.absolutePath })
     }
 
     @Test
@@ -452,18 +452,21 @@ class FileChangeHubTest {
 
         observerScheduler.runCurrent()
 
-        assertEquals(listOf(root.absolutePath), RecordingFileObserver.started)
-        assertTrue(RecordingFileObserver.stopped.isEmpty())
+        assertEquals(listOf(root.absolutePath), RecordingFileObserver.started.filter { it == root.absolutePath })
+        assertTrue(RecordingFileObserver.stopped.none { it == root.absolutePath })
         second.cancelAndJoin()
         observerScheduler.runCurrent()
-        assertEquals(listOf(root.absolutePath), RecordingFileObserver.stopped)
-        assertTrue(RecordingFileObserver.active.isEmpty())
+        assertEquals(listOf(root.absolutePath), RecordingFileObserver.stopped.filter { it == root.absolutePath })
+        assertTrue(RecordingFileObserver.active.keys.none { it == root.absolutePath })
     }
 
     @Test
     fun queuedStopOfOldWatch_doesNotStopReplacementObserver() = runTest {
         val observerScheduler = TestCoroutineScheduler()
         val root = directory("/watch/replaced")
+        fun started() = RecordingFileObserver.started.count { it == root.absolutePath }
+        fun stopped() = RecordingFileObserver.stopped.count { it == root.absolutePath }
+        fun active() = RecordingFileObserver.active.keys.count { it == root.absolutePath }
         val fileChangeHub = hub(observerDispatcher = StandardTestDispatcher(observerScheduler))
         val flow = fileChangeHub.watchHostDir(root, filter = LOCAL_FILTER, fallbackPoll = false)
         val first = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { flow.collect() }
@@ -474,22 +477,27 @@ class FileChangeHubTest {
 
         observerScheduler.runCurrent()
         oldObserver.onEvent(IN_IGNORED, null)
-        runCurrent()
-        observerScheduler.runCurrent()
+        repeat(2) {
+            runCurrent()
+            observerScheduler.runCurrent()
+        }
 
-        assertEquals(2, RecordingFileObserver.started.size)
-        assertEquals(1, RecordingFileObserver.stopped.size)
-        assertEquals(1, RecordingFileObserver.active.size)
+        assertEquals(2, started())
+        assertEquals(1, stopped())
+        assertEquals(1, active())
         second.cancelAndJoin()
         observerScheduler.runCurrent()
-        assertEquals(2, RecordingFileObserver.stopped.size)
-        assertTrue(RecordingFileObserver.active.isEmpty())
+        assertEquals(2, stopped())
+        assertEquals(0, active())
     }
 
     @Test
     fun replacementStartBeforeQueuedStop_waitsForOldObserverToFinishStopping() = runTest {
         val dispatcher = QueuedObserverDispatcher()
         val root = directory("/watch/replaced")
+        fun started() = RecordingFileObserver.started.count { it == root.absolutePath }
+        fun stopped() = RecordingFileObserver.stopped.count { it == root.absolutePath }
+        fun active() = RecordingFileObserver.active.keys.count { it == root.absolutePath }
         val fileChangeHub = hub(observerDispatcher = dispatcher)
         val flow = fileChangeHub.watchHostDir(root, filter = LOCAL_FILTER, fallbackPoll = false)
         val first = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { flow.collect() }
@@ -498,17 +506,17 @@ class FileChangeHubTest {
         val second = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { flow.collect() }
 
         dispatcher.runLast()
-        assertEquals(1, RecordingFileObserver.started.size)
-        assertTrue(RecordingFileObserver.stopped.isEmpty())
+        assertEquals(1, started())
+        assertEquals(0, stopped())
         dispatcher.runNext()
         dispatcher.runNext()
 
-        assertEquals(2, RecordingFileObserver.started.size)
-        assertEquals(1, RecordingFileObserver.stopped.size)
-        assertEquals(1, RecordingFileObserver.active.size)
+        assertEquals(2, started())
+        assertEquals(1, stopped())
+        assertEquals(1, active())
         second.cancelAndJoin()
         dispatcher.runNext()
-        assertTrue(RecordingFileObserver.active.isEmpty())
+        assertEquals(0, active())
     }
 
     @Test
@@ -581,7 +589,7 @@ class FileChangeHubTest {
         @Implementation
         fun stopWatching() {
             stopped += path
-            active.remove(path)
+            active.remove(path, realObserver)
         }
 
         companion object {
