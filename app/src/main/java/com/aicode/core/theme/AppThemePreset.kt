@@ -35,11 +35,7 @@ data class AppThemeSeed(
     val outlineVariant: Color
 )
 
-/**
- * 可选的应用配色主题。
- *
- * [DEFAULT] 直接沿用手调的品牌蓝配色，其余主题由种子推导——保证升级后默认观感不变。
- */
+/** 可选的应用配色主题，浅色与深色配色均由 [AppThemeSeed] 推导。 */
 data class AppThemePreset(
     val id: String,
     @param:StringRes val nameRes: Int,
@@ -53,12 +49,34 @@ data class AppThemePreset(
     }
 
     companion object {
-        /** 品牌蓝：历史默认配色，颜色值逐个手调，不走推导。 */
-        val DEFAULT = AppThemePreset(
+        /** 品牌蓝：App 默认配色。 */
+        val DEFAULT = fromSeeds(
             id = "default",
             nameRes = R.string.theme_preset_default,
-            light = AppThemeColors(LightColorScheme, LightSemanticColors),
-            dark = AppThemeColors(DarkColorScheme, DarkSemanticColors)
+            lightSeed = AppThemeSeed(
+                primary = Brand.Blue,
+                secondary = Color(0xFF0284C7),
+                tertiary = Color(0xFF16A34A),
+                background = Color(0xFFF8F8F8),
+                surface = Color(0xFFFFFFFF),
+                surfaceVariant = Color(0xFFEAF4FF),
+                onSurface = Color(0xFF0F172A),
+                onSurfaceVariant = Color(0xFF475569),
+                outline = Color(0xFFD1D1D6),
+                outlineVariant = Color(0xFFE5E5EA)
+            ),
+            darkSeed = AppThemeSeed(
+                primary = Color(0xFF60A5FA),
+                secondary = Color(0xFF7DD3FC),
+                tertiary = Color(0xFF22C55E),
+                background = Color(0xFF07111F),
+                surface = Color(0xFF0D1B2E),
+                surfaceVariant = Color(0xFF13273F),
+                onSurface = Color(0xFFEAF2FF),
+                onSurfaceVariant = Color(0xFFB8C7DA),
+                outline = Color(0xFF64748B),
+                outlineVariant = Color(0xFF334155)
+            )
         )
 
         /** 咖啡：暖赤陶 + 米白纸感，取自 Anthropic 品牌色。 */
