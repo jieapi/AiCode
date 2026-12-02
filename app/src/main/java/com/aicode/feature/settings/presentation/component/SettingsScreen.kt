@@ -2424,8 +2424,8 @@ internal fun SettingsMenu(
                 trailing = {
                     McpPill(
                         text = stringResource(R.string.common_beta),
-                        textColor = MaterialTheme.colorScheme.primary,
-                        backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                        textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        backgroundColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
                     )
                 }
             )

@@ -46,7 +46,7 @@ import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Search
 
 /**
- * 设置页分组组件：浅灰背景 + 白色分组圆角卡片 + 组内缩进分隔线 + 黑色线条图标。
+ * 设置页分组组件：浅灰背景 + 白色分组圆角卡片 + 组内缩进分隔线 + 线条图标。
  *
  * 用法：
  * ```
@@ -185,7 +185,7 @@ internal fun SettingsRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(Modifier.width(Spacing.md))
@@ -236,13 +236,14 @@ internal fun ModelSearchField(
     onQueryChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.semanticColors.capsuleSurface,
+    placeholderColor: Color = MaterialTheme.semanticColors.subtleText,
     trailing: (@Composable () -> Unit)? = null
 ) {
-    val isLight = settingsLightMode()
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(50),
-        color = MaterialTheme.semanticColors.capsuleSurface
+        color = containerColor
     ) {
         Row(
             // 行高固定：尾部控件（清除按钮的 IconButton 自带 48dp 最小触摸目标）比正文行高更高，
@@ -255,7 +256,7 @@ internal fun ModelSearchField(
             Icon(
                 FeatherIcons.Search,
                 contentDescription = null,
-                tint = MaterialTheme.semanticColors.subtleText,
+                tint = placeholderColor,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(Spacing.sm))
@@ -264,7 +265,7 @@ internal fun ModelSearchField(
                     Text(
                         text = placeholder,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.semanticColors.subtleText,
+                        color = placeholderColor,
                         maxLines = 1
                     )
                 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,7 +48,8 @@ fun SegmentedTabs(
     labels: List<String>,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    selectedContentColor: Color = MaterialTheme.colorScheme.onSurface
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val trackColor = MaterialTheme.semanticColors.mutedSurface
@@ -105,8 +107,7 @@ fun SegmentedTabs(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (isSelected) selectedContentColor else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

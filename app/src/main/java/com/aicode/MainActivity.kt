@@ -81,7 +81,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.aicode.core.theme.AIEditorTheme
 import com.aicode.core.theme.AppThemePreset
-import com.aicode.core.ui.BetaWatermark
 import com.aicode.core.ui.EndModalDrawer
 import com.aicode.core.ui.ImageSource
 import com.aicode.core.ui.ImageViewerHost
@@ -367,8 +366,6 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         BackgroundImageOverlay(path = bgPath, imageAlpha = bgAlpha)
-                        // beta 包全局水印，置于最上层，不拦截触摸。
-                        BetaWatermark()
                         if (touchLockActive) {
                             TouchLockOverlay(
                                 onUnlock = { touchLockActiveFlow.value = false }

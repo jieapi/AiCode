@@ -57,7 +57,7 @@ data class AppThemePreset(
                 primary = Brand.Blue,
                 secondary = Color(0xFF0284C7),
                 tertiary = Color(0xFF16A34A),
-                background = Color(0xFFF8F8F8),
+                background = Color(0xFFF4F5F7),
                 surface = Color(0xFFFFFFFF),
                 surfaceVariant = Color(0xFFEAF4FF),
                 onSurface = Color(0xFF0F172A),
