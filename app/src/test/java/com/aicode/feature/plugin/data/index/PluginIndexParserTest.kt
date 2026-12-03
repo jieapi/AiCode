@@ -116,11 +116,36 @@ class PluginIndexParserTest {
     }
 
     @Test
-    fun rejectsUnknownTag() {
-        val error = runCatching {
-            PluginIndexParser.parse(index(plugin(tags = listOf("unknown"))))
+    fun mapsUnknownTagToOtherInsteadOfRejectingIndex() {
+        val result = PluginIndexParser.parse(
+            index(plugin(tags = listOf("tool", "brand-new-tag", "another-new-tag")))
+        )
+        assertEquals(listOf("tool", "other"), result.plugins[0].tags)
+    }
+
+    @Test
+    fun mapsAllUnknownTagsToSingleOther() {
+        val result = PluginIndexParser.parse(index(plugin(tags = listOf("weird", "more-weird"))))
+        assertEquals(listOf(PluginTags.OTHER), result.plugins[0].tags)
+    }
+
+    @Test
+    fun normalizesTagsThroughPluginTagsHelper() {
+        assertEquals(listOf("ui"), PluginTags.normalize(listOf("ui", "ui")))
+        assertEquals(listOf(PluginTags.OTHER, "ui"), PluginTags.normalize(listOf("new", "ui")))
+    }
+
+    @Test
+    fun rejectsTooManyOrDuplicateTags() {
+        val tooMany = runCatching {
+            PluginIndexParser.parse(index(plugin(tags = listOf("tool", "ui", "mcp", "agent", "skill"))))
         }.exceptionOrNull()
-        assertTrue(error is PluginIndexException)
+        assertTrue(tooMany is PluginIndexException)
+
+        val duplicate = runCatching {
+            PluginIndexParser.parse(index(plugin(tags = listOf("tool", "tool"))))
+        }.exceptionOrNull()
+        assertTrue(duplicate is PluginIndexException)
     }
 
     @Test

@@ -41,16 +41,20 @@ internal object PluginIndexParser {
             plugin.minAppVersion?.let {
                 if (SemVer.parse(it) == null) throw PluginIndexException("${plugin.id} 的 min_app_version 非法")
             }
-            if (plugin.tags.any { it !in PluginTags.ALL }) {
-                throw PluginIndexException("${plugin.id} 的 tags 含未知值")
-            }
+            // 标签由索引仓库统一维护、随时可能新增；旧版本客户端不认识的标签归入 other
+            // 而不是拒绝整个索引，否则旧版 App 会因新标签彻底打不开商店。
             if (plugin.tags.size > 4 || plugin.tags.distinct().size != plugin.tags.size) {
                 throw PluginIndexException("${plugin.id} 的 tags 数量或重复项非法")
             }
             plugin.logo?.let { requireHttps(it, "${plugin.id} logo") }
             plugin.homepage?.let { requireHttps(it, "${plugin.id} homepage") }
         }
-        return index
+        // 数量与重复校验针对原始标签；收敛只在通过校验后进行，未知标签统一归入 other。
+        return index.copy(
+            plugins = index.plugins.map { plugin ->
+                plugin.copy(tags = PluginTags.normalize(plugin.tags))
+            }
+        )
     }
 
     private fun validateLocalized(
