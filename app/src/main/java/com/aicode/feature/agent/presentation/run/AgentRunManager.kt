@@ -193,6 +193,17 @@ class AgentRunManager @Inject constructor(
     private val localJobs = mutableMapOf<String, MutableSet<Job>>()
     private val rewindingSessions = MutableStateFlow<Set<String>>(emptySet())
 
+    /**
+     * 已点「停止」但 job 尚未真正退出的会话。
+     *
+     * 用户停止时 UI 立刻切到 Idle（见 [stopAgentSession]），准入判定却不能跟着立刻放行——
+     * 旧 job 的 finally 还在落库，放行新 run 会重现「同会话并发多个 run」（issue #81）。
+     * 这段真空期里进来的请求照常入队，但由 [processNextInQueue] 在旧 job 结束时立刻消费，
+     * 队列面板据此展示「正在停止上一轮」而不是常规排队，避免用户误以为消息被丢弃。
+     */
+    private val _cancellingSessions = MutableStateFlow<Set<String>>(emptySet())
+    val cancellingSessions: StateFlow<Set<String>> = _cancellingSessions.asStateFlow()
+
     // 准入和登记共用 sessionJobs 锁，回滚持有占用直到旧任务退出并提交截断。
     private fun isSessionBusy(sessionId: String): Boolean =
         sessionJobs[sessionId]?.isCompleted == false || sessionId in _runningCommandSessions.value ||
@@ -1268,6 +1279,8 @@ class AgentRunManager @Inject constructor(
                 return
             }
             if (settlement != null) trackLocalJob(sessionId, settlement)
+            // 先登记「取消中」再取消 job：job 结束回调里会把它清掉，顺序反了会漏掉这段真空期。
+            _cancellingSessions.update { it + sessionId }
             job.cancel()
             setAgentState(sessionId, AgentUIState.Idle)
             _runningTools.update { it - sessionId }
@@ -1311,6 +1324,7 @@ class AgentRunManager @Inject constructor(
         }
         jobs.forEach { it.cancel() }
         sessionJobs.clear()
+        _cancellingSessions.value = emptySet()
         externalSessionIds.clear()
         commandJobs.values.forEach { it.cancel() }
         commandJobs.clear()
@@ -1337,6 +1351,7 @@ class AgentRunManager @Inject constructor(
         _agentStates.update { it - sessionId }
         _runningTools.update { it - sessionId }
         _retryStates.update { it - sessionId }
+        _cancellingSessions.update { it - sessionId }
     }
 
     private fun markSubAgentRunning(subSessionId: String) {
@@ -2153,6 +2168,7 @@ class AgentRunManager @Inject constructor(
             streamingAssistantStore.startRun(sessionId, runToken)
             job.invokeOnCompletion {
                 val removed = sessionJobs.remove(sessionId, job)
+                _cancellingSessions.update { it - sessionId }
                 streamingAssistantStore.finishRun(sessionId, runToken)
                 if (removed) processNextInQueue(sessionId)
             }

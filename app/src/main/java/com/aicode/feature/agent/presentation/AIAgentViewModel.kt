@@ -1519,6 +1519,13 @@ class AIAgentViewModel @Inject constructor(
         if (id == null) null else states[id]
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** 当前会话是否处于「已点停止、上一轮仍在收尾」的真空期。 */
+    val isCancelling: StateFlow<Boolean> = combine(
+        _currentSessionId, agentRunManager.cancellingSessions
+    ) { id, sessions ->
+        id != null && id in sessions
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     val keySwitchState: StateFlow<KeySwitchState?> = combine(_currentSessionId, agentRunManager.keySwitchStates) { id, states ->
         if (id == null) null else states[id]
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)

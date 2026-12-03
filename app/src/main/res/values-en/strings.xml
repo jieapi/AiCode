@@ -935,6 +935,7 @@
     <string name="chat_mention_empty">No matching files</string>
     <string name="chat_input_fullscreen_title">Full-screen input</string>
     <string name="chat_queue_title">Queue (%1$d)</string>
+    <string name="chat_queue_title_stopping">Stopping previous run, then sending (%1$d)</string>
     <string name="chat_queue_remove">Remove from queue</string>
     <string name="chat_queue_edit">Edit queued message</string>
     <string name="chat_queue_interject">Insert to AI now</string>

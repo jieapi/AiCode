@@ -93,6 +93,7 @@ internal fun QueuedRequestPanel(
     queuedRequests: List<QueuedRequest>,
     sessionId: String,
     forceCollapse: Boolean = false,
+    isStopping: Boolean = false,
     onRemoveQueued: (String) -> Unit,
     onMoveQueued: (Int, Int) -> Unit,
     onEditQueued: (QueuedRequest) -> Unit,
@@ -132,7 +133,11 @@ internal fun QueuedRequestPanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = stringResource(R.string.chat_queue_title, queuedRequests.size),
+                    text = if (isStopping) {
+                        stringResource(R.string.chat_queue_title_stopping, queuedRequests.size)
+                    } else {
+                        stringResource(R.string.chat_queue_title, queuedRequests.size)
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
