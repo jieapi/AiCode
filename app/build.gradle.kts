@@ -88,7 +88,10 @@ val syncAiDocs = tasks.register<Sync>("syncAiDocs") {
 android {
     namespace = "com.aicode"
     compileSdk = 36
-    buildToolsVersion = "35.0.0"
+    // 不能降到 35.0.0：该版本的 aidl.exe 会把命令行原文写进生成 .java 的首部注释，Windows 路径里的
+    // `\universalDebug` 被 javac 当成 Unicode 转义，报“非法的 Unicode 转义”（仅 universal flavor 会踩到）。
+    // 官方在 35.0.1 修复（issuetracker.google.com/issues/354735915），保持与 AGP 8.9 默认值同一版本线。
+    buildToolsVersion = "35.0.1"
 
     signingConfigs {
         create("release") {
