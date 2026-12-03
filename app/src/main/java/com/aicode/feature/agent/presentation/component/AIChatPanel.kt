@@ -1792,7 +1792,13 @@ fun AIChatPanel(
                             else -> TailKind.NONE
                         }
                         // 状态提示单独承载，不与交接前后的思考共用列表锚点。
-                        item(key = "__active__", contentType = "tail") {
+                        // key 必须带 tailKind：固定 key + 固定 contentType 时，Compose 会把这一个
+                        // item 当成「没变」而复用旧的测量结果。上下文超限触发自动压缩恢复时，
+                        // 流式思考项的 messageId 会被换新（StreamingAssistantStore 单槽位覆盖），
+                        // 旧思考项消失、新项在它位置插入，此时沿用旧测量会把这条状态提示永久卡在
+                        // 列表底部，后续工具调用与思考都跑到它上方，直到页面重建才恢复。
+                        // 把 tailKind 编进 key/contentType，状态一变就重建该节点，避免错误复用。
+                        item(key = "__active__:$tailKind", contentType = "tail:$tailKind") {
                             Column {
                                 when (tailKind) {
                                     TailKind.THINKING -> ThinkingBubble(label = thinkingLabel)
