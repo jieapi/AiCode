@@ -624,4 +624,69 @@ class AgentRunManagerSlashCommandTest {
         assertEquals(1, maxRunning.get())
         secondGate.complete(Unit)
     }
+
+    /**
+     * 停止后立刻发消息的回归（用户实测：AI 执行 sleep 时中断，再发消息会卡在队列里）。
+     *
+     * 旧 job 从 cancel 到真正退出之间有真空期：UI 已切 Idle，但 sessionJobs 尚未摘除。
+     * 此期间必须满足两点——请求进队列（不能并发第二个 run）；该会话被标记为 cancelling，
+     * 好让队列面板展示「正在停止」而不是普通排队；旧 run 一结束就立刻被消费。
+     */
+    @Test
+    fun stopThenEnqueue_runsAfterPreviousTurnExitsWithoutConcurrentRun() {
+        val firstGate = CompletableDeferred<Unit>()
+        val running = AtomicInteger(0)
+        val maxRunning = AtomicInteger(0)
+        val started = AtomicInteger(0)
+        every { agentWorkflow.executeEvents(any(), any(), any()) } answers {
+            val index = started.incrementAndGet()
+            flow {
+                val now = running.incrementAndGet()
+                maxRunning.updateAndGet { maxOf(it, now) }
+                try {
+                    // 仅第一轮挂住，模拟 sleep 中的长命令；第二轮立即跑完。
+                    if (index == 1) firstGate.await()
+                } finally {
+                    running.decrementAndGet()
+                }
+            }
+        }
+
+        manager.enqueueAgentRequest(request = "long-sleep", projectRoot = workspace, targetSessionId = sessionId)
+        coVerify(timeout = 2000) { agentWorkflow.executeEvents("long-sleep", any(), any()) }
+        // 轮询等待第一轮真正进入 flow 体（不阻塞测试线程，避免与 manager 自己的调度器互相等待）。
+        waitFor("首轮进入执行") { running.get() == 1 }
+
+        manager.stopAgentSession(sessionId)
+        // 用户看到「已停止」后立刻发下一条：此刻第一轮仍挂在 sleep 上，尚未退出。
+        manager.enqueueAgentRequest(request = "after-stop", projectRoot = workspace, targetSessionId = sessionId)
+
+        // 关键断言：绝不并发第二个 run，消息此刻应躺在队列里并被标记为「正在停止」。
+        waitFor("等待请求入队") { manager.queuedRequests.value[sessionId].orEmpty().isNotEmpty() }
+        assertEquals(1, maxRunning.get())
+        assertTrue(manager.cancellingSessions.value.contains(sessionId))
+        assertEquals(
+            listOf("after-stop"),
+            manager.queuedRequests.value[sessionId].orEmpty().map { it.request }
+        )
+
+        // 放行第一轮（模拟被强杀后 flow 退出），队列应随即被消费。
+        firstGate.complete(Unit)
+
+        coVerify(timeout = 3000) { agentWorkflow.executeEvents("after-stop", any(), any()) }
+        waitFor("等待队列清空") { manager.queuedRequests.value[sessionId].orEmpty().isEmpty() }
+        assertEquals(2, started.get())
+        assertEquals(1, maxRunning.get())
+        assertFalse(manager.cancellingSessions.value.contains(sessionId))
+    }
+
+    /** 轮询等待条件成立（最多 [timeoutMs]），避免固定 sleep 造成的偶发失败。 */
+    private fun waitFor(what: String, timeoutMs: Long = 3000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        assertTrue("等待超时：$what", condition())
+    }
 }

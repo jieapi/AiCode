@@ -97,8 +97,15 @@ object PluginTags {
     const val EDITOR = "editor"
     const val OTHER = "other"
 
-    val ALL = setOf(PROVIDER, TOOL, SKILL, AGENT, MCP, UI, INTEGRATION, EDITOR, OTHER)
+val ALL = setOf(PROVIDER, TOOL, SKILL, AGENT, MCP, UI, INTEGRATION, EDITOR, OTHER)
 
     /** 商店筛选栏的固定展示顺序。 */
     val ORDER = listOf(PROVIDER, TOOL, SKILL, AGENT, MCP, UI, INTEGRATION, EDITOR, OTHER)
+
+    /**
+     * 把索引里的标签收敛到本版本认识的集合：未知标签归入 [OTHER]。
+     * 索引仓库新增标签时，旧版本 App 仍能正常展示与筛选，而不是解析失败。
+     */
+    fun normalize(tags: List<String>): List<String> =
+        tags.map { tag -> tag.takeIf { it in ALL } ?: OTHER }.distinct()
 }

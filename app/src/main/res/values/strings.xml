@@ -966,6 +966,7 @@
     <string name="chat_mention_empty">没有匹配的文件</string>
     <string name="chat_input_fullscreen_title">全屏输入</string>
     <string name="chat_queue_title">待发送队列（%1$d）</string>
+    <string name="chat_queue_title_stopping">上一轮正在停止，随后发送（%1$d）</string>
     <string name="chat_queue_remove">移除排队消息</string>
     <string name="chat_queue_edit">编辑排队消息</string>
     <string name="chat_queue_interject">立即插入给 AI</string>
