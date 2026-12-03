@@ -39,7 +39,7 @@ data class PluginIndexPlugin(
     val license: String? = null,
     val tags: List<String> = emptyList(),
     val version: String? = null,
-    @SerialName("min_app_version") val minAppVersion: String? = null
+    @SerialName("min_plugin_api_version") val minPluginApiVersion: String? = null
 )
 
 /**
