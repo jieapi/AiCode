@@ -1,6 +1,7 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.runBlocking
@@ -21,6 +22,9 @@ import okio.Buffer
  *
  * payload 中的敏感头由 dispatcher 换成占位符；插件回传后在这里按“原请求头 + 返回值”重建，
  * 只有最终 URL 与原 URL 同 origin 时才可能携带真实敏感头，跨 origin 一律剥离。
+ *
+ * 内置对话生成请求的不可变 [AgentHttpRequestContext] 通过 Retrofit `@Tag` 挂在本请求上；
+ * 这里只读取并转交 dispatcher，不写入请求头或进程级状态。
  */
 @Singleton
 class PluginHttpHookInterceptor @Inject constructor(
@@ -56,7 +60,8 @@ class PluginHttpHookInterceptor @Inject constructor(
                     url = originalUrl.toString(),
                     method = request.method,
                     headers = headers,
-                    body = bodyText
+                    body = bodyText,
+                    context = request.tag(AgentHttpRequestContext::class.java)
                 )
             }
         } catch (e: Exception) {

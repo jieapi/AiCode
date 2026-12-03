@@ -96,6 +96,23 @@
       "manifestVersion": 1, "id": "community.theme-pack", "name": "Theme Pack", "version": "1.0.0", "publisher": "community", "repository": "https://example.com/community/demo-kit", "description": "Static appearance", "license": "MIT", "engines": { "pluginApi": "^1.0.0" },
       "icon": "images/logo.webp",
       "contributes": { "themes": [{ "id": "paper", "file": "themes/paper.json" }, { "id": "night", "file": "themes/night.JSON" }] }
+    },
+    {
+      "manifestVersion": 1,
+      "id": "community.http-hook",
+      "name": "HTTP Hook",
+      "version": "1.0.0",
+      "publisher": "community",
+      "repository": "https://example.com/community/demo-kit",
+      "description": "Transform provider HTTP requests with agent.http.before",
+      "license": "MIT",
+      "engines": { "pluginApi": "^1.0.0" },
+      "runtime": { "type": "javascript", "entry": "dist/main.js" },
+      "contributes": {
+        "hooks": [
+          { "id": "redact", "event": "agent.http.before", "handler": "hooks.redact", "mode": "transform" }
+        ]
+      }
     }
   ],
   "invalidManifests": [

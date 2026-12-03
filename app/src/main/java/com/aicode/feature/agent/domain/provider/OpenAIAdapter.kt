@@ -353,13 +353,14 @@ class OpenAIAdapter @Inject constructor(
         messages: List<AgentMessage>,
         tools: List<AgentTool>,
         reasoningEffort: String?,
-        fastMode: Boolean
+        fastMode: Boolean,
+        httpContext: AgentHttpRequestContext?
     ): Flow<AIStreamChunk> = flow {
         withRequestPermit(
             onQueued = { emit(AIStreamChunk.RequestQueued(it)) },
             onAdmitted = { emit(AIStreamChunk.RequestStarted) }
         ) {
-            emitAll(completeStreamRequest(systemPrompt, messages, tools, reasoningEffort, fastMode))
+            emitAll(completeStreamRequest(systemPrompt, messages, tools, reasoningEffort, fastMode, httpContext))
         }
     }
 
@@ -368,13 +369,14 @@ class OpenAIAdapter @Inject constructor(
         messages: List<AgentMessage>,
         tools: List<AgentTool>,
         reasoningEffort: String?,
-        fastMode: Boolean
+        fastMode: Boolean,
+        httpContext: AgentHttpRequestContext?
     ): Flow<AIStreamChunk> = channelFlow {
         if (useResponseApi) {
             if (useResponseWebSocket) {
                 streamViaResponsesWebSocket(systemPrompt, messages, tools, reasoningEffort, fastMode)
             } else {
-                streamViaResponses(systemPrompt, messages, tools, reasoningEffort, fastMode)
+                streamViaResponses(systemPrompt, messages, tools, reasoningEffort, fastMode, httpContext)
             }
             return@channelFlow
         }
@@ -445,7 +447,8 @@ class OpenAIAdapter @Inject constructor(
                 url = resolveApiUrl(),
                 authorization = "Bearer $apiKey",
                 extraHeaders = extraHeaders(),
-                request = request
+                request = request,
+                httpContext = httpContext
             ))
 
             body.use { rb ->
@@ -609,7 +612,8 @@ class OpenAIAdapter @Inject constructor(
         messages: List<AgentMessage>,
         tools: List<AgentTool>,
         reasoningEffort: String?,
-        fastMode: Boolean
+        fastMode: Boolean,
+        httpContext: AgentHttpRequestContext?
     ) {
         val request = buildResponsesRequest(systemPrompt, messages, tools, reasoningEffort, stream = true, fastMode = fastMode)
         val seq = AILogger.logRequest(logSessionId, "OpenAI", model, "POST", resolveApiUrl(), request)
@@ -634,7 +638,8 @@ class OpenAIAdapter @Inject constructor(
                         url = resolveApiUrl(),
                         authorization = "Bearer $apiKey",
                         extraHeaders = extraHeaders(),
-                        request = request
+                        request = request,
+                        httpContext = httpContext
                     ))
 
                     body.use { rb ->

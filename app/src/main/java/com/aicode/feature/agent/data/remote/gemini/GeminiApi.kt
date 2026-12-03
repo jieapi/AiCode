@@ -1,11 +1,13 @@
 package com.aicode.feature.agent.data.remote.gemini
 
+import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
 import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.Header
 import retrofit2.http.HeaderMap
 import retrofit2.http.POST
 import retrofit2.http.Streaming
+import retrofit2.http.Tag
 import retrofit2.http.Url
 
 interface GeminiApi {
@@ -23,7 +25,8 @@ interface GeminiApi {
         @Url url: String,
         @Header("x-goog-api-key") apiKey: String,
         @HeaderMap extraHeaders: Map<String, String> = emptyMap(),
-        @Body request: Any
+        @Body request: Any,
+        @Tag httpContext: AgentHttpRequestContext? = null
     ): retrofit2.Call<ResponseBody>
 
     /** Interactions API（`v1beta/interactions`）的非流式请求。 */
@@ -45,6 +48,7 @@ interface GeminiApi {
         @Url url: String,
         @Header("x-goog-api-key") apiKey: String,
         @HeaderMap extraHeaders: Map<String, String> = emptyMap(),
-        @Body request: Any
+        @Body request: Any,
+        @Tag httpContext: AgentHttpRequestContext? = null
     ): retrofit2.Call<ResponseBody>
 }

@@ -1,6 +1,7 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.plugin.data.PluginPackageReader
@@ -601,12 +602,16 @@ class PluginHookDispatcher @Inject constructor(
     /**
      * provider HTTP 请求发出前的可写 hook。每次实际发送都会执行，重试或换 Key 可能重复触发；
      * 插件应保持幂等。返回的 URL/headers/body 由调用方校验后再重建请求。
+     *
+     * [context] 来自内置对话生成请求，同一逻辑请求的重试/换 Key 复用同一实例；
+     * 没有可信生成上下文时为 null，payload 中对应公共字段显式为 null。
      */
     suspend fun beforeHttpRequest(
         url: String,
         method: String,
         headers: Map<String, String>,
-        body: String
+        body: String,
+        context: AgentHttpRequestContext? = null
     ): HttpRequestHookResult {
         val targets = hooksFor(PluginHookEvents.AGENT_HTTP_BEFORE, PluginHookModes.TRANSFORM)
         if (targets.isEmpty()) return HttpRequestHookResult()
@@ -625,6 +630,12 @@ class PluginHookDispatcher @Inject constructor(
             }
             if (!isActiveHook(hook, PluginHookModes.TRANSFORM)) continue
             val payload = buildJsonObject {
+                put("runId", context?.runId?.let { JsonPrimitive(it) } ?: JsonNull)
+                put("sessionId", context?.sessionId?.let { JsonPrimitive(it) } ?: JsonNull)
+                put("scope", context?.scope?.let { JsonPrimitive(it) } ?: JsonNull)
+                put("agentName", context?.agentName?.let { JsonPrimitive(it) } ?: JsonNull)
+                put("mode", context?.mode?.let { JsonPrimitive(it) } ?: JsonNull)
+                put("requestId", context?.requestId?.let { JsonPrimitive(it) } ?: JsonNull)
                 put("url", currentUrl)
                 put("method", method)
                 put(

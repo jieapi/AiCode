@@ -1,5 +1,6 @@
 import { emitWorkflowEvent, hostCall, sessions, workspaces } from '@jieapi/plugin-sdk';
 import type {
+  AgentHttpBeforePayload,
   AicodeErrorCode,
   AppInfo,
   ExecutionBackendExecParams,
@@ -14,6 +15,7 @@ import type {
   HostMethod,
   HostParamsOf,
   HostResultOf,
+  ObservedChatMode,
   OkResult,
   ThemePackSpec,
   ThemePackTerminal,
@@ -41,6 +43,64 @@ export const iconTheme = {
   name: '纸庭',
   iconColors: { light: { selected: '#9A5038' } }
 } satisfies ThemePackSpec;
+
+/** `agent.http.before`：仅内置对话生成请求带完整关联字段。 */
+export const httpBeforeMainPayload = {
+  runId: 'run-1',
+  sessionId: 'session-1',
+  scope: 'main',
+  agentName: null,
+  mode: 'BUILD',
+  requestId: 'request-1',
+  url: 'https://api.example.com/v1/chat/completions',
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: '{"messages":[]}'
+} satisfies AgentHttpBeforePayload;
+
+/** 子代理请求的公共字段同样来自运行上下文。 */
+export const httpBeforeSubagentPayload = {
+  ...httpBeforeMainPayload,
+  scope: 'subagent',
+  agentName: 'researcher',
+  mode: 'PLAN'
+} satisfies AgentHttpBeforePayload;
+
+/** 辅助请求没有可信生成上下文，关联字段显式均为 null。 */
+export const httpBeforeAuxiliaryPayload = {
+  runId: null,
+  sessionId: null,
+  scope: null,
+  agentName: null,
+  mode: null,
+  requestId: null,
+  url: 'https://api.example.com/v1/chat/completions',
+  method: 'POST',
+  headers: {},
+  body: '{}'
+} satisfies AgentHttpBeforePayload;
+
+export type AgentHttpBeforeScope = Assert<
+  Equal<AgentHttpBeforePayload['scope'], 'main' | 'subagent' | null>
+>;
+export type AgentHttpBeforeRequestFields = Assert<
+  Equal<
+    Pick<AgentHttpBeforePayload, 'runId' | 'sessionId' | 'agentName' | 'mode' | 'requestId'>,
+    {
+      runId: string | null;
+      sessionId: string | null;
+      agentName: string | null;
+      mode: ObservedChatMode | null;
+      requestId: string | null;
+    }
+  >
+>;
+export type AgentHttpBeforeWireFields = Assert<
+  Equal<
+    Pick<AgentHttpBeforePayload, 'url' | 'method' | 'headers' | 'body'>,
+    { url: string; method: string; headers: Record<string, string>; body: string }
+  >
+>;
 
 // ---------------------------------------------------------------------------
 // 方法表

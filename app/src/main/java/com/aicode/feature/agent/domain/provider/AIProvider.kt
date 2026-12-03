@@ -8,6 +8,23 @@ import com.aicode.feature.agent.domain.tool.ToolCall
 import com.aicode.feature.settings.domain.model.ProviderKey
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * 一次内置对话生成请求的不可变身份，随 Retrofit `@Tag` 传到共享 OkHttpClient，
+ * 供 `agent.http.before` 与 `agent.request.started` / `agent.request.finished` 关联。
+ *
+ * 只在工作流实际发起生成时创建，不写入 HTTP 头或进程级状态；同一逻辑请求的网络重试、
+ * 更换 Key 复用同一个实例，因此 `requestId` 保持不变。标题、压缩、测试、图片等辅助请求
+ * 没有可信的生成上下文，不创建该对象，hook payload 中对应字段为 null。
+ */
+data class AgentHttpRequestContext(
+    val runId: String,
+    val sessionId: String,
+    val scope: String,
+    val agentName: String?,
+    val mode: String,
+    val requestId: String
+)
+
 data class AIResponse(
     val content: String,
     val toolCalls: List<ToolCall> = emptyList(),
@@ -248,13 +265,17 @@ interface AIProvider {
      * 本轮结束时以 [AIStreamChunk.Final] 给出聚合后的完整 [AIResponse]（含工具调用）。
      * 工具调用的 function-calling 语义与 [complete] 一致。
      * [reasoningEffort] 同 [complete]。
+     *
+     * [httpContext] 由工作流在发起对话生成时传入，adapter 以 Retrofit `@Tag` 附加到
+     * 实际 HTTP 请求；辅助调用为 null，生命周期与复用规则见 [AgentHttpRequestContext]。
      */
     fun completeStream(
         systemPrompt: String,
         messages: List<AgentMessage>,
         tools: List<AgentTool> = emptyList(),
         reasoningEffort: String? = null,
-        fastMode: Boolean = false
+        fastMode: Boolean = false,
+        httpContext: AgentHttpRequestContext? = null
     ): Flow<AIStreamChunk>
 
     suspend fun close() = Unit

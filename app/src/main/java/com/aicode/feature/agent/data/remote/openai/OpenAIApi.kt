@@ -1,10 +1,12 @@
 package com.aicode.feature.agent.data.remote.openai
 
+import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
 import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.HeaderMap
 import retrofit2.http.POST
 import retrofit2.http.Streaming
+import retrofit2.http.Tag
 import retrofit2.http.Url
 
 interface OpenAIApi {
@@ -23,7 +25,8 @@ interface OpenAIApi {
         @Url url: String,
         @retrofit2.http.Header("Authorization") authorization: String,
         @HeaderMap extraHeaders: Map<String, String> = emptyMap(),
-        @Body request: ChatCompletionRequest
+        @Body request: ChatCompletionRequest,
+        @Tag httpContext: AgentHttpRequestContext? = null
     ): retrofit2.Call<ResponseBody>
     
     @POST
@@ -40,7 +43,8 @@ interface OpenAIApi {
         @Url url: String,
         @retrofit2.http.Header("Authorization") authorization: String,
         @HeaderMap extraHeaders: Map<String, String> = emptyMap(),
-        @Body request: Any
+        @Body request: Any,
+        @Tag httpContext: AgentHttpRequestContext? = null
     ): retrofit2.Call<ResponseBody>
 
     /** Images API：生成图片（POST /v1/images/generations）。 */

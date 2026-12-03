@@ -40,7 +40,8 @@ class AnthropicAdapterTest {
             apiKey: String,
             version: String,
             extraHeaders: Map<String, String>,
-            request: AnthropicMessageRequest
+            request: AnthropicMessageRequest,
+            httpContext: AgentHttpRequestContext?
         ): Call<ResponseBody> = throw UnsupportedOperationException("本测试只覆盖非流式路径")
     }
 

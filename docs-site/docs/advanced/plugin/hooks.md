@@ -89,6 +89,10 @@ const handlers = {
 
 `agent.http.before` 处理共享 HTTP 客户端中符合条件的 POST 请求：请求体不超过 4 MiB，且去除前导空白后以 `{` 开头；GET、超限或其他正文格式会跳过。对话、标题生成、上下文压缩、测试和图片请求中符合条件的调用均可触发；网络重试或更换 Key 可能重复触发，handler 应保持幂等。超时预算见[执行顺序与超时](#执行顺序与超时)。
 
+内置对话生成请求（含主会话与子代理）在发出实际模型 HTTP 请求时，payload 还包含生成开始时的不可变身份：`runId`、`sessionId`、`scope`、`agentName`、`mode` 与 `requestId`。`requestId` 与同一次逻辑请求的 `agent.request.started` / `agent.request.finished` 相同；网络重试或更换 Key 会再次触发本 hook，但同一次逻辑请求始终使用同一个 `requestId`，下一轮模型请求才会换新值。主会话的 `scope` 为 `main`、`agentName` 为 `null`；子代理反映子代理自己的会话、作用域与名称。
+
+标题生成、上下文压缩、模型列表/测试、图片和插件模型句柄等辅助请求仍会触发（只要满足上述 POST JSON 条件），但它们没有可信的会话生成上下文，`runId`、`sessionId`、`scope`、`agentName`、`mode`、`requestId` 均为 `null`；插件不要把这类请求归入任何会话桶。Responses WebSocket 模式的流式消息不经过该 HTTP hook，也不会产生本事件。
+
 `agent.http.before` 的敏感请求头在 payload 中只以占位符 `{{Token}}` 出现：App 实际会添加的 `Authorization`（OpenAI/MCP）、`x-api-key`（Anthropic）与 `x-goog-api-key`（Gemini）；provider 自定义 header 中如果包含同一份密钥值，也会被替换为占位符。插件原样回传 `{{Token}}`，且请求仍发往原 origin 时，宿主才恢复真实值；插件无法读到真实鉴权头。
 
 ::: warning 请求体可见
@@ -145,6 +149,8 @@ definePlugin({ handlers: {
 | `agentName` | 子代理名称；主会话为 null |
 | `mode` | 事件发生时的模式：`BUILD`、`PLAN` 或 `AUTO` |
 
+`agent.http.before` 可能由没有可信会话生成上下文的辅助请求触发；此时上述公共字段与该事件的 `requestId` 均为 `null`（见[可写事件](#可写事件)）。其余 `agent.*` 事件在会话上下文中派发，公共字段有值。
+
 各事件的专属字段：
 
 | 事件 | 额外字段 |
@@ -173,7 +179,7 @@ definePlugin({ handlers: {
 | `backup.import.finished` | `dir`=`data://backup-import`、`files`（区段文件数）、`stats`（宿主还原统计） |
 | `agent.tool.before` | `callId`、`toolName`、`arguments` |
 | `agent.tool.after` | `callId`、`toolName`、`status=success`、`data` |
-| `agent.http.before` | `url`、`method`、`headers`、`body` |
+| `agent.http.before` | `requestId`、`url`、`method`、`headers`、`body` |
 | `agent.permission.review` | `callId`、`toolName`、`arguments`、`appForeground` |
 
 ## 处理事件
@@ -220,9 +226,18 @@ const handlers = {
 ### 改写 provider 请求
 
 ```js
+// 插件进程内状态，按会话隔离；不要把会话或请求标识写回 provider 请求。
+const sessions = new Map();
+
 const handlers = {
   'hooks.routeRequest': (payload) => {
     if (!String(payload.url).includes('/chat/completions')) return {};
+    // 辅助请求没有可信会话上下文，不做按会话处理。
+    if (!payload.sessionId) return {};
+    const state = sessions.get(payload.sessionId) ?? {};
+    // 同一次逻辑请求的重试共享 requestId，仅供进程内识别重试。
+    state.lastRequestId = payload.requestId;
+    sessions.set(payload.sessionId, state);
     return {
       headers: {...payload.headers, 'X-Route': 'team-a'},
       body: JSON.stringify({...JSON.parse(payload.body), temperature: 0.2})

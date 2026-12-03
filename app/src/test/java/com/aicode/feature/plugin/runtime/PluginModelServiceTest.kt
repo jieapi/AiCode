@@ -218,7 +218,7 @@ class PluginModelServiceTest {
     ): Pair<AIProvider, CompletableDeferred<CapturedRequest>> {
         val provider = mockk<AIProvider>(relaxed = true)
         val captured = CompletableDeferred<CapturedRequest>()
-        every { provider.completeStream(any(), any(), any(), any()) } answers {
+        every { provider.completeStream(any(), any(), any(), any(), any(), any()) } answers {
             captured.complete(
                 CapturedRequest(
                     systemPrompt = firstArg<String>(),
@@ -449,7 +449,7 @@ class PluginModelServiceTest {
     @Test
     fun streamReturnsTextAndFinal() = runBlocking {
         val provider = mockk<AIProvider>(relaxed = true)
-        every { provider.completeStream(any(), any(), any(), any()) } returns flowOf(
+        every { provider.completeStream(any(), any(), any(), any(), any(), any()) } returns flowOf(
             AIStreamChunk.TextDelta("hello "),
             AIStreamChunk.TextDelta("team"),
             AIStreamChunk.Final(
@@ -498,7 +498,7 @@ class PluginModelServiceTest {
     fun streamDefersEveryTerminalStatusUntilAllEventBatchesAreDrained() = runTest {
         for (status in listOf("success", "error", "cancelled")) {
             val provider = mockk<AIProvider>(relaxed = true)
-            every { provider.completeStream(any(), any(), any(), any()) } returns flow {
+            every { provider.completeStream(any(), any(), any(), any(), any(), any()) } returns flow {
                 repeat(5) { emit(AIStreamChunk.ToolCallDeclared("tool-$it")) }
                 when (status) {
                     "success" -> emit(AIStreamChunk.Final(AIResponse(content = "ok")))
@@ -553,7 +553,7 @@ class PluginModelServiceTest {
     fun streamDefersDoneUntilSizeLimitedBatchesAreDrained() = runTest {
         val text = "x".repeat(16 * 1024)
         val provider = mockk<AIProvider>(relaxed = true)
-        every { provider.completeStream(any(), any(), any(), any()) } returns flow {
+        every { provider.completeStream(any(), any(), any(), any(), any(), any()) } returns flow {
             repeat(32) { emit(AIStreamChunk.TextDelta(text)) }
             emit(AIStreamChunk.Final(AIResponse(content = "ok")))
         }
@@ -645,7 +645,7 @@ class PluginModelServiceTest {
         testScheduler.runCurrent()
 
         assertEquals("HANDLE_NOT_FOUND", starting.await()?.code)
-        verify(exactly = 0) { provider.completeStream(any(), any(), any(), any()) }
+        verify(exactly = 0) { provider.completeStream(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -672,7 +672,7 @@ class PluginModelServiceTest {
         testScheduler.runCurrent()
 
         assertEquals("HANDLE_NOT_FOUND", starting.await()?.code)
-        verify(exactly = 0) { provider.completeStream(any(), any(), any(), any()) }
+        verify(exactly = 0) { provider.completeStream(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -708,7 +708,7 @@ class PluginModelServiceTest {
 
             val code = if (replacement.isActive) "HANDLE_NOT_FOUND" else "PLUGIN_INACTIVE"
             assertEquals(code, starting.await()?.code)
-            verify(exactly = 0) { provider.completeStream(any(), any(), any(), any()) }
+            verify(exactly = 0) { provider.completeStream(any(), any(), any(), any(), any(), any()) }
         }
     }
 
@@ -723,7 +723,7 @@ class PluginModelServiceTest {
 
         assertStartCode(service, handleId, JsonArray(listOf(userMessage())), "HANDLE_NOT_FOUND")
         testScheduler.runCurrent()
-        verify(exactly = 0) { provider.completeStream(any(), any(), any(), any()) }
+        verify(exactly = 0) { provider.completeStream(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -740,7 +740,7 @@ class PluginModelServiceTest {
                 }
             }
             val provider = mockk<AIProvider>(relaxed = true)
-            every { provider.completeStream(any(), any(), any(), any()) } returns
+            every { provider.completeStream(any(), any(), any(), any(), any(), any()) } returns
                 flowOf(AIStreamChunk.Final(AIResponse(content = "ok")))
             val service = service(
                 provider = provider,
@@ -761,7 +761,7 @@ class PluginModelServiceTest {
             assertTrue(result.getValue("done").jsonPrimitive.boolean)
             assertEquals("cancelled", result.getValue("status").jsonPrimitive.content)
             assertTrue(result.getValue("events").jsonArray.isEmpty())
-            verify(exactly = 0) { provider.completeStream(any(), any(), any(), any()) }
+            verify(exactly = 0) { provider.completeStream(any(), any(), any(), any(), any(), any()) }
         }
     }
 
@@ -771,7 +771,7 @@ class PluginModelServiceTest {
             val entered = CompletableDeferred<Unit>()
             val cancelled = CompletableDeferred<Unit>()
             val provider = mockk<AIProvider>(relaxed = true)
-            every { provider.completeStream(any(), any(), any(), any()) } returns flow {
+            every { provider.completeStream(any(), any(), any(), any(), any(), any()) } returns flow {
                 try {
                     repeat(3) { emit(AIStreamChunk.ToolCallDeclared("tool-$it")) }
                     entered.complete(Unit)
@@ -812,7 +812,7 @@ class PluginModelServiceTest {
     @Test
     fun cancelMarksStreamCancelled() = runBlocking {
         val provider = mockk<AIProvider>(relaxed = true)
-        every { provider.completeStream(any(), any(), any(), any()) } returns flow {
+        every { provider.completeStream(any(), any(), any(), any(), any(), any()) } returns flow {
             emit(AIStreamChunk.TextDelta("partial"))
             kotlinx.coroutines.delay(30_000)
             emit(AIStreamChunk.Final(AIResponse(content = "done")))
@@ -1282,7 +1282,7 @@ class PluginModelServiceTest {
     @Test
     fun finalIncludesToolCallsProviderStateAndImages() = runBlocking {
         val provider = mockk<AIProvider>(relaxed = true)
-        every { provider.completeStream(any(), any(), any(), any()) } returns flowOf(
+        every { provider.completeStream(any(), any(), any(), any(), any(), any()) } returns flowOf(
             AIStreamChunk.Final(
                 AIResponse(
                     content = "done",
@@ -1328,7 +1328,7 @@ class PluginModelServiceTest {
     @Test
     fun finalDropsOversizedImages() = runBlocking {
         val provider = mockk<AIProvider>(relaxed = true)
-        every { provider.completeStream(any(), any(), any(), any()) } returns flowOf(
+        every { provider.completeStream(any(), any(), any(), any(), any(), any()) } returns flowOf(
             AIStreamChunk.Final(
                 AIResponse(
                     content = "done",

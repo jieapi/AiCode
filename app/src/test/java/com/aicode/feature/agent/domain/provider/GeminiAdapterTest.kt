@@ -37,7 +37,8 @@ class GeminiAdapterTest {
             url: String,
             apiKey: String,
             extraHeaders: Map<String, String>,
-            request: Any
+            request: Any,
+            httpContext: AgentHttpRequestContext?
         ): Call<ResponseBody> = throw UnsupportedOperationException("本测试只覆盖非流式路径")
 
         override suspend fun createInteraction(
@@ -55,7 +56,8 @@ class GeminiAdapterTest {
             url: String,
             apiKey: String,
             extraHeaders: Map<String, String>,
-            request: Any
+            request: Any,
+            httpContext: AgentHttpRequestContext?
         ): Call<ResponseBody> = throw UnsupportedOperationException("本测试只覆盖非流式路径")
     }
 

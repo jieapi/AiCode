@@ -30,6 +30,7 @@ import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicode.feature.agent.domain.model.id
 import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
+import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
 import com.aicode.feature.agent.domain.provider.AIStreamChunk
 import com.aicode.feature.agent.domain.provider.ThinkingSignatureInvalidException
 import com.aicode.feature.agent.domain.tool.AgentTool
@@ -849,6 +850,17 @@ class StatefulAgentWorkflow @Inject constructor(
             toolCount = tools.size,
             estimatedInputTokens = predictedInput
         )
+        // 没有可信会话上下文时不创建请求身份，HTTP hook 中相关字段保持 null。
+        val httpContext = hookSessionId?.let { sessionId ->
+            AgentHttpRequestContext(
+                runId = hookRunId,
+                sessionId = sessionId,
+                scope = hookScope,
+                agentName = hookAgentName,
+                mode = context.mode.name,
+                requestId = requestId
+            )
+        }
 
         val callStartElapsed = SystemClock.elapsedRealtime()
         val callStartWall = System.currentTimeMillis()
@@ -876,7 +888,8 @@ class StatefulAgentWorkflow @Inject constructor(
                     messages = messagesToSend,
                     tools = tools,
                     reasoningEffort = context.reasoningEffort,
-                    fastMode = context.fastMode
+                    fastMode = context.fastMode,
+                    httpContext = httpContext
                 ).collect { stream.onChunk(it) }
             } finally {
                 if (provider is AnthropicAdapter) provider.maxOutputTokens = modelOutputLimit

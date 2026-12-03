@@ -26,6 +26,7 @@ import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Call
@@ -481,7 +482,7 @@ class OpenAIAdapterTest {
     fun responsesStream_fastModeAddsServiceTier() = runTest {
         val api = api()
         val reqSlot = slot<Any>()
-        every { api.streamResponses(any(), any(), any(), capture(reqSlot)) } returns sseCall(
+        every { api.streamResponses(any(), any(), any(), capture(reqSlot), any()) } returns sseCall(
             "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\",\"output\":[]}}"
         )
 
@@ -524,10 +525,43 @@ class OpenAIAdapterTest {
     }
 
     @Test
+    fun streamChat_retryKeepsSameHttpContext() = runTest {
+        val api = api()
+        val contexts = mutableListOf<AgentHttpRequestContext?>()
+        var attempts = 0
+        every {
+            api.streamChatCompletion(any(), any(), any(), any(), captureNullable(contexts))
+        } answers {
+            attempts += 1
+            if (attempts == 1) throw java.io.IOException("boom")
+            sseCall(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}",
+                "data: [DONE]"
+            )
+        }
+        val context = AgentHttpRequestContext(
+            runId = "run-1",
+            sessionId = "session-1",
+            scope = "main",
+            agentName = null,
+            mode = "BUILD",
+            requestId = "request-1"
+        )
+
+        adapter(api).apply { maxNetworkRetries = 1 }
+            .completeStream("", emptyList(), httpContext = context).toList()
+
+        assertEquals(2, attempts)
+        assertEquals(2, contexts.size)
+        assertSame(context, contexts[0])
+        assertSame(context, contexts[1])
+    }
+
+    @Test
     fun streamChat_fastModeAddsServiceTier() = runTest {
         val api = api()
         val reqSlot = slot<ChatCompletionRequest>()
-        every { api.streamChatCompletion(any(), any(), any(), capture(reqSlot)) } returns sseCall(
+        every { api.streamChatCompletion(any(), any(), any(), capture(reqSlot), any()) } returns sseCall(
             "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}",
             "data: [DONE]"
         )
@@ -540,7 +574,7 @@ class OpenAIAdapterTest {
     @Test
     fun streamChat_collectsTextAndFinal() = runTest {
         val api = api()
-        every { api.streamChatCompletion(any(), any(), any(), any()) } returns sseCall(
+        every { api.streamChatCompletion(any(), any(), any(), any(), any()) } returns sseCall(
             "data: {\"choices\":[{\"delta\":{\"content\":\"你\"},\"finish_reason\":null}]}",
             "data: {\"choices\":[{\"delta\":{\"content\":\"好\"},\"finish_reason\":null}]}",
             "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}",
@@ -563,7 +597,7 @@ class OpenAIAdapterTest {
     @Test
     fun streamChat_assemblesStreamedToolCallFragments() = runTest {
         val api = api()
-        every { api.streamChatCompletion(any(), any(), any(), any()) } returns sseCall(
+        every { api.streamChatCompletion(any(), any(), any(), any(), any()) } returns sseCall(
             "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"function\":{\"name\":\"readFile\",\"arguments\":\"{\\\"pat\"}}]},\"finish_reason\":null}]}",
             "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"h\\\":\\\"/a\\\"}\"}}]},\"finish_reason\":null}]}",
             "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}",
@@ -585,7 +619,7 @@ class OpenAIAdapterTest {
     @Test
     fun streamChat_accumulatesImagesFromDelta() = runTest {
         val api = api()
-        every { api.streamChatCompletion(any(), any(), any(), any()) } returns sseCall(
+        every { api.streamChatCompletion(any(), any(), any(), any(), any()) } returns sseCall(
             "data: {\"choices\":[{\"delta\":{\"images\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgo=\"},\"index\":0}],\"role\":\"assistant\"},\"finish_reason\":null}]}",
             "data: [DONE]"
         )
@@ -602,7 +636,7 @@ class OpenAIAdapterTest {
     fun streamChat_budgetExceeded_abortsWithoutFinal() = runTest {
         val api = api()
         val content = "x".repeat(MAX_STREAM_CHARS / 2 + 1)
-        every { api.streamChatCompletion(any(), any(), any(), any()) } returns sseCall(
+        every { api.streamChatCompletion(any(), any(), any(), any(), any()) } returns sseCall(
             "data: {\"choices\":[{\"delta\":{\"content\":\"$content\"}}]}",
             "data: {\"choices\":[{\"delta\":{\"content\":\"$content\"}}]}",
             "data: [DONE]"
@@ -621,7 +655,7 @@ class OpenAIAdapterTest {
     @Test
     fun streamChat_midStreamError_doesNotAbortWholeStream() = runTest {
         val api = api()
-        every { api.streamChatCompletion(any(), any(), any(), any()) } returns sseCall(
+        every { api.streamChatCompletion(any(), any(), any(), any(), any()) } returns sseCall(
             "data: {\"choices\":[{\"delta\":{\"content\":\"前\"},\"finish_reason\":null}]}",
             "data: {\"bogus\": true}", // 无 choices → 跳过
             "data: {\"choices\":[{\"delta\":{\"content\":\"后\"},\"finish_reason\":\"stop\"}]}",

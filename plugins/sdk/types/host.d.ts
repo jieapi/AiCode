@@ -183,6 +183,27 @@ export interface PluginObservationPayloads {
   };
 }
 
+/**
+ * `agent.http.before` transform hook 的输入。
+ *
+ * `runId` / `sessionId` / `scope` / `agentName` / `mode` / `requestId` 只在内置对话生成请求上有值；
+ * 标题生成、上下文压缩、测试、图片、插件模型句柄等辅助请求没有可信生成上下文，这些字段均为 `null`。
+ * 同一次逻辑请求的网络重试或切换 Key 会再次触发 hook，但 `requestId` 保持不变。
+ * `headers` 是敏感头脱敏后的增量表（真实值以 `{{Token}}` 占位），`body` 为原始 JSON 文本。
+ */
+export interface AgentHttpBeforePayload {
+  runId: string | null;
+  sessionId: string | null;
+  scope: 'main' | 'subagent' | null;
+  agentName: string | null;
+  mode: ObservedChatMode | null;
+  requestId: string | null;
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: string;
+}
+
 /** 终端标签状态。 */
 export type TerminalState = 'running' | 'finished' | 'cancelled';
 
