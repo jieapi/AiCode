@@ -111,6 +111,7 @@ import compose.icons.feathericons.Cloud
 import compose.icons.feathericons.Code
 import compose.icons.feathericons.Cpu
 import compose.icons.feathericons.Github
+import compose.icons.feathericons.Image
 import compose.icons.feathericons.MessageSquare
 import compose.icons.feathericons.Monitor
 import compose.icons.feathericons.Package
@@ -565,6 +566,7 @@ private fun PluginRow(
 ) {
     val version = plugin.manifest?.version?.toString() ?: plugin.record.version
     val publisher = plugin.manifest?.publisher
+    val themeCategory = if (plugin.record.hasThemes) stringResource(R.string.plugin_theme_contribution_title) else null
     val switchEnabled = plugin.status == PluginStatus.OK
 
     Row(
@@ -624,7 +626,7 @@ private fun PluginRow(
             Spacer(modifier = Modifier.height(2.dp))
 
             Text(
-                text = listOfNotNull(publisher?.takeIf { it.isNotBlank() }, "v$version").joinToString(" · "),
+                text = listOfNotNull(publisher?.takeIf { it.isNotBlank() }, "v$version", themeCategory).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -1324,6 +1326,7 @@ internal enum class PluginContentCategory(val titleRes: Int, val descriptionRes:
     BACKENDS(R.string.plugins_capability_backends, R.string.plugins_capability_backends_desc),
     WORKFLOWS(R.string.plugins_capability_workflows, R.string.plugins_capability_workflows_desc),
     SESSIONS(R.string.plugins_capability_sessions, R.string.plugins_capability_sessions_desc),
+    THEMES(R.string.plugin_theme_contribution_title, R.string.plugin_theme_contribution_description),
     MODEL_ACCESS(
         R.string.plugins_capability_model_access,
         R.string.plugins_capability_model_access_desc
@@ -1484,6 +1487,14 @@ internal fun pluginContentItems(content: PluginContent, languageTag: String): Li
             entry.title.resolve(languageTag),
             desc,
             PluginContentCategory.SESSIONS
+        )
+    }
+    content.themes.forEach { entry ->
+        items += PluginContentItem(
+            FeatherIcons.Image,
+            entry.spec.name,
+            entry.localId,
+            PluginContentCategory.THEMES
         )
     }
     content.modelAccess?.let { declaration ->

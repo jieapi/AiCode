@@ -1,0 +1,162 @@
+package com.aicode.core.theme
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import java.io.File
+import java.io.IOException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+
+@Serializable
+enum class ThemePackSlot { APP, ICONS, TERMINAL, BACKGROUND }
+
+@Serializable
+data class ThemePackSpec(
+    val schemaVersion: Int,
+    val name: String,
+    val app: ThemePackApp? = null,
+    val icons: Map<String, ThemePackIcon> = emptyMap(),
+    val iconColors: ThemePackIconColors? = null,
+    val terminal: ThemePackTerminal? = null,
+    val background: ThemePackBackground? = null
+) {
+    fun supplies(slot: ThemePackSlot): Boolean = when (slot) {
+        ThemePackSlot.APP -> app != null
+        ThemePackSlot.ICONS -> icons.isNotEmpty() || iconColors != null
+        ThemePackSlot.TERMINAL -> terminal != null
+        ThemePackSlot.BACKGROUND -> background != null
+    }
+
+    fun forSlot(slot: ThemePackSlot): ThemePackSpec = copy(
+        app = app.takeIf { slot == ThemePackSlot.APP },
+        icons = if (slot == ThemePackSlot.ICONS) icons else emptyMap(),
+        iconColors = iconColors.takeIf { slot == ThemePackSlot.ICONS },
+        terminal = terminal.takeIf { slot == ThemePackSlot.TERMINAL },
+        background = background.takeIf { slot == ThemePackSlot.BACKGROUND }
+    )
+}
+
+@Serializable
+data class ThemePackApp(val light: ThemePackSeed, val dark: ThemePackSeed)
+
+@Serializable
+data class ThemePackSeed(
+    val primary: String,
+    val secondary: String,
+    val tertiary: String,
+    val background: String,
+    val surface: String,
+    val surfaceVariant: String,
+    val onSurface: String,
+    val onSurfaceVariant: String,
+    val outline: String,
+    val outlineVariant: String
+) {
+    internal fun values(): List<String> = listOf(
+        primary, secondary, tertiary, background, surface, surfaceVariant,
+        onSurface, onSurfaceVariant, outline, outlineVariant
+    )
+
+    internal fun toSeed(): AppThemeSeed = values().map(::themePackColor).let { colors ->
+        AppThemeSeed(
+            colors[0], colors[1], colors[2], colors[3], colors[4], colors[5],
+            colors[6], colors[7], colors[8], colors[9]
+        )
+    }
+}
+
+@Serializable
+data class ThemePackIcon(val file: String? = null, val lightColor: String? = null, val darkColor: String? = null)
+
+@Serializable
+data class ThemePackIconColors(val light: ThemePackRoleColors? = null, val dark: ThemePackRoleColors? = null)
+
+@Serializable
+data class ThemePackRoleColors(val normal: String? = null, val muted: String? = null, val selected: String? = null) {
+    internal fun values(): List<String> = listOfNotNull(normal, muted, selected)
+}
+
+@Serializable
+data class ThemePackTerminal(val background: String, val foreground: String, val cursor: String, val ansi: List<String>)
+
+@Serializable
+data class ThemePackBackground(val file: String, val opacity: Float = 0.15f)
+
+@Serializable
+data class PreparedThemePack(val pluginId: String, val themeId: String, val revision: String, val spec: ThemePackSpec) {
+    val key: String get() = "$pluginId:$themeId"
+}
+
+internal val themePackColorPattern = Regex("^#[0-9a-fA-F]{6}$")
+internal fun themePackArgb(value: String): Int = (0xFF000000L or value.substring(1).toLong(16)).toInt()
+internal fun themePackColor(value: String): Color = Color(themePackArgb(value))
+
+object ThemePackAssetReader {
+    private const val MAX_SPEC_BYTES = 128L * 1024
+    internal const val MAX_ICON_BYTES = 256L * 1024
+    internal const val MAX_BACKGROUND_BYTES = 4L * 1024 * 1024
+    private val iconKey = Regex("^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9]*)+$")
+    private val iconExtensions = setOf("png", "webp")
+    private val backgroundExtensions = setOf("png", "webp", "jpg", "jpeg")
+
+    @Throws(IOException::class)
+    fun read(root: File, relativePath: String): ThemePackSpec {
+        val file = asset(root, relativePath, setOf("json"), MAX_SPEC_BYTES)
+        val spec = try {
+            Json.decodeFromString<ThemePackSpec>(file.readText())
+        } catch (e: SerializationException) {
+            throw IOException("theme: invalid JSON", e)
+        }
+        checkAsset(spec.schemaVersion == 1, "schemaVersion")
+        checkAsset(spec.name.isNotBlank() && spec.name.length <= 80 && spec.name.none { it.isISOControl() }, "name")
+        checkAsset(ThemePackSlot.entries.any(spec::supplies), "theme: no appearance data")
+        spec.app?.let {
+            colors(it.light.values() + it.dark.values())
+            // 部分现有界面通过主题底色判断明暗。
+            checkAsset(themePackColor(it.light.background).luminance() >= 0.5f &&
+                themePackColor(it.dark.background).luminance() < 0.5f, "app: light/dark background")
+        }
+        checkAsset(spec.icons.size <= 256, "icons: too many entries")
+        for ((key, icon) in spec.icons) {
+            checkAsset(key.length <= 80 && iconKey.matches(key), "icons: invalid key")
+            checkAsset(icon.file != null || icon.lightColor != null || icon.darkColor != null, "icons.$key")
+            colors(listOfNotNull(icon.lightColor, icon.darkColor))
+            icon.file?.let { iconAsset(root, it) }
+        }
+        spec.iconColors?.let {
+            val values = it.light?.values().orEmpty() + it.dark?.values().orEmpty()
+            checkAsset(values.isNotEmpty(), "iconColors")
+            colors(values)
+        }
+        spec.terminal?.let {
+            checkAsset(it.ansi.size == 16, "terminal.ansi: expected 16 colors")
+            colors(listOf(it.background, it.foreground, it.cursor) + it.ansi)
+        }
+        spec.background?.let {
+            checkAsset(it.opacity in 0f..0.2f, "background.opacity")
+            backgroundAsset(root, it.file)
+        }
+        return spec
+    }
+
+    internal fun iconAsset(root: File, path: String): File = asset(root, path, iconExtensions, MAX_ICON_BYTES)
+    internal fun backgroundAsset(root: File, path: String): File = asset(root, path, backgroundExtensions, MAX_BACKGROUND_BYTES)
+
+    private fun colors(values: List<String>) = checkAsset(values.all(themePackColorPattern::matches), "color: expected #RRGGBB")
+
+    private fun asset(root: File, path: String, extensions: Set<String>, maxBytes: Long): File {
+        val parts = path.split('/')
+        checkAsset(path.length in 1..200 && parts.size <= 8 && path.none { it == '\\' || it.isISOControl() } &&
+            parts.none { it.isEmpty() || it == "." || it == ".." }, "unsafe theme path")
+        val directory = root.canonicalFile
+        val file = File(directory, path)
+        checkAsset(file.canonicalFile == file && file.extension.lowercase() in extensions &&
+            file.isFile && file.length() in 1..maxBytes, "invalid theme asset: $path")
+        return file
+    }
+
+    private fun checkAsset(valid: Boolean, message: String) {
+        if (!valid) throw IOException(message)
+    }
+}

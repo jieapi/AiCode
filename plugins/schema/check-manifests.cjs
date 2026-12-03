@@ -21,6 +21,14 @@ function validateManifest(manifest) {
   const needsRuntime = ['tools', 'hooks', 'executionBackends', 'workflows', 'sessions']
     .some((key) => contributes[key]?.length > 0) || contributes.uiEntries?.some((entry) => entry.handler);
   if (needsRuntime && !manifest.runtime) errors.push('runtime: required by runtime contributions');
+  if (Array.isArray(contributes.themes)) {
+    const ids = new Set();
+    for (const theme of contributes.themes) {
+      if (typeof theme?.id !== 'string') continue;
+      if (ids.has(theme.id)) errors.push(`contributes.themes: duplicate id ${theme.id}`);
+      ids.add(theme.id);
+    }
+  }
   return errors;
 }
 

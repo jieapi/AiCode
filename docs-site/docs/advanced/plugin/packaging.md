@@ -1,6 +1,6 @@
 # 打包、导入与排错
 
-开发期间使用[开发者侧载](/advanced/plugin/quick-start#_3-开发者侧载)，交付时将清单和运行文件打成 `.zip`。源码的构建约定见 [TypeScript + Vue 开发与构建](/advanced/plugin/source-build)。
+运行时和页面插件可以先用[开发者侧载](/advanced/plugin/quick-start#_3-开发者侧载)验证，交付时将清单和运行文件打成 `.zip`。源码的构建约定见 [TypeScript + Vue 开发与构建](/advanced/plugin/source-build)。纯资源主题包直接使用 ZIP 导入验证。
 
 ## 打包
 
@@ -25,6 +25,16 @@ zip -r ../my-plugin-1.0.0.zip plugin.json dist schemas
 | `node_modules`、虚拟环境、`.git`、缓存、测试数据、密钥 | 排除 |
 
 压缩包根部必须直接包含 `plugin.json`，不能是 `my-plugin/plugin.json`。页面 assets 也要随包发布，不能只放 HTML。
+
+### 纯资源主题包
+
+参考[主题清单](/advanced/plugin/manifest#themes)编写 `plugin.json` 和主题 JSON，再把引用的图片一并放进 ZIP。例如，主题放在 `themes/`、图片放在 `images/` 时：
+
+```bash
+zip -r ../paper-theme-1.0.0.zip plugin.json themes images
+```
+
+如仅提供配色，省略 `images`。主题包不需要构建，不支持开发者侧载，可用 ZIP 导入或按普通插件在商店发布。确认安装后先启用，再到「设置 → 外观主题 → 主题包」选择整套主题，或分别指定每一项的来源；启用不会自动改变当前外观。已选中的主题在更新时按同一局部 ID 继续使用，只有新版仍提供的外观部分会保留。停用或卸载主题包会撤销来自该包的选择，不改动其他来源的外观设置。
 
 ### 主仓库项目
 
@@ -59,6 +69,8 @@ python3 scripts/package-plugins.py <目录名>
 | 页面 HTML | 512 KiB |
 | 工具 JSON Schema | 256 KiB |
 | MCP 配置 | 256 KiB |
+| 主题 JSON | 128 KiB |
+| 主题图标图片 | 256 KiB |
 
 ## 导入与更新
 

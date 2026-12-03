@@ -25,6 +25,7 @@ import type {
 // 宿主方法表与共用结构统一从 types/host.d.ts 导出，避免与页面桥两份定义各自漂移。
 // 必须用 `export type *`：host.d.ts 是纯类型文件，运行时没有可解析的模块。
 export type * from '../types/host';
+export type * from '../types/manifest';
 export {
   CoalescedEventSender,
   DEFAULT_CHUNK_BYTES,

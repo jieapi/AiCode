@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
+import com.aicode.core.theme.ThemeIcon
+import com.aicode.core.theme.ThemeIconRole
 import com.aicode.core.ui.BetaBuildBadge
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.onboarding.domain.OnboardingStep
@@ -106,10 +108,12 @@ internal fun ChatHeader(
                         onClick = onOpenDrawer,
                         modifier = Modifier.onboardingTarget(OnboardingStep.OPEN_SIDEBAR)
                     ) {
-                        Icon(
-                            FeatherIcons.Menu,
+                        ThemeIcon(
+                            key = "chat.menu",
+                            imageVector = FeatherIcons.Menu,
                             contentDescription = stringResource(R.string.chat_open_sidebar),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 } else {
                     Spacer(modifier = Modifier.width(Spacing.sm))
@@ -143,10 +147,12 @@ internal fun ChatHeader(
                     }
                 }
                 IconButton(onClick = onNewChat) {
-                    Icon(
-                        FeatherIcons.Plus,
+                    ThemeIcon(
+                        key = "chat.new",
+                        imageVector = FeatherIcons.Plus,
                         contentDescription = stringResource(R.string.chat_new_session),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 WorkbenchMenuButton(
                     terminalActive = terminalActive,
@@ -194,18 +200,21 @@ private fun WorkbenchMenuButton(
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
-            Icon(
-                FeatherIcons.MoreVertical,
+            ThemeIcon(
+                key = "chat.overflow",
+                imageVector = FeatherIcons.MoreVertical,
                 contentDescription = stringResource(R.string.common_more),
                 tint = if (terminalActive || gitActive) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                },
+                role = if (terminalActive || gitActive) ThemeIconRole.SELECTED else ThemeIconRole.NORMAL
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             WorkbenchMenuItem(
+                iconKey = "navigation.terminal",
                 icon = FeatherIcons.Terminal,
                 label = stringResource(R.string.terminal_title),
                 active = terminalActive,
@@ -215,6 +224,7 @@ private fun WorkbenchMenuButton(
                 }
             )
             WorkbenchMenuItem(
+                iconKey = "navigation.git",
                 icon = FeatherIcons.GitBranch,
                 label = stringResource(R.string.git_title),
                 active = gitActive,
@@ -224,6 +234,7 @@ private fun WorkbenchMenuButton(
                 }
             )
             WorkbenchMenuItem(
+                iconKey = "chat.touchLock",
                 icon = FeatherIcons.Lock,
                 label = stringResource(R.string.chat_touch_lock),
                 active = false,
@@ -259,6 +270,7 @@ private fun WorkbenchMenuButton(
 /** 菜单项尾部用勾表示右栏已打开，替代原先顶栏按钮的高亮。 */
 @Composable
 private fun WorkbenchMenuItem(
+    iconKey: String,
     icon: ImageVector,
     label: String,
     active: Boolean,
@@ -267,8 +279,9 @@ private fun WorkbenchMenuItem(
     DropdownMenuItem(
         text = { Text(label) },
         leadingIcon = {
-            Icon(
-                icon,
+            ThemeIcon(
+                key = iconKey,
+                imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant

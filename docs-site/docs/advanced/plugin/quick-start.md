@@ -49,7 +49,7 @@ my-plugin/
 
 ## 3. 开发者侧载
 
-侧载用于开发期间验证插件，项目目录根部必须包含 `plugin.json`。
+侧载用于开发期间验证插件，项目目录根部必须包含 `plugin.json`。纯资源主题包不支持侧载，请用 [ZIP 导入](/advanced/plugin/packaging#纯资源主题包)验证。
 
 1. 在 AiCode 的「设置 → 插件」中点击右上角设置按钮，开启「开发者侧载」。
 2. 将项目放入 `~/.aicode/plugin-dev/my-plugin/`，并确保包含最新的构建产物。

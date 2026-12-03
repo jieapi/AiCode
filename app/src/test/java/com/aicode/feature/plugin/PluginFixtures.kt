@@ -11,6 +11,10 @@ object PluginFixtures {
 
     const val SKILL_FILE = "skills/notes/SKILL.md"
     const val AGENT_FILE = "agents/builder.md"
+    const val THEME_FILE = "themes/paper.json"
+    const val THEME_ID = "paper"
+
+    const val THEME_JSON = """{"schemaVersion":1,"name":"纸庭","iconColors":{"light":{"normal":"#44352D"}}}"""
 
     val SKILL_MD = """
         |---
@@ -79,6 +83,29 @@ object PluginFixtures {
     """.trimIndent()
 
     fun skillsOnlyPackage(): ByteArray = zip("plugin.json" to skillsOnlyManifest(), SKILL_FILE to SKILL_MD)
+
+    fun themeManifest(
+        version: String = "1.0.0",
+        themes: String = """[{"id":"$THEME_ID","file":"$THEME_FILE"}]""",
+        contributesExtra: String = "",
+        extra: String = ""
+    ): String = """
+        {
+          "manifestVersion": 1,
+          "id": "$PLUGIN_ID",
+          "name": "主题包",
+          "version": "$version",
+          "publisher": "community",
+          "repository": "https://example.com/community/demo-kit",
+          "description": "提供外观资源",
+          "license": "MIT",
+          "engines": {"pluginApi": "^1.0.0"},
+          "contributes": {"themes": $themes$contributesExtra}$extra
+        }
+    """.trimIndent()
+
+    fun themePackage(version: String = "1.0.0", theme: String = THEME_JSON): ByteArray =
+        zip("plugin.json" to themeManifest(version), THEME_FILE to theme)
 
     fun zip(vararg entries: Pair<String, String>): ByteArray = zipBytes(entries.map { it.first to it.second.toByteArray() })
 

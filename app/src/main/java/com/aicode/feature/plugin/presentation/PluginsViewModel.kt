@@ -127,7 +127,7 @@ data class PluginDevProject(
     val installedVersion: String?,
     val installedDevelopment: Boolean = false,
     val lastModified: Long,
-    val error: String? = null,
+    val error: PluginErrorCode? = null,
     val name: LocalizedText? = null,
     val description: LocalizedText? = null,
     val publisher: String? = null
@@ -451,12 +451,16 @@ class PluginsViewModel @Inject constructor(
     /** 从开发目录打 zip 后走现有预览流程，安装仍需使用者在预览里确认。 */
     fun installDevProject(project: PluginDevProject) {
         if (_importState.value !is PluginImportState.Idle && _importState.value !is PluginImportState.Failed) return
+        if (project.error != null) {
+            _importState.value = PluginImportState.Failed(listOf(PluginError(project.error)))
+            return
+        }
         _importState.value = PluginImportState.Reading
         viewModelScope.launch(Dispatchers.IO) {
             val zip = File(context.cacheDir, "plugin-dev-${project.dirName}.zip")
             val result = try {
                 PluginDevPackageBuilder.zip(File(manager.devDir, project.dirName), zip)
-                zip.inputStream().use { manager.preview(it) }
+                zip.inputStream().use { manager.preview(it, development = true) }
             } catch (e: Exception) {
                 FileLogger.w(TAG, "打包开发插件失败: ${project.dirName}", e)
                 PluginPreviewResult.Failed(listOf(PluginError(PluginErrorCode.ARCHIVE_UNREADABLE)))
@@ -573,8 +577,10 @@ class PluginsViewModel @Inject constructor(
                 val parsed = runCatching {
                     if (manifestFile.isFile) PluginManifestParser.parse(manifestFile.readText()) else null
                 }.getOrNull()
-                val lastModified = dir.walkTopDown().filter { it.isFile }
-                    .maxOfOrNull { it.lastModified() } ?: 0L
+                val isTheme = (parsed as? ManifestParseResult.Success)?.manifest?.themes?.isNotEmpty() == true
+                val lastModified = if (isTheme) manifestFile.lastModified() else {
+                    dir.walkTopDown().filter { it.isFile }.maxOfOrNull { it.lastModified() } ?: 0L
+                }
                 when (parsed) {
                     is ManifestParseResult.Success -> PluginDevProject(
                         dirName = dir.name,
@@ -586,6 +592,7 @@ class PluginsViewModel @Inject constructor(
                                 plugin.record.devDirName == dir.name
                         },
                         lastModified = lastModified,
+                        error = PluginErrorCode.THEME_DEV_UNSUPPORTED.takeIf { isTheme },
                         name = parsed.manifest.name,
                         description = parsed.manifest.description,
                         publisher = parsed.manifest.publisher
@@ -597,7 +604,8 @@ class PluginsViewModel @Inject constructor(
                         installedVersion = null,
                         installedDevelopment = false,
                         lastModified = lastModified,
-                        error = "manifest"
+                        error = (parsed as? ManifestParseResult.Failure)?.errors?.firstOrNull()?.code
+                            ?: PluginErrorCode.MANIFEST_MISSING
                     )
                 }
             }

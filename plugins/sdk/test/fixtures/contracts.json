@@ -91,9 +91,31 @@
       "engines": { "pluginApi": "^1.0.0" },
       "runtime": { "type": "javascript", "entry": "dist/main.js" },
       "contributes": { "executionBackends": [{ "id": "defaults", "title": "Defaults", "capabilities": {}, "handlers": { "fs": "backend.fs", "exec": "backend.exec" } }] }
+    },
+    {
+      "manifestVersion": 1, "id": "community.theme-pack", "name": "Theme Pack", "version": "1.0.0", "publisher": "community", "repository": "https://example.com/community/demo-kit", "description": "Static appearance", "license": "MIT", "engines": { "pluginApi": "^1.0.0" },
+      "icon": "images/logo.webp",
+      "contributes": { "themes": [{ "id": "paper", "file": "themes/paper.json" }, { "id": "night", "file": "themes/night.JSON" }] }
     }
   ],
   "invalidManifests": [
+    {
+      "manifestVersion": 1, "id": "community.theme-runtime", "name": "Theme With Runtime", "version": "1.0.0", "publisher": "community", "repository": "https://example.com/community/demo-kit", "description": "Theme must not have a runtime", "license": "MIT", "engines": { "pluginApi": "^1.0.0" },
+      "runtime": { "type": "javascript", "entry": "main.js" },
+      "contributes": { "themes": [{ "id": "paper", "file": "themes/paper.json" }] }
+    },
+    {
+      "manifestVersion": 1, "id": "community.theme-mixed", "name": "Mixed Theme", "version": "1.0.0", "publisher": "community", "repository": "https://example.com/community/demo-kit", "description": "Theme contributions must stand alone", "license": "MIT", "engines": { "pluginApi": "^1.0.0" },
+      "contributes": { "themes": [{ "id": "paper", "file": "themes/paper.json" }], "skills": [] }
+    },
+    {
+      "manifestVersion": 1, "id": "community.theme-duplicates", "name": "Duplicate Theme IDs", "version": "1.0.0", "publisher": "community", "repository": "https://example.com/community/demo-kit", "description": "Theme IDs must be unique", "license": "MIT", "engines": { "pluginApi": "^1.0.0" },
+      "contributes": { "themes": [{ "id": "paper", "file": "themes/paper.json" }, { "id": "paper", "file": "themes/night.json" }] }
+    },
+    {
+      "manifestVersion": 1, "id": "community.theme-unsafe", "name": "Unsafe Theme Path", "version": "1.0.0", "publisher": "community", "repository": "https://example.com/community/demo-kit", "description": "Theme paths must stay inside the archive", "license": "MIT", "engines": { "pluginApi": "^1.0.0" },
+      "contributes": { "themes": [{ "id": "paper", "file": "themes/../paper.json" }] }
+    },
     {
       "manifestVersion": 1, "id": "community.old-backend-name", "name": "Old Backend Name", "version": "1.0.0", "publisher": "community", "repository": "https://example.com/community/demo-kit", "description": "Backend name instead of title", "license": "MIT", "engines": { "pluginApi": "^1.0.0" }, "runtime": { "type": "javascript", "entry": "dist/main.js" },
       "contributes": { "executionBackends": [{ "id": "remote", "name": "Remote", "handlers": { "fs": "backend.fs", "exec": "backend.exec" } }] }

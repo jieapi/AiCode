@@ -93,6 +93,7 @@ object PluginManifestParser {
     private const val MAX_REPOSITORY = 300
     private const val MAX_LOCALES = 16
     private const val MAX_IDS_PER_TYPE = 64
+    private const val MAX_THEMES = 8
     private const val MAX_EXECUTION_BACKENDS = 32
     private const val MAX_WORKFLOWS = 32
     private const val MAX_SESSIONS = 32
@@ -188,6 +189,7 @@ object PluginManifestParser {
                     overlay = contributes.overlay,
                     backup = contributes.backup,
                     modelAccess = contributes.modelAccess,
+                    themes = contributes.themes,
                     configPage = contributes.configPage ?: readConfigPage(obj["configPage"], "configPage"),
                     icon = icon
                 )
@@ -430,6 +432,7 @@ object PluginManifestParser {
             val overlay: PluginOverlayRef?,
             val backup: PluginBackupRef?,
             val modelAccess: PluginModelAccessRef?,
+            val themes: List<PluginContributionRef>,
             val configPage: String?
         )
 
@@ -437,8 +440,19 @@ object PluginManifestParser {
             val raw = obj["contributes"] ?: return null.also { missing("contributes") }
             val contributes = raw as? JsonObject ?: return null.also { invalid("contributes") }
             var ok = true
+            if ("themes" in contributes) {
+                listOf("runtime", "configPage").filter { it in obj }.forEach {
+                    invalid(it)
+                    ok = false
+                }
+                contributes.keys.filter { it != "themes" }.forEach {
+                    err(PluginErrorCode.UNSUPPORTED_CONTRIBUTION, "contributes.$it")
+                    ok = false
+                }
+                if (!ok) return null
+            }
             contributes.keys.filter {
-                it != "skills" && it != "agents" && it != "workspaceTools" && it != "uiEntries" &&
+                it != "themes" && it != "skills" && it != "agents" && it != "workspaceTools" && it != "uiEntries" &&
                     it != "tools" && it != "hooks" && it != "mcp" && it != "providers" &&
                     it != "executionBackends" && it != "workflows" && it != "sessions" &&
                     it != "shizuku" && it != "overlay" &&
@@ -500,7 +514,9 @@ object PluginManifestParser {
                 }
             }
             val configPage = readConfigPage(contributes["configPage"], "contributes.configPage")
-            if (ok && skills.isEmpty() && agents.isEmpty() && workspaceTools.isEmpty() && uiEntries.isEmpty() &&
+            val themes = readContributionList(contributes["themes"], "contributes.themes", ".json", 1..MAX_THEMES)
+                ?: run { ok = false; emptyList() }
+            if (ok && themes.isEmpty() && skills.isEmpty() && agents.isEmpty() && workspaceTools.isEmpty() && uiEntries.isEmpty() &&
                 tools.isEmpty() && hooks.isEmpty() && mcp.isEmpty() && providers.isEmpty() &&
                 executionBackends.isEmpty() && workflows.isEmpty() && sessions.isEmpty() &&
                 shizuku == null && overlay == null &&
@@ -511,7 +527,7 @@ object PluginManifestParser {
             }
             return if (ok) Contributes(
                 skills, agents, workspaceTools, uiEntries, tools, hooks, mcp, providers,
-                executionBackends, workflows, sessions, shizuku, overlay, backup, modelAccess, configPage
+                executionBackends, workflows, sessions, shizuku, overlay, backup, modelAccess, themes, configPage
             ) else null
         }
 
@@ -1506,11 +1522,12 @@ object PluginManifestParser {
         private fun readContributionList(
             raw: JsonElement?,
             path: String,
-            extension: String = ".md"
+            extension: String = ".md",
+            size: IntRange = 0..MAX_IDS_PER_TYPE
         ): List<PluginContributionRef>? {
             if (raw == null) return emptyList()
             val array = raw as? JsonArray ?: return null.also { invalid(path) }
-            if (array.size > MAX_IDS_PER_TYPE) return null.also { invalid(path) }
+            if (array.size !in size) return null.also { invalid(path) }
             val result = mutableListOf<PluginContributionRef>()
             var ok = true
             array.forEachIndexed { index, element ->

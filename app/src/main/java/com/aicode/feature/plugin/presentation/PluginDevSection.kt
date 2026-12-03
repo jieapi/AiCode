@@ -41,6 +41,7 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.AppSwitch
 import com.aicode.feature.plugin.domain.InstalledPlugin
+import com.aicode.feature.plugin.domain.PluginErrorCode
 import com.aicode.feature.plugin.domain.PluginStatus
 import com.aicode.feature.settings.presentation.component.LazyGroupItem
 import com.aicode.feature.settings.presentation.component.McpPill
@@ -217,6 +218,7 @@ private fun DevPluginRow(
 
 @Composable
 private fun projectStatusText(project: PluginDevProject, installed: InstalledPlugin?): String = when {
+    project.error == PluginErrorCode.THEME_DEV_UNSUPPORTED -> stringResource(R.string.plugin_theme_contribution_title)
     project.error != null -> stringResource(R.string.plugins_dev_invalid)
     installed != null -> stringResource(R.string.plugins_dev_installed, installed.record.version)
     else -> stringResource(R.string.plugins_dev_not_installed)
@@ -290,7 +292,10 @@ internal fun PluginDevDetailSection(
 
         if (project.error != null) {
             Text(
-                text = stringResource(R.string.plugins_dev_invalid),
+                text = stringResource(
+                    if (project.error == PluginErrorCode.THEME_DEV_UNSUPPORTED) R.string.plugin_theme_dev_unsupported
+                    else R.string.plugins_dev_invalid
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(top = Spacing.md, start = Spacing.xs, end = Spacing.xs)

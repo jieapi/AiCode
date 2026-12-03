@@ -1,5 +1,7 @@
 package com.aicode.feature.plugin.domain
 
+import com.aicode.core.theme.ThemePackAssetReader
+import com.aicode.core.theme.ThemePackSpec
 import com.aicode.feature.agent.domain.mcp.McpConfigParser
 import com.aicode.feature.agent.domain.mcp.McpServerConfig
 import com.aicode.feature.agent.domain.skill.Skill
@@ -7,6 +9,7 @@ import com.aicode.feature.agent.domain.skill.SkillParser
 import com.aicode.feature.agent.domain.subagent.AgentDefinition
 import com.aicode.feature.agent.domain.subagent.AgentDefinitionParser
 import java.io.File
+import java.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -21,6 +24,15 @@ fun pluginContributionName(pluginId: String, localId: String): String = "$plugin
 data class PluginSkill(val localId: String, val skill: Skill)
 
 data class PluginAgent(val localId: String, val definition: AgentDefinition)
+
+data class PluginTheme(
+    val pluginId: String,
+    val localId: String,
+    val spec: ThemePackSpec,
+    val installRevision: String?
+) {
+    val key: String get() = pluginContributionName(pluginId, localId)
+}
 
 data class PluginWorkspaceTool(
     val pluginId: String,
@@ -250,6 +262,7 @@ data class PluginContent(
     val overlay: PluginOverlayDefinition? = null,
     val backup: PluginBackupDefinition? = null,
     val modelAccess: PluginModelAccessDefinition? = null,
+    val themes: List<PluginTheme> = emptyList(),
     val configPage: PluginPage? = null
 )
 
@@ -258,10 +271,7 @@ sealed interface ContentLoadResult {
     data class Failed(val errors: List<PluginError>) : ContentLoadResult
 }
 
-/**
- * 读取清单引用的 Markdown 贡献文件并转换成技能 / 子代理定义。
- * 预览（暂存目录）与加载已安装插件共用这一份校验，保证装进去的和读出来的是同一套规则。
- */
+/** 加载清单引用的贡献；已安装主题由宿主私有代际提供数据。 */
 object PluginContentLoader {
     const val MAX_CONTENT_BYTES = 512 * 1024
     const val MAX_SCHEMA_BYTES = 256 * 1024
@@ -271,9 +281,27 @@ object PluginContentLoader {
 
     private val WHITESPACE = Regex("\\s+")
 
-    fun load(dir: File, manifest: PluginManifest, installRevision: String? = null): ContentLoadResult {
+    fun load(
+        dir: File,
+        manifest: PluginManifest,
+        installRevision: String? = null,
+        readTheme: (PluginContributionRef) -> ThemePackSpec? = { ThemePackAssetReader.read(dir, it.file) }
+    ): ContentLoadResult {
         val errors = mutableListOf<PluginError>()
         val icon = manifest.icon?.let { loadIcon(dir, it, errors) }
+        val themes = manifest.themes.mapNotNull { ref ->
+            val spec = try {
+                readTheme(ref)
+            } catch (_: IOException) {
+                null
+            }
+            if (spec == null) {
+                errors += PluginError(PluginErrorCode.CONTENT_INVALID, ref.file)
+                null
+            } else {
+                PluginTheme(manifest.id, ref.id, spec, installRevision)
+            }
+        }
         val skills = manifest.skills.mapNotNull { loadSkill(dir, manifest.id, it, errors) }
         val agents = manifest.agents.mapNotNull { loadAgent(dir, manifest.id, it, errors) }
         val workspaceTools = manifest.workspaceTools.map {
@@ -402,6 +430,7 @@ object PluginContentLoader {
                     overlay = overlay,
                     backup = backup,
                     modelAccess = modelAccess,
+                    themes = themes,
                     configPage = configPage
                 )
             )

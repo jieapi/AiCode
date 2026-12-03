@@ -100,6 +100,14 @@
       "additionalProperties": false,
       "properties": {
         "configPage": { "$ref": "#/$defs/packagePath" },
+        "themes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/themeRef" },
+          "description": "纯资源主题包的唯一贡献；各 id 不能重复，也不能声明 runtime、configPage 或其他贡献。"
+        },
         "skills": {
           "type": "array",
           "maxItems": 64,
@@ -375,6 +383,11 @@
       }
     }
   },
+  "if": { "properties": { "contributes": { "required": ["themes"] } } },
+  "then": {
+    "not": { "anyOf": [{ "required": ["runtime"] }, { "required": ["configPage"] }] },
+    "properties": { "contributes": { "maxProperties": 1 } }
+  },
   "$defs": {
     "localId": {
       "type": "string",
@@ -411,6 +424,20 @@
       "properties": {
         "id": { "$ref": "#/$defs/localId" },
         "file": { "$ref": "#/$defs/packagePath" }
+      }
+    },
+    "themeRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "file"],
+      "properties": {
+        "id": { "$ref": "#/$defs/localId" },
+        "file": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^(?:(?!\\.{1,2}/)[^/\\\\\\u0000-\\u001f\\u007f-\\u009f]+/){0,7}[^/\\\\\\u0000-\\u001f\\u007f-\\u009f]*\\.[jJ][sS][oO][nN](?![\\s\\S])",
+          "description": "包内 .json 相对路径，层级最多 8；不能包含空段、`.` / `..` 段、反斜杠或控制字符。"
+        }
       }
     },
     "uiSlot": {

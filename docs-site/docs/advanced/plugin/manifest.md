@@ -103,6 +103,46 @@
 | `overlay` | 对象 | 声明系统浮层 |
 | `backup` | 对象 | 声明接收备份与还原事件 |
 | `configPage` | 字符串 | 插件详情中的配置页 |
+| `themes` | 数组 | 独立的静态主题包，1 至 8 项，不可与其他贡献组合 |
+
+### themes
+
+主题包仅提供外观资源。`contributes` 只能包含 `themes`，即使是空的其他贡献也不能出现；顶层不能声明 `runtime` 或 `configPage`。每项使用现有的 `{id, file}` 结构：`id` 在同包内唯一，`file` 为 ZIP 根目录下的 `.json` 相对路径。
+
+```json
+{
+  "contributes": {
+    "themes": [{"id": "paper", "file": "themes/paper.json"}]
+  }
+}
+```
+
+下面是只提供图标颜色的 `themes/paper.json`：
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "纸庭",
+  "iconColors": {
+    "light": {"normal": "#44352D", "selected": "#9A5038"},
+    "dark": {"normal": "#F0E0D2", "selected": "#FFB59B"}
+  }
+}
+```
+
+主题 JSON 上限为 128 KiB。`schemaVersion` 必须为整数 `1`；`name` 是非空单行名称，最多 80 字符。以下外观项至少提供一项，所有颜色均为不透明的 `#RRGGBB`，不接受简写、透明通道或颜色名称。
+
+| 字段 | 格式 |
+| --- | --- |
+| `app` | 必须同时提供 `light` 和 `dark`。两套配色各需 10 个颜色字段：`primary`、`secondary`、`tertiary`、`background`、`surface`、`surfaceVariant`、`onSurface`、`onSurfaceVariant`、`outline`、`outlineVariant`。`background` 要与模式匹配（浅色相对亮度不低于 0.5，深色低于 0.5）。 |
+| `icons` | 至多 256 项。键是点分隔的 ASCII 标识，例如 `chat.menu`；每段以小写字母开头，后接 ASCII 字母或数字，完整键最多 80 字符。每项至少包含 `file`、`lightColor`、`darkColor` 之一。只覆盖宿主已接入的图标，未知键不会显示。 |
+| `iconColors` | 用 `light`、`dark` 分别提供图标角色颜色。角色为 `normal`、`muted`、`selected`，可按需填写，但至少填写一个色值。 |
+| `terminal` | 提供 `background`、`foreground`、`cursor` 和 `ansi`。`ansi` 必须是 16 个颜色字符串，前 8 个是标准色，后 8 个是对应亮色。 |
+| `background` | `file` 指向包内背景图片；`opacity` 可省略，默认 `0.15`，范围 `0` 至 `0.2`。 |
+
+图片 `file` 也相对于 ZIP 根目录，而不是主题 JSON 所在目录。图标支持带透明通道的静态 PNG / WebP，文件上限 256 KiB，尺寸不超过 256×256；背景支持静态 PNG / JPEG / WebP，受 ZIP 单文件 4 MiB 上限约束，每边不超过 8192 像素且总像素数不超过 2400 万。无需提供额外的缩略图，宿主会生成。主题不读取外部 URL，也不执行任何脚本或页面。
+
+主题包不需要运行时 SDK，也不支持开发者侧载。TypeScript 项目可从 `@jieapi/plugin-sdk` 导入 `ThemePluginManifest` 与 `ThemePackSpec` 进行类型检查。仓库中的 `plugins/samples/theme-demo/` 是可直接打包的示例。按[纯资源主题包](/advanced/plugin/packaging#纯资源主题包)打包并导入；启用后可在外观设置中选择整套主题，或在各外观项的下拉菜单选择单项来源。
 
 ### skills / agents
 

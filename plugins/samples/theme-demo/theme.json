@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "name": "Harbor",
+  "app": {
+    "light": {
+      "primary": "#226A76",
+      "secondary": "#3C627C",
+      "tertiary": "#87583C",
+      "background": "#F2F6F7",
+      "surface": "#FFFFFF",
+      "surfaceVariant": "#DAEBEE",
+      "onSurface": "#17292E",
+      "onSurfaceVariant": "#465D62",
+      "outline": "#768F94",
+      "outlineVariant": "#D2DFE2"
+    },
+    "dark": {
+      "primary": "#7DD4DC",
+      "secondary": "#A6CEEA",
+      "tertiary": "#E9B699",
+      "background": "#0E1B21",
+      "surface": "#17282F",
+      "surfaceVariant": "#233840",
+      "onSurface": "#ECF7F8",
+      "onSurfaceVariant": "#B4C9CD",
+      "outline": "#7B9DA4",
+      "outlineVariant": "#3C565E"
+    }
+  },
+  "icons": {
+    "chat.menu": { "file": "menu.png", "lightColor": "#226A76", "darkColor": "#7DD4DC" },
+    "settings.general": { "lightColor": "#2563EB", "darkColor": "#93C5FD" },
+    "settings.appearance": { "lightColor": "#7C3AED", "darkColor": "#C4B5FD" },
+    "settings.terminal": { "lightColor": "#047857", "darkColor": "#6EE7B7" },
+    "settings.background": { "lightColor": "#BE185D", "darkColor": "#F9A8D4" },
+    "settings.language": { "lightColor": "#0E7490", "darkColor": "#67E8F9" },
+    "settings.providers": { "lightColor": "#0369A1", "darkColor": "#7DD3FC" },
+    "settings.defaultModels": { "lightColor": "#4338CA", "darkColor": "#A5B4FC" },
+    "settings.mcp": { "lightColor": "#0F766E", "darkColor": "#5EEAD4" },
+    "settings.skills": { "lightColor": "#A16207", "darkColor": "#FCD34D" },
+    "settings.subAgents": { "lightColor": "#7E22CE", "darkColor": "#D8B4FE" },
+    "settings.plugins": { "lightColor": "#C2410C", "darkColor": "#FDBA74" },
+    "settings.prompts": { "lightColor": "#15803D", "darkColor": "#86EFAC" },
+    "settings.container": { "lightColor": "#0F675A", "darkColor": "#7FE5C8" },
+    "settings.proxy": { "lightColor": "#A21CAF", "darkColor": "#F0ABFC" },
+    "settings.remoteServers": { "lightColor": "#1D4ED8", "darkColor": "#60A5FA" },
+    "settings.permissions": { "lightColor": "#9A5A12", "darkColor": "#F9D07B" },
+    "settings.appPermissions": { "lightColor": "#B91C1C", "darkColor": "#FCA5A5" },
+    "settings.backgroundRun": { "lightColor": "#5B21B6", "darkColor": "#B1A1F7" },
+    "settings.sessionManagement": { "lightColor": "#0F6F7C", "darkColor": "#7BE0E9" },
+    "settings.tokenStats": { "lightColor": "#86198F", "darkColor": "#E879F9" },
+    "settings.storage": { "lightColor": "#1E40AF", "darkColor": "#A3BCFF" },
+    "settings.backup": { "lightColor": "#166534", "darkColor": "#9BF2B5" },
+    "settings.log": { "lightColor": "#92400E", "darkColor": "#FED7AA" },
+    "settings.userGuide": { "lightColor": "#075985", "darkColor": "#89D5FF" },
+    "settings.onboarding": { "lightColor": "#AD4E08", "darkColor": "#FFCB89" },
+    "settings.sponsor": { "lightColor": "#BE123C", "darkColor": "#FDA4AF" },
+    "settings.about": { "lightColor": "#14705D", "darkColor": "#77DBC1" }
+  },
+  "iconColors": {
+    "light": { "normal": "#375C65", "muted": "#64777D", "selected": "#226A76" },
+    "dark": { "normal": "#B4C9CD", "muted": "#8BA5AB", "selected": "#7DD4DC" }
+  },
+  "terminal": {
+    "background": "#101D24",
+    "foreground": "#D9E8EE",
+    "cursor": "#8DE1E6",
+    "ansi": [
+      "#17282F", "#E78D91", "#94CBAA", "#E8C08B", "#91B8E0", "#C6A2D6", "#7ED4D9", "#CEDFE4",
+      "#647F89", "#FFADB0", "#B1E8C4", "#F9DCAD", "#ACCEF6", "#E3C2F0", "#A0E9EB", "#F4FAFC"
+    ]
+  },
+  "background": { "file": "harbor.png", "opacity": 0.08 }
+}

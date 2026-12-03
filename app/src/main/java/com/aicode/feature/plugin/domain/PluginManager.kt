@@ -1,6 +1,8 @@
 package com.aicode.feature.plugin.domain
 
 import android.content.Context
+import com.aicode.core.theme.PreparedThemePack
+import com.aicode.core.theme.ThemePackSlot
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.container.ContainerInstaller
 import com.aicode.feature.agent.domain.skill.Skill
@@ -16,6 +18,7 @@ import com.aicode.feature.plugin.data.PluginRecord
 import com.aicode.feature.plugin.data.PluginRegistryStore
 import com.aicode.feature.plugin.runtime.PluginDependencyPreparer
 import com.aicode.feature.plugin.runtime.PluginDependencyResult
+import com.aicode.feature.settings.data.repository.ThemePackRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -33,6 +36,7 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -105,24 +109,28 @@ class PluginManager internal constructor(
     private val clock: () -> Long,
     private val registryFile: File = File(rootDir, "registry.json"),
     private val legacyRootDir: File? = null,
-    private val dependencyPreparer: PluginDependencyPreparer? = null
+    private val dependencyPreparer: PluginDependencyPreparer? = null,
+    private val themePackRepository: ThemePackRepository? = null,
+    private val stagingDir: File = File(rootDir, "staging")
 ) {
     @Inject
     constructor(
         @ApplicationContext context: Context,
         installer: ContainerInstaller,
-        dependencyPreparer: PluginDependencyPreparer
+        dependencyPreparer: PluginDependencyPreparer,
+        themePackRepository: ThemePackRepository
     ) : this(
         File(installer.aicodeDir, PLUGINS_DIR),
         PluginApi.VERSION,
         System::currentTimeMillis,
         File(context.filesDir, REGISTRY_FILE),
         File(context.filesDir, PLUGINS_DIR),
-        dependencyPreparer
+        dependencyPreparer,
+        themePackRepository,
+        File(context.filesDir, "plugin-staging")
     )
 
     private val installedDir = File(rootDir, "installed")
-    private val stagingDir = File(rootDir, "staging")
     private val dataRoot = File(rootDir, "data")
     private val store = PluginRegistryStore(registryFile)
     private val reader = PluginPackageReader()
@@ -168,13 +176,15 @@ class PluginManager internal constructor(
             migrateLegacyRoot()
             // 进程重启后不可能存在进行中的安装，暂存目录里的都是残留
             cleanup { deleteTree(stagingDir) }
+            val legacyStaging = File(rootDir, "staging")
+            if (legacyStaging != stagingDir) cleanup { deleteTree(legacyStaging) }
             dependencyStore.cleanupStaging()
             val registry = loadRecords()
             val recovered = !registry.failed && recoverInterruptedInstall(registry.records)
             publish(registry.records.map { loadInstalled(it) })
             migrateLegacyDependencies()
             // registry 或事务恢复失败时保留目录，避免把待恢复的备份当成孤儿。
-            if (recovered) sweepOrphans(registry.records.map { it.id }.toSet())
+            if (recovered) sweepOrphans(registry.records)
             loaded = true
             _isLoaded.value = true
         }
@@ -188,7 +198,7 @@ class PluginManager internal constructor(
             val recovered = !loaded.failed && recoverInterruptedInstall(loaded.records)
             publish(loaded.records.map { loadInstalled(it) })
             migrateLegacyDependencies()
-            if (recovered) sweepOrphans(loaded.records.map { it.id }.toSet())
+            if (recovered) sweepOrphans(loaded.records)
         }
     }
 
@@ -367,7 +377,7 @@ class PluginManager internal constructor(
     }
 
     /** 读取并校验 [input] 中的插件包，通过后暂存等待 [install]。同一时刻只保留一个待确认的暂存包。 */
-    suspend fun preview(input: InputStream): PluginPreviewResult = withContext(Dispatchers.IO) {
+    suspend fun preview(input: InputStream, development: Boolean = false): PluginPreviewResult = withContext(Dispatchers.IO) {
         try {
             mutex.withLock {
                 ensureLoaded()
@@ -381,14 +391,17 @@ class PluginManager internal constructor(
         val dir = File(stagingDir, token)
         when (val read = reader.read(input, dir)) {
             is PackageReadResult.Failed -> PluginPreviewResult.Failed(listOf(read.error))
-            is PackageReadResult.Ok -> previewExtracted(token, read.pkg)
+            is PackageReadResult.Ok -> previewExtracted(token, read.pkg, development)
         }
     }
 
-    private fun previewExtracted(token: String, pkg: ExtractedPackage): PluginPreviewResult {
+    private fun previewExtracted(token: String, pkg: ExtractedPackage, development: Boolean): PluginPreviewResult {
         val manifest = when (val parsed = PluginManifestParser.parse(pkg.manifestText, hostApi)) {
             is ManifestParseResult.Failure -> return rejected(pkg, parsed.errors)
             is ManifestParseResult.Success -> parsed.manifest
+        }
+        if (development && manifest.themes.isNotEmpty()) {
+            return rejected(pkg, listOf(PluginError(PluginErrorCode.THEME_DEV_UNSUPPORTED)))
         }
         val content = when (val loadedContent = PluginContentLoader.load(pkg.dir, manifest)) {
             is ContentLoadResult.Failed -> return rejected(pkg, loadedContent.errors)
@@ -435,8 +448,7 @@ class PluginManager internal constructor(
 
     /**
      * 安装暂存包。插件清单里的贡献随启用生效，安装不再逐项授权。
-     * 新装插件默认停用，需使用者手动启用；同 ID 已安装时整体替换并沿用原启用状态，
-     * 来源记录为本次安装的来源。
+     * 新装插件默认停用；同 ID、同类型的更新保留启用状态。来源记录为本次安装的来源。
      */
     suspend fun install(
         token: String,
@@ -458,7 +470,7 @@ class PluginManager internal constructor(
             }
         }
 
-    private fun commitInstall(token: String, pending: StagedPackage, origin: PluginInstallOrigin) {
+    private suspend fun commitInstall(token: String, pending: StagedPackage, origin: PluginInstallOrigin) {
         val manifest = pending.manifest
         if (!recoverInterruptedInstall(_plugins.value.map { it.record })) {
             throw IOException("上次安装事务尚未恢复")
@@ -472,10 +484,12 @@ class PluginManager internal constructor(
         if (existing == null) deleteTree(dataDirFor(manifest.id))
         val installRevision = UUID.randomUUID().toString()
         val preservedDependency = preserveExistingDependencies(existing, pending)
+        val hasThemes = manifest.themes.isNotEmpty()
         val record = PluginRecord(
             id = manifest.id,
             version = manifest.version.toString(),
-            enabled = existing?.record?.enabled ?: false,
+            // 启用静态资源不代表同意让后续版本运行脚本。
+            enabled = existing?.record?.takeIf { it.hasThemes == hasThemes }?.enabled == true,
             installedAt = clock(),
             origin = origin.kind,
             archiveSha256 = pending.pkg.archiveSha256,
@@ -490,16 +504,28 @@ class PluginManager internal constructor(
             dependencyFingerprint = preservedDependency,
             sourceKind = SOURCE_PACKAGE,
             devDirName = null,
-            installRevision = installRevision
+            installRevision = installRevision,
+            hasThemes = hasThemes
         )
+        val themePluginId = manifest.id.takeIf { record.hasThemes || existing?.record?.hasThemes == true }
+        val prepared = if (record.hasThemes) {
+            val repository = themePackRepository ?: throw IOException("主题包存储不可用")
+            checkCleanupParents(pending.pkg.dir)
+            if (!Files.isDirectory(pending.pkg.dir.toPath(), NOFOLLOW_LINKS)) {
+                throw IOException("主题包暂存目录无效")
+            }
+            repository.prepare(manifest.id, installRevision, pending.pkg.dir, pending.content.themes.associate { it.localId to it.spec })
+        } else emptyMap()
 
-        val transaction = PluginInstallTransaction(manifest.id, installRevision, entryExists(target))
-        store.saveInstallTransaction(transaction)
+        var transactionSaved = false
         var movedOld = false
         var movedNew = false
         val others = _plugins.value.filter { it.id != manifest.id }
         val installed: InstalledPlugin
         try {
+            val transaction = PluginInstallTransaction(manifest.id, installRevision, entryExists(target))
+            store.saveInstallTransaction(transaction)
+            transactionSaved = true
             if (transaction.hadPrevious) {
                 moveDirectory(target, backup)
                 movedOld = true
@@ -509,17 +535,21 @@ class PluginManager internal constructor(
             if (preservedDependency != null) {
                 dependencyStore.link(target, preservedDependency, manifest.id)
             }
-            installed = loadInstalled(record)
-            store.save(others.map { it.record } + record)
+            installed = loadInstalled(record, prepared)
+            if (themePluginId != null && installed.status != PluginStatus.OK) {
+                throw IOException("无法读取将要安装的插件: ${manifest.id}")
+            }
+            saveRecords(others.map { it.record } + record, themePluginId, if (record.enabled) prepared else emptyMap())
         } catch (e: IOException) {
             // 只在 registry 提交前回滚；恢复失败时保留私有事务与备份供下次重试。
             try {
                 if (movedNew) moveDirectory(target, pending.pkg.dir)
                 if (movedOld) moveDirectory(backup, target)
-                store.clearInstallTransaction()
+                if (transactionSaved) store.clearInstallTransaction()
             } catch (rollback: IOException) {
                 e.addSuppressed(rollback)
             }
+            if (record.hasThemes) themePackRepository?.prunePrepared(manifest.id, existing?.record?.installRevision)
             throw e
         }
         staged.remove(token)
@@ -528,16 +558,20 @@ class PluginManager internal constructor(
             deleteTree(backup)
             store.clearInstallTransaction()
         }
+        if (themePluginId != null) {
+            themePackRepository?.prunePrepared(themePluginId, installRevision.takeIf { record.hasThemes })
+        }
     }
 
     suspend fun uninstall(id: String): Boolean = withContext(Dispatchers.IO) {
         mutex.withLock {
             ensureLoaded()
             val current = _plugins.value
-            if (current.none { it.id == id }) return@withLock false
+            val target = current.firstOrNull { it.id == id } ?: return@withLock false
             val next = current.filter { it.id != id }
-            if (!cleanup { store.save(next.map { it.record }) }) return@withLock false
+            if (!cleanup { saveRecords(next.map { it.record }, id.takeIf { target.record.hasThemes }) }) return@withLock false
             publish(next)
+            if (target.record.hasThemes) themePackRepository?.prunePrepared(id, null)
             val installedDeleted = cleanup { deleteTree(File(installedDir, id)) }
             val dataDeleted = cleanup { deleteTree(dataDirFor(id)) }
             val dependenciesDeleted = cleanup { dependencyStore.deleteForPlugin(id) }
@@ -545,24 +579,57 @@ class PluginManager internal constructor(
         }
     }
 
-    suspend fun setEnabled(id: String, enabled: Boolean): Boolean = updateRecord(id) { record, _ ->
-        record.copy(enabled = enabled)
+    suspend fun setEnabled(id: String, enabled: Boolean): Boolean = mutateRecords { current ->
+        val target = current.firstOrNull { it.id == id } ?: return@mutateRecords null
+        if (target.record.enabled == enabled) return@mutateRecords current
+        val updated = target.copy(record = target.record.copy(enabled = enabled))
+        current.map { if (it.id == id) updated else it }.also { next ->
+            saveRecords(next.map { it.record }, id.takeIf { target.record.hasThemes })
+        }
     }
 
-    private suspend fun updateRecord(
-        id: String,
-        transform: (PluginRecord, InstalledPlugin) -> PluginRecord
-    ): Boolean = mutateRecords { current ->
-        val target = current.firstOrNull { it.id == id } ?: return@mutateRecords null
-        val updated = transform(target.record, target)
-        if (updated == target.record) return@mutateRecords current
-        current.map { if (it.id == id) it.copy(record = updated) else it }.also { next ->
-            store.save(next.map { it.record })
+    suspend fun applyTheme(theme: PluginTheme, slots: Set<ThemePackSlot>): Boolean =
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                val repository = themePackRepository ?: return@withLock false
+                val revision = theme.installRevision ?: return@withLock false
+                if (slots.isEmpty()) return@withLock false
+                ensureLoaded()
+                val plugin = _plugins.value.firstOrNull {
+                    it.id == theme.pluginId && it.isActive && it.record.sourceKind == SOURCE_PACKAGE &&
+                        it.record.installRevision == revision
+                } ?: return@withLock false
+                if (theme !in plugin.content.themes) return@withLock false
+                val pack = repository.loadPrepared(theme.pluginId, revision, theme.localId) ?: return@withLock false
+                if (!slots.all(pack.spec::supplies)) return@withLock false
+                try {
+                    repository.apply(pack, slots)
+                    true
+                } catch (e: IOException) {
+                    FileLogger.w(TAG, "应用主题包失败: ${theme.key}", e)
+                    false
+                }
+            }
+        }
+
+    private suspend fun saveRecords(
+        records: List<PluginRecord>,
+        themePluginId: String?,
+        available: Map<String, PreparedThemePack> = emptyMap()
+    ) {
+        if (themePluginId == null) {
+            store.save(records)
+            return
+        }
+        val repository = themePackRepository ?: throw IOException("主题包存储不可用")
+        // registry 提交后必须继续发布插件视图，取消不能把已提交的操作变成回滚。
+        withContext(NonCancellable) {
+            repository.commitPluginChange(themePluginId, available) { store.save(records) }
         }
     }
 
     /** 串行执行一次变更；[block] 返回新的插件列表，返回 null 表示目标不存在。IO 失败返回 false。 */
-    private suspend fun mutateRecords(block: (List<InstalledPlugin>) -> List<InstalledPlugin>?): Boolean =
+    private suspend fun mutateRecords(block: suspend (List<InstalledPlugin>) -> List<InstalledPlugin>?): Boolean =
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 ensureLoaded()
@@ -587,9 +654,10 @@ class PluginManager internal constructor(
         mutex.withLock {
             ensureLoaded()
             val current = _plugins.value.firstOrNull { it.id == id } ?: return@withLock false
+            if (current.record.hasThemes) return@withLock false
             val dir = developmentDir(dirName)
             val manifest = readDevelopmentManifest(dir) ?: return@withLock false
-            if (manifest.id != id) return@withLock false
+            if (manifest.id != id || manifest.themes.isNotEmpty()) return@withLock false
             val updated = current.record.copy(
                 version = manifest.version.toString(),
                 sourceKind = SOURCE_DEVELOPMENT,
@@ -613,6 +681,7 @@ class PluginManager internal constructor(
             ensureLoaded()
             val dir = developmentDir(dirName)
             val manifest = readDevelopmentManifest(dir) ?: return@withLock false
+            if (manifest.themes.isNotEmpty()) return@withLock false
             val current = _plugins.value.firstOrNull {
                 it.record.sourceKind == SOURCE_DEVELOPMENT && it.record.devDirName == dirName
             } ?: return@withLock false
@@ -637,6 +706,9 @@ class PluginManager internal constructor(
     private fun loadDevelopment(record: PluginRecord, dir: File): InstalledPlugin {
         val manifest = readDevelopmentManifest(dir)
             ?: return InstalledPlugin(record, PluginStatus.MISSING, null, PluginContent())
+        if (manifest.themes.isNotEmpty()) {
+            return InstalledPlugin(record, PluginStatus.INVALID, manifest, PluginContent(), listOf(PluginError(PluginErrorCode.THEME_DEV_UNSUPPORTED)))
+        }
         return when (val content = PluginContentLoader.load(dir, manifest, record.installRevision)) {
             is ContentLoadResult.Failed -> InstalledPlugin(record, PluginStatus.CORRUPTED, manifest, PluginContent(), content.errors)
             is ContentLoadResult.Ok -> InstalledPlugin(
@@ -673,7 +745,10 @@ class PluginManager internal constructor(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun loadInstalled(record: PluginRecord): InstalledPlugin {
+    private fun loadInstalled(
+        record: PluginRecord,
+        prepared: Map<String, PreparedThemePack>? = null
+    ): InstalledPlugin {
         fun broken(status: PluginStatus, errors: List<PluginError> = emptyList()) =
             InstalledPlugin(record, status, manifest = null, content = PluginContent(), errors = errors)
 
@@ -694,7 +769,15 @@ class PluginManager internal constructor(
         if (manifest.id != record.id || manifest.version.toString() != record.version) {
             return broken(PluginStatus.CORRUPTED)
         }
-        return when (val content = PluginContentLoader.load(dir, manifest, record.installRevision)) {
+        if (manifest.themes.isNotEmpty() && record.sourceKind != SOURCE_PACKAGE) {
+            return broken(PluginStatus.INVALID, listOf(PluginError(PluginErrorCode.THEME_DEV_UNSUPPORTED)))
+        }
+        val content = PluginContentLoader.load(dir, manifest, record.installRevision) { ref ->
+            if (prepared != null) prepared[ref.id]?.spec else record.installRevision?.let { revision ->
+                themePackRepository?.loadPrepared(record.id, revision, ref.id)?.spec
+            }
+        }
+        return when (content) {
             is ContentLoadResult.Failed -> InstalledPlugin(record, PluginStatus.CORRUPTED, manifest, PluginContent(), content.errors)
             is ContentLoadResult.Ok -> InstalledPlugin(
                 refreshDependencyState(record, content.content),
@@ -876,7 +959,8 @@ class PluginManager internal constructor(
     }
 
     /** 没有安装记录的目录不具备任何授权，直接清掉（多半是安装中途崩溃留下的）。 */
-    private fun sweepOrphans(knownIds: Set<String>) {
+    private fun sweepOrphans(records: List<PluginRecord>) {
+        val knownIds = records.mapTo(HashSet()) { it.id }
         cleanup {
             if (Files.isSymbolicLink(installedDir.toPath())) {
                 deleteTree(installedDir)
@@ -886,6 +970,9 @@ class PluginManager internal constructor(
                 }
             }
         }
+        themePackRepository?.pruneStalePrepared(records.mapNotNull { record ->
+            record.installRevision?.takeIf { record.hasThemes }?.let { record.id to it }
+        }.toMap())
     }
 
     private fun entryExists(file: File): Boolean = try {
@@ -896,9 +983,14 @@ class PluginManager internal constructor(
     }
 
     private fun checkCleanupParents(file: File) {
-        val root = rootDir.toPath().toAbsolutePath().normalize()
         val path = file.toPath().toAbsolutePath().normalize()
-        if (!path.startsWith(root)) throw IOException("清理路径不在插件目录内")
+        val installedRoot = rootDir.toPath().toAbsolutePath().normalize()
+        val stagingRoot = stagingDir.toPath().toAbsolutePath().normalize()
+        val root = when {
+            path.startsWith(installedRoot) -> installedRoot
+            path.startsWith(stagingRoot) -> stagingRoot
+            else -> throw IOException("清理路径不在插件目录内")
+        }
         var parent = path.parent
         while (parent != null && parent.startsWith(root)) {
             if (Files.isSymbolicLink(parent)) throw IOException("清理路径的父目录是符号链接: $parent")

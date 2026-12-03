@@ -42,7 +42,9 @@ data class PluginRecord(
     /** development 来源在 ~/.aicode/plugin-dev 下的目录名。 */
     val devDirName: String? = null,
     /** 每次安装独立生成，区分同版本、同清单甚至相同 ZIP 的重装。 */
-    val installRevision: String? = null
+    val installRevision: String? = null,
+    /** 即使包文件已损坏，停用、卸载或替换时仍要撤销主题选择。 */
+    val hasThemes: Boolean = false
 )
 
 @Serializable

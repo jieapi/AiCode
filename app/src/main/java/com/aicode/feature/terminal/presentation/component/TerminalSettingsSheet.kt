@@ -152,6 +152,9 @@ fun TerminalSettingsSheet(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
+                settings.packThemeName?.let { name ->
+                    FilterChip(selected = true, onClick = {}, enabled = false, label = { Text(name) })
+                }
                 TerminalThemePreset.ALL_PRESETS.forEach { preset ->
                     FilterChip(
                         selected = preset.id == settings.themeId,

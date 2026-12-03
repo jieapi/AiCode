@@ -1,0 +1,13 @@
+{
+  "$schema": "../../schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "id": "demo.harbor-theme",
+  "name": { "zh-CN": "港湾主题示例", "en": "Harbor Theme Demo" },
+  "publisher": "demo",
+  "version": "1.0.1",
+  "repository": "https://github.com/jieapi/aicode",
+  "description": { "zh-CN": "演示 App 配色、图标、终端和背景的独立应用。", "en": "Demonstrates independently applying App colors, icons, terminal colors, and a background." },
+  "license": "GPL-3.0",
+  "engines": { "pluginApi": "^1.0.0" },
+  "contributes": { "themes": [{ "id": "harbor", "file": "theme.json" }] }
+}

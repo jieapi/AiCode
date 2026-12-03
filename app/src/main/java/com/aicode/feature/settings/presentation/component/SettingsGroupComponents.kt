@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicode.R
 import com.aicode.core.theme.Spacing
+import com.aicode.core.theme.ThemeIcon
+import com.aicode.core.theme.ThemeIconRole
 import com.aicode.core.theme.semanticColors
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
@@ -171,7 +173,8 @@ internal fun SettingsRow(
     trailing: (@Composable RowScope.() -> Unit)? = null,
     subtitle: String? = null,
     enabled: Boolean = true,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    iconKey: String? = null
 ) {
     val baseModifier = modifier
         .fillMaxWidth()
@@ -182,12 +185,24 @@ internal fun SettingsRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
-            )
+            val tint = MaterialTheme.colorScheme.onSurfaceVariant
+            val iconModifier = Modifier.size(16.dp)
+            if (iconKey != null) {
+                ThemeIcon(
+                    key = iconKey,
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = iconModifier
+                )
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = iconModifier
+                )
+            }
             Spacer(Modifier.width(Spacing.md))
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -238,6 +253,7 @@ internal fun ModelSearchField(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.semanticColors.capsuleSurface,
     placeholderColor: Color = MaterialTheme.semanticColors.subtleText,
+    iconKey: String? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
     Surface(
@@ -253,12 +269,23 @@ internal fun ModelSearchField(
                 .padding(horizontal = Spacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                FeatherIcons.Search,
-                contentDescription = null,
-                tint = placeholderColor,
-                modifier = Modifier.size(18.dp)
-            )
+            if (iconKey != null) {
+                ThemeIcon(
+                    key = iconKey,
+                    imageVector = FeatherIcons.Search,
+                    contentDescription = null,
+                    tint = placeholderColor,
+                    modifier = Modifier.size(18.dp),
+                    role = ThemeIconRole.MUTED
+                )
+            } else {
+                Icon(
+                    imageVector = FeatherIcons.Search,
+                    contentDescription = null,
+                    tint = placeholderColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Spacer(Modifier.width(Spacing.sm))
             Box(modifier = Modifier.weight(1f)) {
                 if (query.isEmpty()) {

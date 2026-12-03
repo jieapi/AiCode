@@ -15,6 +15,9 @@ import type {
   HostParamsOf,
   HostResultOf,
   OkResult,
+  ThemePackSpec,
+  ThemePackTerminal,
+  ThemePluginManifest,
   TipResult,
   WorkflowCapabilities,
   WorkflowCompactParams,
@@ -29,6 +32,15 @@ import type {
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
 type Assert<T extends true> = T;
+
+export type ThemeManifestNoRuntime = Assert<Equal<ThemePluginManifest['runtime'], undefined>>;
+export type ThemeManifestContribution = Assert<Equal<keyof ThemePluginManifest['contributes'], 'themes'>>;
+export type ThemeTerminalAnsiLength = Assert<Equal<ThemePackTerminal['ansi']['length'], 16>>;
+export const iconTheme = {
+  schemaVersion: 1,
+  name: '纸庭',
+  iconColors: { light: { selected: '#9A5038' } }
+} satisfies ThemePackSpec;
 
 // ---------------------------------------------------------------------------
 // 方法表

@@ -94,6 +94,8 @@ import com.aicode.feature.settings.data.repository.ProxySettingsRepository
 import com.aicode.feature.settings.data.repository.ScreenOnSettingsRepository
 import com.aicode.feature.settings.data.repository.StartupSessionMode
 import com.aicode.feature.settings.data.repository.ThemeSettingsRepository
+import com.aicode.feature.settings.data.repository.AppearanceConfiguration
+import com.aicode.feature.settings.data.repository.ThemePackRepository
 import com.aicode.feature.settings.data.repository.ToolSafetySettingsRepository
 import com.aicode.feature.settings.data.repository.BackgroundSettingsRepository
 import com.aicode.feature.settings.data.repository.ImageGenModelSettingsRepository
@@ -112,6 +114,9 @@ import com.aicode.feature.settings.domain.service.ProviderDashboardRunner
 import com.aicode.feature.settings.domain.model.ProviderType
 import com.aicode.feature.settings.domain.model.ProxyType
 import com.aicode.R
+import com.aicode.core.theme.ThemePackSlot
+import com.aicode.feature.plugin.domain.PluginManager
+import com.aicode.feature.plugin.domain.PluginTheme
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
 import com.aicode.feature.terminal.data.repository.TerminalSettings
 import com.aicode.feature.terminal.data.repository.TerminalSettingsRepository
@@ -133,6 +138,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 
 sealed class FetchState {
@@ -372,6 +378,8 @@ class SettingsViewModel @Inject constructor(
     private val modelMetadataService: ModelMetadataService,
     private val logSettingsRepository: LogSettingsRepository,
     private val themeSettingsRepository: ThemeSettingsRepository,
+    private val themePacks: ThemePackRepository,
+    private val pluginManager: PluginManager,
     private val backgroundSettingsRepository: BackgroundSettingsRepository,
     private val keepaliveSettingsRepository: KeepaliveSettingsRepository,
     private val screenOnSettingsRepository: ScreenOnSettingsRepository,
@@ -637,6 +645,13 @@ class SettingsViewModel @Inject constructor(
 
     private val _dynamicColorEnabled = MutableStateFlow(false)
     val dynamicColorEnabled: StateFlow<Boolean> = _dynamicColorEnabled.asStateFlow()
+
+    internal val appearance = themePacks.appearanceFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppearanceConfiguration.Default)
+    internal val availableThemePacks = pluginManager.plugins
+        .map { installed -> installed.filter { it.isActive }.flatMap { it.content.themes }.sortedBy { it.spec.name } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    internal val themePacksLoaded = pluginManager.isLoaded
 
     /** 全局自定义背景图文件路径（null=未设置），供设置弹窗展示与预览。 */
     private val _backgroundImagePath = MutableStateFlow<String?>(null)
@@ -2673,6 +2688,46 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             themeSettingsRepository.setDynamicColorEnabled(enabled)
         }
+    }
+
+    internal fun loadThemePacks() {
+        viewModelScope.launch(Dispatchers.IO) { pluginManager.ensureLoaded() }
+    }
+
+    internal suspend fun applyThemePack(theme: PluginTheme, slots: Set<ThemePackSlot>): Boolean =
+        pluginManager.applyTheme(theme, slots)
+
+    internal suspend fun selectAppearancePreset(id: String): Boolean = updateThemeSource {
+        themeSettingsRepository.setThemePresetId(id)
+    }
+
+    internal suspend fun selectDynamicAppearance(): Boolean = updateThemeSource {
+        themeSettingsRepository.setDynamicColorEnabled(true)
+    }
+
+    internal suspend fun useBuiltInIcons(): Boolean = updateThemeSource {
+        themePacks.useBuiltInIcons()
+    }
+
+    internal suspend fun selectTerminalAppearance(id: String): Boolean = updateThemeSource {
+        terminalSettingsRepository.setThemeId(id)
+    }
+
+    internal suspend fun selectAppearanceBackground(usePersonal: Boolean): Boolean = updateThemeSource {
+        backgroundAlphaWriteJob?.cancel()
+        themePacks.selectBackground(usePersonal)
+    }
+
+    internal suspend fun resetAppearanceSources(): Boolean = updateThemeSource {
+        backgroundAlphaWriteJob?.cancel()
+        themePacks.resetSources()
+    }
+
+    private suspend fun updateThemeSource(update: suspend () -> Unit): Boolean = try {
+        update()
+        true
+    } catch (_: IOException) {
+        false
     }
 
     /** 选择新背景图（拷贝到私有目录后替换）。 */

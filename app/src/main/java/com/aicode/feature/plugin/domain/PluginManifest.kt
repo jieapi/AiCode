@@ -1,6 +1,6 @@
 package com.aicode.feature.plugin.domain
 
-/** `contributes` 里指向包内 Markdown 文件的一条贡献。[file] 相对于包根目录。 */
+/** `contributes` 里指向包内文件的一条贡献。[file] 相对于包根目录。 */
 data class PluginContributionRef(val id: String, val file: String)
 
 /**
@@ -423,6 +423,7 @@ data class PluginManifest(
     val overlay: PluginOverlayRef? = null,
     val backup: PluginBackupRef? = null,
     val modelAccess: PluginModelAccessRef? = null,
+    val themes: List<PluginContributionRef> = emptyList(),
     val configPage: String? = null,
     /** 内置图标名，或包内 `.png` / `.webp` 相对路径；缺省用宿主默认图标。 */
     val icon: String? = null
@@ -431,7 +432,7 @@ data class PluginManifest(
     val contributionCount: Int
         get() = skills.size + agents.size + workspaceTools.size + uiEntries.size +
             tools.size + hooks.size + mcp.size + providers.size + executionBackends.size +
-            workflows.size + sessions.size +
+            workflows.size + sessions.size + themes.size +
             (if (shizuku != null) 1 else 0) +
             (if (overlay != null) 1 + overlay.surfaces.size else 0) + (if (backup != null) 1 else 0) +
             (if (modelAccess != null) 1 else 0) + (if (configPage != null) 1 else 0)
@@ -457,6 +458,7 @@ enum class PluginErrorCode {
     DUPLICATE_ID,
     FILE_MISSING,
     CONTENT_INVALID,
+    THEME_DEV_UNSUPPORTED,
     STORAGE_FAILED,
     PREVIEW_EXPIRED
 }
