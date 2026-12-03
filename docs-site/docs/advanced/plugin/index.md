@@ -1,6 +1,6 @@
 # 插件开发
 
-插件通过 `.zip` 包向 AiCode 添加技能、子代理、AI 工具、页面、MCP、提供商、Hooks、执行后端、Agent 工作流、外部会话源和系统浮层，由使用者在「设置 → 插件」中统一启停与卸载。一个插件可以组合多项能力。
+插件通过 `.zip` 包向 AiCode 添加技能、子代理、AI 工具、编辑器语法、页面、MCP、提供商、Hooks、执行后端、Agent 工作流、外部会话源和系统浮层，由使用者在「设置 → 插件」中统一启停与卸载。一个插件可以组合多项能力。
 
 ::: warning 预览功能
 插件系统仍在快速演进。启用插件等同于信任其全部声明，安装前请确认来源；接口版本与清单限制见 [plugin.json 清单参考](/advanced/plugin/manifest)。
@@ -31,6 +31,7 @@
 | 目标 | 声明或接口 | 参考文档 |
 | --- | --- | --- |
 | 添加操作规范、审查角色或外部工具服务 | `skills`、`agents`、`mcp` | [技能、子代理与 MCP](/advanced/plugin/skills-agents-mcp) |
+| 为编辑器增加语言高亮 | `languages` | [清单参考](/advanced/plugin/manifest#languages) |
 | 让 AI 调用插件逻辑 | `tools` + `runtime` | [AI 工具与插件运行时](/advanced/plugin/tools-runtime) |
 | 监听运行、拦截请求、代审核或扩展备份 | `hooks`、`backup` + `runtime` | [生命周期 Hooks](/advanced/plugin/hooks) |
 | 添加工作区工具、设置页、菜单动作或配置页 | `workspaceTools`、`uiEntries`、`configPage` | [插件页面与宿主接口](/advanced/plugin/ui-pages) |

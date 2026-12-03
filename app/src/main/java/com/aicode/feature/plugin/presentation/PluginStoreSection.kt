@@ -363,6 +363,7 @@ private fun pluginTagLabel(tag: String): String = when (tag) {
     PluginTags.MCP -> stringResource(R.string.plugins_store_tag_mcp)
     PluginTags.UI -> stringResource(R.string.plugins_store_tag_ui)
     PluginTags.INTEGRATION -> stringResource(R.string.plugins_store_tag_integration)
+    PluginTags.EDITOR -> stringResource(R.string.plugins_store_tag_editor)
     PluginTags.OTHER -> stringResource(R.string.plugins_store_tag_other)
     else -> tag
 }

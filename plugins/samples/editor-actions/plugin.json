@@ -1,0 +1,49 @@
+{
+  "$schema": "../../schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "id": "demo.editor-actions",
+  "name": {
+    "default": "Editor Actions",
+    "zh-CN": "编辑器动作示例"
+  },
+  "version": "1.0.0",
+  "publisher": "demo",
+  "repository": "https://github.com/example/editor-actions",
+  "description": {
+    "default": "Adds selection actions to the code editor and demonstrates writing text back with the edits result.",
+    "zh-CN": "在代码编辑器选区菜单里增加动作，演示用 edits 返回值把文本写回编辑器。"
+  },
+  "license": "MIT",
+  "engines": {
+    "pluginApi": "^1.1.0"
+  },
+  "runtime": {
+    "type": "javascript",
+    "entry": "dist/main.js"
+  },
+  "contributes": {
+    "uiEntries": [
+      {
+        "id": "upper",
+        "title": {
+          "default": "Uppercase selection",
+          "zh-CN": "选区转大写"
+        },
+        "slot": "editor.selection.menu",
+        "handler": "editor.upper"
+      },
+      {
+        "id": "format-json",
+        "title": {
+          "default": "Format JSON file",
+          "zh-CN": "格式化 JSON 文件"
+        },
+        "slot": "editor.selection.menu",
+        "handler": "editor.formatJson",
+        "when": {
+          "extensions": ["json", "jsonc"]
+        }
+      }
+    ]
+  }
+}

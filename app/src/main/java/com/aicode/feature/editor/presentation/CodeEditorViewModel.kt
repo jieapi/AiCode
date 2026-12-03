@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.editor.data.EditorSettings
 import com.aicode.feature.editor.data.EditorSettingsRepository
+import com.aicode.feature.editor.domain.PluginLanguageRegistry
 import com.aicode.feature.editor.domain.TextMateSetup
 import com.aicode.feature.agent.domain.tool.FileVersionRegistry
 import com.aicode.feature.workspace.domain.FileAccessProvider
@@ -53,7 +54,8 @@ class CodeEditorViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val fileAccess: FileAccessProvider,
     private val editorSettings: EditorSettingsRepository,
-    private val versions: FileVersionRegistry
+    private val versions: FileVersionRegistry,
+    private val pluginLanguages: PluginLanguageRegistry
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<EditorUiState>(EditorUiState.Loading)
@@ -96,7 +98,9 @@ class CodeEditorViewModel @Inject constructor(
                 }
                 // 语法包解析放在这里，确保 AndroidView factory 在主线程创建编辑器时 registry 已就绪。
                 TextMateSetup.ensureInitialized(context)
-                val scope = TextMateSetup.scopeNameFor(path)
+                // 插件语法在打开文件时补注册；插件停用后这次 refresh 会移除其映射。
+                pluginLanguages.refresh()
+                val scope = TextMateSetup.scopeNameFor(path) ?: pluginLanguages.scopeFor(path)
                 if (scope != null) {
                     // 预热 grammar：某种语法首次构造要编译大量正则，不在这里做就会压到主线程并拖后首次上色。
                     // 不将对象传给 UI：Language 绑编辑器生命周期，editor.release() 会连带销毁它，

@@ -2294,6 +2294,7 @@
     <string name="plugins_store_tag_mcp">MCP</string>
     <string name="plugins_store_tag_ui">UI</string>
     <string name="plugins_store_tag_integration">Integration</string>
+    <string name="plugins_store_tag_editor">Editor</string>
     <string name="plugins_store_tag_other">Other</string>
     <string name="plugins_store_tab_overview">Overview</string>
     <string name="plugins_store_tab_changelog">Changelog</string>
@@ -2400,6 +2401,9 @@
     <string name="plugin_runtime_failed">Plugin runtime failed</string>
     <string name="plugin_handler_error">Plugin handler returned an error</string>
     <string name="plugin_invalid_result">Plugin handler returned an invalid result</string>
+    <string name="plugin_action_invalid_edits">The plugin returned an invalid edit range</string>
+    <string name="plugin_action_stale_edits">The file changed, so the plugin edit was not applied</string>
+    <string name="plugin_action_no_editor">The editor that started the action is no longer open</string>
 
     <string name="plugins_enable">Enable plugin</string>
     <string name="plugins_enable_hint">When off, the skills, sub-agents, tools, and pages it provides stop working.</string>

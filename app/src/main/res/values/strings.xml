@@ -2293,6 +2293,7 @@
     <string name="plugins_store_tag_mcp">MCP</string>
     <string name="plugins_store_tag_ui">界面</string>
     <string name="plugins_store_tag_integration">集成</string>
+    <string name="plugins_store_tag_editor">编辑器</string>
     <string name="plugins_store_tag_other">其他</string>
     <string name="plugins_store_tab_overview">介绍</string>
     <string name="plugins_store_tab_changelog">更新日志</string>
@@ -2399,6 +2400,9 @@
     <string name="plugin_runtime_failed">插件运行时执行失败</string>
     <string name="plugin_handler_error">插件 handler 返回错误</string>
     <string name="plugin_invalid_result">插件 handler 返回了无效结果</string>
+    <string name="plugin_action_invalid_edits">插件动作返回的修改范围无效</string>
+    <string name="plugin_action_stale_edits">文件内容已变化，插件修改未应用</string>
+    <string name="plugin_action_no_editor">未找到发起动作的编辑器</string>
 
     <string name="plugins_enable">启用插件</string>
     <string name="plugins_enable_hint">关闭后，它提供的技能、子代理、工具和页面都不再生效。</string>

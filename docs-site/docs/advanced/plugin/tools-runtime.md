@@ -53,7 +53,7 @@ TypeScript SDK 负责消息收发；使用其他语言或自行接入协议时�
 | --- | --- | --- |
 | `tool.invoke` | `{handler, args}` | 执行 AI 工具 |
 | `hook.invoke` | `{handler, args}` | 执行生命周期 hook |
-| `ui.invoke` | `{handler, args}` | 页面通过 `aicode.invoke` 调用进程 |
+| `ui.invoke` | `{handler, args}` | 页面通过 `aicode.invoke` 调用进程；编辑器动作可返回 `edits` |
 | `backend.invoke` | `{handler, args}` | 执行后端文件、命令、终端与工作区操作 |
 | `workflow.invoke` | `{handler, args}` | 执行 Agent 工作流轮次、取消、压缩或标题生成 |
 

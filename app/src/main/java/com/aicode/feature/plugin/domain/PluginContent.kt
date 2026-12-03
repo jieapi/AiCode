@@ -22,6 +22,23 @@ data class PluginSkill(val localId: String, val skill: Skill)
 
 data class PluginAgent(val localId: String, val definition: AgentDefinition)
 
+/**
+ * 已校验存在性的插件 TextMate 语言。宿主在插件启用时把 grammar 注册进编辑器全局语法表，
+ * 文件位置已限制在插件安装目录内。
+ */
+data class PluginLanguage(
+    val pluginId: String,
+    val localId: String,
+    val name: LocalizedText,
+    val scopeName: String,
+    val grammarFile: File,
+    val extensions: List<String>,
+    val filenames: List<String>,
+    val pluginVersion: String
+) {
+    val key: String get() = pluginContributionName(pluginId, localId)
+}
+
 data class PluginWorkspaceTool(
     val pluginId: String,
     val localId: String,
@@ -66,9 +83,19 @@ data class PluginUiEntry(
     val icon: String,
     val page: PluginPage? = null,
     val handler: String? = null,
-    val confirm: Boolean = false
+    val confirm: Boolean = false,
+    val whenFilter: PluginUiEntryWhenRef? = null
 ) {
     val key: String get() = pluginContributionName(pluginId, localId)
+
+    /** 没有过滤条件时始终显示；有过滤条件时按当前编辑器文件的扩展名/文件名匹配。 */
+    fun matches(path: String?): Boolean {
+        val filter = whenFilter ?: return true
+        if (path.isNullOrBlank()) return false
+        val fileName = path.substringAfterLast('/')
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        return (extension.isNotEmpty() && extension in filter.extensions) || fileName in filter.filenames
+    }
 
     val kind: PluginUiEntryKind
         get() = when {
@@ -236,6 +263,7 @@ data class PluginContent(
     val icon: PluginIcon? = null,
     val skills: List<PluginSkill> = emptyList(),
     val agents: List<PluginAgent> = emptyList(),
+    val languages: List<PluginLanguage> = emptyList(),
     val workspaceTools: List<PluginWorkspaceTool> = emptyList(),
     val uiEntries: List<PluginUiEntry> = emptyList(),
     val runtime: PluginRuntime? = null,
@@ -268,6 +296,7 @@ object PluginContentLoader {
     const val MAX_RUNTIME_BYTES = 512 * 1024
     const val MAX_MCP_BYTES = 256 * 1024
     const val MAX_ICON_BYTES = 256 * 1024
+    const val MAX_GRAMMAR_BYTES = 2 * 1024 * 1024
 
     private val WHITESPACE = Regex("\\s+")
 
@@ -276,6 +305,9 @@ object PluginContentLoader {
         val icon = manifest.icon?.let { loadIcon(dir, it, errors) }
         val skills = manifest.skills.mapNotNull { loadSkill(dir, manifest.id, it, errors) }
         val agents = manifest.agents.mapNotNull { loadAgent(dir, manifest.id, it, errors) }
+        val languages = manifest.languages.mapNotNull {
+            loadLanguage(dir, manifest.id, manifest.version.toString(), it, errors)
+        }
         val workspaceTools = manifest.workspaceTools.map {
             loadWorkspaceTool(dir, manifest.id, manifest.version.toString(), it, errors)
         }
@@ -388,6 +420,7 @@ object PluginContentLoader {
                     icon = icon,
                     skills = skills,
                     agents = agents,
+                    languages = languages,
                     workspaceTools = workspaceTools,
                     uiEntries = uiEntries,
                     runtime = runtime,
@@ -423,6 +456,35 @@ object PluginContentLoader {
             return null
         }
         return PluginIcon(file = file)
+    }
+
+    private fun loadLanguage(
+        dir: File,
+        pluginId: String,
+        pluginVersion: String,
+        ref: PluginLanguageRef,
+        errors: MutableList<PluginError>
+    ): PluginLanguage? {
+        val file = File(dir, ref.grammar)
+        val inside = file.canonicalFile.toPath().startsWith(dir.canonicalFile.toPath())
+        if (!inside || !file.isFile) {
+            errors += PluginError(PluginErrorCode.FILE_MISSING, ref.grammar)
+            return null
+        }
+        if (file.length() > MAX_GRAMMAR_BYTES) {
+            errors += PluginError(PluginErrorCode.CONTENT_INVALID, "${ref.grammar}: too large")
+            return null
+        }
+        return PluginLanguage(
+            pluginId = pluginId,
+            localId = ref.id,
+            name = ref.name,
+            scopeName = ref.scopeName,
+            grammarFile = file,
+            extensions = ref.extensions,
+            filenames = ref.filenames,
+            pluginVersion = pluginVersion
+        )
     }
 
     private fun loadMcp(
@@ -635,7 +697,8 @@ object PluginContentLoader {
             icon = ref.icon,
             page = page,
             handler = ref.handler,
-            confirm = ref.confirm
+            confirm = ref.confirm,
+            whenFilter = ref.whenFilter
         )
     }
 
