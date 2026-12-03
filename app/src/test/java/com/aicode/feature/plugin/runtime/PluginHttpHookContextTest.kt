@@ -2,6 +2,7 @@ package com.aicode.feature.plugin.runtime
 
 import com.aicode.feature.agent.data.remote.openai.OpenAIApi
 import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
+import com.aicode.feature.plugin.data.PluginChatDisplayPermissionRepository
 import com.aicode.feature.plugin.data.PluginRecord
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginContent
@@ -53,7 +54,12 @@ class PluginHttpHookContextTest {
     private val manager = mockk<PluginManager>()
     private val runtime = mockk<PluginRuntimeManager>()
     private val foreground = mockk<AppForegroundMonitor>(relaxed = true)
-    private val dispatcher = PluginHookDispatcher(manager, runtime, foreground)
+    private val dispatcher = PluginHookDispatcher(
+        manager,
+        runtime,
+        foreground,
+        mockk<PluginChatDisplayPermissionRepository>(relaxed = true)
+    )
 
     private val runtimeRef = PluginRuntime(
         pluginId = PLUGIN_ID,

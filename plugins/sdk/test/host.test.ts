@@ -3,6 +3,9 @@ import type {
   AgentHttpBeforePayload,
   AicodeErrorCode,
   AppInfo,
+  ChatMessageDisplayHookPayload,
+  ChatMessageDisplayHookResult,
+  ChatMessageDisplayReplacement,
   ExecutionBackendExecParams,
   ExecutionBackendFsOp,
   ExecutionBackendFsParams,
@@ -100,6 +103,33 @@ export type AgentHttpBeforeWireFields = Assert<
     Pick<AgentHttpBeforePayload, 'url' | 'method' | 'headers' | 'body'>,
     { url: string; method: string; headers: Record<string, string>; body: string }
   >
+>;
+
+/** `chat.message.display`：只接受结构化还原。 */
+export const chatDisplayPayload = {
+  sessionId: 'session-1',
+  messageId: 'message-1',
+  text: 'call {{AICODE_REDACT:demo.hooks:phone_1}}'
+} satisfies ChatMessageDisplayHookPayload;
+
+export type ChatDisplayPayloadFields = Assert<
+  Equal<keyof ChatMessageDisplayHookPayload, 'sessionId' | 'messageId' | 'text'>
+>;
+
+export const chatDisplayMultiResult = {
+  replacements: [
+    {
+      token: '{{AICODE_REDACT:demo.hooks:phone_1}}',
+      text: '13800138000'
+    } satisfies ChatMessageDisplayReplacement
+  ]
+} satisfies ChatMessageDisplayHookResult;
+
+export type ChatDisplayResultFields = Assert<
+  Equal<keyof ChatMessageDisplayHookResult, 'replacements' | 'logs'>
+>;
+export type ChatDisplayReplacementWire = Assert<
+  Equal<ChatMessageDisplayReplacement, { token: string; text: string }>
 >;
 
 // ---------------------------------------------------------------------------

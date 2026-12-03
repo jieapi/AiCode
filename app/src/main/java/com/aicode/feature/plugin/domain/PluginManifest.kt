@@ -166,6 +166,12 @@ object PluginHookEvents {
     const val CHAT_MESSAGES_CHANGED = "chat.messages.changed"
     const val CHAT_APPROVAL_CHANGED = "chat.approval.changed"
 
+    /**
+     * 本机原生聊天中已经完成、可读的助手消息的显示转换。只允许 `transform`；
+     * 返回值只用于聊天界面投影，不回写消息、上下文或日志。
+     */
+    const val CHAT_MESSAGE_DISPLAY = PluginChatDisplayHook.EVENT
+
     const val AGENT_RUN_STARTED = "agent.run.started"
     const val AGENT_RUN_FINISHED = "agent.run.finished"
     const val AGENT_REQUEST_STARTED = "agent.request.started"
@@ -208,7 +214,7 @@ object PluginHookEvents {
     val BACKUP = setOf(BACKUP_EXPORT_BEFORE, BACKUP_IMPORT_FINISHED)
 
     /** 只允许 `mode: "transform"` 的事件。 */
-    val TRANSFORM = setOf(AGENT_TOOL_BEFORE, AGENT_TOOL_AFTER, AGENT_HTTP_BEFORE)
+    val TRANSFORM = setOf(AGENT_TOOL_BEFORE, AGENT_TOOL_AFTER, AGENT_HTTP_BEFORE, CHAT_MESSAGE_DISPLAY)
 
     /** 只允许 `mode: "review"` 的事件。 */
     val REVIEW = setOf(AGENT_PERMISSION_REVIEW)
@@ -223,6 +229,7 @@ object PluginHookEvents {
         CHAT_MODE_CHANGED,
         CHAT_MESSAGES_CHANGED,
         CHAT_APPROVAL_CHANGED,
+        CHAT_MESSAGE_DISPLAY,
         AGENT_RUN_STARTED,
         AGENT_RUN_FINISHED,
         AGENT_REQUEST_STARTED,

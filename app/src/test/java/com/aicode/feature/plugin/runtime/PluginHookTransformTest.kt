@@ -1,10 +1,13 @@
 package com.aicode.feature.plugin.runtime
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -125,6 +128,133 @@ class PluginHookTransformTest {
         assertNull(PluginHookTransform.parseReview(json("""{"decision":1}""")))
         assertNull(PluginHookTransform.parseReview(json("""{"reason":1}""")))
         assertNull(PluginHookTransform.parseReview(JsonPrimitive(1)))
+    }
+
+    @Test
+    fun chatDisplayReplacements_areParsed() {
+        val token = "{{AICODE_REDACT:demo.hooks:phone_1}}"
+        val parsed = PluginHookTransform.parseChatDisplay(
+            buildJsonObject {
+                put(
+                    "replacements",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("token", token)
+                                put("text", "13800138000")
+                            },
+                            buildJsonObject {
+                                put("token", "{{AICODE_REDACT:demo.hooks:empty}}")
+                                put("text", "")
+                            }
+                        )
+                    )
+                )
+            }
+        )
+        assertEquals(
+            listOf(
+                ChatDisplayReplacement(token, "13800138000"),
+                ChatDisplayReplacement("{{AICODE_REDACT:demo.hooks:empty}}", "")
+            ),
+            parsed
+        )
+        assertEquals(
+            emptyList<ChatDisplayReplacement>(),
+            PluginHookTransform.parseChatDisplay(buildJsonObject { put("replacements", JsonArray(emptyList())) })
+        )
+    }
+
+    @Test
+    fun chatDisplayReplacements_rejectMalformedEntries() {
+        fun replacement(token: String, text: String = "value") = buildJsonObject {
+            put("token", token)
+            put("text", text)
+        }
+        val valid = "{{AICODE_REDACT:demo.hooks:phone}}"
+        fun parse(vararg entries: JsonElement) =
+            PluginHookTransform.parseChatDisplay(
+                buildJsonObject { put("replacements", JsonArray(entries.toList())) }
+            )
+
+        assertNull(PluginHookTransform.parseChatDisplay(buildJsonObject { put("replacements", "nope") }))
+        assertNull(parse(JsonPrimitive("nope")))
+        assertNull(parse(buildJsonObject { put("token", valid) }))
+        assertNull(parse(buildJsonObject { put("token", 1); put("text", "value") }))
+        assertNull(parse(buildJsonObject { put("token", valid); put("text", 1) }))
+        assertNull(parse(replacement(valid, "a" + Char(0) + "b")))
+        assertNull(parse(replacement(valid, "x".repeat(PluginHookTransform.MAX_CHAT_DISPLAY_CHARS + 1))))
+        assertNull(
+            parse(
+                replacement(valid, "x".repeat(PluginHookTransform.MAX_CHAT_DISPLAY_CHARS / 2 + 1)),
+                replacement("{{AICODE_REDACT:demo.hooks:second}}", "y".repeat(PluginHookTransform.MAX_CHAT_DISPLAY_CHARS / 2 + 1))
+            )
+        )
+        listOf(
+            "{{AICODE_REDACT:demo.hooks:}}",
+            "{{AICODE_REDACT:demo.hooks:" + "x".repeat(65) + "}}",
+            "{{AICODE_REDACT:demo.hooks:a.b}}",
+            "{{AICODE_REDACT:demo.hooks:a}",
+            "AICODE_REDACT:demo.hooks:a",
+            "$valid trailing",
+            "{{AICODE_REDACT:Demo.hooks:a}}",
+            "{{AICODE_REDACT:demo:a}}"
+        ).forEach { token -> assertNull(parse(replacement(token))) }
+        assertNull(
+            PluginHookTransform.parseChatDisplay(
+                buildJsonObject {
+                    put(
+                        "replacements",
+                        JsonArray(List<JsonElement>(PluginHookTransform.MAX_CHAT_DISPLAY_REPLACEMENTS + 1) { replacement(valid) })
+                    )
+                }
+            )
+        )
+    }
+
+    @Test
+    fun chatDisplayTokenOwner_onlyAcceptsCompleteOwnedTokens() {
+        assertEquals("demo.hooks", PluginHookTransform.chatDisplayTokenOwner("{{AICODE_REDACT:demo.hooks:phone_1}}"))
+        assertNull(PluginHookTransform.chatDisplayTokenOwner("{{AICODE_REDACT:demo.hooks:}}"))
+        assertNull(PluginHookTransform.chatDisplayTokenOwner("{{AICODE_REDACT:demo.hooks:phone}} trailing"))
+        assertNull(PluginHookTransform.chatDisplayTokenOwner("{{AICODE_REDACT:Demo.hooks:phone}}"))
+
+        val text = "a {{AICODE_REDACT:demo.hooks:phone}} b {{AICODE_REDACT:other.plugins:mail}} " +
+            "{{AICODE_REDACT:demo.hooks:phone}} {{AICODE_REDACT:broken:id:x}}"
+        assertEquals(
+            setOf("demo.hooks", "other.plugins"),
+            PluginHookTransform.chatDisplayTokenOwners(text)
+        )
+    }
+
+    @Test
+    fun chatDisplayReplacements_applyOnceWithoutRecursion() {
+        val first = "{{AICODE_REDACT:demo.hooks:first}}"
+        val second = "{{AICODE_REDACT:demo.hooks:second}}"
+        val text = "x $first y $first z $second"
+
+        assertEquals(
+            "x 1 y 1 z $second",
+            PluginHookTransform.applyChatDisplayReplacements(text, mapOf(first to "1"))
+        )
+        assertEquals(
+            "x $second y $second z 2",
+            PluginHookTransform.applyChatDisplayReplacements(
+                text,
+                mapOf(first to second, second to "2")
+            )
+        )
+        assertEquals(
+            "x $first y $first z 2",
+            PluginHookTransform.applyChatDisplayReplacements(text, mapOf(second to "2"))
+        )
+        assertNull(PluginHookTransform.applyChatDisplayReplacements(text, emptyMap()))
+        assertNull(
+            PluginHookTransform.applyChatDisplayReplacements(
+                text,
+                mapOf(second to "x".repeat(PluginHookTransform.MAX_CHAT_DISPLAY_CHARS + 1))
+            )
+        )
     }
 
     @Test

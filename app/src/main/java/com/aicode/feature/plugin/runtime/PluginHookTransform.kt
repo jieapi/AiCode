@@ -2,6 +2,7 @@ package com.aicode.feature.plugin.runtime
 
 import com.aicode.feature.plugin.domain.PluginHook
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -45,6 +46,9 @@ data class PermissionReviewHookResult(
     val reason: String? = null
 )
 
+/** `chat.message.display` 的一条结构化还原；[token] 是原始正文中的完整占位符。 */
+data class ChatDisplayReplacement(val token: String, val text: String)
+
 /**
  * 校验可写 hook 的返回值。只接受白名单字段，字段格式不对就整条丢弃，
  * 由调用方保持原值继续；插件不能借返回值改状态码、图片附件或工具名。
@@ -56,6 +60,20 @@ object PluginHookTransform {
     const val MAX_HTTP_HEADERS = 64
     const val MAX_HTTP_HEADER_VALUE_CHARS = 8192
     const val MAX_HTTP_BODY_BYTES = 4 * 1024 * 1024
+
+    /** `chat.message.display` 的输入与输出上限；超过上限保持原文，避免把大段正文送进插件或卡住聊天。 */
+    const val MAX_CHAT_DISPLAY_CHARS = 32 * 1024
+
+    /** 单个插件一次返回的结构化还原条数上限，避免无界数组占用与重复提案。 */
+    const val MAX_CHAT_DISPLAY_REPLACEMENTS = 256
+
+    /**
+     * 宿主约定的还原占位符：`{{AICODE_REDACT:<pluginId>:<opaqueId>}}`。
+     * pluginId 与清单 ID 同规则；opaqueId 为 1-64 位 ASCII 字母、数字、下划线或连字符。
+     */
+    private val CHAT_DISPLAY_TOKEN = Regex(
+        "\\{\\{AICODE_REDACT:([a-z][a-z0-9-]{0,31}\\.[a-z][a-z0-9-]{0,31}):[A-Za-z0-9_-]{1,64}\\}\\}"
+    )
 
     private val HEADER_NAME = Regex("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
     private val FORBIDDEN_HEADERS = setOf(
@@ -159,6 +177,78 @@ object PluginHookTransform {
             decision = decision,
             reason = reason?.trim()?.take(MAX_REASON_CHARS)?.takeIf { it.isNotEmpty() }
         )
+    }
+
+    /**
+     * `chat.message.display` 的返回值：只接受有界、纯文本的 `replacements` 数组。
+     * 逐条校验 token 格式、替换文本与控制字符，并要求单插件替换文本合计不超过 32 KiB 字符；
+     * `logs` 等额外字段一律忽略，不会进入宿主日志。
+     */
+    fun parseChatDisplay(result: JsonElement): List<ChatDisplayReplacement>? {
+        val obj = result as? JsonObject ?: return null
+        if (!obj.containsKey("replacements")) return null
+        return parseChatDisplayReplacements(obj["replacements"])
+    }
+
+    private fun parseChatDisplayReplacements(element: JsonElement?): List<ChatDisplayReplacement>? {
+        val array = element as? JsonArray ?: return null
+        if (array.size > MAX_CHAT_DISPLAY_REPLACEMENTS) return null
+        val parsed = ArrayList<ChatDisplayReplacement>(array.size)
+        var totalChars = 0
+        for (entry in array) {
+            val item = entry as? JsonObject ?: return null
+            val token = item.stringField("token") ?: return null
+            if (chatDisplayTokenOwner(token) == null) return null
+            val value = item.stringField("text") ?: return null
+            if (!isPlainChatDisplayText(value)) return null
+            totalChars += value.length
+            if (totalChars > MAX_CHAT_DISPLAY_CHARS) return null
+            parsed += ChatDisplayReplacement(token, value)
+        }
+        return parsed
+    }
+
+    /** 合法占位符的 owner pluginId；格式不完整或不在约定范围内时为 null。 */
+    fun chatDisplayTokenOwner(token: String): String? =
+        CHAT_DISPLAY_TOKEN.matchEntire(token)?.groupValues?.get(1)
+
+    /** 原文中出现过的合法占位符 owner 集合；用于多选时只调用相关插件。 */
+    fun chatDisplayTokenOwners(text: String): Set<String> {
+        val owners = LinkedHashSet<String>()
+        for (match in CHAT_DISPLAY_TOKEN.findAll(text)) {
+            owners += match.groupValues[1]
+        }
+        return owners
+    }
+
+    /**
+     * 只对原始正文做一次扫描并替换其中出现的 map 键；替换文本里即使含占位符也不会再次展开。
+     * 没有任何实际替换或结果超过上限时返回 null，由调用方保持原文。
+     */
+    fun applyChatDisplayReplacements(text: String, replacements: Map<String, String>): String? {
+        if (replacements.isEmpty()) return null
+        val output = StringBuilder(text.length)
+        var last = 0
+        var replaced = false
+        for (match in CHAT_DISPLAY_TOKEN.findAll(text)) {
+            val replacement = replacements[match.value] ?: continue
+            output.append(text, last, match.range.first)
+            output.append(replacement)
+            last = match.range.last + 1
+            replaced = true
+            if (output.length > MAX_CHAT_DISPLAY_CHARS) return null
+        }
+        if (!replaced) return null
+        output.append(text, last, text.length)
+        if (output.length > MAX_CHAT_DISPLAY_CHARS) return null
+        return output.toString()
+    }
+
+    private fun isPlainChatDisplayText(text: String): Boolean {
+        if (text.length > MAX_CHAT_DISPLAY_CHARS) return false
+        return text.none { char ->
+            char == '\u0000' || (char.isISOControl() && char != '\n' && char != '\r' && char != '\t')
+        }
     }
 
     private fun JsonObject.stringField(key: String): String? =

@@ -471,6 +471,7 @@ fun SettingsScreen(
     val shizukuGrantedPluginIds by pluginsViewModel.shizukuGrantedPluginIds.collectAsStateWithLifecycle()
     val overlayGrantedPluginIds by pluginsViewModel.overlayGrantedPluginIds.collectAsStateWithLifecycle()
     val backupGrantedPluginIds by pluginsViewModel.backupGrantedPluginIds.collectAsStateWithLifecycle()
+    val chatDisplayGrants by pluginsViewModel.chatDisplayGrants.collectAsStateWithLifecycle()
     val shizukuState by pluginsViewModel.shizukuState.collectAsStateWithLifecycle()
     val pluginDevMode by pluginsViewModel.devMode.collectAsStateWithLifecycle()
     val pluginDevProjects by pluginsViewModel.devProjects.collectAsStateWithLifecycle()
@@ -1816,7 +1817,9 @@ fun SettingsScreen(
                         overlayGranted = plugin.id in overlayGrantedPluginIds,
                         onSetOverlayGranted = { pluginsViewModel.setOverlayGranted(plugin, it) },
                         backupGranted = plugin.id in backupGrantedPluginIds,
-                        onSetBackupGranted = { pluginsViewModel.setBackupGranted(plugin, it) }
+                        onSetBackupGranted = { pluginsViewModel.setBackupGranted(plugin, it) },
+                        chatDisplayGrants = chatDisplayGrants,
+                        onSetChatDisplayGranted = { pluginsViewModel.setChatDisplayGranted(plugin, it) }
                     )
                 }
                 SettingsSection.PluginStoreDetail -> selectedStoreItem?.let { item ->

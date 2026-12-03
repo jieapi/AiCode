@@ -2366,6 +2366,9 @@
     <string name="plugins_shizuku_section">Shizuku</string>
     <string name="plugins_backup_section">Backup &amp; restore events</string>
     <string name="plugins_backup_permission_required">Enable “Backup &amp; restore events” in the plugin details first</string>
+    <string name="plugins_chat_display_section">Chat display transform</string>
+    <string name="plugins_chat_display_desc">Changes only the text shown in chat. Saved messages, copy, export, and what is replayed to the model stay unchanged</string>
+    <string name="plugins_chat_display_multi_active">Multiple plugins can be enabled independently; each handles its own placeholders</string>
     <string name="plugins_shizuku_system_state">System status: %1$s</string>
     <string name="plugins_overlay_section">Overlay</string>
     <string name="plugins_model_access_section">Model access</string>

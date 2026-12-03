@@ -184,6 +184,41 @@ export interface PluginObservationPayloads {
 }
 
 /**
+ * `chat.message.display` transform hook 的输入：只包含本机原生聊天中已完成、可读的助手消息。
+ * 不包含流式 token、思考、工具结果、用户消息或外部会话内容。只有原文出现该插件命名空间
+ * 占位符时宿主才会调用它；每个插件收到的都是同一份原始 `text`，不会拿到前一个插件的输出。
+ */
+export interface ChatMessageDisplayHookPayload {
+  sessionId: string;
+  messageId: string;
+  text: string;
+}
+
+/**
+ * 结构化还原的一条：`token` 必须是原文中实际出现的完整占位符
+ * `{{AICODE_REDACT:<pluginId>:<opaqueId>}}`，且 owner 必须是返回它的插件。
+ * `text` 是纯显示文本，可为空；宿主只替换原文中的这个 token，替换结果不会再次展开。
+ */
+export interface ChatMessageDisplayReplacement {
+  token: string;
+  text: string;
+}
+
+/**
+ * `chat.message.display` 的返回值。
+ *
+ * 只接受 `replacements`：每条 `token` 必须是原文中实际出现的完整占位符
+ * `{{AICODE_REDACT:<pluginId>:<opaqueId>}}`，且 owner 必须是返回它的插件。
+ * 宿主只替换原文中的这些 token，替换结果不会再次展开，也不会写回消息、上下文、日志或导出。
+ * `logs` 会被宿主忽略。
+ */
+export interface ChatMessageDisplayHookResult {
+  /** 单个插件最多 256 条，所有替换文本合计不超过 32 KiB 字符。 */
+  replacements?: ChatMessageDisplayReplacement[];
+  logs?: string[];
+}
+
+/**
  * `agent.http.before` transform hook 的输入。
  *
  * `runId` / `sessionId` / `scope` / `agentName` / `mode` / `requestId` 只在内置对话生成请求上有值；

@@ -4,7 +4,10 @@ import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.tool.ToolResult
+import com.aicode.feature.plugin.data.PluginChatDisplayGrant
+import com.aicode.feature.plugin.data.PluginChatDisplayPermissionRepository
 import com.aicode.feature.plugin.data.PluginPackageReader
+import com.aicode.feature.plugin.data.matches
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginHook
 import com.aicode.feature.plugin.domain.PluginHookEvents
@@ -28,7 +31,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -57,15 +62,16 @@ data class HookHealth(
  *
  * 只读事件异步派发，只报告运行元数据，不携带消息正文、工具参数或工具结果；
  * 插件停用/卸载事件在状态变更前等待该插件自己的 hook，超时后继续。
- * 可写事件（`agent.tool.before` / `agent.tool.after`）同步等待插件结果，
- * 携带对应工具的参数或成功结果，由宿主校验后应用。两类 hook 的执行失败都只写日志，
- * 不向主流程抛出；可写 hook 失败时保持原值继续。
+ * 可写事件（`agent.tool.before` / `agent.tool.after` / `agent.http.before` / `chat.message.display`）同步等待插件结果，
+ * 携带对应工具的参数、成功结果、请求或助手正文，由宿主校验后应用。执行失败都不向主流程抛出；
+ * 可写 hook 失败时保持原值继续，聊天显示路径不写插件返回内容或日志。
  */
 @Singleton
 class PluginHookDispatcher @Inject constructor(
     private val pluginManager: PluginManager,
     private val runtime: PluginRuntimeManager,
-    private val appForegroundMonitor: AppForegroundMonitor
+    private val appForegroundMonitor: AppForegroundMonitor,
+    private val chatDisplayPermissions: PluginChatDisplayPermissionRepository
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -73,6 +79,8 @@ class PluginHookDispatcher @Inject constructor(
     private val invokeSlots = Semaphore(MAX_CONCURRENT_HOOKS)
     // 用户回到前台的通知需要在代审核仍等待决定时送达。
     private val foregroundSlots = Semaphore(1)
+    // 聊天显示调用串行，避免可见多条消息同时打满插件进程；单条消息内的多个插件并行执行。
+    private val chatDisplayMutex = Mutex()
 
     @Volatile
     private var hookSnapshot: HookSnapshot? = null
@@ -123,6 +131,14 @@ class PluginHookDispatcher @Inject constructor(
         val activeKeys: Set<HookKey>
     )
 
+    /** 一次聊天显示转化调用锁定的授权与实际安装实例。 */
+    private data class ChatDisplayTarget(
+        val pluginId: String,
+        val pluginVersion: String,
+        val hook: PluginHook,
+        val grant: PluginChatDisplayGrant
+    )
+
     /**
      * 是否存在生效的 `agent.http.before` transform hook。拦截器据此在读取请求体之前决定
      * 是否走 hook；索引随 [PluginManager.plugins] 的列表实例更新。
@@ -132,6 +148,120 @@ class PluginHookDispatcher @Inject constructor(
     } catch (e: Exception) {
         FileLogger.w(TAG, "读取插件失败: ${e.javaClass.simpleName}")
         false
+    }
+
+    /**
+     * `chat.message.display` 的多插件授权转化调用。
+     *
+     * 只接受本机原生聊天里已完成助手消息的纯文本；只调用原文中出现其命名空间 token 的插件，
+     * 每个插件都拿到同一份原始正文，插件之间不串联。只应用原文实际出现、owner 是调用插件
+     * 自己的 token。多个插件在总预算内并行，单个失败不影响其他插件；落地前逐插件复核授权
+     * 与安装实例，变化过的结果直接丢弃。这里刻意不调用 [writeHookLogs]：插件返回的 `logs`
+     * 不应把可能含敏感原文的内容写进宿主日志。
+     */
+    internal suspend fun transformChatMessageDisplay(
+        sessionId: String,
+        messageId: String,
+        text: String
+    ): String? = withTimeoutOrNull(CHAT_DISPLAY_TOTAL_TIMEOUT_MS) {
+        if (sessionId.isBlank() || messageId.isBlank() || text.isBlank()) return@withTimeoutOrNull null
+        if (text.length > PluginHookTransform.MAX_CHAT_DISPLAY_CHARS) return@withTimeoutOrNull null
+        chatDisplayMutex.withLock {
+            val targets = chatDisplayTargets()
+            if (targets.isEmpty()) return@withLock null
+            val owners = PluginHookTransform.chatDisplayTokenOwners(text)
+            if (owners.isEmpty()) return@withLock null
+            val callTargets = targets.filter { it.pluginId in owners }
+            if (callTargets.isEmpty()) return@withLock null
+
+            val deadline = System.currentTimeMillis() + CHAT_DISPLAY_TOTAL_TIMEOUT_MS
+            val outputs = coroutineScope {
+                callTargets.map { target ->
+                    async {
+                        val remaining = deadline - System.currentTimeMillis()
+                        if (remaining <= 0L) return@async null
+                        val timeoutMs = minOf(CHAT_DISPLAY_HOOK_TIMEOUT_MS, remaining)
+                        try {
+                            // 每个插件单独限时：一个 handler 挂起不能拖到总预算，吞掉其他插件的成功结果。
+                            withTimeoutOrNull(timeoutMs) {
+                                val result = performHookCall(
+                                    hook = target.hook,
+                                    version = target.pluginVersion,
+                                    payload = buildJsonObject {
+                                        put("sessionId", sessionId)
+                                        put("messageId", messageId)
+                                        put("text", text)
+                                    },
+                                    timeoutMs = timeoutMs
+                                ) ?: return@withTimeoutOrNull null
+                                PluginHookTransform.parseChatDisplay(result)
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                }.awaitAll()
+            }
+
+            val currentTargets = chatDisplayTargets()
+            if (currentTargets.isEmpty()) return@withLock null
+            val currentById = currentTargets.associateBy { it.pluginId }
+            val validOutputs = ArrayList<Pair<ChatDisplayTarget, List<ChatDisplayReplacement>>>(callTargets.size)
+            for (index in callTargets.indices) {
+                val target = callTargets[index]
+                val output = outputs[index] ?: continue
+                val current = currentById[target.pluginId] ?: continue
+                if (current.grant != target.grant) continue
+                if (current.pluginVersion != target.pluginVersion || current.hook != target.hook) continue
+                validOutputs += target to output
+            }
+            if (validOutputs.isEmpty()) return@withLock null
+
+            val replacements = HashMap<String, String>()
+            val conflicted = HashSet<String>()
+            for ((target, output) in validOutputs) {
+                for (replacement in output) {
+                    val token = replacement.token
+                    if (PluginHookTransform.chatDisplayTokenOwner(token) != target.pluginId) continue
+                    if (!text.contains(token)) continue
+                    if (token in conflicted) continue
+                    val existing = replacements[token]
+                    if (existing == null) {
+                        replacements[token] = replacement.text
+                    } else if (existing != replacement.text) {
+                        replacements.remove(token)
+                        conflicted += token
+                    }
+                }
+            }
+            PluginHookTransform.applyChatDisplayReplacements(text, replacements)
+        }
+    }
+
+    /** 当前授权、启用、声明了 transform hook 且安装实例仍匹配的显示转化目标。 */
+    private suspend fun chatDisplayTargets(): List<ChatDisplayTarget> = withContext(Dispatchers.IO) {
+        try {
+            val grants = chatDisplayPermissions.current()
+            if (grants.isEmpty()) return@withContext emptyList()
+            pluginManager.ensureLoaded()
+            val plugins = pluginManager.plugins.value.associateBy { it.id }
+            grants.entries.mapNotNull { (grantPluginId, grant) ->
+                if (grantPluginId != grant.pluginId) return@mapNotNull null
+                val plugin = plugins[grantPluginId] ?: return@mapNotNull null
+                if (!plugin.isActive || !grant.matches(plugin)) return@mapNotNull null
+                val hook = plugin.content.hooks.firstOrNull {
+                    it.event == PluginHookEvents.CHAT_MESSAGE_DISPLAY &&
+                        it.mode == PluginHookModes.TRANSFORM
+                } ?: return@mapNotNull null
+                ChatDisplayTarget(plugin.id, plugin.record.version, hook, grant)
+            }.sortedBy { it.pluginId }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     /** App 进程启动完成；声明 `app.started` 的插件会在此拉起进程，resident 运行时不受空闲回收。 */
@@ -1060,6 +1190,10 @@ class PluginHookDispatcher @Inject constructor(
         /** HTTP hook 挂在 OkHttp 线程上，预算必须比工具 hook 更紧。 */
         const val HTTP_TRANSFORM_HOOK_TIMEOUT_MS = 3_000L
         const val HTTP_TRANSFORM_TOTAL_TIMEOUT_MS = 5_000L
+
+        /** 聊天显示转化在 UI 投影路径上：单次 2 秒，排队加调用总共最多 3 秒。 */
+        const val CHAT_DISPLAY_HOOK_TIMEOUT_MS = 2_000L
+        const val CHAT_DISPLAY_TOTAL_TIMEOUT_MS = 3_000L
 
         val HTTP_BEFORE_TRANSFORM = EventMode(
             PluginHookEvents.AGENT_HTTP_BEFORE,

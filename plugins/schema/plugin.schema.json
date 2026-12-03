@@ -541,6 +541,7 @@
         "chat.mode.changed",
         "chat.messages.changed",
         "chat.approval.changed",
+        "chat.message.display",
         "agent.run.started",
         "agent.run.finished",
         "agent.request.started",

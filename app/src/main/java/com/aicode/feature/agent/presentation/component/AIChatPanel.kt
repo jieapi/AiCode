@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aicode.R
 import com.aicode.core.theme.Spacing
@@ -88,6 +89,7 @@ import com.aicode.feature.agent.domain.tool.question.UserQuestionAnswer
 import com.aicode.feature.agent.presentation.AgentUIMessage
 import com.aicode.feature.agent.presentation.AgentUIState
 import com.aicode.feature.agent.presentation.AIAgentViewModel
+import com.aicode.feature.agent.presentation.ChatDisplayViewModel
 import com.aicode.feature.agent.presentation.EnqueueAgentRequestResult
 import com.aicode.feature.agent.presentation.run.RewindContextUsage
 import com.aicode.feature.agent.presentation.MessageRole
@@ -542,6 +544,20 @@ private fun AgentUIMessage.isResultCandidate(): Boolean =
     role == MessageRole.ASSISTANT && !isSystemCardInTurn() && content.hasVisibleContent()
 
 /**
+ * 只把普通、已完成、未拆块的助手正文交给显示转化；流式尾部、思考、工具、用户、
+ * 压缩卡片、后台通知与外部会话不进入该链路。
+ */
+private fun AgentUIMessage.isChatDisplayCandidate(contentSlice: String?): Boolean =
+    role == MessageRole.ASSISTANT &&
+        contentSlice == null &&
+        content.hasVisibleContent() &&
+        !isError &&
+        !isCompactionMarker &&
+        !isContextSummary &&
+        !isCompactionFailure &&
+        !isBackgroundNotification
+
+/**
  * 轮内「过程」项（保持原序）：思考、连续工具调用分组、中间助手正文、后台通知条与压缩卡片。
  * 挂在轮头 item 内一起展开。
  *
@@ -750,6 +766,14 @@ fun AIChatPanel(
     val subAgentCards by viewModel.subAgentCards.collectAsStateWithLifecycle()
 
     val currentSessionId by viewModel.currentSessionId.collectAsStateWithLifecycle()
+    // 显示投影只服务本机会话；单独 collect 一份避免与下方外部会话问答状态的作用域交叉。
+    val displayExternalSession by viewModel.activeExternalSession.collectAsStateWithLifecycle()
+    // 插件聊天显示转化：只在当前本机会话的已完成助手消息上做纯文本投影，不写回消息本身。
+    val chatDisplayViewModel: ChatDisplayViewModel = hiltViewModel()
+    val chatDisplays by chatDisplayViewModel.displays.collectAsStateWithLifecycle()
+    val chatDisplayActive by chatDisplayViewModel.active.collectAsStateWithLifecycle()
+    val chatDisplayRevision by chatDisplayViewModel.revision.collectAsStateWithLifecycle()
+    LaunchedEffect(currentSessionId) { chatDisplayViewModel.setSession(currentSessionId) }
     // 工具卡片入场调度：只排本次浏览期间新追加到尾部的 TOOL 消息，逐个错开淡入。
     // 换会话时调度器重建，新会话的存量消息不入场。
     val entryScheduler = remember(currentSessionId) { MessageEntryScheduler() }
@@ -1648,8 +1672,38 @@ fun AIChatPanel(
             else -> {
                 val message = item.message
                 val live = runningTool.firstOrNull { it.messageId == message.id }?.text
+                val displayText = if (
+                    chatDisplayActive &&
+                    displayExternalSession == null &&
+                    message.isChatDisplayCandidate(item.slice)
+                ) {
+                    chatDisplays[message.id]
+                        ?.takeIf {
+                            it.sessionId == currentSessionId && it.sourceText == message.content
+                        }
+                        ?.text
+                } else {
+                    null
+                }
+                LaunchedEffect(
+                    currentSessionId,
+                    displayExternalSession,
+                    chatDisplayActive,
+                    chatDisplayRevision,
+                    message.id,
+                    message.content,
+                    item.slice
+                ) {
+                    if (chatDisplayActive &&
+                        displayExternalSession == null &&
+                        message.isChatDisplayCandidate(item.slice)
+                    ) {
+                        chatDisplayViewModel.request(currentSessionId, message.id, message.content)
+                    }
+                }
                 AgentMessageItem(
                     message = message,
+                    displayText = displayText,
                     showActions = message.id in actionableMessageIds,
                     liveOutput = live,
                     markdownCache = markdownCache,

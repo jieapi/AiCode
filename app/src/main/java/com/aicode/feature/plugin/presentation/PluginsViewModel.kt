@@ -13,6 +13,8 @@ import com.aicode.feature.agent.domain.shizuku.ShizukuManager
 import com.aicode.feature.agent.domain.shizuku.ShizukuState
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
 import com.aicode.feature.plugin.data.PluginBackupPermissionRepository
+import com.aicode.feature.plugin.data.PluginChatDisplayGrant
+import com.aicode.feature.plugin.data.PluginChatDisplayPermissionRepository
 import com.aicode.feature.plugin.data.PluginDevPackageBuilder
 import com.aicode.feature.plugin.data.PluginDevSettingsRepository
 import com.aicode.feature.plugin.data.PluginOverlayPermissionRepository
@@ -32,6 +34,7 @@ import com.aicode.feature.plugin.domain.PluginPreview
 import com.aicode.feature.plugin.domain.PluginPreviewResult
 import com.aicode.feature.plugin.domain.PluginPage
 import com.aicode.feature.plugin.domain.PluginUiEntry
+import com.aicode.feature.plugin.domain.declaresChatDisplayTransform
 import com.aicode.feature.plugin.overlay.PluginOverlayManager
 import com.aicode.feature.plugin.runtime.PluginDependencyResult
 import com.aicode.feature.plugin.runtime.PluginChatService
@@ -168,6 +171,7 @@ class PluginsViewModel @Inject constructor(
     private val shizukuPermissionRepository: PluginShizukuPermissionRepository,
     private val overlayPermissionRepository: PluginOverlayPermissionRepository,
     private val backupPermissionRepository: PluginBackupPermissionRepository,
+    private val chatDisplayPermissionRepository: PluginChatDisplayPermissionRepository,
     private val overlayManager: PluginOverlayManager,
     private val shizukuManager: ShizukuManager,
     private val shizukuRunner: PluginShizukuRunner,
@@ -218,6 +222,10 @@ class PluginsViewModel @Inject constructor(
                 plugin.isActive && plugin.content.backup != null && grants.containsKey(plugin.id)
             }.map { it.id }.toSet()
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    /** 全部聊天显示转化授权，按插件 ID 独立保存；单个插件的启用/撤销互不影响。 */
+    val chatDisplayGrants: StateFlow<Map<String, PluginChatDisplayGrant>> =
+        chatDisplayPermissionRepository.grants.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private val _importState = MutableStateFlow<PluginImportState>(PluginImportState.Idle)
     val importState: StateFlow<PluginImportState> = _importState.asStateFlow()
@@ -317,6 +325,10 @@ class PluginsViewModel @Inject constructor(
             when (val result = manager.install(state.preview.token, state.origin)) {
                 is PluginInstallResult.Installed -> {
                     pluginRuntimeManager.closePlugin(result.pluginId)
+                    if (chatDisplayPermissionRepository.current().containsKey(result.pluginId)) {
+                        // 同 ID 安装 / 升级 / 重装都会换安装代际，该插件的旧授权不能自动恢复。
+                        chatDisplayPermissionRepository.revoke(result.pluginId)
+                    }
                     if (installSourceChanged(state.preview, state.origin)) {
                         // 来源变了就不沿用旧包拿到的高危授权，启用状态保持原样
                         shizukuPermissionRepository.revoke(result.pluginId)
@@ -508,6 +520,7 @@ class PluginsViewModel @Inject constructor(
                 shizukuPermissionRepository.revoke(id)
                 overlayManager.revokePermissionAndClosePlugin(id)
                 backupPermissionRepository.revoke(id)
+                chatDisplayPermissionRepository.revoke(id)
             } else {
                 overlayManager.closePlugin(id)
             }
@@ -548,6 +561,18 @@ class PluginsViewModel @Inject constructor(
                 backupPermissionRepository.grant(plugin.id)
             } else {
                 backupPermissionRepository.revoke(plugin.id)
+            }
+        }
+    }
+
+    /** 聊天显示转化授权；按插件独立启用或撤销，可同时启用多个插件。 */
+    fun setChatDisplayGranted(plugin: InstalledPlugin, granted: Boolean) {
+        if (!plugin.declaresChatDisplayTransform()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (granted) {
+                chatDisplayPermissionRepository.select(plugin)
+            } else {
+                chatDisplayPermissionRepository.revoke(plugin.id)
             }
         }
     }

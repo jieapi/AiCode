@@ -1,6 +1,6 @@
 # 生命周期 Hooks
 
-Hooks 使插件可在 AI 运行的固定节点接收通知，或在工具执行前后、provider 请求发出前、权限确认前介入。Hooks 与 AI 工具共用同一运行时和 handler 表，声明写法见[清单参考](/advanced/plugin/manifest#hooks)，TypeScript 注册方式见[运行时与 SDK](/advanced/plugin/source-build#运行时与-sdk)。
+Hooks 使插件可在 AI 运行的固定节点接收通知，或在工具执行前后、provider 请求发出前、聊天显示投影前、权限确认前介入。Hooks 与 AI 工具共用同一运行时和 handler 表，声明写法见[清单参考](/advanced/plugin/manifest#hooks)，TypeScript 注册方式见[运行时与 SDK](/advanced/plugin/source-build#运行时与-sdk)。
 
 ## 三种模式
 
@@ -82,6 +82,7 @@ const handlers = {
 | `agent.tool.before` | 工具执行前、权限判定前 | `decision: "deny"` 阻止执行；`arguments` 改写参数；`delegate: {handler}` 选择插件执行方 |
 | `agent.tool.after` | 工具成功结束后 | `data` 改写成功结果的数据 |
 | `agent.http.before` | 每次实际发出 provider HTTP 请求前 | `url`、`headers`、`body` 改写请求 |
+| `chat.message.display` | 本机原生聊天中已完成助手消息显示前 | `replacements` 替换本插件占位符 |
 
 `agent.tool.before` 发生在权限判定之前。改写参数后，宿主会按最终参数重新执行完整权限判断与模式限制，原批准不会沿用。
 
@@ -98,6 +99,36 @@ const handlers = {
 ::: warning 请求体可见
 payload 仍包含完整请求体（可能含对话内容），仅应安装可信来源的插件。
 :::
+
+### 聊天显示转换
+
+`chat.message.display` 只作用于本机原生聊天中已经完成、可读的助手消息：流式 token、思考过程、工具结果、用户消息、外部会话内容与错误提示都不会触发。对已被聊天列表拆块渲染的超长回复不做转换，保持原 Markdown。
+
+- payload 只有 `sessionId`、`messageId`、`text`；`text` 是这条助手消息的原始完整正文，最大 32 Ki 字符。多个已授权插件被调用时收到的是同一份原始 `text`，不会收到其他插件的显示结果。
+- 返回 `replacements: Array<{token, text}>`。`token` 必须逐字出现在原始 `text` 中，只能是本插件拥有的占位符 <span v-pre>`{{AICODE_REDACT:<pluginId>:<opaqueId>}}`</span>：`<pluginId>` 与调用插件一致（与清单 ID 相同的 `publisher.name` 形式），`<opaqueId>` 限 `[A-Za-z0-9_-]{1,64}`。单个插件最多返回 256 条，替换文本合计不超过 32 Ki 字符；每条 `text` 是纯文本，可为空，但不能含 NUL 等控制字符（换行与制表符除外）。格式非法的条目会让该插件的整组 `replacements` 被丢弃；格式合法但归属不符或未在原文出现的条目会被忽略。
+- 无论使用者启用一个还是多个显示插件，宿主都按同一协议处理：每个被调用的插件收到同一份原始正文，不会收到其他插件的显示结果；插件只返回本插件命名空间 token 的 `replacements`，宿主分别校验后基于原文一次性合成，不会把替换结果再交给其他插件。
+- 返回值只用于聊天界面的显示投影，不会写入 Room、`AgentEvent`、上下文、消息 API、日志、导出、通知或 Markdown 解析缓存；复制、更多、编辑、回退等动作仍读取原始正文。
+- 显示投影按纯文本渲染，不解析 Markdown 链接、图片、HTML 或远程资源，因此不能用返回值构造可点击 URI 或远程加载。
+- 默认关闭。使用者在插件详情「权限 → 聊天显示转换」中为每个插件单独开启，多个插件可以同时生效；授权绑定插件 ID、版本与安装代际，升级、同版本重装或卸载只影响该插件自己的授权。
+- 隔离：这个 hook 只接收原始正文，不接收其他插件的展开结果；宿主只采纳本插件命名空间 token 的 `replacements`，其他插件的 token 不会被当作本插件的替换。原始回复本身可能含明文或其他内容，这里不承诺对插件进程做内容沙箱。持久化映射保存在各插件自己的加密存储中。
+- 停用、撤权、切换当前会话或授权目标变化时，宿主丢弃该插件相关的在途结果与内存缓存；旧结果晚到也不会写回界面。
+- 每个插件的单次调用上限 2 秒，整条消息的等待合计上限 3 秒；单个插件超时、异常或格式错误只跳过该插件的变更，其他插件仍可生效。
+
+```js
+const phones = new Map([['a1b2c3', '13800000000']]);
+const TOKEN = /\{\{AICODE_REDACT:example\.phone-redactor:([A-Za-z0-9_-]{1,64})\}\}/g;
+
+const handlers = {
+  'hooks.restorePlaceholders': (payload) => ({
+    replacements: Array.from(payload.text.matchAll(TOKEN), ([token, id]) => ({
+      token,
+      text: phones.get(id) ?? token
+    })).filter((item) => item.text !== item.token)
+  })
+};
+```
+
+插件返回的 `logs` 在本 hook 中会被宿主忽略，不会进入应用日志；不要用 `logs` 传递正文或还原后的敏感值。
 
 ### 委托工具执行
 
@@ -180,6 +211,7 @@ definePlugin({ handlers: {
 | `agent.tool.before` | `callId`、`toolName`、`arguments` |
 | `agent.tool.after` | `callId`、`toolName`、`status=success`、`data` |
 | `agent.http.before` | `requestId`、`url`、`method`、`headers`、`body` |
+| `chat.message.display` | `sessionId`、`messageId`、`text`（不含 agent 公共字段） |
 | `agent.permission.review` | `callId`、`toolName`、`arguments`、`appForeground` |
 
 ## 处理事件
@@ -269,9 +301,10 @@ const handlers = {
 
 ## 执行顺序与超时
 
-- 多个可写 hook 按插件 ID 升序、各自清单顺序执行，后一个 hook 读取前一个改写后的值；
+- 多个可写 hook 按插件 ID 升序、各自清单顺序执行，后一个 hook 读取前一个改写后的值；`chat.message.display` 是例外，所有插件都基于同一条原始正文；
 - 其余 transform hook（`agent.tool.before` / `agent.tool.after`）单次调用上限 10 秒，一次拦截合计上限 20 秒；
 - `agent.http.before` 使用独立预算：单次调用上限 3 秒，一次请求合计上限 5 秒（受 OkHttp 线程同步等待约束）；
+- `chat.message.display` 使用独立预算：每个插件单次调用上限 2 秒，整条消息合计上限 3 秒；单个插件超时或格式错误只跳过它自己的变更，其他插件仍可生效；最终只把通过校验的替换合成到原文；
 - 超时、异常或返回值格式不合法时跳过该 hook 并保持当前值，不会因此自动放行或拒绝；
 - 同一 `pluginId/localId` 的 hook 连续 3 次调用失败或超时后熔断 60 秒，期间跳过该 hook；成功后计数清零，冷却结束后的首次调用作为半开尝试；`agent.permission.review` 的 allow/deny/pass 结果不算失败，只有调用本身失败才累计；
 - 代审核同样顺序执行，首个 `allow`/`deny` 生效；单次最多等待 5 分钟、总预算 5 分钟；超时或异常按 `pass` 继续，最终无人处理时回到用户确认；
@@ -279,6 +312,6 @@ const handlers = {
 
 ## 调试输出
 
-handler 可返回 `logs` 写入应用日志，格式与限额见 [handler 约定](/advanced/plugin/tools-runtime#handler-约定)。可写 Hook 的 `decision`、`arguments`、`data`、`url`、`headers`、`body` 与 `logs` 可同时返回；代审核的 `decision`、`reason` 与 `logs` 可同时返回。
+handler 可返回 `logs` 写入应用日志，格式与限额见 [handler 约定](/advanced/plugin/tools-runtime#handler-约定)。可写 Hook 的 `decision`、`arguments`、`data`、`url`、`headers`、`body` 与 `logs` 可同时返回；代审核的 `decision`、`reason` 与 `logs` 可同时返回。`chat.message.display` 使用 `replacements`；宿主忽略该 hook 返回的 `logs`，避免正文或还原后的敏感值进入日志。
 
 Transform Hook 不批准工具或绕过模式限制，改写参数后仍由宿主重新判断权限。代审核属于高权限能力，仅应启用可信插件。

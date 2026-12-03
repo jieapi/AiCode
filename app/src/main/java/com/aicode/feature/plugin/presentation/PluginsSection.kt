@@ -83,6 +83,7 @@ import com.aicode.core.ui.FloatingTabBar
 import com.aicode.core.ui.FloatingTabItem
 import com.aicode.core.ui.SegmentedTabs
 import com.aicode.feature.agent.domain.shizuku.ShizukuState
+import com.aicode.feature.plugin.data.PluginChatDisplayGrant
 import com.aicode.feature.plugin.data.SOURCE_DEVELOPMENT
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginContent
@@ -685,7 +686,9 @@ internal fun PluginDetailSection(
     overlayGranted: Boolean = false,
     onSetOverlayGranted: (Boolean) -> Unit = {},
     backupGranted: Boolean = false,
-    onSetBackupGranted: (Boolean) -> Unit = {}
+    onSetBackupGranted: (Boolean) -> Unit = {},
+    chatDisplayGrants: Map<String, PluginChatDisplayGrant> = emptyMap(),
+    onSetChatDisplayGranted: (Boolean) -> Unit = {}
 ) {
     val languageTag = currentLanguageTag()
     val configPage = plugin.content.configPage
@@ -721,7 +724,9 @@ internal fun PluginDetailSection(
                 overlayGranted = overlayGranted,
                 onSetOverlayGranted = onSetOverlayGranted,
                 backupGranted = backupGranted,
-                onSetBackupGranted = onSetBackupGranted
+                onSetBackupGranted = onSetBackupGranted,
+                chatDisplayGrants = chatDisplayGrants,
+                onSetChatDisplayGranted = onSetChatDisplayGranted
             )
         } else {
             // Tab 1: 插件自己的专属 WebView 配置页面
@@ -752,11 +757,17 @@ private fun PluginNativeConfigContent(
     overlayGranted: Boolean = false,
     onSetOverlayGranted: (Boolean) -> Unit = {},
     backupGranted: Boolean = false,
-    onSetBackupGranted: (Boolean) -> Unit = {}
+    onSetBackupGranted: (Boolean) -> Unit = {},
+    chatDisplayGrants: Map<String, PluginChatDisplayGrant> = emptyMap(),
+    onSetChatDisplayGranted: (Boolean) -> Unit = {}
 ) {
     val manifest = plugin.manifest
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val chatDisplayState = chatDisplayPermissionUiState(
+        plugin = plugin,
+        grants = chatDisplayGrants
+    )
     var canDrawOverlays by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -785,7 +796,8 @@ private fun PluginNativeConfigContent(
         )
 
         if (plugin.content.shizuku != null || plugin.content.overlay != null ||
-            plugin.content.backup != null || plugin.content.modelAccess != null
+            plugin.content.backup != null || plugin.content.modelAccess != null ||
+            chatDisplayState.visible
         ) {
             SettingsGroupHeader(text = stringResource(R.string.plugins_permissions_section))
             SettingsGroup {
@@ -925,6 +937,17 @@ private fun PluginNativeConfigContent(
                         )
                     }
                 }
+
+                if (chatDisplayState.visible &&
+                    (plugin.content.modelAccess != null || plugin.content.shizuku != null ||
+                        plugin.content.overlay != null || plugin.content.backup != null)
+                ) {
+                    SettingsDivider()
+                }
+                PluginChatDisplayPermissionRow(
+                    state = chatDisplayState,
+                    onSetGranted = onSetChatDisplayGranted
+                )
             }
         }
 

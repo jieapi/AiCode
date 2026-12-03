@@ -1,0 +1,41 @@
+{
+  "$schema": "../../schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "id": "jieapi.chat-display-demo",
+  "name": {
+    "default": "Phone Redaction Demo",
+    "zh-CN": "手机号脱敏示例"
+  },
+  "version": "0.4.0",
+  "publisher": "jieapi",
+  "repository": "https://github.com/jieapi/AiCode/tree/main/plugins/samples/chat-display",
+  "description": {
+    "default": "Demonstrates masking mainland China mobile numbers in model HTTP request bodies and restoring them only in completed assistant messages on screen. v0.4 emits host-scoped {{AICODE_REDACT:...}} placeholders so several display plugins can transform the same message. Per-session mappings are kept in one bounded snapshot in the host's encrypted secret store, so they survive app restarts. Display restoration requires separate permission.",
+    "zh-CN": "演示在模型 HTTP 请求正文中遮盖中国大陆手机号，只在界面上还原已完成的助手回复。0.4 使用宿主命名空间占位符 {{AICODE_REDACT:...}}，多个显示插件可同时处理同一条消息。按会话映射以单个有界快照保存在宿主加密存储中，App 重启后仍可还原。需单独授权聊天显示转换。"
+  },
+  "license": "MIT",
+  "engines": {
+    "pluginApi": "^1.0.0"
+  },
+  "runtime": {
+    "type": "javascript",
+    "entry": "dist/main.js",
+    "resident": true
+  },
+  "contributes": {
+    "hooks": [
+      {
+        "id": "mask-phone",
+        "event": "agent.http.before",
+        "handler": "hooks.maskPhone",
+        "mode": "transform"
+      },
+      {
+        "id": "display",
+        "event": "chat.message.display",
+        "handler": "hooks.onDisplay",
+        "mode": "transform"
+      }
+    ]
+  }
+}
