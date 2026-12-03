@@ -95,6 +95,21 @@ export const sessions = {
     )
 };
 
+/** 编辑器动作返回的一处替换；行列 1 基，end 为半开区间。 */
+export interface UiActionEdit {
+  startLine: number;
+  startColumn: number;
+  endLine: number;
+  endColumn: number;
+  newText: string;
+}
+
+/** `ui.invoke` handler 的返回值：`message` 交给宿主提示，`edits` 仅编辑器选区动作生效。 */
+export interface UiActionResult {
+  message?: string;
+  edits?: UiActionEdit[];
+}
+
 export type PluginHandler = (
   args: PluginArgs,
   context?: PluginRequestContext

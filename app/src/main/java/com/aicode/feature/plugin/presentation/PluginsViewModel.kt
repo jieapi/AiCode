@@ -76,10 +76,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
 /** 导入插件包的界面状态。 */
@@ -704,21 +707,21 @@ class PluginsViewModel @Inject constructor(
 
     /**
      * 槽位动作入口：复核插件仍启用后调用 runtime 的 `ui.invoke`。
-     * handler 返回 `{message}` 时交给 UI 显示；失败返回错误文案。
+     * handler 可返回 `{message}` 与可选的 `edits`；edits 交给调用方按编辑器会话校验后应用。
      */
     fun runUiAction(
         entry: PluginUiEntry,
         entryContext: PluginEntryContext,
-        onMessage: (String?) -> Unit
+        onResult: (PluginUiActionResult) -> Unit
     ) {
         val handler = entry.handler ?: return
         viewModelScope.launch {
-            val message = try {
+            val result = try {
                 val plugin = manager.plugins.value.firstOrNull { it.id == entry.pluginId && it.isActive }
                     ?: throw IllegalStateException(context.getString(R.string.plugin_tool_not_authorized))
                 val runtime = plugin.content.runtime
                     ?: throw IllegalStateException(context.getString(R.string.plugin_runtime_failed))
-                val result = withContext(Dispatchers.IO) {
+                val raw = withContext(Dispatchers.IO) {
                     pluginRuntimeManager.invoke(
                         pluginId = plugin.id,
                         version = plugin.record.version,
@@ -734,21 +737,69 @@ class PluginsViewModel @Inject constructor(
                             entryContext.language?.let { put("language", it) }
                             entryContext.lineStart?.let { put("lineStart", it) }
                             entryContext.lineEnd?.let { put("lineEnd", it) }
+                            entryContext.startColumn?.let { put("startColumn", it) }
+                            entryContext.endColumn?.let { put("endColumn", it) }
+                            entryContext.selectionTruncated.takeIf { it }?.let { put("selectionTruncated", true) }
+                            entryContext.documentText?.let { put("documentText", it) }
+                            entryContext.documentTruncated.takeIf { it }?.let { put("documentTruncated", true) }
+                            entryContext.lineCount?.let { put("lineCount", it) }
+                            put("dirty", entryContext.dirty)
+                            entryContext.editorSessionId?.let { put("editorSessionId", it) }
+                            entryContext.documentVersion?.let { put("documentVersion", it) }
                         },
                         method = "ui.invoke",
                         timeoutMs = ACTION_TIMEOUT_MS
                     )
                 }
-                (result as? JsonObject)?.get("message")?.let { (it as? JsonPrimitive)?.contentOrNull }
+                val edits = parsePluginEdits(raw)
+                if (edits == null) {
+                    PluginUiActionResult(message = context.getString(R.string.plugin_action_invalid_edits))
+                } else {
+                    PluginUiActionResult(
+                        message = (raw as? JsonObject)?.get("message")
+                            ?.let { (it as? JsonPrimitive)?.contentOrNull },
+                        edits = edits
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 FileLogger.w(TAG, "插件槽位动作失败: ${entry.pluginId}/${entry.localId}", e)
-                e.message ?: context.getString(R.string.plugin_runtime_failed)
+                PluginUiActionResult(message = e.message ?: context.getString(R.string.plugin_runtime_failed))
             }
-            onMessage(message)
+            onResult(result)
         }
     }
+
+    /** 返回 null 表示声明了 edits 但结构不合法；字段缺失视为没有修改。 */
+    private fun parsePluginEdits(result: Any?): List<PluginTextEdit>? {
+        val obj = result as? JsonObject ?: return emptyList()
+        val raw = obj["edits"] ?: return emptyList()
+        if (raw is JsonNull) return emptyList()
+        val array = raw as? JsonArray ?: return null
+        if (array.size > MAX_PLUGIN_EDITS) return null
+        var totalChars = 0
+        val edits = ArrayList<PluginTextEdit>(array.size)
+        for (element in array) {
+            val item = element as? JsonObject ?: return null
+            val startLine = item.intValue("startLine") ?: return null
+            val startColumn = item.intValue("startColumn") ?: return null
+            val endLine = item.intValue("endLine") ?: return null
+            val endColumn = item.intValue("endColumn") ?: return null
+            val newText = (item["newText"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                ?: return null
+            if (startLine < 1 || startColumn < 1 || endLine < 1 || endColumn < 1) return null
+            if (endLine < startLine || (endLine == startLine && endColumn < startColumn)) return null
+            if (newText.length > MAX_PLUGIN_EDIT_CHARS) return null
+            totalChars += newText.length
+            if (totalChars > MAX_PLUGIN_EDIT_TOTAL_CHARS) return null
+            edits += PluginTextEdit(startLine, startColumn, endLine, endColumn, newText)
+        }
+        return edits
+    }
+
+    private fun JsonObject.intValue(key: String): Int? =
+        (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
 
     /** 为插件设置页构造宿主桥；桥与 WebView 一起缓存，由 [PluginWebViewCache] 统一释放。 */
     fun createWebBridge(
@@ -789,6 +840,10 @@ class PluginsViewModel @Inject constructor(
         const val DEV_WATCH_RETRY_MS = 1_000L
         const val SETTINGS_SAVE_DEBOUNCE_MS = 500L
         const val ACTION_TIMEOUT_MS = 10_000L
+        const val MAX_PLUGIN_EDITS = 100
+        // 整文件格式化会返回一条覆盖全文的替换，单条上限需与 documentText 上限匹配。
+        const val MAX_PLUGIN_EDIT_CHARS = 1024 * 1024
+        const val MAX_PLUGIN_EDIT_TOTAL_CHARS = 2 * 1024 * 1024
 
         /** 构建产物类目录不参与开发目录监听，避免一次编译触发整批重扫。 */
         val DEV_IGNORED_NAMES = setOf(".git", "node_modules", ".venv", "__pycache__", ".idea")

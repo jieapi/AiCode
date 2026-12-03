@@ -1,0 +1,35 @@
+{
+  "$schema": "../../schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "id": "community.language-demo",
+  "name": {
+    "default": "Language Demo",
+    "zh-CN": "语言包演示"
+  },
+  "version": "1.0.0",
+  "publisher": "community",
+  "repository": "https://github.com/example/language-demo",
+  "description": {
+    "default": "Adds TextMate syntax highlighting for .demo files.",
+    "zh-CN": "为 .demo 文件添加 TextMate 语法高亮。"
+  },
+  "license": "MIT",
+  "engines": {
+    "pluginApi": "^1.1.0"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "demo",
+        "name": {
+          "default": "Demo",
+          "zh-CN": "演示语言"
+        },
+        "scopeName": "source.demo",
+        "grammar": "syntaxes/demo.tmLanguage.json",
+        "extensions": ["demo"],
+        "filenames": ["DemoFile"]
+      }
+    ]
+  }
+}

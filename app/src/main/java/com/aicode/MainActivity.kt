@@ -113,6 +113,7 @@ import com.aicode.feature.agent.presentation.component.chatImageLoader
 import com.aicode.feature.agent.presentation.component.openSentAttachment
 import com.aicode.feature.agreement.presentation.AgreementGate
 import com.aicode.feature.editor.presentation.CodeEditorScreen
+import com.aicode.feature.editor.presentation.EditorEditSessionRegistry
 import com.aicode.feature.editor.presentation.EditorLeaveGuard
 import com.aicode.feature.browser.presentation.BrowserScreen
 import com.aicode.feature.git.presentation.GitViewModel
@@ -126,6 +127,7 @@ import com.aicode.feature.plugin.domain.PluginUiEntryKind
 import com.aicode.feature.plugin.domain.PluginUiSlots
 import com.aicode.feature.plugin.presentation.PluginEntryContext
 import com.aicode.feature.plugin.presentation.PluginPageHost
+import com.aicode.feature.plugin.presentation.PluginUiActionResult
 import com.aicode.feature.plugin.presentation.currentLanguageTag
 import com.aicode.feature.plugin.presentation.displayName
 import com.aicode.feature.plugin.presentation.drawer.AllToolsScreen
@@ -217,6 +219,10 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var browserManager: com.aicode.feature.agent.domain.tool.browser.BrowserManager
+
+    /** 编辑器插件动作的文本修改路由：按发起动作的编辑器会话回写。 */
+    @Inject
+    lateinit var editorEditSessions: EditorEditSessionRegistry
 
     private var lastStoppedElapsedMs: Long = 0L
     private val touchLockActiveFlow = MutableStateFlow(false)
@@ -401,6 +407,7 @@ class MainActivity : ComponentActivity() {
                                 agreementAccepted = agreementAccepted,
                                 restoreSavedSession = savedInstanceState?.getLong(KEY_PROCESS_INSTANCE_ID) == AIEditorApp.processInstanceId,
                                 touchLockActive = touchLockActive,
+                                editorEditSessions = editorEditSessions,
                                 onEnterTouchLock = { touchLockActiveFlow.value = true }
                             )
                             if (agreementAccepted && !touchLockActive) {
@@ -588,6 +595,7 @@ fun AppNavigation(
     starPromptCoordinator: StarPromptCoordinator,
     agreementAccepted: Boolean,
     restoreSavedSession: Boolean,
+    editorEditSessions: EditorEditSessionRegistry,
     touchLockActive: Boolean = false,
     onEnterTouchLock: () -> Unit = {}
 ) {
@@ -888,8 +896,26 @@ fun AppNavigation(
             }
         }
     }
-    val showPluginActionResult: (String?) -> Unit = { message ->
-        if (!message.isNullOrBlank()) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    val showPluginActionResult: (PluginEntryContext, PluginUiActionResult) -> Unit = { entryContext, result ->
+        if (!result.message.isNullOrBlank()) {
+            Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+        }
+        if (result.edits.isNotEmpty()) {
+            val message = when (editorEditSessions.apply(
+                entryContext.editorSessionId, entryContext.documentVersion, result.edits
+            )) {
+                EditorEditSessionRegistry.ApplyResult.APPLIED -> null
+                EditorEditSessionRegistry.ApplyResult.STALE -> R.string.plugin_action_stale_edits
+                EditorEditSessionRegistry.ApplyResult.INVALID -> R.string.plugin_action_invalid_edits
+                EditorEditSessionRegistry.ApplyResult.NO_SESSION -> R.string.plugin_action_no_editor
+            }
+            message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        }
+    }
+    val runPluginAction: (PluginUiEntry, PluginEntryContext) -> Unit = { entry, entryContext ->
+        pluginsViewModel.runUiAction(entry, entryContext) { result ->
+            showPluginActionResult(entryContext, result)
+        }
     }
     // 文件树/编辑器给的是当前执行环境的真实路径，插件直接交给 fs.* 即可。
     val runPluginEntry: (PluginUiEntry, PluginEntryContext) -> Unit = { entry, context ->
@@ -907,7 +933,7 @@ fun AppNavigation(
                 if (entry.confirm) {
                     pendingPluginAction = entry to actionContext
                 } else {
-                    pluginsViewModel.runUiAction(entry, actionContext, showPluginActionResult)
+                    runPluginAction(entry, actionContext)
                 }
             }
         }
@@ -1154,6 +1180,7 @@ fun AppNavigation(
                                     }
                                 },
                                 editorPluginEntries = editorPluginEntries,
+                                editorEditSessions = editorEditSessions,
                                 onEditorPluginEntry = { entry, entryContext ->
                                     runPluginEntry(entry, entryContext)
                                 },
@@ -1298,6 +1325,7 @@ fun AppNavigation(
                     onPluginEntry = { pluginEntry, entryContext ->
                         runPluginEntry(pluginEntry, entryContext)
                     },
+                    editSessions = editorEditSessions,
                     onBack = {
                         navController.popBackStack()
                         if (openDrawerOnBack && !expanded) scope.launch { drawerState.open() }
@@ -1504,7 +1532,7 @@ fun AppNavigation(
             confirmButton = {
                 TextButton(onClick = {
                     pendingPluginAction = null
-                    pluginsViewModel.runUiAction(entry, actionContext, showPluginActionResult)
+                    runPluginAction(entry, actionContext)
                 }) { Text(stringResource(R.string.common_confirm)) }
             },
             dismissButton = {

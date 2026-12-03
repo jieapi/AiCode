@@ -38,8 +38,8 @@ internal object PluginIndexParser {
                     throw PluginIndexException("${plugin.id} 的 version 非法")
                 }
             }
-            plugin.minAppVersion?.let {
-                if (SemVer.parse(it) == null) throw PluginIndexException("${plugin.id} 的 min_app_version 非法")
+            plugin.minPluginApiVersion?.let {
+                if (SemVer.parse(it) == null) throw PluginIndexException("${plugin.id} 的 min_plugin_api_version 非法")
             }
             if (plugin.tags.any { it !in PluginTags.ALL }) {
                 throw PluginIndexException("${plugin.id} 的 tags 含未知值")

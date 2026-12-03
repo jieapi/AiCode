@@ -24,7 +24,22 @@
 
 使用 `contributes.uiEntries` 将页面或动作挂到宿主固定位置。`page` 打开 HTML，`handler` 调用 runtime 的 `ui.invoke`；槽位取值、入口数量及组合规则见[槽位字段](/advanced/plugin/manifest#uientries)。`backup.data` 是宿主渲染的备份数据开关，流程见[备份与还原事件](/advanced/plugin/hooks#备份与还原事件)。
 
-动作入口可用 `confirm: true` 在执行前弹确认框。handler 返回 `{message: "..."}` 时，宿主会用 toast 显示；失败应抛出异常，由 SDK 转为 JSON-RPC error。动作的 `args` 包含 `entryId`、`slot`，以及当前槽位提供的 `sessionId`、`path`、`isDirectory`、`selection`、`language`、`lineStart`、`lineEnd`。handler 可以调用 `host.*`。
+`editor.selection.menu` 的动作可以声明 `when`，按当前文件的扩展名或文件名决定是否显示；例如 JSON 格式化只在 `.json` / `.jsonc` 文件里出现。过滤字段见[槽位字段](/advanced/plugin/manifest#uientries)，未声明时始终显示。
+
+动作入口可用 `confirm: true` 在执行前弹确认框。handler 返回 `{message: "..."}` 时，宿主会用 toast 显示；失败应抛出异常，由 SDK 转为 JSON-RPC error。动作的 `args` 包含 `entryId`、`slot`，以及当前槽位提供的 `sessionId`、`path`、`isDirectory`、`selection`、`language`、`lineStart`、`lineEnd`。编辑器选区动作还会带 `startColumn`、`endColumn`、`selectionTruncated`、`editorSessionId`、`documentVersion`，以及当前文档的 `lineCount`、`dirty`、`documentText`；`documentText` 是编辑器当前全文（可能包含未保存内容），超过 1M 字符时不传并置 `documentTruncated: true`。handler 可以调用 `host.*`。
+
+编辑器选区动作还可以返回 `edits`，直接修改当前打开的文件：
+
+```json
+{
+  "message": "已格式化",
+  "edits": [
+    {"startLine": 1, "startColumn": 1, "endLine": 1, "endColumn": 5, "newText": "foo"}
+  ]
+}
+```
+
+坐标按 1 基行列、`end` 为半开区间；单次最多 100 条、单条文本最多 1M 字符、合计最多 2M 字符。宿主会用动作发起时的 `documentVersion` 校验文档是否已被修改，并拒绝越界或相互重叠的区间；任一校验失败时整批放弃并提示，不做部分写入。`edits` 只修改编辑器缓冲区，不写盘，用户保存后才落盘；它只在 `editor.selection.menu` 的动作入口生效。
 
 侧栏底部的插件分组默认折叠，点击分组头展开，展开后超出限定高度在组内滚动；顶栏菜单没有插件项时整段隐藏。
 

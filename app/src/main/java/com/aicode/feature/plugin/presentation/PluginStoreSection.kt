@@ -98,13 +98,13 @@ import compose.icons.feathericons.AlertCircle
 import compose.icons.feathericons.Book
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.CloudOff
+import compose.icons.feathericons.Code
 import compose.icons.feathericons.Download
 import compose.icons.feathericons.Github
 import compose.icons.feathericons.Globe
 import compose.icons.feathericons.Package
 import compose.icons.feathericons.Server
 import compose.icons.feathericons.ShoppingBag
-import compose.icons.feathericons.Smartphone
 import compose.icons.feathericons.Star
 import compose.icons.feathericons.Tag
 import kotlinx.coroutines.Dispatchers
@@ -363,6 +363,7 @@ private fun pluginTagLabel(tag: String): String = when (tag) {
     PluginTags.MCP -> stringResource(R.string.plugins_store_tag_mcp)
     PluginTags.UI -> stringResource(R.string.plugins_store_tag_ui)
     PluginTags.INTEGRATION -> stringResource(R.string.plugins_store_tag_integration)
+    PluginTags.EDITOR -> stringResource(R.string.plugins_store_tag_editor)
     PluginTags.OTHER -> stringResource(R.string.plugins_store_tag_other)
     else -> tag
 }
@@ -576,7 +577,7 @@ internal fun PluginStoreDetailSection(
     }
 }
 
-/** 商店详情顶部指标：下载量、星标、版本与最低兼容版本；仓库信息拉取期间只给占位与转圈。 */
+/** 商店详情顶部指标：下载量、星标、版本与最低插件接口版本；仓库信息拉取期间只给占位与转圈。 */
 @Composable
 private fun StoreMetricsCard(item: PluginStoreItem, statsState: PluginRepoStatsUiState?) {
     val stats = statsState?.stats
@@ -614,9 +615,9 @@ private fun StoreMetricsCard(item: PluginStoreItem, statsState: PluginRepoStatsU
             )
             StoreMetricDivider()
             StoreMetricCell(
-                icon = FeatherIcons.Smartphone,
-                value = item.plugin.minAppVersion?.let { "≥ $it" },
-                label = stringResource(R.string.plugins_store_metric_min_app),
+                icon = FeatherIcons.Code,
+                value = item.plugin.minPluginApiVersion?.let { "≥ $it" },
+                label = stringResource(R.string.plugins_store_metric_plugin_api),
                 loading = false
             )
         }
@@ -939,7 +940,7 @@ private fun StoreInstallBar(
 @Composable
 private fun installButtonLabel(item: PluginStoreItem, installing: Boolean): String = when {
     installing -> stringResource(R.string.plugins_installing)
-    !item.compatible -> item.plugin.minAppVersion?.let { minimum ->
+    !item.compatible -> item.plugin.minPluginApiVersion?.let { minimum ->
         stringResource(R.string.plugins_store_requires_min_version, minimum)
     } ?: stringResource(R.string.plugins_store_incompatible)
     item.installedVersion != null && !item.updateAvailable -> stringResource(R.string.plugins_store_installed)

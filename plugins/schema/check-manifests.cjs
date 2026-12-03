@@ -6,7 +6,7 @@ const semver = require('semver');
 const root = path.join(__dirname, '..');
 const schema = JSON.parse(fs.readFileSync(path.join(__dirname, 'plugin.schema.json'), 'utf8'));
 const validateSchema = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
-const HOST_API_VERSION = '1.0.0';
+const HOST_API_VERSION = '1.1.0';
 
 function validateManifest(manifest) {
   const errors = [];

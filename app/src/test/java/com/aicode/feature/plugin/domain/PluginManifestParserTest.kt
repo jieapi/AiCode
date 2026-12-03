@@ -1662,7 +1662,7 @@ class PluginManifestParserTest {
 
     @Test
     fun executionBackend_defaultsMatchApiContract() {
-        assertEquals(SemVer(1, 0, 0), PluginApi.VERSION)
+        assertEquals(SemVer(1, 1, 0), PluginApi.VERSION)
         val backend = """{"id":"cloud","title":"Cloud","handlers":{"fs":"fs","exec":"exec"}}"""
         val expected = PluginExecutionBackendCapabilitiesRef(
             filesystem = true,
@@ -1735,5 +1735,144 @@ class PluginManifestParserTest {
         invalid.forEachIndexed { index, manifest ->
             assertTrue("invalidManifests[$index]", parse(manifest.toString()) is ManifestParseResult.Failure)
         }
+    }
+
+    @Test
+    fun languageContribution_isParsed() {
+        val m = success(languageManifest(languageEntry()))
+        val language = m.languages.single()
+        assertEquals("demo", language.id)
+        assertEquals("source.demo", language.scopeName)
+        assertEquals("syntaxes/demo.tmLanguage.json", language.grammar)
+        // 扩展名在解析时统一为小写，文件名保持原样。
+        assertEquals(listOf("demo", "zon"), language.extensions)
+        assertEquals(listOf("DemoFile", "build.demo.zon"), language.filenames)
+    }
+
+    @Test
+    fun languageWithoutMatchRule_isRejected() {
+        assertRejected(
+            languageManifest(languageEntry(extensions = null, filenames = null)),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.languages[0]"
+        )
+    }
+
+    @Test
+    fun languageGrammarMustBeJson() {
+        assertRejected(
+            languageManifest(languageEntry(grammar = "syntaxes/demo.tmLanguage")),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.languages[0].grammar"
+        )
+    }
+
+    @Test
+    fun duplicateLanguageScope_isRejected() {
+        assertRejected(
+            languageManifest("${languageEntry("demo")},${languageEntry("other")}"),
+            PluginErrorCode.DUPLICATE_ID
+        )
+    }
+
+    private fun languageEntry(
+        id: String = "demo",
+        scope: String = "source.demo",
+        grammar: String = "syntaxes/demo.tmLanguage.json",
+        extensions: String? = "\"demo\", \"ZON\"",
+        filenames: String? = "\"DemoFile\", \"build.demo.zon\""
+    ): String {
+        val fields = mutableListOf(
+            "\"id\": \"$id\"",
+            "\"name\": \"Demo\"",
+            "\"scopeName\": \"$scope\"",
+            "\"grammar\": \"$grammar\""
+        )
+        extensions?.let { fields += "\"extensions\": [$it]" }
+        filenames?.let { fields += "\"filenames\": [$it]" }
+        return "{${fields.joinToString(",")}}"
+    }
+
+    private fun languageManifest(entries: String): String = """
+        {
+          "manifestVersion": 1,
+          "id": "demo.language",
+          "name": "Language Demo",
+          "version": "1.0.0",
+          "publisher": "demo",
+          "repository": "https://example.com/demo/language",
+          "description": "Language demo",
+          "license": "MIT",
+          "engines": {"pluginApi": "^1.1.0"},
+          "contributes": {
+            "languages": [$entries]
+          }
+        }
+    """.trimIndent()
+
+    private fun uiEntryManifest(entry: String): String {
+        val root = Json.parseToJsonElement(base) as JsonObject
+        return buildJsonObject {
+            root.forEach { (key, value) -> put(key, value) }
+            put("runtime", buildJsonObject {
+                put("type", "javascript")
+                put("entry", "dist/main.js")
+            })
+            put("contributes", buildJsonObject {
+                put("uiEntries", Json.parseToJsonElement("[$entry]"))
+            })
+        }.toString()
+    }
+
+    @Test
+    fun editorActionWhen_isParsed() {
+        val entry = """
+            {
+              "id": "format-json",
+              "title": "Format JSON",
+              "slot": "editor.selection.menu",
+              "handler": "editor.formatJson",
+              "when": {"extensions": ["json", "JSONC"], "filenames": ["package.json"]}
+            }
+        """.trimIndent()
+        val filter = success(uiEntryManifest(entry)).uiEntries.single().whenFilter
+        assertEquals(listOf("json", "jsonc"), filter?.extensions)
+        assertEquals(listOf("package.json"), filter?.filenames)
+    }
+
+    @Test
+    fun editorActionWhen_rejectedOutsideEditorMenu() {
+        val entry = """
+            {
+              "id": "sync",
+              "title": "Sync",
+              "slot": "drawer.footer",
+              "handler": "actions.sync",
+              "when": {"extensions": ["json"]}
+            }
+        """.trimIndent()
+        assertRejected(
+            uiEntryManifest(entry),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.uiEntries[0].when"
+        )
+    }
+
+    @Test
+    fun editorActionWhen_needsMatchRule() {
+        val entry = """
+            {
+              "id": "format-json",
+              "title": "Format JSON",
+              "slot": "editor.selection.menu",
+              "handler": "editor.formatJson",
+              "when": {}
+            }
+        """.trimIndent()
+        assertRejected(
+            uiEntryManifest(entry),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.uiEntries[0].when"
+        )
     }
 }

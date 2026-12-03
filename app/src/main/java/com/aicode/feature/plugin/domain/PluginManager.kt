@@ -233,6 +233,14 @@ class PluginManager internal constructor(
         return _plugins.value.flatMap { plugin -> plugin.content.agents.map { it.definition } }
     }
 
+    /** 当前生效的插件语言包；编辑器注册 TextMate 语法时使用。 */
+    fun activeLanguages(): List<PluginLanguage> {
+        ensureLoaded()
+        return _plugins.value
+            .filter { it.isActive }
+            .flatMap { it.content.languages }
+    }
+
     /** 当前生效的插件工作区工具：插件启用即可用。 */
     fun activeWorkspaceTools(): List<PluginWorkspaceTool> {
         ensureLoaded()

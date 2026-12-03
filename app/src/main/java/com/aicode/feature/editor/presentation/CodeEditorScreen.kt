@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import java.util.UUID
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -76,6 +77,7 @@ import com.aicode.feature.editor.domain.TextMateSetup
 import com.aicode.feature.editor.presentation.component.MarkdownPreviewWebView
 import com.aicode.feature.plugin.domain.PluginUiEntry
 import com.aicode.feature.plugin.presentation.PluginEntryContext
+import com.aicode.feature.plugin.presentation.PluginTextEdit
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.ChevronLeft
@@ -120,12 +122,17 @@ fun CodeEditorScreen(
     pluginEntries: List<PluginUiEntry> = emptyList(),
     pluginLanguageTag: String = "zh-CN",
     onPluginEntry: (PluginUiEntry, PluginEntryContext) -> Unit = { _, _ -> },
+    editSessions: EditorEditSessionRegistry,
     viewModel: CodeEditorViewModel = hiltViewModel()
 ) {
     LaunchedEffect(path) { viewModel.load(path) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     val editorRef = remember { mutableStateOf<CodeEditor?>(null) }
+    // 插件动作可能异步返回（如模型改写），用会话 ID 找到发起动作的编辑器，
+    // 再用文档版本拒绝“动作期间用户已经改过”的过期写入。
+    val editSessionId = remember(path) { UUID.randomUUID().toString() }
+    val documentVersionState = remember(path) { mutableStateOf(0L) }
     var canUndo by remember { mutableStateOf(false) }
     var canRedo by remember { mutableStateOf(false) }
     // 脏标记的 State 单独留一份引用：注册给宿主的回调要读「调用时」的值，不能捕获布尔快照。
@@ -154,10 +161,23 @@ fun CodeEditorScreen(
         val cursor = editor?.cursor
         val left = cursor?.left()
         val right = cursor?.right()
-        val selected = if (cursor != null && cursor.isSelected && left != null && right != null) {
-            val from = minOf(left.index, right.index)
-            val to = minOf(maxOf(left.index, right.index), from + MAX_PLUGIN_SELECTION_CHARS)
-            runCatching { editor.text.substring(from, to) }.getOrNull()
+        val hasSelection = cursor != null && cursor.isSelected && left != null && right != null
+        val selectionStart = if (hasSelection) {
+            if (left!!.index <= right!!.index) left else right
+        } else {
+            null
+        }
+        val selectionEnd = if (hasSelection) {
+            if (left!!.index <= right!!.index) right else left
+        } else {
+            null
+        }
+        val selectionLimit = selectionStart?.let { it.index + MAX_PLUGIN_SELECTION_CHARS }
+        val selectionTruncated = selectionStart != null && selectionEnd != null &&
+            selectionEnd.index > selectionLimit!!
+        val selected = if (editor != null && selectionStart != null && selectionEnd != null) {
+            runCatching { editor.text.substring(selectionStart.index, minOf(selectionEnd.index, selectionLimit!!)) }
+                .getOrNull()
         } else {
             null
         }
@@ -165,17 +185,28 @@ fun CodeEditorScreen(
             path = path,
             selection = selected,
             language = path.substringAfterLast('.', "").ifBlank { null },
-            lineStart = if (selected != null && left != null && right != null) {
-                minOf(left.line, right.line) + 1
+            lineStart = selectionStart?.line?.plus(1),
+            lineEnd = selectionEnd?.line?.plus(1),
+            editorSessionId = editSessionId,
+            documentVersion = documentVersionState.value,
+            startColumn = selectionStart?.column?.plus(1),
+            endColumn = selectionEnd?.column?.plus(1),
+            selectionTruncated = selectionTruncated,
+            documentText = if (editor != null && editor.text.length <= MAX_PLUGIN_DOCUMENT_CHARS) {
+                runCatching { editor.text.toString() }.getOrNull()
             } else null,
-            lineEnd = if (selected != null && left != null && right != null) {
-                maxOf(left.line, right.line) + 1
-            } else null
+            documentTruncated = editor != null && editor.text.length > MAX_PLUGIN_DOCUMENT_CHARS,
+            lineCount = editor?.text?.lineCount,
+            dirty = dirtyState.value
         )
     }
 
     // 把插件动作挂到选中文本的浮动菜单里；入口与回调随组合更新。
-    val latestPluginEntries = rememberUpdatedState(pluginEntries)
+    // when 过滤按当前文件类型生效，别的语言的格式动作不会出现在菜单里。
+    val visiblePluginEntries = remember(pluginEntries, path) {
+        pluginEntries.filter { it.matches(path) }
+    }
+    val latestPluginEntries = rememberUpdatedState(visiblePluginEntries)
     val latestPluginLanguage = rememberUpdatedState(pluginLanguageTag)
     val latestOnPluginEntry = rememberUpdatedState(onPluginEntry)
     val latestBuildPluginContext = rememberUpdatedState(buildPluginContext)
@@ -195,6 +226,7 @@ fun CodeEditorScreen(
 
     // 切换文件时重置编辑态，避免旧文件的撤销/脏标记残留到新文件。
     LaunchedEffect(path) {
+        documentVersionState.value = 0L
         canUndo = false
         canRedo = false
         dirty = false
@@ -202,6 +234,17 @@ fun CodeEditorScreen(
         cursorLine = 1
         cursorColumn = 1
         previewMode = false
+    }
+
+    DisposableEffect(editSessionId, editSessions) {
+        editSessions.register(
+            editSessionId,
+            EditorEditSessionRegistry.Session(
+                currentVersion = { documentVersionState.value },
+                apply = { edits -> applyPluginEdits(editorRef.value, edits) }
+            )
+        )
+        onDispose { editSessions.unregister(editSessionId) }
     }
 
     // 大屏右栏宿主（点文件树 / 点聊天里的路径链接）要换文件时，先过这里：无脏数据直接放行，
@@ -402,6 +445,7 @@ fun CodeEditorScreen(
                             cursorLine = l
                             cursorColumn = c
                         },
+                        onDocumentChanged = { documentVersionState.value += 1 },
                         onContentChanged = { undo, redo, changed ->
                             canUndo = undo
                             canRedo = redo
@@ -572,6 +616,7 @@ private fun EditorSurface(
     initialLine: Int = 0,
     onBackgroundResolved: (Color) -> Unit,
     onCursorChanged: (line: Int, column: Int) -> Unit,
+    onDocumentChanged: () -> Unit,
     onContentChanged: (canUndo: Boolean, canRedo: Boolean, dirty: Boolean) -> Unit
 ) {
     // 与实际渲染出的 Compose 主题保持一致，而非跟随系统设置——应用内可单独切换主题。
@@ -628,6 +673,7 @@ private fun EditorSurface(
                 setText(state.content)
                 val editorView = this
                 subscribeAlways(ContentChangeEvent::class.java) {
+                    onDocumentChanged()
                     // UndoManager 先改文本、后移动栈指针，事件回调里同帧读 canUndo/canRedo 拿到的
                     // 是移动前的旧值（撤销后重做键不亮、撤销到底后撤销键仍亮），延后一帧才准。
                     editorView.post {
@@ -945,3 +991,40 @@ private fun scrollVerticallyTo(editor: CodeEditor, offsetY: Int) {
 
 /** 传给插件动作/页面的选中文本上限，避免大型选区撑爆 JSON 与页面桥。 */
 private const val MAX_PLUGIN_SELECTION_CHARS = 16_000
+
+/** 传给插件动作的编辑器全文上限；超过时只给 documentTruncated 标记。 */
+private const val MAX_PLUGIN_DOCUMENT_CHARS = 1024 * 1024
+
+/**
+ * 把插件返回的替换区间应用到编辑器。行列由插件按 1 基、end 半开给出；
+ * 任一区间越界或彼此重叠时整批放弃，不做部分写入。
+ */
+private fun applyPluginEdits(editor: CodeEditor?, edits: List<PluginTextEdit>): Boolean {
+    editor ?: return false
+    if (edits.isEmpty()) return true
+    val text = editor.text
+    val resolved = ArrayList<Triple<Int, Int, String>>(edits.size)
+    for (edit in edits) {
+        val startLine = edit.startLine - 1
+        val endLine = edit.endLine - 1
+        if (startLine !in 0 until text.lineCount || endLine !in 0 until text.lineCount) return false
+        if (edit.startColumn - 1 > text.getLine(startLine).length) return false
+        if (edit.endColumn - 1 > text.getLine(endLine).length) return false
+        val start = text.getCharIndex(startLine, edit.startColumn - 1)
+        val end = text.getCharIndex(endLine, edit.endColumn - 1)
+        if (start > end) return false
+        resolved += Triple(start, end, edit.newText)
+    }
+    // 从后往前改，前面的字符索引不受后面的替换影响；同一批改动合并为一次撤销。
+    resolved.sortByDescending { it.first }
+    for (index in 1 until resolved.size) {
+        if (resolved[index].second > resolved[index - 1].first) return false
+    }
+    text.beginBatchEdit()
+    try {
+        resolved.forEach { (start, end, newText) -> text.replace(start, end, newText) }
+    } finally {
+        text.endBatchEdit()
+    }
+    return true
+}

@@ -39,7 +39,7 @@ data class PluginIndexPlugin(
     val license: String? = null,
     val tags: List<String> = emptyList(),
     val version: String? = null,
-    @SerialName("min_app_version") val minAppVersion: String? = null
+    @SerialName("min_plugin_api_version") val minPluginApiVersion: String? = null
 )
 
 /**
@@ -94,10 +94,11 @@ object PluginTags {
     const val MCP = "mcp"
     const val UI = "ui"
     const val INTEGRATION = "integration"
+    const val EDITOR = "editor"
     const val OTHER = "other"
 
-    val ALL = setOf(PROVIDER, TOOL, SKILL, AGENT, MCP, UI, INTEGRATION, OTHER)
+    val ALL = setOf(PROVIDER, TOOL, SKILL, AGENT, MCP, UI, INTEGRATION, EDITOR, OTHER)
 
     /** 商店筛选栏的固定展示顺序。 */
-    val ORDER = listOf(PROVIDER, TOOL, SKILL, AGENT, MCP, UI, INTEGRATION, OTHER)
+    val ORDER = listOf(PROVIDER, TOOL, SKILL, AGENT, MCP, UI, INTEGRATION, EDITOR, OTHER)
 }

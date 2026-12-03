@@ -118,6 +118,11 @@
           "maxItems": 64,
           "items": { "$ref": "#/$defs/contributionRef" }
         },
+        "languages": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/language" }
+        },
         "mcp": {
           "type": "array",
           "maxItems": 64,
@@ -172,7 +177,8 @@
               "page": { "$ref": "#/$defs/packagePath" },
               "handler": { "$ref": "#/$defs/handlerName" },
               "confirm": { "type": "boolean" },
-              "icon": { "type": "string" }
+              "icon": { "type": "string" },
+              "when": { "$ref": "#/$defs/uiEntryWhen" }
             }
           }
         },
@@ -439,6 +445,69 @@
           "description": "包内 .json 相对路径，层级最多 8；不能包含空段、`.` / `..` 段、反斜杠或控制字符。"
         }
       }
+    },
+    "language": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "scopeName", "grammar"],
+      "properties": {
+        "id": { "$ref": "#/$defs/localId" },
+        "name": { "$ref": "#/$defs/localizedText80" },
+        "scopeName": {
+          "type": "string",
+          "pattern": "^(source|text)\\.[A-Za-z0-9_+.-]{1,120}$",
+          "description": "TextMate scope，如 source.zig；不能与内置或其它已启用插件重复。"
+        },
+        "grammar": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^(?!/)(?!.*\\.\\.)(?!.*\\\\)[^\\u0000]+\\.[Jj][Ss][Oo][Nn]$",
+          "description": "包内 TextMate grammar JSON 文件，单文件不超过 2 MiB。"
+        },
+        "extensions": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z0-9_+-]{1,20}$" },
+          "description": "不带点的小写扩展名，如 zig、zon。"
+        },
+        "filenames": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9_.+-]{1,64}$" },
+          "description": "精确匹配的文件名，如 build.zig.zon。"
+        }
+      },
+      "anyOf": [
+        { "required": ["extensions"], "properties": { "extensions": { "minItems": 1 } } },
+        { "required": ["filenames"], "properties": { "filenames": { "minItems": 1 } } }
+      ]
+    },
+    "uiEntryWhen": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "extensions": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z0-9_+-]{1,20}$" },
+          "description": "不带点的小写扩展名。"
+        },
+        "filenames": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9_.+-]{1,64}$" },
+          "description": "精确匹配的文件名。"
+        }
+      },
+      "anyOf": [
+        { "required": ["extensions"], "properties": { "extensions": { "minItems": 1 } } },
+        { "required": ["filenames"], "properties": { "filenames": { "minItems": 1 } } }
+      ],
+      "description": "仅 editor.selection.menu 支持；按当前文件扩展名/文件名决定是否显示入口。"
     },
     "uiSlot": {
       "enum": [

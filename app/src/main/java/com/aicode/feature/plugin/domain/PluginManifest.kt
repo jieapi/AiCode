@@ -58,6 +58,12 @@ object PluginUiSlots {
 /** 槽位入口的三种形态：HTML 页面、调用插件 runtime 的动作，或宿主渲染的数据选项。 */
 enum class PluginUiEntryKind { PAGE, ACTION, DATA }
 
+/** `uiEntries[].when` 的文件过滤条件；目前只用于编辑器选区菜单。 */
+data class PluginUiEntryWhenRef(
+    val extensions: List<String> = emptyList(),
+    val filenames: List<String> = emptyList()
+)
+
 /**
  * `contributes.uiEntries` 声明的一个槽位入口。`page` 与 `handler` 必须且只能出现一个；
  * `page` 是包内 HTML 相对路径，`handler` 走插件 runtime 的 `ui.invoke`。
@@ -70,7 +76,9 @@ data class PluginUiEntryRef(
     val handler: String? = null,
     /** 仅动作入口：执行前让宿主弹确认框。 */
     val confirm: Boolean = false,
-    val icon: String = "book"
+    val icon: String = "book",
+    /** 仅 `editor.selection.menu`：按当前文件类型决定是否显示该动作。 */
+    val whenFilter: PluginUiEntryWhenRef? = null
 ) {
     val kind: PluginUiEntryKind
         get() = when {
@@ -79,6 +87,19 @@ data class PluginUiEntryRef(
             else -> PluginUiEntryKind.ACTION
         }
 }
+
+/**
+ * `contributes.languages` 声明的一条 TextMate 语言。grammar 是包内相对路径，宿主在
+ * 插件启用时注册为编辑器语法；内置语法优先，插件不能覆盖。
+ */
+data class PluginLanguageRef(
+    val id: String,
+    val name: LocalizedText,
+    val scopeName: String,
+    val grammar: String,
+    val extensions: List<String> = emptyList(),
+    val filenames: List<String> = emptyList()
+)
 
 /** `contributes.workspaceTools` 声明的工作区工具项，包含入口元数据与页面定义文件引用。 */
 data class PluginWorkspaceToolRef(
@@ -409,6 +430,7 @@ data class PluginManifest(
     val pluginApi: String,
     val skills: List<PluginContributionRef>,
     val agents: List<PluginContributionRef>,
+    val languages: List<PluginLanguageRef> = emptyList(),
     val workspaceTools: List<PluginWorkspaceToolRef> = emptyList(),
     val uiEntries: List<PluginUiEntryRef> = emptyList(),
     val runtime: PluginRuntimeRef? = null,
@@ -430,7 +452,7 @@ data class PluginManifest(
 ) {
     /** 清单声明的贡献总数。 */
     val contributionCount: Int
-        get() = skills.size + agents.size + workspaceTools.size + uiEntries.size +
+        get() = skills.size + agents.size + languages.size + workspaceTools.size + uiEntries.size +
             tools.size + hooks.size + mcp.size + providers.size + executionBackends.size +
             workflows.size + sessions.size + themes.size +
             (if (shizuku != null) 1 else 0) +

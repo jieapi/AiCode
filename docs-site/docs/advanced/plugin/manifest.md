@@ -56,7 +56,7 @@
 
 ### 版本范围
 
-`engines.pluginApi` 支持 `^1.0.0`、`~1.0.0`、`>=1.0.0 <2.0.0`、精确版本 `1.0.0`。不支持 `1.x`、`*`、`||` 和区间简写。宿主插件 API 为 `1.0.0`，范围必须包含该版本。
+`engines.pluginApi` 支持 `^1.1.0`、`~1.1.0`、`>=1.1.0 <2.0.0`、精确版本 `1.1.0`。不支持 `1.x`、`*`、`||` 和区间简写。宿主插件 API 为 `1.1.0`，范围必须包含该版本；旧的 `^1.0.0` 范围仍然有效，使用 `contributes.languages` 或 `uiEntries[].when` 的插件应要求 `^1.1.0`。
 
 ## runtime
 
@@ -89,6 +89,7 @@
 | --- | --- | --- |
 | `skills` | 数组 | 技能 Markdown |
 | `agents` | 数组 | 子代理定义 |
+| `languages` | 数组 | 编辑器 TextMate 语法，最多 16 项 |
 | `tools` | 数组 | AI 可调用工具 |
 | `hooks` | 数组 | 生命周期 hook |
 | `modelAccess` | 对象 | 声明调用使用者已配置的 AI 供应商 |
@@ -463,6 +464,36 @@ if (result.decision === 'allow') {
 | `category` | 否 | 分类名，默认 `通用` |
 | `pageFile` | 是 | 包内 `.html`/`.htm` 页面，最大 512 KiB |
 
+### languages
+
+```json
+{
+  "languages": [
+    {
+      "id": "zig",
+      "name": "Zig",
+      "scopeName": "source.zig",
+      "grammar": "syntaxes/zig.tmLanguage.json",
+      "extensions": ["zig", "zon"],
+      "filenames": ["build.zig.zon"]
+    }
+  ]
+}
+```
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `id` | 是 | 局部 ID，同一插件的语言不可重名 |
+| `name` | 是 | 本地化名称，最多 80 字符 |
+| `scopeName` | 是 | TextMate scope，以 `source.` 或 `text.` 开头，最多 120 字符 |
+| `grammar` | 是 | 包内 TextMate grammar JSON，最大 2 MiB |
+| `extensions` | 至少一个 | 不带点的小写扩展名，最多 16 个 |
+| `filenames` | 至少一个 | 精确匹配的文件名，最多 16 个，如 `Dockerfile` |
+
+插件启用后，宿主在打开文件时注册尚未加载的 grammar；扩展名和文件名映射用于为对应文件启用 TextMate 语法。纯声明式语言包不需要 `runtime`。
+
+内置语法优先，插件不能覆盖内置 scope；多个插件声明同一 scope 时，宿主按插件 ID 稳定排序，先注册者生效。停用或卸载插件后映射立即移除，已打开的编辑器保留当前实例，重新打开文件后降级为纯文本；重启 App 后 grammar 才会从内存中释放。声明的 grammar 文件缺失或超过 2 MiB 会导致插件加载失败；文件存在但 JSON 解析失败时只影响该语言，不会阻止插件其他能力。
+
 ### uiEntries
 
 ```json
@@ -496,8 +527,21 @@ if (result.decision === 'allow') {
 | `handler` | 二选一 | runtime 的 handler 名；需要声明 `runtime` |
 | `confirm` | 否 | 仅动作入口：执行前弹确认框 |
 | `icon` | 否 | 图标名，默认 `book`，最长 32 字符 |
+| `when` | 否 | 仅 `editor.selection.menu`：按 `extensions` / `filenames` 决定是否显示入口 |
 
 除 `backup.data` 外，`page` 与 `handler` 必须且只能出现一个。`settings.*` 槽位只接受 `page`；`files.tree.menu` 与 `editor.selection.menu` 只接受 `handler`；`backup.data` 只接受数据选项（不能写 `page` / `handler` / `confirm`）。动作上下文与返回行为见[槽位入口](/advanced/plugin/ui-pages#槽位入口)。
+
+`editor.selection.menu` 的动作可以用 `when` 限定适用文件；不写时始终显示。`when.extensions` 是不带点的小写扩展名，`when.filenames` 是精确文件名，两者至少写一个，最多各 16 个。例如 JSON 格式化动作只在 `.json` / `.jsonc` 文件中出现：
+
+```json
+{
+  "id": "format-json",
+  "title": "格式化 JSON",
+  "slot": "editor.selection.menu",
+  "handler": "editor.formatJson",
+  "when": { "extensions": ["json", "jsonc"] }
+}
+```
 
 | `slot` | 位置 |
 | --- | --- |
