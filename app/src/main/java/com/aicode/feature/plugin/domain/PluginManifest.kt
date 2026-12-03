@@ -376,7 +376,9 @@ data class PluginWorkflowCapabilitiesRef(
     val streaming: Boolean = true,
     val tools: Boolean = true,
     val compaction: Boolean = false,
-    val titleGeneration: Boolean = false
+    val titleGeneration: Boolean = false,
+    /** 是否接收本轮附件描述并可通过 `host.workflows.readAttachment` 按块读取。默认关闭。 */
+    val attachments: Boolean = false
 )
 
 /** `contributes.workflows[].handlers` 声明插件工作流对应的 runtime handler 名称。 */
@@ -403,7 +405,11 @@ data class PluginExternalSessionHandlersRef(
     val createSession: String? = null,
     val deleteSession: String? = null,
     val renameSession: String? = null,
-    val pinSession: String? = null
+    val pinSession: String? = null,
+    /** 可选：打开会话后按稳定消息 ID upsert 订阅远端增量；缺省时只保留历史分页。 */
+    val watchMessages: String? = null,
+    /** 可选：按历史消息附件身份分块读取只读字节；未声明时历史附件保持文本降级。 */
+    val readAttachment: String? = null
 )
 
 /** `contributes.sessions[]` 声明一个插件提供的外部会话源。 */

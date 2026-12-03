@@ -1378,7 +1378,8 @@ class PluginManifestParserTest {
                       "streaming": true,
                       "tools": true,
                       "compaction": true,
-                      "titleGeneration": false
+                      "titleGeneration": false,
+                      "attachments": true
                     },
                     "handlers": {
                       "startTurn": "wf.startTurn",
@@ -1402,6 +1403,7 @@ class PluginManifestParserTest {
         assertTrue(wf.capabilities.tools)
         assertTrue(wf.capabilities.compaction)
         assertEquals(false, wf.capabilities.titleGeneration)
+        assertTrue(wf.capabilities.attachments)
         assertEquals("wf.startTurn", wf.handlers.startTurn)
         assertEquals("wf.cancelTurn", wf.handlers.cancelTurn)
         assertEquals("wf.compact", wf.handlers.compact)
@@ -1551,7 +1553,8 @@ class PluginManifestParserTest {
                       "createSession": "sessions.create",
                       "deleteSession": "sessions.delete",
                       "renameSession": "sessions.rename",
-                      "pinSession": "sessions.pin"
+                      "pinSession": "sessions.pin",
+                      "readAttachment": "sessions.readAttachment"
                     }
                   }
                 ]
@@ -1571,6 +1574,7 @@ class PluginManifestParserTest {
         assertEquals("sessions.delete", session.handlers.deleteSession)
         assertEquals("sessions.rename", session.handlers.renameSession)
         assertEquals("sessions.pin", session.handlers.pinSession)
+        assertEquals("sessions.readAttachment", session.handlers.readAttachment)
         assertEquals(1, m.contributionCount)
     }
 

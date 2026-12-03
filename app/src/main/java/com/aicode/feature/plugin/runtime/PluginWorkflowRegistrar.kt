@@ -19,11 +19,12 @@ class PluginWorkflowRegistrar @Inject constructor(
     private val runtimeManager: PluginRuntimeManager,
     private val workflowEventBus: PluginWorkflowEventBus,
     private val workflowRegistry: AgentWorkflowRegistry,
-    private val hookDispatcher: PluginHookDispatcher
+    private val hookDispatcher: PluginHookDispatcher,
+    private val attachmentRegistry: PluginWorkflowAttachmentRegistry
 ) {
 
     /** 将指定插件当前激活状态下的工作流同步到注册表；停用或不再声明时移除。 */
-    fun sync(pluginId: String) {
+    suspend fun sync(pluginId: String) {
         pluginManager.ensureLoaded()
         val plugin = pluginManager.plugins.value.firstOrNull { it.id == pluginId }
         val definitions = plugin?.takeIf { it.isActive }?.content?.workflows.orEmpty()
@@ -41,14 +42,16 @@ class PluginWorkflowRegistrar @Inject constructor(
                     streaming = def.capabilities.streaming,
                     tools = def.capabilities.tools,
                     compaction = def.capabilities.compaction,
-                    titleGeneration = def.capabilities.titleGeneration
+                    titleGeneration = def.capabilities.titleGeneration,
+                    attachments = def.capabilities.attachments
                 )
             )
             val adapter: AgentWorkflow = PluginAgentWorkflowAdapter(
                 definition = def,
                 runtimeManager = runtimeManager,
                 workflowEventBus = workflowEventBus,
-                hookDispatcher = hookDispatcher
+                hookDispatcher = hookDispatcher,
+                attachmentRegistry = attachmentRegistry
             )
             descriptor to adapter
         }
@@ -56,22 +59,23 @@ class PluginWorkflowRegistrar @Inject constructor(
     }
 
     /** 全量对齐全部已安装插件声明的工作流。 */
-    fun syncAll() {
+    suspend fun syncAll() {
         pluginManager.ensureLoaded()
         val activePlugins = pluginManager.plugins.value.filter { it.isActive }
         val activeIds = activePlugins.map { it.id }.toSet()
-        workflowRegistry.workflows.value
+        val staleIds = workflowRegistry.workflows.value
             .mapNotNull { it.pluginId }
             .distinct()
             .filterNot { it in activeIds }
-            .forEach { removeAll(it) }
+        staleIds.forEach { removeAll(it) }
         activePlugins.forEach { plugin ->
             sync(plugin.id)
         }
     }
 
-    /** 插件停用或卸载：移除它注册的全部工作流。 */
-    fun removeAll(pluginId: String) {
+    /** 插件停用或卸载：移除它注册的全部工作流并撤销仍在读取的附件句柄。 */
+    suspend fun removeAll(pluginId: String) {
         workflowRegistry.unregisterPlugin(pluginId)
+        attachmentRegistry.revokePlugin(pluginId)
     }
 }

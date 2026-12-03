@@ -170,6 +170,96 @@ private fun fileMimeType(context: Context, uri: Uri, fileName: String): String =
             else -> "application/octet-stream"
         }
 
+internal suspend fun copyUriToDraftAttachment(
+    context: Context,
+    uri: Uri,
+    includeImageData: Boolean = false
+): PendingUploadAttachment = withContext(Dispatchers.IO) {
+    val fileName = safeUploadFileName(context, uri)
+    val mimeType = if (includeImageData) {
+        imageMimeType(context, uri, fileName)
+    } else {
+        fileMimeType(context, uri, fileName)
+    }
+    val dir = File(context.cacheDir, "plugin-attachment-drafts")
+    if (!dir.isDirectory && !dir.mkdirs()) error(uploadFallbackError(context))
+    val target = File(dir, "${java.util.UUID.randomUUID()}-$fileName")
+    try {
+        val sizeBytes: Long
+        var image: AgentImage? = null
+        var resolvedMimeType = mimeType
+        if (includeImageData) {
+            val declared = context.contentSize(uri)
+            if (declared != null && declared > MAX_IMAGE_SOURCE_BYTES) {
+                error(imageLimitError(context, MAX_IMAGE_SOURCE_BYTES))
+            }
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > MAX_IMAGE_SOURCE_BYTES) {
+                            error(imageLimitError(context, MAX_IMAGE_SOURCE_BYTES))
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                }
+            } ?: error(unreadableFileMessage(context))
+            val scaled = ImageDownscaler.downscaleFile(target, mimeType, maxFallbackBytes = MAX_IMAGE_UPLOAD_BYTES)
+                ?: error(imageLimitError(context, MAX_IMAGE_UPLOAD_BYTES))
+            if (scaled.bytes.size > MAX_IMAGE_UPLOAD_BYTES) {
+                error(imageLimitError(context, MAX_IMAGE_UPLOAD_BYTES))
+            }
+            target.writeBytes(scaled.bytes)
+            sizeBytes = scaled.bytes.size.toLong()
+            resolvedMimeType = scaled.mimeType
+            image = AgentImage(
+                mimeType = scaled.mimeType,
+                base64Data = Base64.getEncoder().encodeToString(scaled.bytes),
+                path = ""
+            )
+        } else {
+            val declared = context.contentSize(uri)
+            if (declared != null && declared > MAX_PLUGIN_ATTACHMENT_BYTES) {
+                error(attachmentTooLargeMessage(context, MAX_PLUGIN_ATTACHMENT_BYTES))
+            }
+            sizeBytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > MAX_PLUGIN_ATTACHMENT_BYTES) {
+                            error(attachmentTooLargeMessage(context, MAX_PLUGIN_ATTACHMENT_BYTES))
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                    total
+                }
+            } ?: error(unreadableFileMessage(context))
+        }
+        PendingUploadAttachment(
+            fileName = fileName,
+            containerPath = "",
+            localPath = target.absolutePath,
+            mimeType = resolvedMimeType,
+            sizeBytes = sizeBytes,
+            image = image
+        )
+    } catch (e: Throwable) {
+        target.delete()
+        throw e
+    }
+}
+
+private fun attachmentTooLargeMessage(context: Context, limit: Long): String =
+    context.getString(R.string.chat_attachment_too_large, formatBytes(limit))
+
 internal suspend fun copyUriToWorkspace(
     context: Context,
     uri: Uri,
@@ -312,6 +402,7 @@ private val SUPPORTED_IMAGE_MIME_TYPES = setOf(
 
 private const val MAX_IMAGE_UPLOAD_BYTES = 5L * 1024 * 1024
 private const val MAX_IMAGE_SOURCE_BYTES = 40L * 1024 * 1024
+private const val MAX_PLUGIN_ATTACHMENT_BYTES = 16L * 1024 * 1024
 internal const val MAX_PENDING_ATTACHMENTS = 8
 
 internal fun formatBytes(bytes: Long): String {

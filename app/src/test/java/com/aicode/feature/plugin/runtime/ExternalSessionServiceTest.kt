@@ -10,26 +10,31 @@ import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginManifest
 import com.aicode.feature.plugin.domain.PluginRuntime
 import com.aicode.feature.plugin.domain.session.ExternalMessageBlock
+import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.slot
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -56,7 +61,8 @@ class ExternalSessionServiceTest {
             createSession = "sessions.create",
             deleteSession = "sessions.delete",
             renameSession = "sessions.rename",
-            pinSession = "sessions.pin"
+            pinSession = "sessions.pin",
+            readAttachment = "sessions.readAttachment"
         ),
         runtime = runtime,
         pluginVersion = "1.0.0"
@@ -217,6 +223,120 @@ class ExternalSessionServiceTest {
         assertTrue(msg.blocks[2] is ExternalMessageBlock.Tool)
         assertTrue(msg.blocks[3] is ExternalMessageBlock.Attachment)
         assertTrue(msg.blocks[4] is ExternalMessageBlock.Notice)
+    }
+
+
+    @Test
+    fun readAttachment_validatesLoadedMessageAndStreamsBoundedChunk() = runTest {
+        val store = ExternalSessionStore()
+        store.upsert(
+            "demo.remote",
+            "harness",
+            listOf(
+                ExternalSessionSummary(
+                    id = "",
+                    sessionId = "s1",
+                    sourceKey = "demo.remote:harness",
+                    sourceTitle = "Remote Harness",
+                    pluginId = "demo.remote",
+                    pluginName = "Demo Remote",
+                    pluginVersion = "1.0.0",
+                    title = "s1"
+                )
+            )
+        )
+        val runtimeManager = mockk<PluginRuntimeManager>()
+        coEvery {
+            runtimeManager.invoke(
+                pluginId = "demo.remote",
+                version = "1.0.0",
+                runtime = runtime,
+                handler = "sessions.readMessages",
+                args = any(),
+                method = "sessions.invoke",
+                timeoutMs = any()
+            )
+        } returns buildJsonObject {
+            put("messages", buildJsonArray {
+                add(buildJsonObject {
+                    put("id", "m1")
+                    put("role", "user")
+                    put("blocks", buildJsonArray {
+                        add(buildJsonObject {
+                            put("type", "attachment")
+                            put("id", "a1")
+                            put("name", "note.txt")
+                            put("mimeType", "text/plain")
+                            put("size", 4)
+                        })
+                    })
+                })
+            })
+        }
+        val chunkArgs = slot<JsonObject>()
+        coEvery {
+            runtimeManager.invoke(
+                pluginId = "demo.remote",
+                version = "1.0.0",
+                runtime = runtime,
+                handler = "sessions.readAttachment",
+                args = capture(chunkArgs),
+                method = "sessions.invoke",
+                timeoutMs = any()
+            )
+        } returns buildJsonObject {
+            put("data", "YWJjZA==")
+            put("offset", 0)
+            put("size", 4)
+            put("eof", true)
+        }
+        val service = ExternalSessionService(buildManager(), runtimeManager, store)
+        service.syncDeclaredSources()
+        store.upsert(
+            pluginId = "demo.remote",
+            sourceId = "harness",
+            sessions = listOf(
+                com.aicode.feature.plugin.domain.session.ExternalSessionSummary(
+                    id = "demo.remote:harness|s1",
+                    sessionId = "s1",
+                    sourceKey = "demo.remote:harness",
+                    sourceTitle = "Remote Harness",
+                    pluginId = "demo.remote",
+                    pluginName = "Demo Remote",
+                    pluginVersion = "1.0.0",
+                    title = "Remote Task"
+                )
+            )
+        )
+        service.readMessages("demo.remote:harness", "demo.remote:harness|s1")
+
+        val chunk = service.readAttachment(
+            sourceKey = "demo.remote:harness",
+            sessionId = "demo.remote:harness|s1",
+            messageId = "m1",
+            attachmentId = "a1",
+            offset = 0,
+            maxBytes = 256 * 1024
+        )
+
+        assertArrayEquals("abcd".toByteArray(), chunk.data)
+        assertEquals(4L, chunk.size)
+        assertTrue(chunk.eof)
+        assertEquals("m1", chunkArgs.captured["messageId"]?.toString()?.trim('"'))
+        assertEquals("a1", chunkArgs.captured["attachmentId"]?.toString()?.trim('"'))
+
+        val missing = assertThrows(PluginHostException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                service.readAttachment(
+                    sourceKey = "demo.remote:harness",
+                    sessionId = "demo.remote:harness|s1",
+                    messageId = "m1",
+                    attachmentId = "missing",
+                    offset = 0
+                )
+            }
+        }
+        assertEquals("ATTACHMENT_NOT_FOUND", missing.code)
     }
 
     @Test

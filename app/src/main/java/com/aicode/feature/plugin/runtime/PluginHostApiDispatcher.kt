@@ -53,7 +53,9 @@ class PluginHostApiDispatcher @Inject constructor(
     private val httpService: PluginHttpService,
     private val portService: PluginPortService,
     private val workspaceHostService: PluginWorkspaceHostService,
-    private val externalSessionHostService: ExternalSessionHostService
+    private val externalSessionHostService: ExternalSessionHostService,
+    private val externalSessionQuestionService: ExternalSessionQuestionService,
+    private val workflowAttachmentRegistry: PluginWorkflowAttachmentRegistry
 ) {
     suspend fun dispatch(
         pluginId: String,
@@ -234,11 +236,28 @@ class PluginHostApiDispatcher @Inject constructor(
             "workspaces.remove" -> processOnly(origin, name) { workspaceHostService.remove(pluginId, params) }
             "workspaces.set" -> processOnly(origin, name) { workspaceHostService.set(pluginId, params) }
             "sessions.upsert" -> processOnly(origin, name) { externalSessionHostService.upsert(pluginId, params) }
-            "sessions.remove" -> processOnly(origin, name) { externalSessionHostService.remove(pluginId, params) }
-            "sessions.replaceAll" -> processOnly(origin, name) { externalSessionHostService.replaceAll(pluginId, params) }
+            "sessions.remove" -> processOnly(origin, name) {
+                externalSessionHostService.remove(pluginId, params).also {
+                    externalSessionQuestionService.revokeMissingSessions()
+                }
+            }
+            "sessions.replaceAll" -> processOnly(origin, name) {
+                externalSessionHostService.replaceAll(pluginId, params).also {
+                    externalSessionQuestionService.revokeMissingSessions()
+                }
+            }
             "sessions.setLoading" -> processOnly(origin, name) { externalSessionHostService.setLoading(pluginId, params) }
             "sessions.setError" -> processOnly(origin, name) { externalSessionHostService.setError(pluginId, params) }
             "sessions.setThinking" -> processOnly(origin, name) { externalSessionHostService.setThinking(pluginId, params) }
+            "sessions.requestQuestion" -> processOnly(origin, name) {
+                externalSessionQuestionService.requestQuestion(pluginId, params)
+            }
+            "sessions.cancelQuestion" -> processOnly(origin, name) {
+                externalSessionQuestionService.cancelQuestion(pluginId, params)
+            }
+            "workflows.readAttachment" -> processOnly(origin, name) {
+                workflowAttachmentRegistry.read(pluginId, params)
+            }
 
             else -> throw PluginHostException("METHOD_UNKNOWN", "unknown host method: $method")
         }

@@ -346,7 +346,8 @@
         "streaming": true,
         "tools": true,
         "compaction": true,
-        "titleGeneration": false
+        "titleGeneration": false,
+        "attachments": true
       },
       "handlers": {
         "startTurn": "wf.startTurn",
@@ -364,13 +365,15 @@
 | `id` | 是 | 局部 ID，注册后的完整工作流 ID 为 `<插件ID>:<id>` |
 | `title` | 是 | 本地化名称，最多 80 字符 |
 | `description` | 否 | 本地化说明，最多 600 字符 |
-| `capabilities` | 否 | 能力标记：`streaming`（默认 `true`）、`tools`（默认 `true`）、`compaction`（默认 `false`）、`titleGeneration`（默认 `false`） |
+| `capabilities` | 否 | 能力标记：`streaming`（默认 `true`）、`tools`（默认 `true`）、`compaction`（默认 `false`）、`titleGeneration`（默认 `false`）、`attachments`（默认 `false`，声明后本轮可接收附件描述并经 `host.workflows.readAttachment` 按块读取） |
 | `handlers.startTurn` | 是 | 启动单轮执行的 handler |
 | `handlers.cancelTurn` | 是 | 中断指定 `turnId` 的 handler |
 | `handlers.compact` | 否 | 响应 `/compress` 上下文压缩的 handler |
 | `handlers.generateTitle` | 否 | 生成会话标题的 handler；未提供或返回空时回退宿主默认逻辑 |
 
 `startTurn` 建议通过 [UDS 二进制通道](/advanced/plugin/tools-runtime#uds-二进制通道) 的流式请求返回事件（未建连时自动回退至 NDJSON 事件推送），支持的事件 `type` 包括：`assistant.delta`、`reasoning.delta`、`assistant.message`、`tool.preparing`、`tool.started`、`tool.progress`、`tool.finished`、`retrying`、`keySwitched`、`contextUsage`、`compaction.started`、`compaction.finished`、`compaction.failed`、`modeChanged`、`completed`、`failed`。可在响应或结束事件中附带 `workflowState`，由宿主持久化并在下一轮原样回传。
+
+声明 `capabilities.attachments: true` 后，`startTurn` 入参会多出 `attachments`（`[{ id, name, mimeType, size, isImage }]`）。`id` 是仅本轮有效的不透明句柄，不含真实路径；插件按需调用 `host.workflows.readAttachment` 分块读取，轮次结束、取消或插件停用后句柄失效。未声明的旧工作流收到附件时会明确失败，不会只发送文本而静默丢弃附件。该能力是向后兼容的可选项，旧插件无需升级即可继续按原逻辑入库与运行；使用附件的新插件需搭配支持该字段的 AiCode 版本。详见[工作流附件与历史附件](/advanced/plugin/tools-runtime#工作流附件与历史附件)。
 
 ### sessions
 
@@ -389,7 +392,9 @@
         "createSession": "sessions.create",
         "deleteSession": "sessions.delete",
         "renameSession": "sessions.rename",
-        "pinSession": "sessions.pin"
+        "pinSession": "sessions.pin",
+        "watchMessages": "sessions.watchMessages",
+        "readAttachment": "sessions.readAttachment"
       }
     }
   ]
@@ -407,8 +412,10 @@
 | `handlers.deleteSession` | 否 | 删除外部会话的 handler |
 | `handlers.renameSession` | 否 | 重命名外部会话的 handler |
 | `handlers.pinSession` | 否 | 置顶或取消置顶外部会话的 handler |
+| `handlers.watchMessages` | 否 | 打开会话后以稳定消息 ID upsert 订阅远端增量；仅二进制 IPC 可用，缺省时保持历史分页 |
+| `handlers.readAttachment` | 否 | 按历史消息附件身份分块读取只读字节；声明后历史附件显示为可点击卡片，未声明时保持 `[附件：名称]` 文本 |
 
-`sessions` 仅负责会话目录与历史读取，不再耦合消息发送通道；在外部会话中发送消息时，若会话绑定了 `workflowId`（或使用默认工作流），会由宿主运行器调度对应工作流执行并在内存中投影更新。
+`sessions` 仅负责会话目录与历史读取，不再耦合消息发送通道；在外部会话中发送消息时，若会话绑定了 `workflowId`（或使用默认工作流），会由宿主运行器调度对应工作流执行并在内存中投影更新。`handlers.watchMessages` 是新增的可选声明，需要包含该实现的 App 才能生效；未声明它的旧插件仍按原有分页读取，行为不变。
 
 插件侧可通过以下宿主方法增量维护外部会话分组：
 

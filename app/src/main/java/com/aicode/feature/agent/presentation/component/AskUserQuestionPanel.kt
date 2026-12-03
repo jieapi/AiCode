@@ -71,13 +71,15 @@ private const val OTHER_SENTINEL = "\u0000__other__"
  * @param question 待回答的问题请求。
  * @param onConfirm 用户点击确认后回传答案。
  * @param onSkip 用户点击「补充」，返回空答案——表示用户想补充说明而非在预设选项中做选择。
+ * @param sourceLabel 非空时在标题栏标注问题来源（例如插件名称）。
  */
 @Composable
 fun AskUserQuestionPanel(
     question: PendingUserQuestion,
     onConfirm: (UserQuestionAnswer) -> Unit,
     onSkip: () -> Unit,
-    forceCollapse: Boolean = false
+    forceCollapse: Boolean = false,
+    sourceLabel: String? = null
 ) {
     // 每个问题的已选 label 集合
     val selectedMap = remember(question.id) {
@@ -130,7 +132,7 @@ fun AskUserQuestionPanel(
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = "askUserQuestion",
+                    text = sourceLabel ?: "askUserQuestion",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

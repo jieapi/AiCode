@@ -314,7 +314,8 @@
                   "streaming": { "type": "boolean" },
                   "tools": { "type": "boolean" },
                   "compaction": { "type": "boolean" },
-                  "titleGeneration": { "type": "boolean" }
+                  "titleGeneration": { "type": "boolean" },
+                  "attachments": { "type": "boolean" }
                 }
               },
               "handlers": {
@@ -352,7 +353,9 @@
                   "createSession": { "$ref": "#/$defs/handlerName" },
                   "deleteSession": { "$ref": "#/$defs/handlerName" },
                   "renameSession": { "$ref": "#/$defs/handlerName" },
-                  "pinSession": { "$ref": "#/$defs/handlerName" }
+                  "pinSession": { "$ref": "#/$defs/handlerName" },
+                  "watchMessages": { "$ref": "#/$defs/handlerName" },
+                  "readAttachment": { "$ref": "#/$defs/handlerName" }
                 }
               }
             }

@@ -8,6 +8,8 @@ import {
 } from './ipc.js';
 import type {
   DeprecatedHostMethodMap,
+  ExternalSessionQuestionCancelParams,
+  ExternalSessionQuestionRequestParams,
   ExternalSessionSummary,
   HostCallArgs,
   HostMethod,
@@ -92,7 +94,20 @@ export const sessions = {
     hostCall(
       'host.sessions.setThinking',
       text === undefined ? { sourceId, sessionId, visible } : { sourceId, sessionId, visible, text }
-    )
+    ),
+  requestQuestion: (params: ExternalSessionQuestionRequestParams) =>
+    hostCall('host.sessions.requestQuestion', params),
+  cancelQuestion: (params: ExternalSessionQuestionCancelParams) =>
+    hostCall('host.sessions.cancelQuestion', params)
+};
+
+/** 读取工作流本轮附件（需清单声明 `capabilities.attachments`）；按块返回，句柄仅本轮有效。 */
+export const workflows = {
+  readAttachment: (
+    attachmentId: string,
+    turnId: string,
+    options?: { offset?: number; maxBytes?: number }
+  ) => hostCall('host.workflows.readAttachment', { attachmentId, turnId, ...options })
 };
 
 /** 编辑器动作返回的一处替换；行列 1 基，end 为半开区间。 */

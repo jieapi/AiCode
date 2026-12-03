@@ -264,6 +264,143 @@ TypeScript SDK 负责消息收发；使用其他语言或自行接入协议时�
 }
 ```
 
+#### 外部会话原生结构化问答（仅 runtime）
+
+`host.sessions.requestQuestion` / `host.sessions.cancelQuestion` 只供插件进程侧使用，页面桥不提供对应调用。`sessionId` 必须是已登记的 composite `<sourceKey>|<sessionId>`，不接受裸 `sessionId`；问题通过宿主原生单选/多选卡展示，用户可对每题追加「其他」自由输入。
+
+| 方法 | 参数 | 返回 |
+| --- | --- | --- |
+| `host.sessions.requestQuestion` | `{sessionId, requestId, questions, timeoutMs?}` | 等待用户作答；`{requestId, sessionId, status, answers?, reason?}` |
+| `host.sessions.cancelQuestion` | `{sessionId, requestId}` | `{requestId, sessionId, status, cancelled}` |
+
+- `questions` 为 1-4 题，每题 2-4 个选项；`multiSelect` 默认为 `false`。`timeoutMs` 会被收紧到 5 秒至 10 分钟，默认 5 分钟。
+- 同一插件、同一会话内按 `requestId` 去重：请求仍在等待时重复调用以 `REQUEST_EXISTS` 错误结束；终态后在短期窗口内重试返回 `already_resolved` 与 `previousStatus`，不会重新出卡，也不重发答案。终态去重缓存约保留 60 秒、最多 128 条。
+- 答案只返回给首次挂起的原调用一次。用户点「补充」时返回 `dismissed`；超时返回 `timeout`；远端撤回、会话被移除、插件停用/重装或会话 backend/workspace 变化时返回 `cancelled` 并带 `reason`。`cancelQuestion` 的 `cancelled` 表示本次调用是否真的撤回：重复撤回或撤销已答/已超时的问题时只返回原终态且 `cancelled: false`，不会覆盖终态；未知 `requestId` 返回 `not_found`。
+
+```ts
+import { sessions } from '@jieapi/plugin-sdk';
+
+const sessionId = 'demo.remote:harness|s1'; // <sourceKey>|<sessionId>
+const requestId = 'deploy-choice-1';
+const result = await sessions.requestQuestion({
+  sessionId,
+  requestId,
+  questions: [{
+    question: '选择部署方式',
+    header: '部署',
+    options: [
+      { label: '覆盖', description: '直接替换当前版本' },
+      { label: '灰度', description: '先切换一小部分流量' }
+    ]
+  }],
+  timeoutMs: 120000
+});
+
+if (result.status === 'answered') {
+  // 只有本次调用会收到 answers；相同 requestId 重试不会重发答案。
+}
+
+// 未终态时需要主动撤回：
+await sessions.cancelQuestion({ sessionId, requestId });
+```
+
+### 只读被动订阅
+
+打开外部会话时，宿主先通过 `readMessages` 拉取最新快照。`readMessages` 可额外返回 `watchCursor`，表示该快照对应的订阅起点；它与向前翻页的 `nextCursor` 相互独立，不能混用。随后宿主用 `watchMessages` 在二进制 IPC 上建立只读长流：
+
+```json
+{
+  "sourceId": "harness",
+  "sourceKey": "demo.remote:harness",
+  "sessionId": "s1",
+  "afterCursor": { "seq": 120 }
+}
+```
+
+`afterCursor` 来自上一次 `readMessages.watchCursor` 或上一订阅块；首次可省略。handler 返回流式单块：
+
+```json
+{
+  "type": "upsert",
+  "message": {
+    "id": "m1",
+    "role": "assistant",
+    "createdAt": 1700000000000,
+    "blocks": [{ "type": "text", "text": "Hello" }]
+  },
+  "cursor": { "seq": 121 }
+}
+```
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `type` | 是 | 当前仅支持 `upsert`；其它类型会被宿主忽略 |
+| `message.id` | 是 | 稳定消息 ID，宿主按它合并与去重；缺失或空白的块不会进入聊天 |
+| `message` | 是 | 完整消息，正文可以是累积中的快照；同 ID 后到的块原位替换 |
+| `cursor` | 否 | 该事件之后的顺序位置，任意 JSON；宿主只保存不解释，断流重连时原样作为 `afterCursor` 回传 |
+
+订阅语义：
+
+- 仅二进制 IPC 可用时启用；通道不可用或未声明 handler 时，宿主退回 `readMessages` 分页，不报错也不影响旧插件。
+- 宿主负责快照与增量合并、同 ID 去重；重复或已应用过的 cursor 不会把已更新正文写回旧值。每个事件建议使用唯一 cursor；批量发送时只在最后一个事件带 cursor。
+- 取消订阅只取消流（SDK 侧 `context.signal` 会 abort），不会发送或停止远端任务；收到 `signal.aborted` 后请释放远端监听。
+- 本机通过 `startTurn` 发起轮次时，宿主会暂停订阅，结束后重新读取快照并从新 `watchCursor` 重接；离开或切换到其它会话后，旧会话的迟到事件会被丢弃。
+- 来源身份由宿主绑定；会话摘要被移除或 backend/workspace 改变后，宿主不再接收旧正文或登记旧附件。
+
+最小 handler（伪代码，无第三方依赖）：
+
+```js
+'sessions.readMessages': async (args) => ({
+  messages: await remote.read(args.sessionId, args.cursor),
+  nextCursor,
+  watchCursor: currentPosition
+}),
+
+'sessions.watchMessages': async function* (args, context) {
+  const queue = remote.subscribe(args.sessionId, args.afterCursor);
+  try {
+    while (!context.signal.aborted) {
+      const event = await queue.next();
+      yield {
+        type: 'upsert',
+        message: event.message, // { id, role, createdAt, blocks }
+        cursor: event.cursor
+      };
+    }
+  } finally {
+    queue.close();
+  }
+}
+```
+
+`handlers.watchMessages` 需要包含该接口实现的 App；旧插件不声明该 handler 时仍是单纯分页读取。
+
+### 工作流附件与历史附件
+
+工作流在清单里声明 `capabilities.attachments: true` 后，宿主会在 `startTurn.attachments` 里传入本轮附件描述：`[{ id, name, mimeType, size, isImage }]`。`id` 是不透明句柄，不含真实路径，也不代表任意文件访问权限；插件通过下面的方法按块读取，读取时须回传当前轮的 `turnId`，轮次结束、取消或插件停用后句柄立即失效：
+
+| 方法 | 参数 | 返回 / 限制 |
+| --- | --- | --- |
+| `host.workflows.readAttachment` | `{attachmentId, turnId, offset?, maxBytes?}` | `{data, offset, size, eof, name?, mimeType?}`；`data` 为 Base64，单块最多 256 KiB；`turnId` 必须是当前 `startTurn` 的 `turnId`，`offset` 必须与请求一致，`eof: true` 表示读完 |
+
+同一份图片即使同时出现在图片与附件列表也只会生成一个句柄；声明附件能力的会话不会把手机路径写进 `userRequest`。未声明该能力的工作流收到附件时会明确失败，宿主不会发送文本后静默丢弃附件。
+
+外部会话历史中的附件块可带上稳定身份：`{ type: "attachment", id: "a1", name, mimeType, size }`（`file` / `image` 类型同理）。会话源声明 `handlers.readAttachment` 后，原生聊天会把这类块显示为可点击附件卡片，并按用户点击调用 handler：
+
+```json
+{
+  "sourceId": "harness",
+  "sourceKey": "demo.remote:harness",
+  "sessionId": "s1",
+  "messageId": "m1",
+  "attachmentId": "a1",
+  "offset": 0,
+  "maxBytes": 262144
+}
+```
+
+handler 返回 `{ data, offset, size, eof, mimeType? }`，规则与 `host.workflows.readAttachment` 相同：`data` 为 Base64、单块最多 256 KiB、`offset` 必须回传请求值、总大小不能超过 32 MiB，最后一块必须带 `eof: true` 且长度与 `size` 对齐。宿主只按已加载消息里的 `messageId + attachmentId` 调用，不接受 `path` / `url`；未声明 handler 或附件块缺少 `id` 时，旧插件继续显示 `[附件：名称]` 文本，读取失败只提示使用者，不会写进历史。
+
 ### 执行后端 handler 参数
 
 后端调用通过 `backend.invoke` 分发，`args.backendId` 为后端完整 ID。后端 `fs` handler 与插件调用的 `host.fs.*` 是两套不同接口，不要混用操作名或参数。

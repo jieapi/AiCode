@@ -66,13 +66,24 @@ import com.aicode.feature.agent.domain.subagent.SubAgentDigest
 import com.aicode.feature.agent.domain.subagent.SubAgentEventType
 import com.aicode.feature.agent.domain.workflow.AgentWorkflow
 import com.aicode.feature.agent.domain.workflow.AgentWorkflowRegistry
+import com.aicode.feature.agent.domain.workflow.SessionRef
 import com.aicode.feature.agent.domain.workflow.WorkflowDescriptor
+import com.aicode.feature.plugin.domain.session.ExternalAttachmentContext
+import com.aicode.feature.plugin.domain.session.ExternalMessageBlock
 import com.aicode.feature.plugin.domain.session.ExternalSessionGroup
 import com.aicode.feature.plugin.domain.session.ExternalSessionMessage
+import com.aicode.feature.plugin.domain.session.ExternalSessionPage
 import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicode.feature.plugin.runtime.ExternalSessionQuestionService
 import com.aicode.feature.plugin.runtime.ExternalSessionService
 import com.aicode.feature.plugin.runtime.ExternalSessionStore
+import com.aicode.feature.plugin.runtime.ExternalSessionWatchApply
+import com.aicode.feature.plugin.runtime.ExternalSessionWatchProtocol
+import com.aicode.feature.plugin.runtime.ExternalSessionWatchRetry
+import com.aicode.feature.plugin.runtime.ExternalSessionWatchState
+import com.aicode.feature.plugin.runtime.PendingExternalQuestion
 import com.aicode.feature.plugin.runtime.PluginObservationEvents
+import com.aicode.feature.plugin.runtime.PluginProcessException
 import com.aicode.feature.terminal.domain.TabFinishedEvent
 import com.aicode.feature.terminal.domain.TerminalKeepaliveService
 import com.aicode.feature.terminal.domain.TerminalSessionManager
@@ -123,6 +134,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -157,6 +169,12 @@ import java.io.OutputStream
 import java.nio.file.FileAlreadyExistsException
 import java.util.UUID
 import javax.inject.Inject
+
+enum class EnqueueAgentRequestResult {
+    Accepted,
+    ExternalSessionBusy,
+    AttachmentsUnsupported
+}
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
@@ -202,6 +220,7 @@ class AIAgentViewModel @Inject constructor(
     private val workflowRegistry: AgentWorkflowRegistry,
     private val externalSessionStore: ExternalSessionStore,
     private val externalSessionService: ExternalSessionService,
+    private val externalSessionQuestionService: ExternalSessionQuestionService,
     private val pluginObservations: PluginObservationEvents,
     @param:ApplicationContext private val context: Context
 ) : ViewModel(), SlashCommandContext {
@@ -240,9 +259,16 @@ class AIAgentViewModel @Inject constructor(
     private val _externalMessagesState = MutableStateFlow(
         ChatMessagesState(null, emptyList(), loaded = false)
     )
+    @Volatile
     private var externalRawMessages: List<ExternalSessionMessage> = emptyList()
     private var externalNextCursor: kotlinx.serialization.json.JsonElement? = null
     private var externalLoadJob: Job? = null
+    @Volatile
+    private var externalWatchJob: Job? = null
+    @Volatile
+    private var externalWatchState: ExternalSessionWatchState? = null
+    @Volatile
+    private var externalSelectionGeneration = 0L
     private var localSessionIdBeforeExternal: String? = null
 
     val pluginThinkingLabel: StateFlow<String?> = combine(
@@ -1560,6 +1586,10 @@ class AIAgentViewModel @Inject constructor(
 
     val pendingUserQuestion = askUserQuestionManager.pendingQuestion
 
+    /** 插件外部会话中等待用户回答的结构化问题；页面按当前外部会话 id 过滤展示。 */
+    val externalPendingQuestions: StateFlow<List<PendingExternalQuestion>> =
+        externalSessionQuestionService.pendingQuestions
+
     val queuedRequests: StateFlow<List<QueuedRequest>> = combine(_currentSessionId, agentRunManager.queuedRequests) { id, queues ->
         if (id == null) emptyList() else queues[id] ?: emptyList()
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -1659,11 +1689,43 @@ class AIAgentViewModel @Inject constructor(
             _currentWorkspace.collect { slashCommandRegistry.refresh() }
         }
 
+        // 外部会话源刷新可能移除摘要或改变 backend/workspace：尽早停掉被动订阅，不触碰本机轮次与历史。
+        viewModelScope.launch {
+            externalSessionStore.groups.collect { groups ->
+                val active = _activeExternalSession.value ?: return@collect
+                val current = groups.asSequence()
+                    .flatMap { it.sessions.asSequence() }
+                    .firstOrNull { it.id == active.id }
+                if (!isExternalSessionBound(active, current)) {
+                    externalWatchJob?.cancel()
+                    externalWatchJob = null
+                    externalWatchState?.invalidate()
+                }
+            }
+        }
+
+        // 本机外部轮次启动时立即取消空闲长流，不等下一块；结束后由 onFinished 重取快照并重接。
+        viewModelScope.launch {
+            agentRunManager.agentStates.collect {
+                val active = _activeExternalSession.value ?: return@collect
+                if (!agentRunManager.isSessionRunning(active.id)) return@collect
+                if (externalWatchJob?.isActive == true) {
+                    externalWatchJob?.cancel()
+                    externalWatchJob = null
+                    externalWatchState?.invalidate()
+                }
+            }
+        }
+
         viewModelScope.launch {
             _currentWorkspace.collectLatest { path ->
                 if (path.isBlank()) return@collectLatest
                 _activeExternalSession.value = null
                 externalLoadJob?.cancel()
+                externalWatchJob?.cancel()
+                externalWatchJob = null
+                externalWatchState?.invalidate()
+                externalWatchState = null
                 val pending = pendingFollowSession?.takeIf { it.first == path }
                 if (pending != null) {
                     pendingFollowSession = null
@@ -1772,11 +1834,22 @@ class AIAgentViewModel @Inject constructor(
         isAutoTrigger: Boolean = false,
         persistUserMessage: Boolean = true,
         targetSessionId: String? = null
-    ) {
+    ): EnqueueAgentRequestResult {
         val ext = _activeExternalSession.value
         if (ext != null && (targetSessionId == null || targetSessionId == ext.id)) {
-            sendExternalTurn(ext, request, modelRequest, projectRoot)
-            return
+            if (agentRunManager.isSessionRunning(ext.id)) {
+                return EnqueueAgentRequestResult.ExternalSessionBusy
+            }
+            if ((inputImages.isNotEmpty() || inputAttachments.isNotEmpty()) &&
+                !externalWorkflowSupportsAttachments(ext)
+            ) {
+                return EnqueueAgentRequestResult.AttachmentsUnsupported
+            }
+            sendExternalTurn(ext, request, modelRequest, projectRoot, inputImages, inputAttachments)
+            return EnqueueAgentRequestResult.Accepted
+        }
+        if ((inputImages.isNotEmpty() || inputAttachments.isNotEmpty()) && currentSessionRejectsAttachments()) {
+            return EnqueueAgentRequestResult.AttachmentsUnsupported
         }
         agentRunManager.enqueueAgentRequest(
             request = request,
@@ -1790,6 +1863,33 @@ class AIAgentViewModel @Inject constructor(
             persistUserMessage = persistUserMessage,
             targetSessionId = targetSessionId ?: _currentSessionId.value
         )
+        return EnqueueAgentRequestResult.Accepted
+    }
+
+    /** 外部会话所选工作流是否接收附件；内建工作流支持图片，插件工作流按清单能力协商。 */
+    private fun externalWorkflowSupportsAttachments(session: ExternalSessionSummary): Boolean {
+        val workflowId = session.workflowId
+        if (workflowId.isNullOrBlank() || workflowId == AgentWorkflowRegistry.BUILTIN_WORKFLOW_ID) return true
+        val descriptor = workflowRegistry.findDescriptor(workflowId) ?: return false
+        return descriptor.pluginId == null || descriptor.capabilities.attachments
+    }
+
+    /** 当前会话是否选中了声明附件能力的插件工作流；用于选择器改走 App 私有草稿缓存。 */
+    fun currentSessionUsesPluginAttachmentWorkflow(): Boolean {
+        val ext = _activeExternalSession.value
+        val workflowId = ext?.workflowId ?: currentSessionState.value?.workflowId
+        if (workflowId.isNullOrBlank() || workflowId == AgentWorkflowRegistry.BUILTIN_WORKFLOW_ID) return false
+        val descriptor = workflowRegistry.findDescriptor(workflowId) ?: return false
+        return descriptor.pluginId != null && descriptor.capabilities.attachments
+    }
+
+    /** 当前本地会话明确选中了不支持附件的插件工作流时，在入队前拒绝以保留草稿。 */
+    private fun currentSessionRejectsAttachments(): Boolean {
+        if (_activeExternalSession.value != null) return false
+        val workflowId = currentSessionState.value?.workflowId
+        if (workflowId.isNullOrBlank() || workflowId == AgentWorkflowRegistry.BUILTIN_WORKFLOW_ID) return false
+        val descriptor = workflowRegistry.findDescriptor(workflowId) ?: return true
+        return descriptor.pluginId != null && !descriptor.capabilities.attachments
     }
 
     /** 从当前会话队列移除指定条目（队列面板删除按钮）。 */
@@ -1821,6 +1921,11 @@ class AIAgentViewModel @Inject constructor(
 
     fun resolveUserQuestion(id: String, answer: UserQuestionAnswer) {
         askUserQuestionManager.resolve(id, answer)
+    }
+
+    fun resolveExternalQuestion(id: String, answer: UserQuestionAnswer): Boolean {
+        val selectedSessionId = _activeExternalSession.value?.id ?: return false
+        return externalSessionQuestionService.resolve(id, selectedSessionId, answer)
     }
 
     /** 停止当前工作区所有正在运行的 AI 会话并关闭所有终端标签（切换工作区/后端前调用）。 */
@@ -2120,10 +2225,22 @@ class AIAgentViewModel @Inject constructor(
     }
 
     fun openExternalSession(session: ExternalSessionSummary) {
-        if (_activeExternalSession.value == null) {
+        val previous = _activeExternalSession.value
+        if (previous == null) {
             localSessionIdBeforeExternal = _currentSessionId.value
+        } else if (previous.id != session.id) {
+            val oldDir = externalAttachmentCacheDir(previous, externalSelectionGeneration)
+            viewModelScope.launch(Dispatchers.IO) { oldDir.deleteRecursively() }
         }
+        externalSelectionGeneration += 1
+        val generation = externalSelectionGeneration
         externalLoadJob?.cancel()
+        externalWatchJob?.cancel()
+        externalWatchJob = null
+        externalWatchState?.invalidate()
+        val watchState = ExternalSessionWatchState(session.sourceKey, session.sessionId)
+        externalWatchState = watchState
+        val updateEpoch = watchState.beginEpoch()
         externalNextCursor = null
         externalRawMessages = emptyList()
         _activeExternalSession.value = session
@@ -2137,7 +2254,23 @@ class AIAgentViewModel @Inject constructor(
             limit = 0
         )
         externalLoadJob = viewModelScope.launch(Dispatchers.IO) {
-            loadExternalMessagesPage(session, cursor = null, appendOlder = false)
+            val page = loadExternalMessagesPage(
+                session = session,
+                cursor = null,
+                appendOlder = false,
+                selectionGeneration = generation,
+                updateEpoch = updateEpoch,
+                preserveExisting = false,
+                startWatchAfterSnapshot = false
+            )
+            if (page != null) {
+                startExternalWatch(
+                    session = session,
+                    selectionGeneration = generation,
+                    updateEpoch = updateEpoch,
+                    snapshotJustLoaded = true
+                )
+            }
         }
     }
 
@@ -2199,6 +2332,14 @@ class AIAgentViewModel @Inject constructor(
     private fun clearExternalSessionState(restoreLocalSessionId: Boolean) {
         externalLoadJob?.cancel()
         externalLoadJob = null
+        externalWatchJob?.cancel()
+        externalWatchJob = null
+        externalWatchState?.invalidate()
+        externalWatchState = null
+        _activeExternalSession.value?.let { session ->
+            val dir = externalAttachmentCacheDir(session, externalSelectionGeneration)
+            viewModelScope.launch(Dispatchers.IO) { dir.deleteRecursively() }
+        }
         externalNextCursor = null
         externalRawMessages = emptyList()
         _activeExternalSession.value = null
@@ -2216,17 +2357,238 @@ class AIAgentViewModel @Inject constructor(
         val state = _externalMessagesState.value
         val cursor = externalNextCursor ?: return
         if (state.sessionId != session.id || !state.loaded || !state.hasMore || state.isLoadingMore) return
+        if (_activeExternalSession.value?.id != session.id) return
+        val watchState = externalWatchState ?: return
+        val generation = externalSelectionGeneration
+        val updateEpoch = watchState.currentEpoch()
         _externalMessagesState.value = state.copy(isLoadingMore = true)
         externalLoadJob = viewModelScope.launch(Dispatchers.IO) {
-            loadExternalMessagesPage(session, cursor = cursor, appendOlder = true)
+            loadExternalMessagesPage(
+                session = session,
+                cursor = cursor,
+                appendOlder = true,
+                selectionGeneration = generation,
+                updateEpoch = updateEpoch
+            )
         }
     }
 
+    /** 外部历史附件是否仍属于当前打开的会话与已加载消息；供点击时二次确认。 */
+    fun isExternalAttachmentCurrent(attachment: AgentAttachment): Boolean {
+        if (!attachment.hasExternalSource) return false
+        val active = _activeExternalSession.value ?: return false
+        if (active.id != attachment.externalSessionId || active.sourceKey != attachment.externalSourceKey) {
+            return false
+        }
+        if (attachment.externalPluginId != active.pluginId) return false
+        if (attachment.externalSelectionToken != externalSelectionToken(active)) return false
+        val registered = externalSessionStore.findSession(active.id) ?: return false
+        if (registered.pluginId != attachment.externalPluginId) return false
+        return loadedAttachmentBlock(attachment) != null
+    }
+
+    /**
+     * 用户点击外部历史附件后按块回读并落到私有缓存；失败返回 null，由 UI 提示，不写入聊天历史。
+     *
+     * 每次读取前后都校验会话身份与当前已加载消息块，避免会话 A/B 切换或来源移除后复用旧缓存。
+     */
+    suspend fun loadExternalAttachment(attachment: AgentAttachment): File? {
+        if (!attachment.hasExternalSource || !isExternalAttachmentCurrent(attachment)) return null
+        val sourceKey = attachment.externalSourceKey ?: return null
+        val pluginId = attachment.externalPluginId ?: return null
+        val sessionId = attachment.externalSessionId ?: return null
+        val messageId = attachment.externalMessageId ?: return null
+        val attachmentId = attachment.externalAttachmentId ?: return null
+        val source = externalSessionStore.findSource(sourceKey) ?: return null
+        if (source.pluginId != pluginId || source.handlers.readAttachment.isNullOrBlank()) return null
+        val block = loadedAttachmentBlock(attachment) ?: return null
+        val declaredSize = (block.size ?: 0L).takeIf { it > 0L }
+            ?: attachment.sizeBytes.takeIf { it > 0L }
+        if ((declaredSize ?: 0L) > MAX_EXTERNAL_ATTACHMENT_BYTES) return null
+        val selectionToken = externalSelectionToken(_activeExternalSession.value ?: return null)
+        if (attachment.externalSelectionToken != selectionToken) return null
+        val dir = externalAttachmentCacheDir(
+            sourceKey = sourceKey,
+            sessionId = sessionId,
+            selectionToken = selectionToken
+        )
+        if (!dir.isDirectory && !dir.mkdirs()) return null
+        val file = File(dir, "attachment-${UUID.randomUUID()}")
+        return try {
+            file.outputStream().use { output ->
+                var offset = 0L
+                var totalSize = declaredSize ?: 0L
+                while (true) {
+                    val chunk = externalSessionService.readAttachment(
+                        sourceKey = sourceKey,
+                        sessionId = sessionId,
+                        messageId = messageId,
+                        attachmentId = attachmentId,
+                        offset = offset,
+                        maxBytes = EXTERNAL_ATTACHMENT_CHUNK_BYTES
+                    )
+                    if (!isExternalAttachmentCurrent(attachment)) {
+                        throw IllegalStateException("external session changed")
+                    }
+                    if (chunk.offset != offset) throw IllegalStateException("attachment offset mismatch")
+                    if (chunk.size > MAX_EXTERNAL_ATTACHMENT_BYTES) {
+                        throw IllegalStateException("attachment too large")
+                    }
+                    if (totalSize == 0L) totalSize = chunk.size
+                    if (chunk.size > 0L && totalSize != chunk.size) throw IllegalStateException("attachment size changed")
+                    if (chunk.data.isEmpty() && !chunk.eof) throw IllegalStateException("empty attachment chunk")
+                    output.write(chunk.data)
+                    offset += chunk.data.size
+                    if (offset > MAX_EXTERNAL_ATTACHMENT_BYTES) throw IllegalStateException("attachment too large")
+                    if (chunk.eof) {
+                        if (offset == 0L) throw IllegalStateException("empty attachment")
+                        if (totalSize > 0L && offset != totalSize) {
+                            throw IllegalStateException("attachment ended early")
+                        }
+                        break
+                    }
+                }
+            }
+            if (!isExternalAttachmentCurrent(attachment)) {
+                file.delete()
+                return null
+            }
+            val latestSource = externalSessionStore.findSource(sourceKey)
+            if (latestSource?.pluginId != pluginId || latestSource.handlers.readAttachment.isNullOrBlank()) {
+                file.delete()
+                return null
+            }
+            file
+        } catch (e: CancellationException) {
+            file.delete()
+            throw e
+        } catch (e: Exception) {
+            file.delete()
+            FileLogger.w(TAG, "读取外部会话附件失败: ${attachment.fileName}", e)
+            null
+        }
+    }
+
+    private fun loadedAttachmentBlock(attachment: AgentAttachment): ExternalMessageBlock.Attachment? {
+        val message = externalRawMessages.firstOrNull { it.id == attachment.externalMessageId } ?: return null
+        return message.blocks.filterIsInstance<ExternalMessageBlock.Attachment>()
+            .firstOrNull { it.id == attachment.externalAttachmentId }
+    }
+
+    private fun externalAttachmentCacheDir(
+        session: ExternalSessionSummary,
+        generation: Long
+    ): File = externalAttachmentCacheDir(session.sourceKey, session.id, generation.toString())
+
+    private fun externalAttachmentCacheDir(
+        sourceKey: String,
+        sessionId: String,
+        selectionToken: String
+    ): File {
+        val key = UUID.nameUUIDFromBytes(
+            "$sourceKey\u0000$sessionId\u0000$selectionToken".toByteArray()
+        )
+        return File(context.cacheDir, "external-session-attachments/$key")
+    }
+
+    private fun externalSelectionToken(session: ExternalSessionSummary): String =
+        "${session.sourceKey}#${session.pluginId}@${session.pluginVersion}#${session.id}#$externalSelectionGeneration"
+
+    private fun isExternalSelectionCurrent(
+        session: ExternalSessionSummary,
+        selectionGeneration: Long
+    ): Boolean =
+        externalSelectionGeneration == selectionGeneration &&
+            _activeExternalSession.value?.id == session.id
+
+    /** 来源仍活跃不代表会话仍属于原 provider/工作区；摘要被移除或改挂时丢弃旧正文。 */
+    private fun isExternalSessionBound(
+        request: ExternalSessionSummary,
+        current: ExternalSessionSummary?
+    ): Boolean {
+        if (current == null) return false
+        if (current.id != request.id ||
+            current.sourceKey != request.sourceKey ||
+            current.sessionId != request.sessionId ||
+            current.pluginId != request.pluginId
+        ) {
+            return false
+        }
+        if (request.backendId != null && current.backendId != request.backendId) return false
+        if (request.workspaceId != null && current.workspaceId != request.workspaceId) return false
+        return true
+    }
+
+    private fun isExternalSessionStillBound(request: ExternalSessionSummary): Boolean =
+        isExternalSessionBound(request, externalSessionStore.findSession(request.id))
+
+    /** 快照/分页回包同时受选中代际与会话绑定约束，旧代际不能把正文写进新选中会话。 */
+    private fun isExternalPageRequestCurrent(
+        session: ExternalSessionSummary,
+        selectionGeneration: Long
+    ): Boolean =
+        isExternalSelectionCurrent(session, selectionGeneration) &&
+            isExternalSessionStillBound(session)
+
+    /** 回包可省略 backend/workspace 等元数据，合并时保留已登记值，避免后续路由丢失。 */
+    private fun mergeExternalSessionSummary(
+        request: ExternalSessionSummary,
+        response: ExternalSessionSummary
+    ): ExternalSessionSummary = response.copy(
+        backendId = response.backendId ?: request.backendId,
+        workspaceId = response.workspaceId ?: request.workspaceId,
+        workflowId = response.workflowId ?: request.workflowId,
+        providerId = response.providerId ?: request.providerId,
+        model = response.model ?: request.model,
+        pluginVersion = response.pluginVersion.ifBlank { request.pluginVersion }
+    )
+
+    private fun isExternalWatchCurrent(
+        session: ExternalSessionSummary,
+        watchState: ExternalSessionWatchState,
+        selectionGeneration: Long,
+        updateEpoch: Long
+    ): Boolean =
+        isExternalSelectionCurrent(session, selectionGeneration) &&
+            isExternalSessionStillBound(session) &&
+            externalWatchState === watchState &&
+            watchState.isCurrent(updateEpoch)
+
+    private fun externalAttachmentContext(session: ExternalSessionSummary): ExternalAttachmentContext =
+        ExternalAttachmentContext(
+            sourceKey = session.sourceKey,
+            pluginId = session.pluginId,
+            sessionId = session.id,
+            selectionToken = externalSelectionToken(session),
+            readSupported = externalSessionService.supportsAttachmentRead(session.sourceKey)
+        )
+
+    private class ExternalWatchBudgetExceededException : Exception()
+
+    /** 只接受与请求 id/source 完全一致的 readMessages 会话摘要，不能让普通回包重定向当前选中会话。 */
+    private fun externalSessionSummaryMatches(
+        request: ExternalSessionSummary,
+        response: ExternalSessionSummary
+    ): Boolean =
+        response.id == request.id &&
+            response.sessionId == request.sessionId &&
+            response.sourceKey == request.sourceKey &&
+            response.pluginId == request.pluginId
+
+    /**
+     * 拉取快照或更早一页。网络在 IO，状态应用与 UI 投影切回主线程，避免与 open/close/分页交叉写回。
+     * 快照与分页共用 WatchState 的 epoch，迟到的旧结果直接丢弃；重取快照时保留用户已翻得的
+     * 更早页面与深分页 cursor，且不覆盖快照读取期间被动流已更新的正文。
+     */
     private suspend fun loadExternalMessagesPage(
         session: ExternalSessionSummary,
         cursor: kotlinx.serialization.json.JsonElement?,
-        appendOlder: Boolean
-    ) {
+        appendOlder: Boolean,
+        selectionGeneration: Long = externalSelectionGeneration,
+        updateEpoch: Long = externalWatchState?.currentEpoch() ?: 0L,
+        preserveExisting: Boolean = !appendOlder && cursor == null,
+        startWatchAfterSnapshot: Boolean = !appendOlder && cursor == null
+    ): ExternalSessionPage? {
         try {
             val page = externalSessionService.readMessages(
                 sourceKey = session.sourceKey,
@@ -2234,54 +2596,245 @@ class AIAgentViewModel @Inject constructor(
                 cursor = cursor,
                 maxMessages = 50
             )
-            if (_activeExternalSession.value?.id != session.id) return
-            page.session?.let { refreshed ->
-                _activeExternalSession.value = refreshed
+            return withContext(Dispatchers.Main.immediate) {
+                val watchState = externalWatchState ?: return@withContext null
+                if (!isExternalPageRequestCurrent(session, selectionGeneration)) return@withContext null
+                val applied = if (appendOlder) {
+                    watchState.applyOlderPage(updateEpoch, page.messages)
+                } else {
+                    watchState.applySnapshot(
+                        epoch = updateEpoch,
+                        messages = page.messages,
+                        watchCursor = page.watchCursor,
+                        preserveExisting = preserveExisting
+                    )
+                }
+                if (!applied) return@withContext null
+                page.session?.let { refreshed ->
+                    if (externalSessionSummaryMatches(session, refreshed)) {
+                        _activeExternalSession.value = mergeExternalSessionSummary(session, refreshed)
+                    }
+                }
+                externalRawMessages = watchState.messages()
+                val nextCursor = when {
+                    appendOlder -> page.nextCursor
+                    !preserveExisting -> page.nextCursor
+                    else -> externalNextCursor ?: page.nextCursor
+                }
+                externalNextCursor = nextCursor
+                val hasMore = when {
+                    appendOlder || !preserveExisting -> page.hasMore && page.nextCursor != null
+                    else -> nextCursor != null || (page.hasMore && page.nextCursor != null)
+                }
+                val uiMessages = ExternalSessionUiMapper.toUiMessages(
+                    externalRawMessages,
+                    externalAttachmentContext(session)
+                )
+                _externalMessagesState.value = _externalMessagesState.value.copy(
+                    sessionId = session.id,
+                    messages = uiMessages,
+                    loaded = true,
+                    hasMore = hasMore,
+                    isLoadingMore = false,
+                    limit = _externalMessagesState.value.limit + 1
+                )
+                if (startWatchAfterSnapshot) {
+                    startExternalWatch(
+                        session = session,
+                        selectionGeneration = selectionGeneration,
+                        updateEpoch = updateEpoch,
+                        snapshotJustLoaded = true
+                    )
+                }
+                page
             }
-            val mergedRaw = if (appendOlder) page.messages + externalRawMessages else page.messages
-            externalRawMessages = mergedRaw
-            externalNextCursor = page.nextCursor
-            val uiMessages = ExternalSessionUiMapper.toUiMessages(mergedRaw)
-            _externalMessagesState.value = _externalMessagesState.value.copy(
-                sessionId = session.id,
-                messages = uiMessages,
-                loaded = true,
-                hasMore = page.hasMore && page.nextCursor != null,
-                isLoadingMore = false,
-                limit = _externalMessagesState.value.limit + 1
-            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             FileLogger.w(TAG, "读取外部会话消息失败: ${session.id}", e)
-            if (_activeExternalSession.value?.id != session.id) return
-            _externalMessagesState.value = _externalMessagesState.value.copy(
-                sessionId = session.id,
-                loaded = true,
-                isLoadingMore = false
-            )
+            withContext(Dispatchers.Main.immediate) {
+                if (!isExternalPageRequestCurrent(session, selectionGeneration)) return@withContext
+                _externalMessagesState.value = _externalMessagesState.value.copy(
+                    sessionId = session.id,
+                    loaded = true,
+                    isLoadingMore = false
+                )
+            }
+            return null
         }
     }
+
+    /**
+     * 被动订阅只在没有本机外部轮次时保持。打开会话先读快照，再用 watchCursor 接续；
+     * 断流用最后 cursor 重连，无 cursor 先重取快照。所有事件在写入前校验选中代际与状态 epoch。
+     */
+    private fun startExternalWatch(
+        session: ExternalSessionSummary,
+        selectionGeneration: Long,
+        updateEpoch: Long,
+        snapshotJustLoaded: Boolean
+    ) {
+        val watchState = externalWatchState ?: return
+        if (!isExternalWatchCurrent(session, watchState, selectionGeneration, updateEpoch)) return
+        if (agentRunManager.isSessionRunning(session.id)) return
+        val source = externalSessionStore.findSource(session.sourceKey) ?: return
+        if (source.handlers.watchMessages.isNullOrBlank()) return
+        externalWatchJob?.cancel()
+        externalWatchJob = viewModelScope.launch(Dispatchers.IO) {
+            var failures = 0
+            var needsSnapshot = !snapshotJustLoaded
+            while (isActive) {
+                if (!isExternalWatchCurrent(session, watchState, selectionGeneration, updateEpoch)) return@launch
+                if (agentRunManager.isSessionRunning(session.id)) return@launch
+                if (needsSnapshot) {
+                    loadExternalMessagesPage(
+                        session = session,
+                        cursor = null,
+                        appendOlder = false,
+                        selectionGeneration = selectionGeneration,
+                        updateEpoch = updateEpoch,
+                        preserveExisting = true,
+                        startWatchAfterSnapshot = false
+                    ) ?: return@launch
+                    needsSnapshot = false
+                }
+                var received = false
+                try {
+                    externalSessionService.watchMessages(
+                        sourceKey = session.sourceKey,
+                        sessionId = session.sessionId,
+                        afterCursor = watchState.lastCursor()
+                    ).collect { event ->
+                        val result = withContext(Dispatchers.Main.immediate) {
+                            if (!isExternalWatchCurrent(session, watchState, selectionGeneration, updateEpoch)) {
+                                return@withContext ExternalSessionWatchApply.STALE
+                            }
+                            if (agentRunManager.isSessionRunning(session.id)) {
+                                return@withContext ExternalSessionWatchApply.STALE
+                            }
+                            val applied = watchState.applyUpsert(updateEpoch, event)
+                            if (applied == ExternalSessionWatchApply.ADDED ||
+                                applied == ExternalSessionWatchApply.UPDATED
+                            ) {
+                                publishExternalMessages(session, watchState, selectionGeneration, updateEpoch)
+                                runCatching {
+                                    externalSessionService.registerWatchAttachments(
+                                        sourceKey = session.sourceKey,
+                                        sessionId = session.sessionId,
+                                        messages = listOf(event.message)
+                                    )
+                                }.onFailure {
+                                    FileLogger.w(TAG, "登记外部订阅附件失败: ${session.id}", it)
+                                }
+                            }
+                            applied
+                        }
+                        when (result) {
+                            ExternalSessionWatchApply.STALE ->
+                                throw CancellationException("stale external watch epoch")
+                            ExternalSessionWatchApply.OVER_BUDGET ->
+                                throw ExternalWatchBudgetExceededException()
+                            ExternalSessionWatchApply.ADDED,
+                            ExternalSessionWatchApply.UPDATED -> received = true
+                            ExternalSessionWatchApply.DUPLICATE,
+                            ExternalSessionWatchApply.REPLAYED,
+                            ExternalSessionWatchApply.INVALID -> Unit
+                        }
+                    }
+                } catch (e: ExternalWatchBudgetExceededException) {
+                    FileLogger.i(TAG, "外部会话订阅超出被动窗口，重取快照: ${session.id}")
+                    needsSnapshot = true
+                    failures = 0
+                    delay(ExternalSessionWatchRetry.backoffMs(1))
+                    continue
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (ExternalSessionWatchProtocol.shouldFallBackToHistory(e)) {
+                        FileLogger.i(TAG, "外部会话被动订阅不可用，保留历史分页: ${session.id}")
+                        return@launch
+                    }
+                    FileLogger.w(TAG, "外部会话订阅断流，准备重连: ${session.id} [${watchErrorSummary(e)}]")
+                }
+                if (!isExternalWatchCurrent(session, watchState, selectionGeneration, updateEpoch)) return@launch
+                if (agentRunManager.isSessionRunning(session.id)) return@launch
+                if (received) failures = 0 else failures += 1
+                if (failures >= ExternalSessionWatchRetry.MAX_FAILURES_WITHOUT_PROGRESS) {
+                    FileLogger.w(TAG, "外部会话订阅连续无进展，停止重试: ${session.id}")
+                    return@launch
+                }
+                if (watchState.lastCursor() == null) needsSnapshot = true
+                delay(ExternalSessionWatchRetry.backoffMs(if (received) 1 else failures))
+            }
+        }
+    }
+
+    private fun publishExternalMessages(
+        session: ExternalSessionSummary,
+        watchState: ExternalSessionWatchState,
+        selectionGeneration: Long,
+        updateEpoch: Long
+    ): Boolean {
+        if (!isExternalWatchCurrent(session, watchState, selectionGeneration, updateEpoch)) return false
+        externalRawMessages = watchState.messages()
+        val uiMessages = ExternalSessionUiMapper.toUiMessages(
+            externalRawMessages,
+            externalAttachmentContext(session)
+        )
+        _externalMessagesState.value = _externalMessagesState.value.copy(
+            sessionId = session.id,
+            messages = uiMessages,
+            loaded = true
+        )
+        return true
+    }
+
+    private fun watchErrorSummary(error: Throwable): String =
+        (error as? PluginProcessException)?.code
+            ?: error.message?.take(120)
+            ?: error.javaClass.simpleName
 
     private fun sendExternalTurn(
         session: ExternalSessionSummary,
         displayRequest: String,
         modelRequest: String,
-        projectRoot: String
+        projectRoot: String,
+        inputImages: List<AgentImage> = emptyList(),
+        inputAttachments: List<AgentAttachment> = emptyList()
     ) {
+        if (agentRunManager.isSessionRunning(session.id)) return
+        val selectionGeneration = externalSelectionGeneration
         val now = System.currentTimeMillis()
         val userMsgId = "ext-user-$now-${UUID.randomUUID()}"
         val historySnapshot = ExternalSessionUiMapper.toAgentHistory(externalRawMessages)
+        val pluginWorkflowAttachments = !session.workflowId.isNullOrBlank() &&
+            session.workflowId != AgentWorkflowRegistry.BUILTIN_WORKFLOW_ID &&
+            externalWorkflowSupportsAttachments(session)
+        val hasAttachments = inputImages.isNotEmpty() || inputAttachments.isNotEmpty()
+        val requestForTurn = if (pluginWorkflowAttachments && hasAttachments) displayRequest else modelRequest
         val userUiMessage = AgentUIMessage(
             id = userMsgId,
             role = MessageRole.USER,
             content = displayRequest,
-            timestamp = now
+            timestamp = now,
+            attachments = inputAttachments
         )
         externalRawMessages = externalRawMessages + ExternalSessionMessage(
             id = userMsgId,
             role = "user",
-            blocks = listOf(com.aicode.feature.plugin.domain.session.ExternalMessageBlock.Text(displayRequest)),
+            blocks = buildList {
+                if (displayRequest.isNotBlank()) add(ExternalMessageBlock.Text(displayRequest))
+                inputAttachments.forEach { attachment ->
+                    add(
+                        ExternalMessageBlock.Attachment(
+                            name = attachment.fileName,
+                            mimeType = attachment.mimeType,
+                            size = attachment.sizeBytes,
+                            isImage = attachment.isImage
+                        )
+                    )
+                }
+            },
             timestamp = now
         )
         if (_activeExternalSession.value?.id == session.id) {
@@ -2295,15 +2848,26 @@ class AIAgentViewModel @Inject constructor(
         agentRunManager.launchExternalTurn(
             externalSessionId = session.id,
             workflowId = session.workflowId,
-            request = modelRequest,
+            request = requestForTurn,
             workspacePath = workspacePath,
             history = historySnapshot,
             providerId = session.providerId,
             model = session.model,
             workspaceId = session.workspaceId,
             backendId = session.backendId,
+            sessionRef = SessionRef.External(
+                owner = session.pluginId,
+                opaqueId = session.id,
+                sourceKey = session.sourceKey
+            ),
+            inputImages = inputImages,
+            inputAttachments = inputAttachments,
             onCommittedEvent = { event ->
-                if (_activeExternalSession.value?.id != session.id) return@launchExternalTurn
+                if (externalSelectionGeneration != selectionGeneration ||
+                    _activeExternalSession.value?.id != session.id
+                ) {
+                    return@launchExternalTurn
+                }
                 val appended = when (event) {
                     is AgentEvent.AssistantText -> AgentUIMessage(
                         id = event.messageId,
@@ -2621,6 +3185,9 @@ class AIAgentViewModel @Inject constructor(
     }
 
 }
+
+private const val MAX_EXTERNAL_ATTACHMENT_BYTES = 32L * 1024 * 1024
+private const val EXTERNAL_ATTACHMENT_CHUNK_BYTES = 256 * 1024
 
 internal fun resolveStartupSessionId(
     pendingSessionId: String?,

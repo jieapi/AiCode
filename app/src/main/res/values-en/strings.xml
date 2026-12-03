@@ -584,6 +584,11 @@
     <string name="chat_camera_file_failed">Cannot create camera file</string>
     <string name="chat_workspace_unavailable">Workspace unavailable</string>
     <string name="chat_upload_failed">Upload failed</string>
+    <string name="chat_attachment_too_large">Attachment exceeds %1$s, please choose again</string>
+    <string name="chat_attachment_workflow_unsupported">This workflow does not accept attachments; switch workflow or remove attachments</string>
+    <string name="chat_external_session_busy">The current session is busy; the message was not sent. Try again after the current turn finishes</string>
+    <string name="chat_attachment_load_failed">Cannot load this attachment, please retry later</string>
+    <string name="chat_attachment_plugin_failed">Attachment handling failed, please choose again</string>
     <string name="chat_unsupported_image_type">Unrecognized image type, only jpg/png/gif/webp supported</string>
     <string name="chat_new_session_btn">New Chat</string>
     <string name="chat_open_sidebar">Open sidebar</string>

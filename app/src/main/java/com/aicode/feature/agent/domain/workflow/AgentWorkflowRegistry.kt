@@ -13,7 +13,9 @@ data class WorkflowCapabilities(
     val streaming: Boolean = true,
     val tools: Boolean = true,
     val compaction: Boolean = false,
-    val titleGeneration: Boolean = false
+    val titleGeneration: Boolean = false,
+    /** 插件工作流可接收本轮附件描述并通过 `host.workflows.readAttachment` 分块读取。 */
+    val attachments: Boolean = false
 )
 
 data class WorkflowDescriptor(

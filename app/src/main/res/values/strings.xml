@@ -583,6 +583,11 @@
     <string name="chat_camera_file_failed">无法创建拍照临时文件</string>
     <string name="chat_workspace_unavailable">工作区不可用</string>
     <string name="chat_upload_failed">上传失败</string>
+    <string name="chat_attachment_too_large">附件超过 %1$s，请重新选择</string>
+    <string name="chat_attachment_workflow_unsupported">当前工作流不支持附件，未发送；请切换支持附件的工作流或移除附件</string>
+    <string name="chat_external_session_busy">当前会话正在处理中，消息未发送；请等待本轮结束后重试</string>
+    <string name="chat_attachment_load_failed">无法读取该历史附件，请稍后重试</string>
+    <string name="chat_attachment_plugin_failed">附件处理失败，请重新选择后重试</string>
     <string name="chat_unsupported_image_type">无法识别图片类型，仅支持 jpg/png/gif/webp</string>
     <string name="chat_new_session_btn">新会话</string>
     <string name="chat_open_sidebar">打开侧边栏</string>

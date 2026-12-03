@@ -85,7 +85,10 @@ private fun MessageAttachmentRow(
     onClick: ((AgentAttachment) -> Unit)? = null
 ) {
     val viewer = LocalImageViewer.current
-    val handler: (() -> Unit)? = if (attachment.isImage) {
+    val externalOpener = LocalAttachmentOpener.current
+    val handler: (() -> Unit)? = if (attachment.hasExternalSource) {
+        { externalOpener.open(attachment) }
+    } else if (attachment.isImage) {
         { viewer.show(attachment.toViewerRequest()) }
     } else if (onClick != null) {
         { onClick(attachment) }
@@ -184,8 +187,19 @@ private fun AttachmentThumb(attachment: AgentAttachment) {
 @Composable
 private fun AttachmentImageThumb(attachment: AgentAttachment) {
     // 读盘 + 解码放 IO 线程：以前在 remember 里同步 decodeFile，滚到带图消息时会卡主线程。
-    // 采样与 OOM 兜底统一走 decodeSampledBitmap。
+    // 外部历史附件本地尚无文件，等用户点击回读后再展示缩略图占位。
     val path = attachment.localPath
+    if (path.isBlank()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(
+                FeatherIcons.Image,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        return
+    }
     val bitmap by produceState<ImageBitmap?>(ThumbnailCache.peek(path), path) {
         value = ThumbnailCache.peek(path) ?: withContext(Dispatchers.IO) { ThumbnailCache.load(path) }
     }

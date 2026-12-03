@@ -58,7 +58,9 @@ sealed interface ExternalMessageBlock {
         val mimeType: String = "",
         val path: String? = null,
         val url: String? = null,
-        val size: Long? = null
+        val size: Long? = null,
+        val id: String? = null,
+        val isImage: Boolean = false
     ) : ExternalMessageBlock
 
     data class Notice(val text: String, val level: String = "info") : ExternalMessageBlock
@@ -77,8 +79,45 @@ data class ExternalSessionPage(
     val session: ExternalSessionSummary? = null,
     val messages: List<ExternalSessionMessage>,
     val nextCursor: kotlinx.serialization.json.JsonElement? = null,
+    /** 被动订阅起点；与向前翻页的 [nextCursor] 相互独立，插件未声明 watchMessages 时为 null。 */
+    val watchCursor: kotlinx.serialization.json.JsonElement? = null,
     val hasMore: Boolean = false
 )
+
+/** 外部会话历史附件映射所需的来源身份；[readSupported] 为 false 时保持文本降级。 */
+data class ExternalAttachmentContext(
+    val sourceKey: String,
+    val pluginId: String,
+    val sessionId: String,
+    val selectionToken: String,
+    val readSupported: Boolean
+)
+
+/** 外部会话来源按块返回的附件字节；[size] 为来源声明的总大小。 */
+data class ExternalAttachmentChunk(
+    val data: ByteArray,
+    val offset: Long,
+    val size: Long,
+    val eof: Boolean,
+    val mimeType: String? = null
+) {
+    override fun equals(other: Any?): Boolean =
+        other is ExternalAttachmentChunk &&
+            data.contentEquals(other.data) &&
+            offset == other.offset &&
+            size == other.size &&
+            eof == other.eof &&
+            mimeType == other.mimeType
+
+    override fun hashCode(): Int {
+        var result = data.contentHashCode()
+        result = 31 * result + offset.hashCode()
+        result = 31 * result + size.hashCode()
+        result = 31 * result + eof.hashCode()
+        result = 31 * result + (mimeType?.hashCode() ?: 0)
+        return result
+    }
+}
 
 /** 按插件聚合的外部会话分组视图。 */
 data class ExternalSessionGroup(

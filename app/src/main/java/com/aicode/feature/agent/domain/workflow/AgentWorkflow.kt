@@ -17,7 +17,21 @@ data class WorkflowTurnContext(
     val workflowState: String?,
     val permissionMode: AgentMode,
     val persistence: TurnPersistence,
-    val backend: ExecutionBackend? = null
+    val backend: ExecutionBackend? = null,
+    /** 本轮用户实际输入（不含为模型追加的附件文本），插件工作流接收附件时用它代替带路径的 modelRequest。 */
+    val rawUserRequest: String? = null,
+    /** 本轮选中的附件元数据；插件工作流据此换取只读句柄，内建工作流不读取。 */
+    val attachments: List<TurnAttachment> = emptyList()
+)
+
+/** 宿主侧附件来源；只在插件工作流建立本轮句柄时使用，不直接下发给插件。 */
+data class TurnAttachment(
+    val fileName: String,
+    val containerPath: String,
+    val localPath: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val isImage: Boolean
 )
 
 sealed interface SessionRef {

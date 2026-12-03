@@ -2,6 +2,7 @@ package com.aicode.feature.plugin.runtime
 
 import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
 import com.aicode.feature.agent.domain.model.AgentContext
+import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.provider.RetryErrorKind
@@ -10,6 +11,7 @@ import com.aicode.feature.agent.domain.workflow.AgentEvent
 import com.aicode.feature.agent.domain.workflow.AgentWorkflow
 import com.aicode.feature.agent.domain.workflow.AgentWorkflowRegistry
 import com.aicode.feature.agent.domain.workflow.SessionRef
+import com.aicode.feature.agent.domain.workflow.TurnAttachment
 import com.aicode.feature.agent.domain.workflow.TurnPersistence
 import com.aicode.feature.agent.domain.workflow.WorkflowTurnContext
 import com.aicode.feature.agent.domain.workflow.WorkflowNotFoundException
@@ -67,7 +69,8 @@ class PluginAgentWorkflowAdapterTest {
 
     private fun definition(
         compact: String? = "wf.compact",
-        generateTitle: String? = "wf.title"
+        generateTitle: String? = "wf.title",
+        attachments: Boolean = false
     ) = PluginWorkflowDefinition(
         pluginId = "demo.codex",
         localId = "codex",
@@ -77,7 +80,8 @@ class PluginAgentWorkflowAdapterTest {
             streaming = true,
             tools = true,
             compaction = compact != null,
-            titleGeneration = generateTitle != null
+            titleGeneration = generateTitle != null,
+            attachments = attachments
         ),
         handlers = PluginWorkflowHandlersRef(
             startTurn = "wf.startTurn",
@@ -89,12 +93,18 @@ class PluginAgentWorkflowAdapterTest {
         pluginVersion = "1.0.0"
     )
 
-    private fun pluginContext(workflowState: String? = """{"threadId":"thr-1"}""") = AgentContext(
+    private fun pluginContext(
+        workflowState: String? = """{"threadId":"thr-1"}""",
+        attachments: List<TurnAttachment> = emptyList(),
+        rawUserRequest: String? = null,
+        images: List<AgentImage> = emptyList()
+    ) = AgentContext(
         currentFile = null,
         selectedCode = null,
         projectRoot = "/ws/demo",
         language = null,
         history = listOf(AgentMessage.UserMessage(id = "u0", content = "prev")),
+        inputImages = images,
         sessionId = "sess-1",
         mode = AgentMode.BUILD,
         turn = WorkflowTurnContext(
@@ -104,7 +114,9 @@ class PluginAgentWorkflowAdapterTest {
             model = "gpt-5",
             workflowState = workflowState,
             permissionMode = AgentMode.BUILD,
-            persistence = TurnPersistence.Noop
+            persistence = TurnPersistence.Noop,
+            rawUserRequest = rawUserRequest,
+            attachments = attachments
         )
     )
 
@@ -232,7 +244,7 @@ class PluginAgentWorkflowAdapterTest {
         }
 
         val hooks = mockk<PluginHookDispatcher>(relaxed = true)
-        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus, hooks)
+        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus, hooks, mockk(relaxed = true))
         val events = adapter.executeEvents(
             userRequest = "check readme",
             context = pluginContext(),
@@ -330,7 +342,7 @@ class PluginAgentWorkflowAdapterTest {
             buildJsonObject { put("accepted", true) }
         }
 
-        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus, mockk(relaxed = true))
+        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus, mockk(relaxed = true), mockk(relaxed = true))
         val events = adapter.executeEvents(
             userRequest = "hi",
             context = AgentContext(null, null, "/ws/demo", null, sessionId = "sess-1"),
@@ -378,7 +390,7 @@ class PluginAgentWorkflowAdapterTest {
         }
 
         val hooks = mockk<PluginHookDispatcher>(relaxed = true)
-        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus, hooks)
+        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus, hooks, mockk(relaxed = true))
         val received = mutableListOf<AgentEvent>()
         val job = launch {
             try {
@@ -412,12 +424,149 @@ class PluginAgentWorkflowAdapterTest {
                 put("message", "remote error details")
             }))
         val hooks = mockk<PluginHookDispatcher>(relaxed = true)
-        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, PluginWorkflowEventBus(), hooks)
+        val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, PluginWorkflowEventBus(), hooks, mockk(relaxed = true))
 
         assertEquals(listOf(AgentEvent.Failed("remote error details")), adapter.executeEvents("test", pluginContext(), emptyList()).toList())
         verify(exactly = 1) {
             hooks.dispatchRunFinished("sess-1", any(), "BUILD", "main", null, "error", 0, "PLUGIN_WORKFLOW_FAILED")
         }
+    }
+
+
+    @Test
+    fun executeEvents_deliversAttachmentDescriptorsAndCleansUp() = runTest {
+        val runtimeManager = mockk<PluginRuntimeManager>()
+        val hooks = mockk<PluginHookDispatcher>(relaxed = true)
+        val registry = mockk<PluginWorkflowAttachmentRegistry>()
+        val startArgs = slot<JsonObject>()
+        coEvery {
+            registry.openTurn("demo.codex", "external:test:sess-1", "run-1", any())
+        } returns listOf(
+            PluginWorkflowAttachmentRegistry.Descriptor(
+                id = "handle-1",
+                name = "note.txt",
+                mimeType = "text/plain",
+                size = 5,
+                isImage = false
+            )
+        )
+        coEvery { registry.closeRun("demo.codex", "run-1") } just Runs
+        every {
+            runtimeManager.openWorkflowStream("demo.codex", "1.0.0", runtime, "wf.startTurn", capture(startArgs))
+        } returns flowOf(BinaryStreamChunk(meta = buildJsonObject { put("type", "completed") }))
+
+        val adapter = PluginAgentWorkflowAdapter(
+            definition(attachments = true),
+            runtimeManager,
+            PluginWorkflowEventBus(),
+            hooks,
+            registry
+        )
+        val events = adapter.executeEvents(
+            "see attached",
+            pluginContext(
+                attachments = listOf(
+                    TurnAttachment(
+                        fileName = "note.txt",
+                        containerPath = "~/workspace/note.txt",
+                        localPath = "/tmp/note.txt",
+                        mimeType = "text/plain",
+                        sizeBytes = 5,
+                        isImage = false
+                    )
+                ),
+                rawUserRequest = "see attached"
+            ),
+            emptyList()
+        ).toList()
+
+        assertEquals(listOf(AgentEvent.Completed), events)
+        assertEquals("see attached", startArgs.captured["userRequest"]?.toString()?.trim('"'))
+        val forwarded = startArgs.captured["attachments"] as JsonArray
+        assertEquals(1, forwarded.size)
+        val attachment = forwarded.single() as JsonObject
+        assertEquals("handle-1", attachment["id"]?.toString()?.trim('"'))
+        assertEquals("note.txt", attachment["name"]?.toString()?.trim('"'))
+        coVerify(exactly = 1) { registry.closeRun("demo.codex", "run-1") }
+    }
+
+    @Test
+    fun executeEvents_rejectsAttachmentsWithoutDeclaredCapability() = runTest {
+        val runtimeManager = mockk<PluginRuntimeManager>()
+        val registry = mockk<PluginWorkflowAttachmentRegistry>(relaxed = true)
+        val adapter = PluginAgentWorkflowAdapter(
+            definition(attachments = false),
+            runtimeManager,
+            PluginWorkflowEventBus(),
+            mockk(relaxed = true),
+            registry
+        )
+        val events = adapter.executeEvents(
+            "see attached",
+            pluginContext(
+                attachments = listOf(
+                    TurnAttachment(
+                        fileName = "note.txt",
+                        containerPath = "",
+                        localPath = "/tmp/note.txt",
+                        mimeType = "text/plain",
+                        sizeBytes = 5,
+                        isImage = false
+                    )
+                )
+            ),
+            emptyList()
+        ).toList()
+
+        assertEquals(1, events.size)
+        val failure = events.single() as AgentEvent.Failed
+        assertEquals("PLUGIN_ATTACHMENTS_UNSUPPORTED", failure.reasonCode)
+        verify(exactly = 0) { runtimeManager.openWorkflowStream(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { registry.openTurn(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun executeEvents_deduplicatesImageAlreadyPresentInAttachments() = runTest {
+        val runtimeManager = mockk<PluginRuntimeManager>()
+        val registry = mockk<PluginWorkflowAttachmentRegistry>()
+        val materials = slot<List<PluginWorkflowAttachmentRegistry.Material>>()
+        coEvery {
+            registry.openTurn("demo.codex", any(), any(), capture(materials))
+        } returns listOf(
+            PluginWorkflowAttachmentRegistry.Descriptor("h", "a.png", "image/png", 3, true)
+        )
+        every {
+            runtimeManager.openWorkflowStream("demo.codex", "1.0.0", runtime, "wf.startTurn", any())
+        } returns flowOf(BinaryStreamChunk(meta = buildJsonObject { put("type", "completed") }))
+        coEvery { registry.closeRun(any(), any()) } just Runs
+        val adapter = PluginAgentWorkflowAdapter(
+            definition(attachments = true),
+            runtimeManager,
+            PluginWorkflowEventBus(),
+            mockk(relaxed = true),
+            registry
+        )
+        adapter.executeEvents(
+            "image",
+            pluginContext(
+                attachments = listOf(
+                    TurnAttachment(
+                        fileName = "a.png",
+                        containerPath = "~/workspace/a.png",
+                        localPath = "/tmp/a.png",
+                        mimeType = "image/png",
+                        sizeBytes = 3,
+                        isImage = true
+                    )
+                ),
+                images = listOf(AgentImage(mimeType = "image/png", base64Data = "AAAA", path = "/tmp/a.png")),
+                rawUserRequest = "image"
+            ),
+            emptyList()
+        ).toList()
+
+        assertEquals(1, materials.captured.size)
+        assertTrue(materials.captured.single().isImage)
     }
 
     @Test
@@ -437,7 +586,7 @@ class PluginAgentWorkflowAdapterTest {
             runtimeManager.invokeWorkflow("demo.codex", "1.0.0", runtime, "wf.title", any(), any())
         } returns buildJsonObject { put("title", "  Generated Title  ") }
 
-        val fullAdapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus, mockk(relaxed = true))
+        val fullAdapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus, mockk(relaxed = true), mockk(relaxed = true))
         val compactEvents = mutableListOf<AgentEvent>()
         assertTrue(fullAdapter.compactSession(pluginContext()) { compactEvents += it })
         assertEquals(
@@ -452,6 +601,7 @@ class PluginAgentWorkflowAdapterTest {
             definition(compact = null, generateTitle = null),
             runtimeManager,
             eventBus,
+            mockk(relaxed = true),
             mockk(relaxed = true)
         )
         assertFalse(minimalAdapter.compactSession(pluginContext()))
@@ -474,7 +624,8 @@ class PluginAgentWorkflowAdapterTest {
             runtimeManager = runtimeManager,
             workflowEventBus = eventBus,
             workflowRegistry = registry,
-            hookDispatcher = mockk(relaxed = true)
+            hookDispatcher = mockk(relaxed = true),
+            attachmentRegistry = mockk(relaxed = true)
         )
         registrar.syncAll()
         assertEquals(2, registry.workflows.value.size)

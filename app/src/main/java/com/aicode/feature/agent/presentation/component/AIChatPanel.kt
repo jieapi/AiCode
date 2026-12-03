@@ -83,10 +83,12 @@ import com.aicode.core.ui.LocalImageViewer
 import com.aicode.core.ui.readableContentMaxWidth
 import com.aicode.core.ui.rememberImageViewerState
 import com.aicode.core.ui.rememberViewerDecodeSpec
+import com.aicode.feature.agent.domain.tool.question.PendingUserQuestion
 import com.aicode.feature.agent.domain.tool.question.UserQuestionAnswer
 import com.aicode.feature.agent.presentation.AgentUIMessage
 import com.aicode.feature.agent.presentation.AgentUIState
 import com.aicode.feature.agent.presentation.AIAgentViewModel
+import com.aicode.feature.agent.presentation.EnqueueAgentRequestResult
 import com.aicode.feature.agent.presentation.run.RewindContextUsage
 import com.aicode.feature.agent.presentation.MessageRole
 import com.aicode.feature.agent.presentation.QueuedRequest
@@ -482,6 +484,12 @@ internal fun flattenChatProcesses(items: List<ChatRenderItem>): List<ChatRenderI
     }
 }
 
+private data class QuestionPanelState(
+    val question: PendingUserQuestion,
+    val sourceLabel: String?,
+    val external: Boolean
+)
+
 /** 一轮任务：轮首用户消息 + 其后的全部消息（助手 / 工具 / 压缩卡片等）。 */
 private class ChatTurn(
     val key: String,
@@ -775,6 +783,12 @@ fun AIChatPanel(
     val pendingPermission by viewModel.pendingToolPermission.collectAsStateWithLifecycle()
     val pendingPermissionSessionTitle by viewModel.pendingToolPermissionSessionTitle.collectAsStateWithLifecycle()
     val pendingQuestion by viewModel.pendingUserQuestion.collectAsStateWithLifecycle()
+    val activeExternalSession by viewModel.activeExternalSession.collectAsStateWithLifecycle()
+    val externalPendingQuestions by viewModel.externalPendingQuestions.collectAsStateWithLifecycle()
+    val activeExternalPendingQuestion = activeExternalSession?.let { session ->
+        externalPendingQuestions.firstOrNull { it.sessionId == session.id }
+    }
+    val hasPendingUserQuestion = pendingQuestion != null || activeExternalPendingQuestion != null
     val currentTodoItems by viewModel.currentSessionTodoItems.collectAsStateWithLifecycle()
     val queuedRequests by viewModel.queuedRequests.collectAsStateWithLifecycle()
     val targetRewindMessageId by viewModel.targetRewindMessageId.collectAsStateWithLifecycle()
@@ -1129,7 +1143,8 @@ fun AIChatPanel(
 
     fun handlePickedAttachments(uris: List<Uri>, images: Boolean) {
         if (uris.isEmpty()) return
-        if (projectRoot.isBlank()) {
+        val useDraftCache = viewModel.currentSessionUsesPluginAttachmentWorkflow()
+        if (projectRoot.isBlank() && !useDraftCache) {
             Toast.makeText(context, emptyWorkspaceMessage(context), Toast.LENGTH_SHORT).show()
             return
         }
@@ -1146,9 +1161,14 @@ fun AIChatPanel(
             try {
                 selected.forEach { uri ->
                     runCatching {
-                        copyUriToWorkspace(context, uri, viewModel.fileAccess, includeImageData = images)
+                        if (useDraftCache) {
+                            copyUriToDraftAttachment(context, uri, includeImageData = images)
+                        } else {
+                            copyUriToWorkspace(context, uri, viewModel.fileAccess, includeImageData = images)
+                                .toPendingAttachment()
+                        }
                     }.onSuccess { uploaded ->
-                        viewModel.addAttachmentDraft(uploaded.toPendingAttachment(), targetSessionId)
+                        viewModel.addAttachmentDraft(uploaded, targetSessionId)
                         successCount += 1
                     }.onFailure { error ->
                         failures += (error.message ?: uploadFallbackError(context))
@@ -1437,12 +1457,18 @@ fun AIChatPanel(
         if (text.isNotEmpty() || pendingAttachments.isNotEmpty()) {
             val attachments = pendingAttachments
             val modelSupportsVision = activeModelMetadata?.supportsVision == true
+            val usesPluginAttachmentWorkflow = viewModel.currentSessionUsesPluginAttachmentWorkflow()
             val promptAttachments = if (modelSupportsVision) attachments.filterNot { it.isImage } else attachments
             val modelRequest = appendAttachmentsToRequest(context, text, promptAttachments)
-            val images = if (modelSupportsVision) attachments.toAgentImages() else emptyList()
+            // 插件工作流只从附件列表建立句柄；同一张图不再同时塞进 images，避免重复下发。
+            val images = if (modelSupportsVision && !usesPluginAttachmentWorkflow) {
+                attachments.toAgentImages()
+            } else {
+                emptyList()
+            }
             // 统一走队列：AI 忙时入队（等本轮结束后自动发送下一条），空闲时直接发送。
             // 斜杠命令在 ViewModel 内（agent workflow 之前）分流执行，无需在此区分。
-            viewModel.enqueueAgentRequest(
+            val result = viewModel.enqueueAgentRequest(
                 request = text,
                 modelRequest = modelRequest,
                 currentFile = currentFile,
@@ -1451,11 +1477,25 @@ fun AIChatPanel(
                 inputImages = images,
                 inputAttachments = attachments.toAgentAttachments()
             )
-            viewModel.clearInputDraft()
-            followBottom = true
-            scope.launch {
-                kotlinx.coroutines.delay(0)
-                snapToBottom()
+            when (result) {
+                EnqueueAgentRequestResult.Accepted -> {
+                    viewModel.clearInputDraft()
+                    followBottom = true
+                    scope.launch {
+                        kotlinx.coroutines.delay(0)
+                        snapToBottom()
+                    }
+                }
+                EnqueueAgentRequestResult.ExternalSessionBusy -> Toast.makeText(
+                    context,
+                    context.getString(R.string.chat_external_session_busy),
+                    Toast.LENGTH_LONG
+                ).show()
+                EnqueueAgentRequestResult.AttachmentsUnsupported -> Toast.makeText(
+                    context,
+                    context.getString(R.string.chat_attachment_workflow_unsupported),
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
     }
@@ -1536,9 +1576,29 @@ fun AIChatPanel(
     }
 
     // 文件卡片点击用系统 app 打开：重取/拷贝需要在 IO 线程跑（远程模式要下载），故由这里注入协程。
+    // 外部会话历史附件先按来源身份回读，失败只提示，不写进历史。
     val attachmentOpener = remember(viewModel.fileAccess, context) {
         AttachmentOpener { attachment ->
-            scope.launch { openSentAttachment(context, attachment, viewModel.fileAccess) }
+            if (attachment.hasExternalSource) {
+                scope.launch {
+                    val file = viewModel.loadExternalAttachment(attachment)
+                    if (file == null || !viewModel.isExternalAttachmentCurrent(attachment)) {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.chat_attachment_load_failed),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        openSentAttachment(
+                            context,
+                            attachment.copy(localPath = file.absolutePath, containerPath = ""),
+                            viewModel.fileAccess
+                        )
+                    }
+                }
+            } else {
+                scope.launch { openSentAttachment(context, attachment, viewModel.fileAccess) }
+            }
         }
     }
 
@@ -1774,11 +1834,11 @@ fun AIChatPanel(
                             preparingTool = preparingTool,
                             isBusy = isBusy,
                             isCompacting = isCompacting,
-                            awaitingUserInput = pendingPermission != null || pendingQuestion != null,
+                            awaitingUserInput = pendingPermission != null || hasPendingUserQuestion,
                         )
                         val showThinking = !showReasoning && !showStreaming && !isCompacting &&
                             (isBusy || pluginThinkingLabel != null) &&
-                            pendingPermission == null && pendingQuestion == null
+                            pendingPermission == null && !hasPendingUserQuestion
                         val showQueued = requestQueueState != null && isBusy && !isCompacting && !showStreaming && !showReasoning
                         val showRetrying = retryState != null && isBusy && !isCompacting && !showStreaming && !showReasoning
                         val showKeySwitched = keySwitchState != null && isBusy && !isCompacting && !showStreaming && !showReasoning
@@ -1860,20 +1920,45 @@ fun AIChatPanel(
                 lastUploadingCount?.let { UploadingBanner(count = it) }
             }
 
-            val questionForPanel = rememberLastNonNull(pendingQuestion)
+            val questionPanelState = activeExternalPendingQuestion?.let { pending ->
+                QuestionPanelState(
+                    question = pending.toPendingUserQuestion(),
+                    sourceLabel = pending.pluginName,
+                    external = true
+                )
+            } ?: pendingQuestion?.let { question ->
+                QuestionPanelState(question = question, sourceLabel = null, external = false)
+            }
+            val questionForPanel = rememberLastNonNull(questionPanelState)
             AnimatedVisibility(
-                visible = pendingQuestion != null,
+                visible = questionPanelState != null,
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .graphicsLayer { alpha = floatingPanelAlpha },
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically()
             ) {
-                questionForPanel?.let { question ->
+                questionForPanel?.let { state ->
                     AskUserQuestionPanel(
-                        question = question,
-                        onConfirm = { answer -> viewModel.resolveUserQuestion(question.id, answer) },
-                        onSkip = { viewModel.resolveUserQuestion(question.id, UserQuestionAnswer(emptyList())) },
+                        question = state.question,
+                        sourceLabel = state.sourceLabel,
+                        onConfirm = { answer ->
+                            if (state.external) {
+                                viewModel.resolveExternalQuestion(state.question.id, answer)
+                            } else {
+                                viewModel.resolveUserQuestion(state.question.id, answer)
+                            }
+                            Unit
+                        },
+                        onSkip = {
+                            val answer = UserQuestionAnswer(emptyList())
+                            if (state.external) {
+                                viewModel.resolveExternalQuestion(state.question.id, answer)
+                            } else {
+                                viewModel.resolveUserQuestion(state.question.id, answer)
+                            }
+                            Unit
+                        },
                         forceCollapse = dashboardCollapseActive
                     )
                 }
@@ -1950,7 +2035,7 @@ fun AIChatPanel(
                 todoItems = currentTodoItems,
                 sessionId = currentSessionId.orEmpty(),
                 onTodoExpandedChange = { todoExpanded = it },
-                forceCollapseDashboard = pendingPermission != null || pendingQuestion != null || planApproval != null || imeVisible,
+                forceCollapseDashboard = pendingPermission != null || hasPendingUserQuestion || planApproval != null || imeVisible,
                 onDashboardExpandedChange = { dashboardExpanded = it },
                 onRefreshDashboard = {
                     activeProvider?.let {
