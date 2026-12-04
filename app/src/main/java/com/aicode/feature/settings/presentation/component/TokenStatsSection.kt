@@ -1309,6 +1309,11 @@ private fun CallRecordRow(call: RecentCallRecord, cost: Double?) {
         "vision" -> stringResource(R.string.settings_token_stats_kind_vision)
         else -> stringResource(R.string.settings_token_stats_kind_chat)
     }
+    val sourceLabel = when {
+        record.tokensEstimated -> stringResource(R.string.settings_token_stats_source_estimated)
+        record.inputTokens > 0 || record.outputTokens > 0 -> stringResource(R.string.settings_token_stats_source_upstream)
+        else -> stringResource(R.string.settings_token_stats_source_none)
+    }
     val provider = call.providerName ?: record.providerId ?: stringResource(R.string.settings_token_stats_unknown)
     val rate = record.outputTokensPerSecond()
     var expanded by rememberSaveable(record.id) { mutableStateOf(false) }
@@ -1332,7 +1337,7 @@ private fun CallRecordRow(call: RecentCallRecord, cost: Double?) {
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "$provider · $kindLabel · ${formatCallTime(record.createdAt)}",
+            text = "$provider · $kindLabel · $sourceLabel · ${formatCallTime(record.createdAt)}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

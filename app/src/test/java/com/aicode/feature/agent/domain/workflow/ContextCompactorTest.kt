@@ -3,6 +3,7 @@ package com.aicode.feature.agent.domain.workflow
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
+import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
@@ -175,6 +176,18 @@ class ContextCompactorTest {
         }
         coVerify(exactly = 3) { records.insert(match { it.status == "error" }) }
         coVerify(exactly = 0) { dao.commitCompaction(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun missingUsageFallsBackToLocalEstimate() = runTest {
+        prepare()
+        val inserted = mutableListOf<LlmCallRecordEntity>()
+        coEvery { records.insert(capture(inserted)) } returns Unit
+        val result = compactor.compactIfNeeded(history(), provider, force = true)
+        assertTrue(result.compacted)
+        assertTrue(inserted.isNotEmpty())
+        assertTrue(inserted.all { it.tokensEstimated })
+        assertTrue(inserted.all { it.inputTokens > 0 && it.outputTokens > 0 })
     }
 
     @Test

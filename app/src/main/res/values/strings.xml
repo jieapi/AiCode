@@ -194,6 +194,9 @@
     <string name="settings_token_stats_status_success">成功</string>
     <string name="settings_token_stats_status_error">失败</string>
     <string name="settings_token_stats_status_cancelled">已取消</string>
+    <string name="settings_token_stats_source_upstream">上游返回</string>
+    <string name="settings_token_stats_source_estimated">本地估算</string>
+    <string name="settings_token_stats_source_none">无用量</string>
     <string name="settings_token_stats_recent_activity">近期用量</string>
     <string name="settings_token_stats_activity_breakdown">输入 %1$s · 输出 %2$s</string>
     <string name="settings_token_stats_health_counts">成功 %1$d · 失败 %2$d · 取消 %3$d</string>
