@@ -28,6 +28,7 @@ import com.aicode.feature.agent.domain.tool.ToolPermissionPolicy
 import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.agent.presentation.MessageRole
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
+import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.settings.data.repository.SubagentTierSettingsRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
@@ -54,8 +55,8 @@ import javax.inject.Inject
  * - `del`：删除指定子代理会话及其全部消息。
  * - `list`：列出当前会话的全部子代理及其状态。
  *
- * 最多同时允许 5 个运行中的子代理（create 时检查上限）。
- * 子代理不能嵌套创建子代理（其工具集中不含 `task`）。
+ * 每个父会话各自允许一定数量的运行中子代理（create 时检查上限，默认 20 个，
+ * 可在偏好设置调整）。子代理不能嵌套创建子代理（其工具集中不含 `task`）。
  *
  * `create` 可用 `agent` 参数指定自定义子代理定义（`agents/<name>.md`），
  * 由定义决定该子会话的模型、工具集与系统提示词；省略则用继承父会话模型的默认通用子代理。
@@ -68,6 +69,7 @@ class TaskTool @Inject constructor(
     private val agentDefinitionRepository: AgentDefinitionRepository,
     private val aiProviderRepository: AIProviderRepository,
     private val subagentTierSettings: SubagentTierSettingsRepository,
+    private val generalSettingsRepository: GeneralSettingsRepository,
     @param:ApplicationContext private val appContext: Context
 ) : AbstractContextualTool() {
 
@@ -90,7 +92,7 @@ class TaskTool @Inject constructor(
         }
     }
 
-    override val description = "管理子代理：创建、发消息、读取结果、停止、删除、列出。子代理拥有独立上下文，按所选代理的工具集工作，不能嵌套创建子代理；全局最多同时运行 5 个（所有会话共享名额）。任务完成后会通知主会话，无需轮询；运行中也可能主动发消息。用 send 可追加指令或继续追问已完成的子代理。创建时可用 tier 按任务难度选择模型档位（light 只读探索与机械活 / standard 单文件修改与常规修复 / strong 跨模块重构与疑难排查）；档位是否可用取决于用户在设置里的配置，未配置时按继承处理。"
+    override val description = "管理子代理：创建、发消息、读取结果、停止、删除、列出。子代理拥有独立上下文，按所选代理的工具集工作，不能嵌套创建子代理；并发名额按派发它的会话隔离，每个会话默认最多同时运行 20 个（可在偏好设置调整）。任务完成后会通知主会话，无需轮询；运行中也可能主动发消息。用 send 可追加指令或继续追问已完成的子代理。创建时可用 tier 按任务难度选择模型档位（light 只读探索与机械活 / standard 单文件修改与常规修复 / strong 跨模块重构与疑难排查）；档位是否可用取决于用户在设置里的配置，未配置时按继承处理。"
 
     /** tasks 数组中单个任务项的 JSON Schema */
     private val taskItemSchema: Map<String, Any> = mapOf(
@@ -279,12 +281,13 @@ class TaskTool @Inject constructor(
             definitions[spec] = def
         }
 
-        // 并发上限：检查与占位在同一锁内原子完成。同一批工具是并行执行的，
+        // 并发上限：检查与占位在同一锁内按父会话原子完成。同一批工具是并行执行的，
         // 「先读计数再创建」的写法会让并行的 task(create) 双双通过检查后超额创建。
-        if (!eventBus.tryReserveSlots(specs.size)) {
-            val currentRunning = eventBus.activeCount
+        val maxRunning = generalSettingsRepository.subagentMaxRunning()
+        if (!eventBus.tryReserveSlots(parentSessionId, specs.size, maxRunning)) {
+            val currentRunning = eventBus.activeCount(parentSessionId)
             return ToolResult.Error(
-                "子代理已达上限（全局最多 ${SubAgentEventBus.MAX_RUNNING} 个同时运行，当前已有 $currentRunning 个在运行），无法再同时派发 ${specs.size} 个，请先等待部分完成或用 stop 停止后再创建",
+                "子代理已达上限（当前会话最多同时运行 $maxRunning 个，可在偏好设置调整；当前已有 $currentRunning 个在运行），无法再同时派发 ${specs.size} 个，请先等待部分完成或用 stop 停止后再创建",
                 "MAX_SUBAGENTS_REACHED"
             )
         }
@@ -372,7 +375,7 @@ class TaskTool @Inject constructor(
             }
         } finally {
             // 创建中途失败（DB 异常等）时归还没用掉的预留名额，避免名额泄漏到进程重启
-            eventBus.releaseSlots(pendingReserve)
+            eventBus.releaseSlots(parentSessionId, pendingReserve)
         }
 
         val first = createdList.first()
@@ -609,6 +612,7 @@ class TaskTool @Inject constructor(
         val parentSessionId = context.sessionId ?: return ToolResult.Error("缺少会话上下文", "NO_SESSION")
         val subs = chatSessionDao.getSubSessionsByParentOnce(parentSessionId)
         val activeIds = eventBus.activeSubSessionIds.value
+        val maxRunning = generalSettingsRepository.subagentMaxRunning()
 
         val jsonArray = buildJsonArray {
             subs.forEach { entity ->
@@ -626,8 +630,8 @@ class TaskTool @Inject constructor(
             buildJsonObject {
                 put("subagents", jsonArray)
                 put("count", subs.size)
-                put("runningCount", activeIds.size)
-                put("maxRunning", SubAgentEventBus.MAX_RUNNING)
+                put("runningCount", subs.count { it.id in activeIds })
+                put("maxRunning", maxRunning)
             }
         )
     }

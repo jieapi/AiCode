@@ -36,7 +36,9 @@ import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.AppSwitch
 import com.aicode.core.ui.AppTextField
 import com.aicode.feature.settings.data.repository.MAX_SFTP_CHANNEL_LIMIT
+import com.aicode.feature.settings.data.repository.MAX_SUBAGENT_MAX_RUNNING
 import com.aicode.feature.settings.data.repository.MIN_SFTP_CHANNEL_LIMIT
+import com.aicode.feature.settings.data.repository.MIN_SUBAGENT_MAX_RUNNING
 import com.aicode.feature.settings.data.repository.StartupSessionMode
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
@@ -58,6 +60,8 @@ internal fun GeneralSettingsSection(
     onSetMaxNetworkRetries: (Int) -> Unit,
     sftpChannelLimit: Int,
     onSetSftpChannelLimit: (Int) -> Unit,
+    subagentMaxRunning: Int,
+    onSetSubagentMaxRunning: (Int) -> Unit,
     enterToSend: Boolean,
     onToggleEnterToSend: (Boolean) -> Unit,
     autoExpandReasoning: Boolean,
@@ -78,6 +82,7 @@ internal fun GeneralSettingsSection(
     var editingStreamIdleTimeout by remember { mutableStateOf(false) }
     var editingMaxNetworkRetries by remember { mutableStateOf(false) }
     var editingSftpChannelLimit by remember { mutableStateOf(false) }
+    var editingSubagentMaxRunning by remember { mutableStateOf(false) }
     var editingCompactionThreshold by remember { mutableStateOf(false) }
     var editingSendFileMaxSize by remember { mutableStateOf(false) }
     var editingGoalMaxTurns by remember { mutableStateOf(false) }
@@ -255,6 +260,20 @@ internal fun GeneralSettingsSection(
                     )
                 }
             )
+            SettingsDivider()
+            SettingsRow(
+                icon = null,
+                title = stringResource(R.string.settings_subagent_max_running),
+                subtitle = stringResource(R.string.settings_subagent_max_running_desc),
+                onClick = { editingSubagentMaxRunning = true },
+                trailing = {
+                    Text(
+                        text = stringResource(R.string.settings_subagent_max_running_value, subagentMaxRunning),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.semanticColors.subtleText
+                    )
+                }
+            )
         }
 
         SettingsGroupHeader(text = stringResource(R.string.settings_general_goal))
@@ -351,6 +370,21 @@ internal fun GeneralSettingsSection(
                 editingSftpChannelLimit = false
             },
             onDismiss = { editingSftpChannelLimit = false }
+        )
+    }
+
+    if (editingSubagentMaxRunning) {
+        NumberInputDialog(
+            title = stringResource(R.string.settings_subagent_max_running),
+            initialValue = subagentMaxRunning,
+            hint = stringResource(R.string.settings_subagent_max_running_input_hint),
+            minValue = MIN_SUBAGENT_MAX_RUNNING,
+            maxValue = MAX_SUBAGENT_MAX_RUNNING,
+            onConfirm = {
+                onSetSubagentMaxRunning(it)
+                editingSubagentMaxRunning = false
+            },
+            onDismiss = { editingSubagentMaxRunning = false }
         )
     }
 

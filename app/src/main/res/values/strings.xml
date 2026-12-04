@@ -123,6 +123,10 @@
     <string name="settings_sendfile_max_size_desc">单个文件大小上限，超过则整批发送失败</string>
     <string name="settings_mb_value">%1$d MB</string>
     <string name="settings_sendfile_max_size_input_hint">单位 MB，填大于 0 的整数</string>
+    <string name="settings_subagent_max_running">子代理并发上限</string>
+    <string name="settings_subagent_max_running_desc">每个会话可同时运行的子代理数量，超出时需等待部分完成</string>
+    <string name="settings_subagent_max_running_value">%1$d 个</string>
+    <string name="settings_subagent_max_running_input_hint">范围 1-100，默认 20</string>
     <string name="settings_general_goal">目标（goal）</string>
     <string name="settings_goal_max_turns">最大续跑轮数</string>
     <string name="settings_goal_max_turns_desc">自主循环最多续跑多少轮，达到即停止</string>

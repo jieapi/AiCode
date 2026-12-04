@@ -123,6 +123,10 @@
     <string name="settings_sendfile_max_size_desc">Per-file size cap; exceeding it fails the whole batch</string>
     <string name="settings_mb_value">%1$d MB</string>
     <string name="settings_sendfile_max_size_input_hint">MB, an integer greater than 0</string>
+    <string name="settings_subagent_max_running">Subagent concurrency</string>
+    <string name="settings_subagent_max_running_desc">Max subagents running at once per session; wait for some to finish beyond that</string>
+    <string name="settings_subagent_max_running_value">%1$d</string>
+    <string name="settings_subagent_max_running_input_hint">Range 1-100, default 20</string>
     <string name="settings_general_goal">Goal</string>
     <string name="settings_goal_max_turns">Max continuation turns</string>
     <string name="settings_goal_max_turns_desc">Stop the autonomous loop after this many turns</string>

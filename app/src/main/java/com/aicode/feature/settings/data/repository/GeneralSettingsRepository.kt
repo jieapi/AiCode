@@ -24,6 +24,11 @@ internal const val DEFAULT_SFTP_CHANNEL_LIMIT = 3
 internal const val MIN_SFTP_CHANNEL_LIMIT = 1
 internal const val MAX_SFTP_CHANNEL_LIMIT = 20
 
+/** 每个会话同时运行的子代理上限：默认 20，可调范围 1..100。 */
+internal const val DEFAULT_SUBAGENT_MAX_RUNNING = 20
+internal const val MIN_SUBAGENT_MAX_RUNNING = 1
+internal const val MAX_SUBAGENT_MAX_RUNNING = 100
+
 /** App 启动（含切换工作区）时进入哪个会话。 */
 enum class StartupSessionMode {
     /** 新开会话：复用当前工作区里还没发过消息的空会话，否则新建。 */
@@ -36,12 +41,13 @@ enum class StartupSessionMode {
 /**
  * 「偏好设置」里的用户偏好。
  *
- * 目前十项：拉取模型成功后是否自动移除远端已不存在的本地模型（默认开启）、
+ * 包括：拉取模型成功后是否自动移除远端已不存在的本地模型（默认开启）、
  * 启动时进入新会话还是最近会话（默认新开会话）、首字 / 数据块间隔超时（秒）、
  * 网络请求的最大重试次数（默认 6）、回车发送、思考卡片是否默认展开（默认开启）、
  * 自动压缩阈值、sendFile 单个文件大小上限（默认 100MB）、
- * 移除外部本地工作区时是否一并删除其聊天记录（默认关闭），
- * 以及远程模式下并发的 SFTP 通道上限（默认 3）。
+ * 移除外部本地工作区时是否一并删除其聊天记录（默认关闭）、
+ * 远程模式下并发的 SFTP 通道上限（默认 3），
+ * 以及每个会话同时运行的子代理上限（默认 20）。
  * DataStore 用法与 [KeepaliveSettingsRepository] 一致。
  */
 @Singleton
@@ -55,6 +61,7 @@ class GeneralSettingsRepository @Inject constructor(
         val STREAM_IDLE_TIMEOUT_SEC_KEY = intPreferencesKey("stream_idle_timeout_sec")
         val MAX_NETWORK_RETRIES_KEY = intPreferencesKey("max_network_retries")
         val SFTP_CHANNEL_LIMIT_KEY = intPreferencesKey("sftp_channel_limit")
+        val SUBAGENT_MAX_RUNNING_KEY = intPreferencesKey("subagent_max_running")
         val ENTER_TO_SEND_KEY = booleanPreferencesKey("enter_to_send")
         val AUTO_EXPAND_REASONING_KEY = booleanPreferencesKey("auto_expand_reasoning")
         val COMPACTION_THRESHOLD_PERCENT_KEY = intPreferencesKey("compaction_threshold_percent")
@@ -179,6 +186,21 @@ class GeneralSettingsRepository @Inject constructor(
             it[SFTP_CHANNEL_LIMIT_KEY] = limit.coerceIn(MIN_SFTP_CHANNEL_LIMIT, MAX_SFTP_CHANNEL_LIMIT)
         }
     }
+
+    /** 每个会话同时运行的子代理上限；未设置时回退到 [DEFAULT_SUBAGENT_MAX_RUNNING]。 */
+    val subagentMaxRunningFlow: Flow<Int> = context.generalDataStore.data.map {
+        (it[SUBAGENT_MAX_RUNNING_KEY] ?: DEFAULT_SUBAGENT_MAX_RUNNING)
+            .coerceIn(MIN_SUBAGENT_MAX_RUNNING, MAX_SUBAGENT_MAX_RUNNING)
+    }
+
+    suspend fun setSubagentMaxRunning(limit: Int) {
+        context.generalDataStore.edit {
+            it[SUBAGENT_MAX_RUNNING_KEY] = limit.coerceIn(MIN_SUBAGENT_MAX_RUNNING, MAX_SUBAGENT_MAX_RUNNING)
+        }
+    }
+
+    /** 派发子代理前读取一次并发上限。 */
+    suspend fun subagentMaxRunning(): Int = subagentMaxRunningFlow.first()
 
     /** 装配 provider 前读取一次最大重试次数。 */
     suspend fun maxNetworkRetries(): Int = maxNetworkRetriesFlow.first()
