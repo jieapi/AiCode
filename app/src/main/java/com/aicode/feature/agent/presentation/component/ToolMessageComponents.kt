@@ -74,6 +74,7 @@ import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.presentation.AgentUIMessage
 import com.aicode.core.ui.ExpandableChevronIcon
 import compose.icons.FeatherIcons
+import compose.icons.feathericons.BookOpen
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronRight
@@ -82,12 +83,19 @@ import compose.icons.feathericons.Cpu
 import compose.icons.feathericons.Database
 import compose.icons.feathericons.Edit3
 import compose.icons.feathericons.FileText
+import compose.icons.feathericons.Folder
 import compose.icons.feathericons.Globe
 import compose.icons.feathericons.HelpCircle
 import compose.icons.feathericons.Image
+import compose.icons.feathericons.MessageSquare
 import compose.icons.feathericons.Search
+import compose.icons.feathericons.Server
+import compose.icons.feathericons.Sliders
+import compose.icons.feathericons.Smartphone
+import compose.icons.feathericons.Target
 import compose.icons.feathericons.Terminal
 import compose.icons.feathericons.Tool
+import compose.icons.feathericons.Upload
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -284,11 +292,14 @@ internal fun ToolMessageBody(
                 }
             }
             if (running) {
-                // 运行中的这条：行尾用统一的涟漪场景文案说明「正在做什么」。工具名在开始执行前
-                // 就已到达（AgentEvent.ToolCallStarted），所以不必停在笼统的「执行中」；
+                // 运行中的这条：行尾用统一的涟漪场景文案说明「正在做什么」。工具名与参数在开始执行前
+                // 就已到达（AgentEvent.ToolCallStarted），所以文案能跟着具体动作走（如 task 的 send）；
                 // 折叠态也看得见，不必展开才知道它在跑。
                 Spacer(Modifier.width(Spacing.sm))
-                RippleText(text = stringResource(toolRunningLabelRes(message.toolName)))
+                val runningLabelRes = remember(message.toolName, message.toolArgs) {
+                    toolRunningLabelRes(message.toolName, message.toolArgs)
+                }
+                RippleText(text = stringResource(runningLabelRes))
             }
             if (edit != null) {
                 DiffStat(added = edit.added, removed = edit.removed)
@@ -599,42 +610,102 @@ internal fun ToolStatusIcon(running: Boolean, isError: Boolean, toolName: String
 
 /** 工具名字形映射：键与 [com.aicode.feature.agent.domain.tool.ToolRegistry] 注册名一致（比对时忽略大小写）。 */
 private fun toolIcon(toolName: String?): ImageVector = when (toolName?.lowercase()) {
-    "editfile", "writefile", "generateimage" -> FeatherIcons.Edit3
-    "readfile", "list", "sendfile" -> FeatherIcons.FileText
-    "viewimage" -> FeatherIcons.Image
-    "search", "websearch", "webfetch" -> FeatherIcons.Search
-    "browser" -> FeatherIcons.Globe
+    "editfile", "writefile" -> FeatherIcons.Edit3
+    "readfile" -> FeatherIcons.FileText
+    "list" -> FeatherIcons.Folder
+    "sendfile" -> FeatherIcons.Upload
+    "viewimage", "generateimage" -> FeatherIcons.Image
+    "search", "websearch" -> FeatherIcons.Search
+    "webfetch", "browser" -> FeatherIcons.Globe
     "bash", "terminal" -> FeatherIcons.Terminal
+    "shizuku" -> FeatherIcons.Smartphone
     "askuserquestion" -> FeatherIcons.HelpCircle
     "todo" -> FeatherIcons.Check
     "task" -> FeatherIcons.Cpu
     "memory" -> FeatherIcons.Database
+    "loadskill" -> FeatherIcons.BookOpen
+    "planmode" -> FeatherIcons.Sliders
+    "managemcp" -> FeatherIcons.Server
+    "goalstatus" -> FeatherIcons.Target
+    "messageparent" -> FeatherIcons.MessageSquare
     else -> FeatherIcons.Tool
 }
 
 /**
- * 工具执行中的场景文案：把工具名归成用户一眼能懂的「正在做什么」，供统一忙碌指示器
- * （[AgentBusyIndicator] / [RippleText]）使用。
+ * 工具执行中的场景文案：把工具归成用户一眼能懂的「正在做什么」，供统一忙碌指示器
+ * （[AgentBusyIndicator] / [RippleText]）与工具行行尾使用。
  *
  * 键与 [toolIcon] 一致（工具注册名，忽略大小写）。归类原则是「用户视角」而不是「实现视角」：
- * 读文件与列目录都算「正在读取文件」，联网搜索与抓网页都算「正在联网搜索」。工具名在执行前
- * 就已到达（`AgentEvent.ToolCallStarted`），所以文案能跟着实际动作走，而不必停在「正在思考」。
- * MCP 动态注册工具、自定义工具等未归类的，一律回落 [R.string.chat_status_calling_tool]。
+ * 本地文件搜索不算联网搜索；同一个工具的不同动作也分开说——给子代理发消息不等于创建子代理。
+ * 工具名与参数在执行前就已到达（`AgentEvent.ToolCallStarted` 带 argsPreview），所以文案能跟着
+ * 实际动作走；只有参数还停在流式过程中（`preparingTool` 只有工具名）时才退回按工具名的默认文案。
+ * MCP 工具（`mcp__服务器__工具`）与插件工具（`plugin__插件__工具`）按命名空间归类，其余未归类的
+ * 自定义/外部工具一律回落 [R.string.chat_status_calling_tool]。
  */
 @StringRes
-internal fun toolRunningLabelRes(toolName: String?): Int = when (toolName?.lowercase()) {
-    "editfile", "writefile" -> R.string.chat_status_editing_file
-    "readfile", "list", "sendfile" -> R.string.chat_status_reading_file
-    "viewimage" -> R.string.chat_status_viewing_image
-    "search", "websearch", "webfetch" -> R.string.chat_status_searching_web
-    "browser" -> R.string.chat_status_browsing_web
-    "bash", "terminal" -> R.string.chat_status_running_command
-    "askuserquestion" -> R.string.chat_status_asking_user
-    "generateimage" -> R.string.chat_status_generating_image
-    "todo" -> R.string.chat_status_updating_todo
-    "task" -> R.string.chat_status_starting_subagent
-    "memory" -> R.string.chat_status_reading_memory
-    else -> R.string.chat_status_calling_tool
+internal fun toolRunningLabelRes(toolName: String?, toolArgs: String? = null): Int {
+    val name = toolName?.lowercase().orEmpty()
+    val action = toolAction(toolArgs)
+    return when (name) {
+        // 文件与工作区
+        "readfile" -> R.string.chat_status_reading_file
+        "writefile" -> R.string.chat_status_writing_file
+        "editfile" -> R.string.chat_status_editing_file
+        "list" -> R.string.chat_status_listing_dir
+        "search" -> R.string.chat_status_searching_files
+        "sendfile" -> R.string.chat_status_sending_file
+        "viewimage" -> R.string.chat_status_viewing_image
+        "generateimage" -> R.string.chat_status_generating_image
+        // 网络
+        "websearch" -> R.string.chat_status_searching_web
+        "webfetch" -> R.string.chat_status_fetching_page
+        "browser" -> R.string.chat_status_browsing_web
+        // 终端
+        "bash" -> R.string.chat_status_running_command
+        "terminal" -> if (action == null || action == "start") {
+            R.string.chat_status_running_command
+        } else {
+            R.string.chat_status_using_terminal
+        }
+        "shizuku" -> R.string.chat_status_running_system_command
+        // 子代理
+        "task" -> when (action) {
+            "send" -> R.string.chat_status_messaging_subagent
+            "read" -> R.string.chat_status_reading_subagent
+            "stop" -> R.string.chat_status_stopping_subagent
+            "del" -> R.string.chat_status_deleting_subagent
+            "list" -> R.string.chat_status_listing_subagents
+            else -> R.string.chat_status_starting_subagent
+        }
+        "messageparent" -> R.string.chat_status_reporting_parent
+        // 记忆与状态
+        "memory" -> when (action) {
+            "save", "edit" -> R.string.chat_status_writing_memory
+            "delete" -> R.string.chat_status_deleting_memory
+            else -> R.string.chat_status_reading_memory
+        }
+        "todo" -> R.string.chat_status_updating_todo
+        "goalstatus" -> R.string.chat_status_updating_goal
+        "planmode" -> R.string.chat_status_switching_mode
+        "loadskill" -> R.string.chat_status_loading_skill
+        "managemcp" -> R.string.chat_status_configuring_mcp
+        // 交互与兜底
+        "askuserquestion" -> R.string.chat_status_asking_user
+        else -> when {
+            name.startsWith("mcp__") -> R.string.chat_status_calling_mcp_tool
+            name.startsWith("plugin__") -> R.string.chat_status_calling_plugin_tool
+            else -> R.string.chat_status_calling_tool
+        }
+    }
+}
+
+/** 从工具参数 JSON 里取 `action`；缺省、非法或尚未成形的参数返回 null，由调用方按默认动作处理。 */
+private fun toolAction(toolArgs: String?): String? {
+    if (toolArgs.isNullOrBlank()) return null
+    return runCatching {
+        (Json.parseToJsonElement(toolArgs).jsonObject["action"] as? JsonPrimitive)
+            ?.contentOrNull?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
 }
 
 /**

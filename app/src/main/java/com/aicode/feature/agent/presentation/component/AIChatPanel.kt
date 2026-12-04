@@ -798,11 +798,16 @@ fun AIChatPanel(
     val preparingTool by viewModel.preparingTool.collectAsStateWithLifecycle()
     // 等待模型或工具执行时的状态文案：
     // 1. 若当前有正在执行的工具（runningTool）或模型正在准备的工具（preparingTool，工具名先到参数还在流式），
-    //    直接说清在做什么（「正在读取文件」、「正在编辑文件」等，见 toolRunningLabelRes）；
+    //    直接说清在做什么（「正在读取文件」、「正在给子代理发消息」等，见 toolRunningLabelRes）；
     // 2. 否则（如等待模型首字吐出、纯思考间隙）兜底显示「正在思考」。
-    val activeToolName = runningTool.lastOrNull()?.toolName?.takeIf { it.isNotBlank() } ?: preparingTool
+    // 运行中的工具带参数，可据此区分同一工具的不同动作；参数还在流式时只有工具名，用名称级默认文案。
+    val activeTool = runningTool.lastOrNull()?.takeIf { it.toolName.isNotBlank() }
+    val activeToolLabelRes = remember(activeTool?.toolName, activeTool?.toolArgs) {
+        activeTool?.let { toolRunningLabelRes(it.toolName, it.toolArgs) }
+    }
     val thinkingLabel = pluginThinkingLabel
-        ?: activeToolName?.let { stringResource(toolRunningLabelRes(it)) }
+        ?: activeToolLabelRes?.let { stringResource(it) }
+        ?: preparingTool?.let { stringResource(toolRunningLabelRes(it)) }
         ?: stringResource(R.string.chat_status_thinking)
     val pendingPermission by viewModel.pendingToolPermission.collectAsStateWithLifecycle()
     val pendingPermissionSessionTitle by viewModel.pendingToolPermissionSessionTitle.collectAsStateWithLifecycle()

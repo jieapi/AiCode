@@ -407,11 +407,14 @@ class AgentRunManager @Inject constructor(
                 states.filterValues { it is AgentUIState.Loading || it is AgentUIState.Streaming }
                     .keys
                     .associateWith { sid ->
-                        val toolName = tools[sid]?.values?.lastOrNull()?.toolName?.takeIf { it.isNotBlank() }
-                            ?: preparing[sid]
+                        val activeTool = tools[sid]?.values?.lastOrNull()?.takeIf { it.toolName.isNotBlank() }
+                        val preparingName = preparing[sid]
                         when {
                             sid in approvals -> context.getString(R.string.notification_approval_needed)
-                            toolName != null -> context.getString(toolRunningLabelRes(toolName))
+                            activeTool != null -> context.getString(
+                                toolRunningLabelRes(activeTool.toolName, activeTool.toolArgs)
+                            )
+                            preparingName != null -> context.getString(toolRunningLabelRes(preparingName))
                             compacting[sid] == true -> context.getString(R.string.chat_compressing_context)
                             else -> context.getString(R.string.chat_status_thinking)
                         }
