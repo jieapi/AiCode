@@ -194,6 +194,9 @@
     <string name="settings_token_stats_status_success">Success</string>
     <string name="settings_token_stats_status_error">Error</string>
     <string name="settings_token_stats_status_cancelled">Cancelled</string>
+    <string name="settings_token_stats_source_upstream">Upstream</string>
+    <string name="settings_token_stats_source_estimated">Local estimate</string>
+    <string name="settings_token_stats_source_none">No usage</string>
     <string name="settings_token_stats_recent_activity">Recent usage</string>
     <string name="settings_token_stats_activity_breakdown">Input %1$s · Output %2$s</string>
     <string name="settings_token_stats_health_counts">Success %1$d · errors %2$d · cancelled %3$d</string>

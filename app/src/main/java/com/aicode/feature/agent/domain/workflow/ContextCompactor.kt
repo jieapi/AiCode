@@ -242,18 +242,36 @@ class ContextCompactor @Inject constructor(
             throw e
         } finally {
             withContext(NonCancellable) {
+                val status = if (error == null) "success" else "error"
+                val resolution = ContextTokenEstimator.resolveUsage(
+                    reported = response,
+                    status = status,
+                    hasOutputContent = !response?.content.isNullOrEmpty() ||
+                        !response?.reasoning.isNullOrEmpty() ||
+                        response?.toolCalls?.isNotEmpty() == true,
+                    estimateInput = { ContextTokenEstimator.estimateRequest(SUMMARY_SYSTEM, messages, emptyList(), provider.model) },
+                    estimateOutput = {
+                        ContextTokenEstimator.estimateAssistantOutput(
+                            response?.content.orEmpty(),
+                            response?.reasoning.orEmpty(),
+                            response?.toolCalls.orEmpty(),
+                            provider.model
+                        )
+                    }
+                )
                 val stats = LlmCallStats(
                     providerId = provider.providerId.ifBlank { null },
                     model = provider.model,
                     kind = "compaction",
-                    inputTokens = response?.inputTokens ?: 0,
-                    outputTokens = response?.outputTokens ?: 0,
+                    inputTokens = resolution.inputTokens,
+                    outputTokens = resolution.outputTokens,
                     cachedInputTokens = response?.cachedInputTokens ?: 0,
                     durationMillis = (SystemClock.elapsedRealtime() - startElapsed).toInt(),
-                    status = if (error == null) "success" else "error",
+                    status = status,
                     errorMessage = error,
                     stopReason = response?.stopReason,
-                    createdAt = startWall
+                    createdAt = startWall,
+                    tokensEstimated = resolution.estimated
                 )
                 if (persistence != null) {
                     runCatching { persistence.recordLlmCall(stats) }
@@ -264,15 +282,16 @@ class ContextCompactor @Inject constructor(
                         providerId = provider.providerId.ifBlank { null },
                         model = provider.model,
                         kind = "compaction",
-                        inputTokens = response?.inputTokens ?: 0,
-                        outputTokens = response?.outputTokens ?: 0,
+                        inputTokens = resolution.inputTokens,
+                        outputTokens = resolution.outputTokens,
                         cachedInputTokens = response?.cachedInputTokens ?: 0,
                         cacheCreationTokens = response?.cacheCreationTokens ?: 0,
                         ttfbMillis = null,
                         durationMillis = (SystemClock.elapsedRealtime() - startElapsed).toInt(),
-                        status = if (error == null) "success" else "error",
+                        status = status,
                         errorMessage = error,
                         stopReason = response?.stopReason,
+                        tokensEstimated = resolution.estimated,
                         createdAt = startWall
                     ))
                 } catch (e: Exception) {

@@ -921,7 +921,9 @@ fun AIChatPanel(
         it.workspaceRef == currentSession?.workspaceRef && it.workspacePath == currentSession?.workspacePath &&
             activeProvider != null && it.estimate.providerId == activeProvider.id && it.estimate.model == activeProvider.effectiveModel
     }?.estimate?.usage
-    val contextUsage = rewindUsage ?: contextUsages[currentSessionId]?.takeIf { sessionLastInputTokens > 0 || isBusy }
+    val contextUsage = rewindUsage ?: contextUsages[currentSessionId]?.takeIf {
+        it.inputTokens > 0 || sessionLastInputTokens > 0 || isBusy
+    }
     // 拆块 + 工具分组：超长助手消息展开成多条有界 item（单条滚动轴、外观连续），
     // 连续的工具调用折成一个「N 次工具调用」分组；chatItems 的顺序即 LazyColumn item 顺序。
     // 提到这里（而不是 LazyColumn 分支内）是因为 isFarFromBottom 的「布局是否对应当前消息」判定

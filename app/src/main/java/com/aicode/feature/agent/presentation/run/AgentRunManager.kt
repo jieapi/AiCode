@@ -2631,6 +2631,7 @@ class AgentRunManager @Inject constructor(
                 status = stats.status,
                 errorMessage = stats.errorMessage,
                 stopReason = stats.stopReason,
+                tokensEstimated = stats.tokensEstimated,
                 createdAt = stats.createdAt
             ))
         }
@@ -2654,7 +2655,7 @@ class AgentRunManager @Inject constructor(
         }
 
         override suspend fun recordLlmCall(stats: com.aicode.feature.agent.domain.workflow.LlmCallStats) {
-            onCommittedEvent(AgentEvent.ContextUsage(stats.inputTokens, 0, false))
+            onCommittedEvent(AgentEvent.ContextUsage(stats.inputTokens, 0, stats.tokensEstimated))
         }
     }
 

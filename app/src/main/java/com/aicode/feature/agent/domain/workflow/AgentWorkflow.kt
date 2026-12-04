@@ -57,7 +57,9 @@ data class LlmCallStats(
     val reasoningWire: String? = null,
     val reasoningClampedFrom: String? = null,
     val ttfbMillis: Int? = null,
-    val retryCount: Int = 0
+    val retryCount: Int = 0,
+    /** 至少一项 token（输入或输出）来自本地估算而非上游实测。 */
+    val tokensEstimated: Boolean = false
 )
 
 interface TurnPersistence {

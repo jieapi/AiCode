@@ -40,6 +40,7 @@ import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -292,6 +293,102 @@ class StatefulAgentWorkflowTest {
         assertEquals(42, stats.ttfbMillis)
         assertEquals(4, stats.cacheCreationTokens)
         assertEquals(1, stats.retryCount)
+        assertFalse(stats.tokensEstimated)
+    }
+
+    @Test
+    fun successWithoutReportedUsageFallsBackToLocalEstimate() = runTest {
+        val recorded = mutableListOf<LlmCallStats>()
+        val persistence = object : TurnPersistence by TurnPersistence.Noop {
+            override suspend fun recordLlmCall(stats: LlmCallStats) {
+                recorded += stats
+            }
+        }
+        val turn = WorkflowTurnContext(
+            runId = "run",
+            sessionRef = SessionRef.Room("session"),
+            providerId = "provider",
+            model = "model",
+            workflowState = null,
+            permissionMode = com.aicode.feature.agent.domain.model.AgentMode.BUILD,
+            persistence = persistence
+        )
+        every { provider.completeStream(any(), any(), any(), any(), any(), any()) } returns flowOf(
+            AIStreamChunk.Final(AIResponse("hello"))
+        )
+
+        val events = collectEvents(context.copy(sessionId = "session", turn = turn))
+
+        val stats = recorded.single()
+        assertTrue(stats.inputTokens > 0)
+        assertTrue(stats.outputTokens > 0)
+        assertTrue(stats.tokensEstimated)
+        val message = events.filterIsInstance<AgentEvent.AssistantText>().single()
+        assertTrue(message.inputTokens > 0)
+        assertTrue(message.outputTokens > 0)
+        assertTrue(events.filterIsInstance<AgentEvent.ContextUsage>().last().inputTokens > 0)
+    }
+
+    @Test
+    fun failureWithoutOutputKeepsZeroTokensAndNoEstimate() = runTest {
+        val recorded = mutableListOf<LlmCallStats>()
+        val persistence = object : TurnPersistence by TurnPersistence.Noop {
+            override suspend fun recordLlmCall(stats: LlmCallStats) {
+                recorded += stats
+            }
+        }
+        val turn = WorkflowTurnContext(
+            runId = "run",
+            sessionRef = SessionRef.Room("session"),
+            providerId = "provider",
+            model = "model",
+            workflowState = null,
+            permissionMode = com.aicode.feature.agent.domain.model.AgentMode.BUILD,
+            persistence = persistence
+        )
+        every { provider.completeStream(any(), any(), any(), any(), any(), any()) } returns flow<AIStreamChunk> {
+            throw java.io.IOException("boom")
+        }
+
+        collectEvents(context.copy(sessionId = "session", turn = turn))
+
+        val stats = recorded.single()
+        assertEquals(0, stats.inputTokens)
+        assertEquals(0, stats.outputTokens)
+        assertFalse(stats.tokensEstimated)
+    }
+
+    @Test
+    fun partialOutputOnFailureFallsBackToLocalEstimate() = runTest {
+        val recorded = mutableListOf<LlmCallStats>()
+        val persistence = object : TurnPersistence by TurnPersistence.Noop {
+            override suspend fun recordLlmCall(stats: LlmCallStats) {
+                recorded += stats
+            }
+        }
+        val turn = WorkflowTurnContext(
+            runId = "run",
+            sessionRef = SessionRef.Room("session"),
+            providerId = "provider",
+            model = "model",
+            workflowState = null,
+            permissionMode = com.aicode.feature.agent.domain.model.AgentMode.BUILD,
+            persistence = persistence
+        )
+        every { provider.completeStream(any(), any(), any(), any(), any(), any()) } returns flow<AIStreamChunk> {
+            emit(AIStreamChunk.TextDelta("partial"))
+            throw java.io.IOException("boom")
+        }
+
+        val events = collectEvents(context.copy(sessionId = "session", turn = turn))
+
+        val stats = recorded.single()
+        assertTrue(stats.inputTokens > 0)
+        assertTrue(stats.outputTokens > 0)
+        assertTrue(stats.tokensEstimated)
+        val message = events.filterIsInstance<AgentEvent.AssistantText>().single()
+        assertTrue(message.inputTokens > 0)
+        assertTrue(message.outputTokens > 0)
     }
 
     @Test

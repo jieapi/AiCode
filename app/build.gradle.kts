@@ -409,7 +409,10 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // 迁移测试：MigrationTestHelper + Robolectric（在 JVM 上跑 Room 迁移，需真实 resources）
     testImplementation("androidx.room:room-testing:2.7.1")
-    testImplementation("org.robolectric:robolectric:4.15.1")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    // Robolectric 4.15.1 传递的 Conscrypt 2.5.2 不带 linux-aarch64 原生库；
+    // 2.6.0 起提供该架构，仅覆盖测试 classpath。
+    testImplementation("org.conscrypt:conscrypt-openjdk-uber:2.6.2")
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("androidx.test.ext:junit:1.1.5")
     // 协程测试：runTest 虚拟时间（替代 runBlocking）+ Dispatchers.setMain（ViewModel 测试基建）
