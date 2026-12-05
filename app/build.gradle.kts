@@ -270,6 +270,11 @@ android {
         unitTests.isReturnDefaultValues = true
         // Robolectric（迁移测试）需要真实 Android resources
         unitTests.isIncludeAndroidResources = true
+        // Robolectric 每个测试类都会把完整 android-all jar 进内存，默认堆（512m）在多测试类
+        // 连续跑时偶发 OutOfMemoryError：CI 上表现为 PluginWorkflowAttachmentRegistryTest
+        // 随机整类失败（同一个提交重跑可能又全绿）。提到 2g——单测跑在独立 JVM，
+        // 不占 Gradle daemon 那 7g，不影响编译内存预算。
+        unitTests.all { it.maxHeapSize = "2g" }
     }
 
     // 迁移测试（MigrationTestHelper）在 Robolectric 下从合并后的 assets 读 Room 导出的 schema，

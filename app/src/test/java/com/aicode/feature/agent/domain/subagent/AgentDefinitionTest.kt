@@ -215,7 +215,7 @@ class AgentDefinitionTest {
 
     @Test
     fun capability_denylistRemovesExec() {
-        val summary = def(disallowed = listOf("Bash", "terminal", "Shizuku")).capabilitySummary()
+        val summary = def(disallowed = listOf("Bash", "terminal", "Shizuku", "Root")).capabilitySummary()
 
         assertEquals("文件读取 是 · 文件修改 是 · 执行命令 否", summary)
     }
@@ -287,10 +287,15 @@ class AgentDefinitionTest {
         assertTrue(def().canModifyOrExecute())
         assertTrue(def(allowed = listOf("readFile", "editFile")).canModifyOrExecute())
         assertFalse(def(allowed = listOf("readFile", "search", "list")).canModifyOrExecute())
-        // browser 归入写维度（浏览器自动化在 PLAN 下同样被拦截），禁写时须一并禁用
+        // browser 归入写维度（浏览器自动化在 PLAN 下同样被拦截），Accessibility 同属界面写操作；
+        // 禁写时须连同全部命令类工具（Bash/terminal/Shizuku/Root）一并禁用
         assertFalse(
-            def(disallowed = listOf("Bash", "terminal", "Shizuku", "writeFile", "editFile", "generateImage", "browser"))
-                .canModifyOrExecute()
+            def(
+                disallowed = listOf(
+                    "Bash", "terminal", "Shizuku", "Root",
+                    "writeFile", "editFile", "generateImage", "browser", "Accessibility"
+                )
+            ).canModifyOrExecute()
         )
     }
 

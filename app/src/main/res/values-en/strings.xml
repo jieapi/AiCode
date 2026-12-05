@@ -28,6 +28,33 @@
     <string name="tool_command_rule_denied_detail">Permission rules prohibit this command. Matched rule: %1$s; offending segment: %2$s; suggestion: rewrite it in an allowed form, or ask the user to update the rule under Tool permissions and retry.</string>
     <string name="tool_command_unanalyzable_reason">The command contains constructs that cannot be statically analyzed (%1$s); it can only be allowed once and cannot be remembered.</string>
     <string name="tool_shizuku_confirmation_reason">Shizuku operates on Android as adb shell. Each call requires confirmation and cannot be saved as always allowed.</string>
+    <string name="tool_root_confirmation_reason">Root operates on Android as uid=0, with more privileges than adb shell. Each call requires confirmation and cannot be saved as always allowed.</string>
+    <string name="accessibility_service_label">AiCode UI Control</string>
+    <string name="accessibility_service_description">Lets AiCode\'s AI read the on-screen structure and perform taps, text input, swipes, and back actions on your behalf. Active only after you enable it, and can be turned off anytime in system accessibility settings.</string>
+    <string name="settings_root">Root access</string>
+    <string name="settings_root_status_not_rooted">Not rooted</string>
+    <string name="settings_root_status_pending">Pending</string>
+    <string name="settings_root_status_denied">Denied</string>
+    <string name="settings_root_status_ready">Ready</string>
+    <string name="settings_root_hint_not_rooted">Device is not rooted; tap to check again</string>
+    <string name="settings_root_hint_pending">su found; tap to request root access</string>
+    <string name="settings_root_hint_denied">su denied the request; tap to request again</string>
+    <string name="settings_root_hint_ready">AI can run uid=0 commands; tap to open the root manager app</string>
+    <string name="settings_root_hint_busy">Checking root status…</string>
+    <string name="settings_accessibility">UI control</string>
+    <string name="settings_accessibility_hint_on">AI can read and operate the screen; tap to open system settings</string>
+    <string name="settings_accessibility_hint_off">Off; use the switch on the right (root enables it automatically), or tap to open system settings</string>
+    <string name="settings_accessibility_hint_busy">Working…</string>
+    <string name="settings_accessibility_toast_already_enabled">Accessibility service is already running</string>
+    <string name="settings_accessibility_toast_enabled_by_root">Accessibility service enabled via root</string>
+    <string name="settings_accessibility_toast_bind_timeout">Written to system settings but the service did not start; please confirm manually in system settings</string>
+    <string name="settings_accessibility_toast_enable_manual">Opened system accessibility settings; please enable AiCode UI Control manually</string>
+    <string name="settings_accessibility_toast_disabled">Accessibility service disabled via root</string>
+    <string name="settings_accessibility_toast_disable_manual">Opened system accessibility settings; please disable AiCode UI Control manually</string>
+    <string name="settings_ai_screenshots">AI screenshot cache</string>
+    <string name="settings_ai_screenshots_hint">%1$d kept; tap to clear (keeps only the latest 30 / 7 days)</string>
+    <string name="settings_ai_screenshots_empty">No AI screenshots</string>
+    <string name="settings_ai_screenshots_cleared">Cleared %1$d AI screenshots</string>
     <string name="tool_vision_images_attached">Attached %1$d images for direct viewing and analysis.</string>
     <string name="tool_vision_focus">Focus: %1$s</string>
     <string name="tool_vision_empty_response">The vision model returned no analysis.</string>

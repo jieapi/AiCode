@@ -571,6 +571,82 @@ class ToolPermissionPolicyEngineTest {
         assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
     }
 
+    // ── Root 高危工具：与 Shizuku 同档，一律弹窗、不可记忆，AUTO 不豁免 ────────
+
+    private fun root(command: String) = mapOf("command" to JsonPrimitive(command))
+
+    @Test
+    fun root_buildMode_asksWithoutRememberable() = runTest {
+        val e = engine()
+        val r = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Root", root("id"), AgentMode.BUILD)
+        assertEquals(ToolPermissionPolicyEngine.Verdict.ASK, r.verdict)
+        assertTrue(r.rememberablePatterns.isEmpty())
+        assertNotNull(r.rememberDisabledReason)
+    }
+
+    @Test
+    fun root_safeCommandStillAsks() = runTest {
+        val e = engine()
+        // 内置安全白名单（ls）对 Root 同样不适用
+        val r = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Root", root("ls -la /data/data"), AgentMode.BUILD)
+        assertEquals(ToolPermissionPolicyEngine.Verdict.ASK, r.verdict)
+        assertTrue(r.rememberablePatterns.isEmpty())
+    }
+
+    @Test
+    fun root_rememberedAllowRuleIgnored() = runTest {
+        val e = engine(PermissionRule("Root", "id", PermissionDecision.ALLOW))
+        val r = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Root", root("id"), AgentMode.BUILD)
+        assertEquals(ToolPermissionPolicyEngine.Verdict.ASK, r.verdict)
+        assertTrue(r.rememberablePatterns.isEmpty())
+    }
+
+    @Test
+    fun root_autoMode_asks() = runTest {
+        val e = engine()
+        val r = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Root", root("id"), AgentMode.AUTO)
+        assertEquals(ToolPermissionPolicyEngine.Verdict.ASK, r.verdict)
+        assertTrue(r.rememberablePatterns.isEmpty())
+        assertNotNull(r.rememberDisabledReason)
+    }
+
+    @Test
+    fun root_autoMode_safetyDisabled_allows() = runTest {
+        val e = engine(safetyDisabled = true)
+        val r = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Root", root("id"), AgentMode.AUTO)
+        assertEquals(ToolPermissionPolicyEngine.Verdict.ALLOW, r.verdict)
+    }
+
+    @Test
+    fun root_planMode_denied() = runTest {
+        val e = engine()
+        val r = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Root", root("id"), AgentMode.PLAN)
+        assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
+    }
+
+    // ── Accessibility：读类动作 PLAN 放行，操作类动作 PLAN 拦截 ────────────
+
+    private fun a11y(action: String) = mapOf("action" to JsonPrimitive(action))
+
+    @Test
+    fun accessibility_planMode_readActionsAllowed() = runTest {
+        val e = engine()
+        listOf("status", "dump", "screenshot").forEach { action ->
+            val r = e.evaluate(tool(ToolCapability.USER_INTERACTION), "Accessibility", a11y(action), AgentMode.PLAN)
+            assertTrue("PLAN 下 $action 应放行", r.verdict != ToolPermissionPolicyEngine.Verdict.DENY)
+        }
+    }
+
+    @Test
+    fun accessibility_planMode_actionActionsDenied() = runTest {
+        val e = engine()
+        listOf("click", "long_click", "set_text", "swipe", "scroll", "global", "launch", "enable", "disable")
+            .forEach { action ->
+                val r = e.evaluate(tool(ToolCapability.USER_INTERACTION), "Accessibility", a11y(action), AgentMode.PLAN)
+                assertEquals("PLAN 下 $action 应被拦截", ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
+            }
+    }
+
     // ── 非 shell 工具 ───────────────────────────────────────────────
 
     @Test

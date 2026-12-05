@@ -95,6 +95,7 @@ import com.aicode.feature.settings.domain.model.AIProviderConfig
 import com.aicode.feature.settings.domain.model.ModelMetadata
 import com.aicode.feature.settings.presentation.SettingsViewModel
 import com.aicode.feature.settings.presentation.ShizukuViewModel
+import com.aicode.feature.settings.presentation.PrivilegedAccessViewModel
 import com.aicode.feature.settings.presentation.SkillImportState
 import com.aicode.feature.settings.presentation.SkillUiEntry
 import com.aicode.feature.agent.domain.skill.SkillImportError
@@ -1699,11 +1700,57 @@ fun SettingsScreen(
                     val shizukuViewModel: ShizukuViewModel =
                         androidx.hilt.navigation.compose.hiltViewModel()
                     val shizukuState by shizukuViewModel.state.collectAsStateWithLifecycle()
+                    val privilegedViewModel: PrivilegedAccessViewModel =
+                        androidx.hilt.navigation.compose.hiltViewModel()
+                    val rootState by privilegedViewModel.rootState.collectAsStateWithLifecycle()
+                    val accessibilityEnabled by privilegedViewModel.accessibilityEnabled.collectAsStateWithLifecycle()
+                    val privilegedBusy by privilegedViewModel.busy.collectAsStateWithLifecycle()
+                    val privilegedContext = LocalContext.current
+                    var screenshotCount by remember { mutableStateOf(privilegedViewModel.screenshotCount()) }
+                    // 开关无障碍的结果差异只在提示文案：写成功 / 没绑定 / 无 root 已跳设置页。
+                    LaunchedEffect(privilegedViewModel) {
+                        privilegedViewModel.outcome.collect { outcome ->
+                            Toast.makeText(
+                                privilegedContext,
+                                privilegedContext.getString(outcome.messageRes()),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
                     AppPermissionsSection(
                         shizukuState = shizukuState,
                         onRequestShizukuPermission = { shizukuViewModel.requestPermission() },
                         onOpenShizuku = { shizukuViewModel.openShizukuApp() },
-                        onRefreshShizuku = { shizukuViewModel.refresh() }
+                        onRefreshShizuku = { shizukuViewModel.refresh() },
+                        privilegedAccess = PrivilegedAccessUiState(
+                            rootState = rootState,
+                            hasSuBinary = privilegedViewModel.hasSuBinary(),
+                            rootBusy = privilegedBusy,
+                            accessibilityEnabled = accessibilityEnabled,
+                            accessibilityBusy = privilegedBusy,
+                            screenshotCount = screenshotCount,
+                            onRequestRoot = { privilegedViewModel.requestRoot() },
+                            onOpenRootManager = { privilegedViewModel.openRootManager() },
+                            onToggleAccessibility = { enabled ->
+                                if (enabled) privilegedViewModel.enableAccessibility()
+                                else privilegedViewModel.disableAccessibility()
+                            },
+                            onOpenAccessibilitySettings = { privilegedViewModel.openAccessibilitySettings() },
+                            onClearScreenshots = {
+                                val cleared = privilegedViewModel.clearScreenshots()
+                                screenshotCount = privilegedViewModel.screenshotCount()
+                                if (cleared > 0) {
+                                    Toast.makeText(
+                                        privilegedContext,
+                                        privilegedContext.getString(
+                                            R.string.settings_ai_screenshots_cleared,
+                                            cleared
+                                        ),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        )
                     )
                 }
                 SettingsSection.BackgroundRun -> BackgroundRunSection(
