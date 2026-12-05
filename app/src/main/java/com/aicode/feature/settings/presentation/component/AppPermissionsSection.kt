@@ -36,11 +36,15 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.aicode.R
 import com.aicode.core.theme.Spacing
+import com.aicode.feature.agent.domain.root.RootState
 import com.aicode.feature.agent.domain.shizuku.ShizukuState
+import com.aicode.feature.settings.presentation.AccessibilityToggleOutcome
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Activity
 import compose.icons.feathericons.Bell
+import compose.icons.feathericons.Cpu
 import compose.icons.feathericons.Download
+import compose.icons.feathericons.Eye
 import compose.icons.feathericons.Folder
 import compose.icons.feathericons.Monitor
 import compose.icons.feathericons.Power
@@ -56,6 +60,8 @@ import compose.icons.feathericons.Zap
  * - 访问存储空间：展示授权状态，未授权点击申请运行时权限；已被永久拒绝时同样引导去系统设置。
  * - 忽略电池优化 / 自启动管理：跳转系统设置。
  * - Shizuku：展示 adb shell 授权状态，未就绪时点击安装/启动/申请授权。
+ * - Root：展示 uid=0 可用状态，未就绪时点击探测/申请授权。
+ * - 无障碍控制：开关无障碍服务（有 root 直写系统设置，无 root 跳系统设置页）。
  * 页面恢复（含从系统设置页或 Shizuku 应用返回）时刷新各权限状态。
  */
 @Composable
@@ -63,7 +69,8 @@ internal fun AppPermissionsSection(
     shizukuState: ShizukuState,
     onRequestShizukuPermission: () -> Unit,
     onOpenShizuku: () -> Unit,
-    onRefreshShizuku: () -> Unit
+    onRefreshShizuku: () -> Unit,
+    privilegedAccess: PrivilegedAccessUiState
 ) {
     val context = LocalContext.current
 
@@ -201,6 +208,64 @@ internal fun AppPermissionsSection(
                         text = stringResource(shizukuState.statusRes()),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            )
+            SettingsDivider()
+            // Root：与 Shizuku 并列的宿主系统通道，区别是本项拿 uid=0。
+            SettingsRow(
+                icon = FeatherIcons.Cpu,
+                title = stringResource(R.string.settings_root),
+                subtitle = stringResource(
+                    when {
+                        privilegedAccess.rootBusy -> R.string.settings_root_hint_busy
+                        privilegedAccess.rootState == RootState.READY -> R.string.settings_root_hint_ready
+                        privilegedAccess.rootState == RootState.DENIED -> R.string.settings_root_hint_denied
+                        privilegedAccess.hasSuBinary -> R.string.settings_root_hint_pending
+                        else -> R.string.settings_root_hint_not_rooted
+                    }
+                ),
+                enabled = !privilegedAccess.rootBusy,
+                onClick = {
+                    if (privilegedAccess.rootState == RootState.READY) {
+                        privilegedAccess.onOpenRootManager()
+                    } else {
+                        privilegedAccess.onRequestRoot()
+                    }
+                },
+                trailing = {
+                    Text(
+                        text = stringResource(
+                            when {
+                                privilegedAccess.rootState == RootState.READY -> R.string.settings_root_status_ready
+                                privilegedAccess.rootState == RootState.DENIED -> R.string.settings_root_status_denied
+                                privilegedAccess.hasSuBinary -> R.string.settings_root_status_pending
+                                else -> R.string.settings_root_status_not_rooted
+                            }
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            )
+            SettingsDivider()
+            // 无障碍：右侧开关直接开关服务；点整行去系统设置页手动确认/关闭。
+            SettingsRow(
+                icon = FeatherIcons.Eye,
+                title = stringResource(R.string.settings_accessibility),
+                subtitle = stringResource(
+                    when {
+                        privilegedAccess.accessibilityBusy -> R.string.settings_accessibility_hint_busy
+                        privilegedAccess.accessibilityEnabled -> R.string.settings_accessibility_hint_on
+                        else -> R.string.settings_accessibility_hint_off
+                    }
+                ),
+                onClick = privilegedAccess.onOpenAccessibilitySettings,
+                trailing = {
+                    AppSwitch(
+                        checked = privilegedAccess.accessibilityEnabled,
+                        onCheckedChange = privilegedAccess.onToggleAccessibility,
+                        enabled = !privilegedAccess.accessibilityBusy
                     )
                 }
             )
@@ -362,6 +427,30 @@ internal fun BackgroundRunSection(
             onDismiss = { showNotificationDeniedDialog = false }
         )
     }
+}
+
+/** 「Root / 无障碍」两项的状态与回调，避免给 AppPermissionsSection 堆十几个参数。 */
+internal data class PrivilegedAccessUiState(
+    val rootState: RootState,
+    val hasSuBinary: Boolean,
+    val rootBusy: Boolean,
+    val accessibilityEnabled: Boolean,
+    val accessibilityBusy: Boolean,
+    val onRequestRoot: () -> Unit,
+    val onOpenRootManager: () -> Unit,
+    val onToggleAccessibility: (Boolean) -> Unit,
+    val onOpenAccessibilitySettings: () -> Unit
+)
+
+/** 无障碍开关结果对应的提示文案（Toast）。 */
+@StringRes
+internal fun AccessibilityToggleOutcome.messageRes(): Int = when (this) {
+    AccessibilityToggleOutcome.ALREADY_ENABLED -> R.string.settings_accessibility_toast_already_enabled
+    AccessibilityToggleOutcome.ENABLED_BY_ROOT -> R.string.settings_accessibility_toast_enabled_by_root
+    AccessibilityToggleOutcome.BIND_TIMEOUT -> R.string.settings_accessibility_toast_bind_timeout
+    AccessibilityToggleOutcome.ENABLE_NEEDS_USER_ACTION -> R.string.settings_accessibility_toast_enable_manual
+    AccessibilityToggleOutcome.DISABLED_BY_ROOT -> R.string.settings_accessibility_toast_disabled
+    AccessibilityToggleOutcome.DISABLE_NEEDS_USER_ACTION -> R.string.settings_accessibility_toast_disable_manual
 }
 
 /** Shizuku 状态对应的右侧状态文字。 */

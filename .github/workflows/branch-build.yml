@@ -1,0 +1,92 @@
+name: Branch Build
+
+# 功能分支的自助构建：push 到 feat/** / fix/** / refactor/** 即编译 universal debug 并上传 APK，
+# 用于真机验证，不产生 GitHub Release。
+# - 走与 ci.yml 相同的单 flavor 冒烟路径（三 flavor 全跑是 3 倍编译时间，冒烟不需要）
+# - 单元测试与构建同 job：编译失败/回归能在同一条日志里看到
+# - 产出的 debug APK 由 debug 签名（AGP 自动生成），可直接 adb install
+on:
+  push:
+    branches:
+      - 'feat/**'
+      - 'fix/**'
+      - 'refactor/**'
+  workflow_dispatch:
+
+concurrency:
+  group: branch-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # versionCode 由 build.gradle.kts 的 gitCommitCount() 在配置阶段取
+          # git rev-list --count HEAD，浅克隆会得到 1，必须拉完整历史。
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      # 迁移对账：编号连续、SCHEMA_VERSION 一致、已发布迁移未被篡改。本分支未动数据库，
+      # 留着是为了分支被后续 rebase/合流带上迁移改动时同样受门禁保护。
+      - name: Check migration versions
+        run: python3 scripts/check_migrations.py
+
+      # 单 flavor 冒烟编译：编译错误在这一步暴露。
+      - name: Build universal debug
+        run: ./gradlew :app:assembleUniversalDebug --stacktrace
+
+      - name: Collect APK info
+        id: apk
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/universal/debug -name '*.apk' | head -1)
+          if [ -z "$APK" ]; then
+            echo "未找到 APK 产物" >&2
+            exit 1
+          fi
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+          echo "size=$(du -h "$APK" | cut -f1)" >> "$GITHUB_OUTPUT"
+          echo "### 产物" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 文件：\`$APK\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 大小：$(du -h "$APK" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 提交：\`${GITHUB_SHA:0:7}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # 先传产物再跑单测：单测环境问题（Robolectric / 堆内存）不该拦住真机验证用的 APK。
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aicode-universalDebug-${{ github.sha }}
+          path: app/build/outputs/apk/universal/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Run unit tests
+        run: ./gradlew :app:testUniversalDebugUnitTest --stacktrace
+
+      # 编译失败时把 Gradle 报告与测试报告一起带上，省掉一轮「看不到日志瞎猜」。
+      - name: Upload build reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports-${{ github.sha }}
+          path: |
+            app/build/reports/**
+            app/build/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7

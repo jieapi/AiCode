@@ -28,6 +28,29 @@
     <string name="tool_command_rule_denied_detail">权限规则禁止执行此命令。命中规则：%1$s；触发片段：%2$s；建议：改用允许的写法，或请用户在「工具授权」中调整规则后重试。</string>
     <string name="tool_command_unanalyzable_reason">命令含 %1$s 等无法静态判定的构造，只能单次放行，无法保存为始终允许</string>
     <string name="tool_shizuku_confirmation_reason">Shizuku 会以 adb shell 身份操作 Android 系统，需要逐次确认，无法保存为始终允许。</string>
+    <string name="tool_root_confirmation_reason">Root 会以 uid=0 操作 Android 系统，权限高于 adb shell，需要逐次确认，无法保存为始终允许。</string>
+    <string name="accessibility_service_label">AiCode 界面控制</string>
+    <string name="accessibility_service_description">允许 AiCode 的 AI 读取当前屏幕的界面结构，并代为执行点击、输入、滑动、返回等操作。仅在你授权后生效，可随时在系统无障碍设置中关闭。</string>
+    <string name="settings_root">Root 权限</string>
+    <string name="settings_root_status_not_rooted">未 root</string>
+    <string name="settings_root_status_pending">待授权</string>
+    <string name="settings_root_status_denied">未授权</string>
+    <string name="settings_root_status_ready">已就绪</string>
+    <string name="settings_root_hint_not_rooted">设备未 root，点击重新检测</string>
+    <string name="settings_root_hint_pending">检测到 su，点击申请 root 授权</string>
+    <string name="settings_root_hint_denied">su 已拒绝授权，点击重新申请</string>
+    <string name="settings_root_hint_ready">AI 可执行 uid=0 命令，点击打开 root 管理应用</string>
+    <string name="settings_root_hint_busy">正在检测 root 状态…</string>
+    <string name="settings_accessibility">无障碍控制</string>
+    <string name="settings_accessibility_hint_on">AI 可读取并操作屏幕，点击查看系统设置</string>
+    <string name="settings_accessibility_hint_off">未开启；打开右侧开关（有 root 自动开启），或点击去系统设置</string>
+    <string name="settings_accessibility_hint_busy">正在处理…</string>
+    <string name="settings_accessibility_toast_already_enabled">无障碍服务已在运行</string>
+    <string name="settings_accessibility_toast_enabled_by_root">已通过 root 开启无障碍服务</string>
+    <string name="settings_accessibility_toast_bind_timeout">已写入系统设置，但服务未生效；请到系统设置手动确认</string>
+    <string name="settings_accessibility_toast_enable_manual">已打开系统无障碍设置，请手动开启「AiCode 界面控制」</string>
+    <string name="settings_accessibility_toast_disabled">已通过 root 关闭无障碍服务</string>
+    <string name="settings_accessibility_toast_disable_manual">已打开系统无障碍设置，请手动关闭「AiCode 界面控制」</string>
     <string name="tool_vision_images_attached">已附加 %1$d 张图片，可直接查看和分析。</string>
     <string name="tool_vision_focus">关注点：%1$s</string>
     <string name="tool_vision_empty_response">识图模型未返回分析内容。</string>

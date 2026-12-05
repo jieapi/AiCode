@@ -83,6 +83,23 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- 无障碍服务：让 AI 读取并操作整个手机界面（dump 节点树 / 点击 / 输入 / 滑动 / 截图）。
+             由用户在「设置 → 无障碍」中开启；有 root 时也可由 Root 工具写入 secure settings 直接开启。
+             android:permission 绑定系统签名权限，保证只有系统能绑定本服务，普通应用无法直接连接。 -->
+        <service
+            android:name=".feature.accessibility.AiAccessibilityService"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
         <!-- Shizuku：用于以 adb shell 身份执行命令（UserService）。
              permission 声明为 INTERACT_ACROSS_USERS_FULL 是官方要求，防止普通应用访问该 provider。 -->
         <provider

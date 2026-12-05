@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  无障碍服务配置。
+
+  - canRetrieveWindowContent：读节点树的前提，关掉 dump/click 全部失效。
+  - canPerformGestures：手势点击/滑动（坐标级操作）的前提。
+  - flagReportViewIds：节点带 viewIdResourceName，AI 才能用资源 id 精确定位而不只靠文本。
+  - flagRetrieveInteractiveWindows：能拿到输入法、悬浮窗、系统弹窗等非活动窗口。
+  - flagIncludeNotImportantViews：Compose / RN 等自绘界面的控件常被标为 not important，
+    不带上就是一大片空白节点，AI 找不到可点区域。
+  - 事件类型收窄到窗口变化/内容变化/焦点变化：本服务不消费事件流（AI 主动拉取窗口树），
+    少订阅一种就少一次无意义的唤醒。
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewFocused"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews|flagRetrieveInteractiveWindows"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/accessibility_service_description"
+    android:notificationTimeout="100" />
