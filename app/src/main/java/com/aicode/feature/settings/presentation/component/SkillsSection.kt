@@ -182,8 +182,8 @@ internal fun SkillsSection(
                         items = projectSkills,
                         key = { _, entry -> "project:${entry.name}" },
                         contentType = { _, _ -> "skill-row" }
-                    ) { index, entry ->
-                        LazyGroupItem(index = index, lastIndex = projectSkills.lastIndex) {
+                    ) { _, entry ->
+                        LazyGroupItem {
                             SkillRow(
                                 entry = entry,
                                 onDelete = { onDelete(entry) },
@@ -214,8 +214,8 @@ internal fun SkillsSection(
                         items = globalSkills,
                         key = { _, entry -> "global:${entry.name}" },
                         contentType = { _, _ -> "skill-row" }
-                    ) { index, entry ->
-                        LazyGroupItem(index = index, lastIndex = globalSkills.lastIndex) {
+                    ) { _, entry ->
+                        LazyGroupItem {
                             SkillRow(
                                 entry = entry,
                                 onDelete = { onDelete(entry) },
@@ -242,8 +242,8 @@ internal fun SkillsSection(
                         items = pluginSkills,
                         key = { _, entry -> "plugin:${entry.name}" },
                         contentType = { _, _ -> "skill-row" }
-                    ) { index, entry ->
-                        LazyGroupItem(index = index, lastIndex = pluginSkills.lastIndex) {
+                    ) { _, entry ->
+                        LazyGroupItem {
                             SkillRow(
                                 entry = entry,
                                 onDelete = {},

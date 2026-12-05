@@ -253,8 +253,8 @@ internal fun PluginStoreSection(
                             items = filteredItems,
                             key = { _, item -> "${item.source.id}:${item.plugin.id}" },
                             contentType = { _, _ -> "store-row" }
-                        ) { index, item ->
-                            LazyGroupItem(index = index, lastIndex = filteredItems.lastIndex) {
+                        ) { _, item ->
+                            LazyGroupItem {
                                 StorePluginRow(
                                     item = item,
                                     languageTag = languageTag,

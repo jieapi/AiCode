@@ -349,8 +349,8 @@ private fun InstalledPluginsPage(
                     items = filteredPlugins,
                     key = { _, plugin -> plugin.id },
                     contentType = { _, _ -> "plugin-row" }
-                ) { index, plugin ->
-                    LazyGroupItem(index = index, lastIndex = filteredPlugins.lastIndex) {
+                ) { _, plugin ->
+                    LazyGroupItem {
                         PluginRow(
                             plugin = plugin,
                             languageTag = languageTag,
