@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import com.aicode.core.util.FileLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.shizuku.server.IShizukuService
 import rikka.shizuku.Shizuku
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -77,6 +79,9 @@ class ShizukuManager @Inject constructor(
         /** 绑定 UserService 的等待上限（毫秒）。Shizuku 启动服务自身超时为 30 秒。 */
         const val BIND_TIMEOUT_MS = 30_000L
 
+        /** 兜底通道读取输出的线程等待上限（毫秒）。 */
+        const val READER_JOIN_TIMEOUT_MS = 2_000L
+
         /** 命令超时上限（毫秒），与 [com.aicode.feature.agent.domain.container.CommandEngine.MAX_TIMEOUT_MS] 对齐。 */
         const val MAX_TIMEOUT_MS = 1_800_000L
 
@@ -94,10 +99,18 @@ class ShizukuManager @Inject constructor(
     @Volatile
     private var pendingBind: CompletableDeferred<IShizukuShellService>? = null
 
-    private val binderReceivedListener = Shizuku.OnBinderReceivedListener { refreshState() }
+    /** UserService 在本机不可用（服务端拉起进程失败）时记住，后续直接走兜底通道。 */
+    @Volatile
+    private var userServiceUnavailable = false
+
+    private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
+        userServiceUnavailable = false
+        refreshState()
+    }
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
         shellService = null
+        userServiceUnavailable = false
         pendingBind?.completeExceptionally(IllegalStateException("Shizuku 服务已断开"))
         pendingBind = null
         refreshState()
@@ -224,10 +237,13 @@ class ShizukuManager @Inject constructor(
         }.onFailure { FileLogger.w(TAG, "打开 Shizuku 失败: ${it.message}") }
     }
 
-    /** 执行 shell 命令。未就绪或绑定失败时抛异常，由调用方转成工具错误。 */
+    /** 执行 shell 命令。未就绪时抛异常，由调用方转成工具错误。 */
     suspend fun runCommand(command: String, timeoutMs: Long): ShizukuCommandResult {
-        val service = ensureBound()
         val timeout = timeoutMs.coerceIn(1_000L, MAX_TIMEOUT_MS).toInt()
+        val service = if (userServiceUnavailable) null else bindForCommand()
+        if (service == null) {
+            return withContext(Dispatchers.IO) { runViaRemoteProcess(command, timeout) }
+        }
         return withContext(Dispatchers.IO) {
             val bundle = service.exec(command, timeout)
             ShizukuCommandResult(
@@ -249,6 +265,23 @@ class ShizukuManager @Inject constructor(
         return bundle.getString(ShizukuShellService.KEY_OUTPUT).orEmpty()
     }
 
+    /**
+     * 准备 UserService。绑定失败但服务端仍可达时返回 null，改由 [runViaRemoteProcess] 兜底；
+     * 服务端本身不可用（未就绪）时仍然抛错。
+     */
+    private suspend fun bindForCommand(): IShizukuShellService? = try {
+        ensureBound()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (computeState() != ShizukuState.READY) throw e
+        // 部分 ROM 上 Shizuku 服务端实例化 UserService 进程会失败（framework 在 makeApplication 阶段抛异常），
+        // 这条通道永久不可用；退回服务端保留的 newProcess，避免整个工具失效。
+        userServiceUnavailable = true
+        FileLogger.w(TAG, "UserService 不可用，改用服务端 newProcess：${e.message}")
+        null
+    }
+
     /** 幂等绑定 UserService，返回可用的 AIDL 代理。 */
     private suspend fun ensureBound(): IShizukuShellService {
         shellService?.let { return it }
@@ -257,13 +290,78 @@ class ShizukuManager @Inject constructor(
             if (computeState() != ShizukuState.READY) {
                 throw IllegalStateException("Shizuku 未就绪（${_state.value}）")
             }
-            val deferred = CompletableDeferred<IShizukuShellService>()
-            pendingBind = deferred
+            bindOnce()?.let { return@withLock it }
+            // 服务端为启动失败的 UserService 保留记录到自身超时，重绑只会挂回死记录；
+            // 先移除记录，下次（如 Shizuku 重启后）才可能重新拉起。
+            runCatching { Shizuku.unbindUserService(userServiceArgs, serviceConnection, true) }
+                .onFailure { FileLogger.w(TAG, "移除 Shizuku UserService 记录失败: ${it.message}") }
+            throw IllegalStateException(
+                "绑定 Shizuku 服务超时（UserService 进程未能启动，Shizuku ${shizukuVersion()}）"
+            )
+        }
+    }
+
+    /** 发起一次绑定并等待回调，超时或断开返回 null。 */
+    private suspend fun bindOnce(): IShizukuShellService? {
+        val deferred = CompletableDeferred<IShizukuShellService>()
+        pendingBind = deferred
+        return try {
             withContext(Dispatchers.Main) {
                 Shizuku.bindUserService(userServiceArgs, serviceConnection)
             }
             withTimeoutOrNull(BIND_TIMEOUT_MS) { deferred.await() }
-                ?: throw IllegalStateException("绑定 Shizuku 服务超时")
+        } finally {
+            if (pendingBind === deferred) pendingBind = null
         }
+    }
+
+    /** 诊断用：等不到回调时把 Shizuku 服务端版本一并报出。 */
+    private fun shizukuVersion(): String =
+        runCatching { Shizuku.getVersion().toString() }.getOrDefault("版本未知")
+
+    /**
+     * 兜底通道：直接调用服务端保留的 newProcess（Shizuku 13 起客户端 API 已弃用，服务端仍实现）。
+     * 不经过 UserService 进程，因此在服务端拉起用户服务失败的 ROM 上仍可用。
+     */
+    private fun runViaRemoteProcess(command: String, timeoutMs: Int): ShizukuCommandResult {
+        val binder = Shizuku.getBinder()
+            ?: throw IllegalStateException("Shizuku binder 不可用")
+        val process = IShizukuService.Stub.asInterface(binder)
+            .newProcess(arrayOf("sh", "-c", command), null, null)
+            ?: throw IllegalStateException("Shizuku newProcess 未返回进程")
+        val stdout = StringBuilder()
+        val stderr = StringBuilder()
+
+        fun drain(descriptor: ParcelFileDescriptor?, sink: StringBuilder) = Thread {
+            runCatching {
+                descriptor ?: return@runCatching
+                ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { reader ->
+                    val buffer = CharArray(8 * 1024)
+                    while (true) {
+                        val read = reader.read(buffer)
+                        if (read < 0) break
+                        synchronized(sink) { sink.append(buffer, 0, read) }
+                    }
+                }
+            }
+        }.apply { isDaemon = true }
+
+        val outReader = drain(process.inputStream, stdout).apply { start() }
+        val errReader = drain(process.errorStream, stderr).apply { start() }
+        val finished = runCatching { process.waitForTimeout(timeoutMs.toLong(), "timeout") }
+            .getOrDefault(false)
+        if (!finished) runCatching { process.destroy() }
+        outReader.join(READER_JOIN_TIMEOUT_MS)
+        errReader.join(READER_JOIN_TIMEOUT_MS)
+        val exitCode = if (finished) {
+            runCatching { process.exitValue() }.getOrDefault(ShizukuShellService.EXIT_FAILURE)
+        } else {
+            ShizukuShellService.EXIT_TIMEOUT
+        }
+        val output = buildString {
+            append(synchronized(stdout) { stdout.toString() })
+            append(synchronized(stderr) { stderr.toString() })
+        }
+        return ShizukuCommandResult(output, exitCode)
     }
 }

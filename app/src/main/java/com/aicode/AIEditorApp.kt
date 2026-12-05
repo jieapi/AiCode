@@ -124,7 +124,11 @@ class AIEditorApp : Application(), Configuration.Provider {
         /** 兼容获取当前进程名。 */
         fun getProcessNameCompat(context: android.content.Context): String {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                return Application.getProcessName()
+                // Shizuku 的 shell 进程里 ActivityThread 不是常规初始化，这里可能为 null 或抛异常。
+                runCatching { Application.getProcessName() }
+                    .getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { return it }
             }
             return runCatching {
                 val cmdline = java.io.File("/proc/self/cmdline")
@@ -143,6 +147,18 @@ class AIEditorApp : Application(), Configuration.Provider {
         /** 判断当前进程是否为专门渲染崩溃错误页的子进程。 */
         fun isCrashProcess(context: android.content.Context): Boolean =
             getProcessNameCompat(context).endsWith(":crash")
+
+        /** Shizuku UserService 进程名后缀，与 ShizukuManager 的 processNameSuffix 一致。 */
+        private const val SHIZUKU_USER_SERVICE_SUFFIX = ":shizuku_shell"
+
+        /** 判断当前进程是否为 Shizuku 拉起 UserService 的 shell 进程。 */
+        fun isShizukuUserServiceProcess(context: Context): Boolean {
+            if (getProcessNameCompat(context).endsWith(SHIZUKU_USER_SERVICE_SUFFIX)) return true
+            // 该进程由 app_process 启动，进程名可能只体现在 cmdline 里。
+            return runCatching { File("/proc/self/cmdline").readText() }
+                .getOrDefault("")
+                .contains(SHIZUKU_USER_SERVICE_SUFFIX)
+        }
 
         /** 采集当前进程堆与 PSS 内存摘要，供崩溃上报及生命周期销毁排查复用。 */
         fun collectMemorySummary(context: Context): String = runCatching {
@@ -163,6 +179,12 @@ class AIEditorApp : Application(), Configuration.Provider {
     }
 
     override fun attachBaseContext(base: android.content.Context) {
+        if (isShizukuUserServiceProcess(base)) {
+            // Shizuku 的 UserService 进程（shell 侧 app_process）没有主 Looper，也写不了应用私有目录，
+            // 这里任何一步初始化抛异常都会让进程直接退出，客户端只表现为「绑定 Shizuku 服务超时」。
+            super.attachBaseContext(base)
+            return
+        }
         // 最早入口：在任何 Hilt 注入/业务初始化之前就绪日志与崩溃落盘。
         // 启动早期（如 Hilt 注入链实例化 @Singleton 工具）的崩溃若发生在 FileLogger 初始化之前
         // 会不留任何痕迹，故把日志与全局崩溃处理器提到 attachBaseContext 最前。
@@ -337,6 +359,12 @@ class AIEditorApp : Application(), Configuration.Provider {
             // 崩溃错误页运行在独立 :crash 进程中。
             // 坚决不执行 super.onCreate()（避免触发 Hilt 的 @Inject 字段注入与隐式业务类加载），
             // 也坚决不启动主进程业务协程、数据库访问或常驻服务，使错误页拥有纯净轻量的渲染环境。
+            return
+        }
+        if (isShizukuUserServiceProcess(this)) {
+            // Shizuku 在 shell（uid 2000）进程里实例化本 Application 后才拉起 UserService。
+            // 该进程没有主 Looper、也访问不到应用私有目录，跑完整初始化会直接把 UserService 弄挂，
+            // 客户端只表现为「绑定 Shizuku 服务超时」。UserService 自身只用 ProcessBuilder，不需要这些初始化。
             return
         }
         super.onCreate()
