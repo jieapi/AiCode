@@ -99,6 +99,8 @@ class AiAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // 服务重新绑定（用户重新开启）时重置能力探测：系统可能在本次会话里又给回了权限。
+        screenshotCapabilityMissing = false
         AccessibilityBridge.attach(this)
     }
 
@@ -423,8 +425,17 @@ class AiAccessibilityService : AccessibilityService() {
      * [maxWidth] 用于缩小体积（模型看图不必原分辨率），[quality] 是 JPEG 质量。
      * Android 11 以下系统不给无障碍服务截屏权限，返回 null。
      */
+    /**
+     * 系统拒绝截屏能力（未声明 canTakeScreenshot / 系统策略禁用）。
+     *
+     * 记住后不再每张图都去撞一次 SecurityException——那会每次写一大段栈，既刷日志也拖慢回退。
+     */
+    @Volatile
+    private var screenshotCapabilityMissing = false
+
     suspend fun captureScreenshot(maxWidth: Int = 1080, quality: Int = 80): ScreenshotCapture? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        if (screenshotCapabilityMissing) return null
         val bitmap = takeScreenBitmap() ?: return null
         val scaled = scaleDown(bitmap, maxWidth)
         if (scaled !== bitmap) bitmap.recycle()
@@ -478,6 +489,11 @@ class AiAccessibilityService : AccessibilityService() {
                     }
                 }
             )
+        } catch (e: SecurityException) {
+            // 能力被系统拒绝（信息量就这一句，不打栈），后续直接走 root / Shizuku 回退。
+            screenshotCapabilityMissing = true
+            FileLogger.w(TAG, "系统拒绝无障碍截屏能力：${e.message}，后续改用 root / Shizuku")
+            if (cont.isActive) cont.resume(null)
         } catch (e: Exception) {
             FileLogger.e(TAG, "调用截屏接口失败", e)
             if (cont.isActive) cont.resume(null)
