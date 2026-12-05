@@ -56,6 +56,7 @@ object PluginManifestParser {
     private val UI_ENTRY_KEYS = setOf("id", "slot", "title", "page", "handler", "confirm", "icon", "when")
     private val UI_ENTRY_WHEN_KEYS = setOf("extensions", "filenames")
     private val LANGUAGE_KEYS = setOf("id", "name", "scopeName", "grammar", "extensions", "filenames")
+    private val COMPLETION_KEYS = setOf("id", "file", "extensions", "filenames")
     private val WORKSPACE_TOOL_KEYS = setOf("id", "title", "description", "icon", "category", "pageFile")
     private val PROVIDER_KEYS = setOf("id", "name", "description", "format", "baseUrl")
     private val EXECUTION_BACKEND_KEYS = setOf("id", "title", "description", "capabilities", "handlers")
@@ -101,6 +102,7 @@ object PluginManifestParser {
     private const val MAX_IDS_PER_TYPE = 64
     private const val MAX_THEMES = 8
     private const val MAX_LANGUAGES = 16
+    private const val MAX_COMPLETIONS = 16
     private const val MAX_LANGUAGE_EXTENSIONS = 16
     private const val MAX_LANGUAGE_FILENAMES = 16
     private const val MAX_EXECUTION_BACKENDS = 32
@@ -185,6 +187,7 @@ object PluginManifestParser {
                     skills = requireNotNull(contributes).skills,
                     agents = contributes.agents,
                     languages = contributes.languages,
+                    completions = contributes.completions,
                     workspaceTools = contributes.workspaceTools,
                     uiEntries = contributes.uiEntries,
                     runtime = runtime,
@@ -430,6 +433,7 @@ object PluginManifestParser {
             val skills: List<PluginContributionRef>,
             val agents: List<PluginContributionRef>,
             val languages: List<PluginLanguageRef>,
+            val completions: List<PluginCompletionRef>,
             val workspaceTools: List<PluginWorkspaceToolRef>,
             val uiEntries: List<PluginUiEntryRef>,
             val tools: List<PluginToolRef>,
@@ -463,7 +467,7 @@ object PluginManifestParser {
                 if (!ok) return null
             }
             contributes.keys.filter {
-                it != "themes" && it != "skills" && it != "agents" && it != "languages" && it != "workspaceTools" && it != "uiEntries" &&
+                it != "themes" && it != "skills" && it != "agents" && it != "languages" && it != "completions" && it != "workspaceTools" && it != "uiEntries" &&
                     it != "tools" && it != "hooks" && it != "mcp" && it != "providers" &&
                     it != "executionBackends" && it != "workflows" && it != "sessions" &&
                     it != "shizuku" && it != "overlay" &&
@@ -475,6 +479,8 @@ object PluginManifestParser {
             val skills = readContributionList(contributes["skills"], "contributes.skills") ?: run { ok = false; emptyList() }
             val agents = readContributionList(contributes["agents"], "contributes.agents") ?: run { ok = false; emptyList() }
             val languages = readLanguages(contributes["languages"], "contributes.languages")
+                ?: run { ok = false; emptyList() }
+            val completions = readCompletions(contributes["completions"], "contributes.completions")
                 ?: run { ok = false; emptyList() }
             val workspaceTools = readWorkspaceTools(contributes["workspaceTools"], "contributes.workspaceTools") ?: run { ok = false; emptyList() }
             val uiEntries = readUiEntries(contributes["uiEntries"], "contributes.uiEntries")
@@ -529,7 +535,7 @@ object PluginManifestParser {
             val configPage = readConfigPage(contributes["configPage"], "contributes.configPage")
             val themes = readContributionList(contributes["themes"], "contributes.themes", ".json", 1..MAX_THEMES)
                 ?: run { ok = false; emptyList() }
-            if (ok && themes.isEmpty() && skills.isEmpty() && agents.isEmpty() && languages.isEmpty() && workspaceTools.isEmpty() && uiEntries.isEmpty() &&
+            if (ok && themes.isEmpty() && skills.isEmpty() && agents.isEmpty() && languages.isEmpty() && completions.isEmpty() && workspaceTools.isEmpty() && uiEntries.isEmpty() &&
                 tools.isEmpty() && hooks.isEmpty() && mcp.isEmpty() && providers.isEmpty() &&
                 executionBackends.isEmpty() && workflows.isEmpty() && sessions.isEmpty() &&
                 shizuku == null && overlay == null &&
@@ -539,7 +545,7 @@ object PluginManifestParser {
                 ok = false
             }
             return if (ok) Contributes(
-                skills, agents, languages, workspaceTools, uiEntries, tools, hooks, mcp, providers,
+                skills, agents, languages, completions, workspaceTools, uiEntries, tools, hooks, mcp, providers,
                 executionBackends, workflows, sessions, shizuku, overlay, backup, modelAccess, themes, configPage
             ) else null
         }
@@ -609,6 +615,60 @@ object PluginManifestParser {
                         ok = false
                     } else {
                         result += PluginLanguageRef(id, name, scopeName, grammar, extensions, filenames)
+                    }
+                }
+            }
+            return if (ok) result else null
+        }
+
+        /**
+         * `contributes.completions`：每项指定一份包内 JSON 词表，并按扩展名 / 文件名匹配文件。
+         * 词表不绑定 grammar，插件也可以给内置语言补充候选。
+         */
+        private fun readCompletions(raw: JsonElement?, path: String): List<PluginCompletionRef>? {
+            if (raw == null) return emptyList()
+            val array = raw as? JsonArray ?: return null.also { invalid(path) }
+            if (array.size > MAX_COMPLETIONS) return null.also { invalid(path) }
+            val result = mutableListOf<PluginCompletionRef>()
+            var ok = true
+            array.forEachIndexed { index, element ->
+                val itemPath = "$path[$index]"
+                val item = element as? JsonObject
+                if (item == null) {
+                    invalid(itemPath)
+                    ok = false
+                    return@forEachIndexed
+                }
+                item.keys.filter { it !in COMPLETION_KEYS }.forEach {
+                    err(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
+                    ok = false
+                }
+                val id = item["id"]?.stringOrNull()?.takeIf { LOCAL_ID.matches(it) }
+                val file = item["file"]?.stringOrNull()?.trim()?.takeIf {
+                    isSafeRelativePath(it) && it.endsWith(".json", ignoreCase = true)
+                }
+                val extensions = readLanguageList(
+                    item["extensions"], "$itemPath.extensions", FILE_EXTENSION, MAX_LANGUAGE_EXTENSIONS,
+                    lowercase = true
+                )
+                val filenames = readLanguageList(
+                    item["filenames"], "$itemPath.filenames", FILE_NAME, MAX_LANGUAGE_FILENAMES,
+                    lowercase = false
+                )
+                if (id == null) { invalid("$itemPath.id"); ok = false }
+                if (file == null) { invalid("$itemPath.file"); ok = false }
+                if (extensions == null) ok = false
+                if (filenames == null) ok = false
+                if (extensions != null && filenames != null && extensions.isEmpty() && filenames.isEmpty()) {
+                    invalid(itemPath)
+                    ok = false
+                }
+                if (id != null && file != null && extensions != null && filenames != null) {
+                    if (result.any { it.id == id }) {
+                        err(PluginErrorCode.DUPLICATE_ID, "$path.$id")
+                        ok = false
+                    } else {
+                        result += PluginCompletionRef(id, file, extensions, filenames)
                     }
                 }
             }

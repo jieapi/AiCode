@@ -9,6 +9,8 @@ import com.aicode.feature.agent.domain.container.ExecutionBackend
 import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
 import com.aicode.feature.editor.data.EditorSettings
 import com.aicode.feature.editor.data.EditorSettingsRepository
+import com.aicode.feature.editor.domain.EditorCompletions
+import com.aicode.feature.editor.domain.PluginCompletionRegistry
 import com.aicode.feature.editor.domain.PluginLanguageRegistry
 import com.aicode.feature.editor.domain.TextMateSetup
 import com.aicode.feature.agent.domain.tool.FileVersionRegistry
@@ -34,7 +36,11 @@ import javax.inject.Inject
 /** 编辑器页状态。 */
 sealed interface EditorUiState {
     data object Loading : EditorUiState
-    data class Success(val content: String, val scopeName: String?) : EditorUiState
+    data class Success(
+        val content: String,
+        val scopeName: String?,
+        val completionWords: List<String> = emptyList()
+    ) : EditorUiState
     data class TooLarge(val sizeBytes: Long) : EditorUiState
     data object Binary : EditorUiState
     data class Error(val detail: String?) : EditorUiState
@@ -63,6 +69,7 @@ class CodeEditorViewModel @Inject constructor(
     private val editorSettings: EditorSettingsRepository,
     private val versions: FileVersionRegistry,
     private val pluginLanguages: PluginLanguageRegistry,
+    private val pluginCompletions: PluginCompletionRegistry,
     private val workspaces: WorkspaceRepository,
     private val backends: ExecutionBackendRegistry
 ) : ViewModel() {
@@ -129,11 +136,17 @@ class CodeEditorViewModel @Inject constructor(
                     // 预热 grammar：某种语法首次构造要编译大量正则，不在这里做就会压到主线程并拖后首次上色。
                     // 不将对象传给 UI：Language 绑编辑器生命周期，editor.release() 会连带销毁它，
                     // 跨重建复用已销毁实例会出问题——此处仅为把编译结果缓进 registry。
-                    runCatching { TextMateLanguage.create(scope, false).destroy() }
+                    runCatching { TextMateLanguage.create(scope, true).destroy() }
                 }
+                val completionWords = if (scope != null) {
+                    runCatching {
+                        (EditorCompletions.wordsFor(scope) + pluginCompletions.wordsFor(path)).distinct()
+                    }.getOrDefault(emptyList())
+                } else emptyList()
                 EditorUiState.Success(
                     content = bytes.toString(Charsets.UTF_8),
-                    scopeName = scope
+                    scopeName = scope,
+                    completionWords = completionWords
                 ).also {
                     // 记下磁盘指纹：保存前据此判断「编辑器打开后文件是否被 AI/其他会话改过」。
                     target.fingerprint = runCatching { fileAccess.fingerprint(path) }.getOrNull()

@@ -54,6 +54,7 @@ import com.aicode.core.theme.ThemeIconRole
 import com.aicode.core.theme.ThemePackSlot
 import com.aicode.core.theme.isDynamicColorSupported
 import com.aicode.core.theme.semanticColors
+import com.aicode.core.theme.themePackColor
 import com.aicode.core.ui.ContentWidth
 import com.aicode.feature.plugin.domain.PluginTheme
 import com.aicode.feature.settings.data.repository.AppearanceConfiguration
@@ -80,6 +81,7 @@ internal fun ThemePackSettingsSection(
     onUseDynamicColor: () -> Unit,
     onUseBuiltInIcons: () -> Unit,
     onSelectTerminalPreset: (String) -> Unit,
+    onUseBuiltInEditorTheme: () -> Unit,
     onSelectBackground: (Boolean) -> Unit
 ) {
     val availableThemes = if (loaded) themes else emptyList()
@@ -157,6 +159,11 @@ internal fun ThemePackSettingsSection(
                                 ) { onSelectTerminalPreset(option.id) }
                             }
                         }
+                        ThemePackSlot.EDITOR -> listOf(ThemePackOption(
+                            title = stringResource(R.string.appearance_pack_editor_builtin),
+                            selected = pack == null,
+                            onSelect = onUseBuiltInEditorTheme
+                        ))
                         ThemePackSlot.BACKGROUND -> buildList {
                             add(ThemePackOption(
                                 title = stringResource(R.string.appearance_pack_background_none),
@@ -270,6 +277,23 @@ private fun ThemePackCurrentPreview(appearance: AppearanceConfiguration, termina
                 Text(stringResource(R.string.appearance_pack_slot_terminal), style = MaterialTheme.typography.titleSmall)
                 ThemePreviewSwatches(listOf(Color(terminal.background), Color(terminal.foreground), Color(terminal.cursor)))
                 ThemePreviewSwatches(terminal.ansiColors.map { Color(it) }, maxItemsPerRow = 8)
+            }
+            val editorPack = appearance.selection.packs[ThemePackSlot.EDITOR]?.spec?.editor
+            if (editorPack != null) {
+                val isDark = appColors.background.luminance() < 0.5f
+                val palette = if (isDark) editorPack.dark else editorPack.light
+                if (palette != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        Text(stringResource(R.string.appearance_pack_slot_editor), style = MaterialTheme.typography.titleSmall)
+                        ThemePreviewSwatches(
+                            listOfNotNull(
+                                palette.background, palette.foreground, palette.comment, palette.string,
+                                palette.keyword, palette.number, palette.function, palette.type,
+                                palette.variable, palette.constant, palette.operator, palette.selection
+                            ).map(::themePackColor)
+                        )
+                    }
+                }
             }
             if (backgroundPath != null) {
                 val bitmap by key(backgroundPath) {
@@ -415,5 +439,6 @@ private val ThemePackSlot.labelRes: Int
         ThemePackSlot.APP -> R.string.appearance_pack_slot_app
         ThemePackSlot.ICONS -> R.string.appearance_pack_slot_icons
         ThemePackSlot.TERMINAL -> R.string.appearance_pack_slot_terminal
+        ThemePackSlot.EDITOR -> R.string.appearance_pack_slot_editor
         ThemePackSlot.BACKGROUND -> R.string.appearance_pack_slot_background
     }

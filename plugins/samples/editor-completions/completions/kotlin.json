@@ -1,0 +1,20 @@
+{
+  "words": [
+    "coroutineScope",
+    "launch",
+    "async",
+    "await",
+    "withContext",
+    "Dispatchers",
+    "Flow",
+    "StateFlow",
+    "MutableStateFlow",
+    "collectLatest",
+    "remember",
+    "rememberSaveable",
+    "LaunchedEffect",
+    "DisposableEffect",
+    "Modifier",
+    "stringResource"
+  ]
+}

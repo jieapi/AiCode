@@ -56,7 +56,7 @@
 
 ### 版本范围
 
-`engines.pluginApi` 支持 `^1.1.0`、`~1.1.0`、`>=1.1.0 <2.0.0`、精确版本 `1.1.0`。不支持 `1.x`、`*`、`||` 和区间简写。宿主插件 API 为 `1.1.0`，范围必须包含该版本；旧的 `^1.0.0` 范围仍然有效，使用 `contributes.languages` 或 `uiEntries[].when` 的插件应要求 `^1.1.0`。
+`engines.pluginApi` 支持 `^1.1.0`、`~1.1.0`、`>=1.1.0 <2.0.0`、精确版本 `1.1.0`。不支持 `1.x`、`*`、`||` 和区间简写。宿主插件 API 为 `1.1.0`，范围必须包含该版本；旧的 `^1.0.0` 范围仍然有效，使用 `contributes.languages`、`contributes.completions` 或 `uiEntries[].when` 的插件应要求 `^1.1.0`。
 
 ## runtime
 
@@ -83,13 +83,14 @@
 
 ## contributes
 
-`contributes` 是一个对象，可用键如下。每类最多 64 项，至少要有其中一项：
+`contributes` 是一个对象，可用键如下。每类最多 64 项（`languages`、`completions` 最多 16 项，`themes` 最多 8 项），至少要有其中一项：
 
 | 键 | 类型 | 作用 |
 | --- | --- | --- |
 | `skills` | 数组 | 技能 Markdown |
 | `agents` | 数组 | 子代理定义 |
 | `languages` | 数组 | 编辑器 TextMate 语法，最多 16 项 |
+| `completions` | 数组 | 编辑器补全词表，最多 16 项，不需要 runtime |
 | `tools` | 数组 | AI 可调用工具 |
 | `hooks` | 数组 | 生命周期 hook |
 | `modelAccess` | 对象 | 声明调用使用者已配置的 AI 供应商 |
@@ -105,6 +106,35 @@
 | `backup` | 对象 | 声明接收备份与还原事件 |
 | `configPage` | 字符串 | 插件详情中的配置页 |
 | `themes` | 数组 | 独立的静态主题包，1 至 8 项，不可与其他贡献组合 |
+
+### completions
+
+纯数据词表，不需要 `runtime`。每项按扩展名或文件名匹配编辑器文件，两者至少提供一个；同一插件内 `id` 不能重复，最多 16 项。
+
+```json
+{
+  "contributes": {
+    "completions": [
+      {"id": "kotlin-extra", "file": "completions/kotlin.json", "extensions": ["kt", "kts"]}
+    ]
+  }
+}
+```
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `id` | 是 | 局部 ID，同一插件内唯一 |
+| `file` | 是 | 包内 UTF-8 JSON 词表，最大 256 KiB |
+| `extensions` | 否 | 不带点的小写扩展名，最多 16 个 |
+| `filenames` | 否 | 精确匹配的文件名，最多 16 个 |
+
+词表结构如下：
+
+```json
+{"words": ["coroutineScope", "launch", "withContext"]}
+```
+
+`words` 中每项最长 64 字符，不能含空白或控制字符；宿主会去重，并限制单文件 2000 项、多份词表合计 3000 项。候选会与当前文件里的标识符、内置语言关键字合并，点击候选或按回车插入。词表读取失败只影响这一份补全，不影响文件打开。
 
 ### themes
 
@@ -139,6 +169,7 @@
 | `icons` | 至多 256 项。键是点分隔的 ASCII 标识，例如 `chat.menu`；每段以小写字母开头，后接 ASCII 字母或数字，完整键最多 80 字符。每项至少包含 `file`、`lightColor`、`darkColor` 之一。只覆盖宿主已接入的图标，未知键不会显示。 |
 | `iconColors` | 用 `light`、`dark` 分别提供图标角色颜色。角色为 `normal`、`muted`、`selected`，可按需填写，但至少填写一个色值。 |
 | `terminal` | 提供 `background`、`foreground`、`cursor` 和 `ansi`。`ansi` 必须是 16 个颜色字符串，前 8 个是标准色，后 8 个是对应亮色。 |
+| `editor` | `light` / `dark` 至少提供一个；每个提供 `background`、`foreground`、`comment`、`string`、`keyword`、`number`、`function`、`type`、`variable`、`constant`、`operator`，可选 `selection`。`light` 背景相对亮度不低于 0.5，`dark` 低于 0.5；缺少的一侧回落到编辑器内置预设。 |
 | `background` | `file` 指向包内背景图片；`opacity` 可省略，默认 `0.15`，范围 `0` 至 `0.2`。 |
 
 图片 `file` 也相对于 ZIP 根目录，而不是主题 JSON 所在目录。图标支持带透明通道的静态 PNG / WebP，文件上限 256 KiB，尺寸不超过 256×256；背景支持静态 PNG / JPEG / WebP，受 ZIP 单文件 4 MiB 上限约束，每边不超过 8192 像素且总像素数不超过 2400 万。无需提供额外的缩略图，宿主会生成。主题不读取外部 URL，也不执行任何脚本或页面。

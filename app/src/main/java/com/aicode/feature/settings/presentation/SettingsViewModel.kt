@@ -2730,6 +2730,10 @@ class SettingsViewModel @Inject constructor(
         terminalSettingsRepository.setThemeId(id)
     }
 
+    internal suspend fun useBuiltInEditorTheme(): Boolean = updateThemeSource {
+        themePacks.useBuiltInEditorTheme()
+    }
+
     internal suspend fun selectAppearanceBackground(usePersonal: Boolean): Boolean = updateThemeSource {
         backgroundAlphaWriteJob?.cancel()
         themePacks.selectBackground(usePersonal)

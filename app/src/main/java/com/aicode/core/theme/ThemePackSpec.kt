@@ -9,7 +9,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 @Serializable
-enum class ThemePackSlot { APP, ICONS, TERMINAL, BACKGROUND }
+enum class ThemePackSlot { APP, ICONS, TERMINAL, EDITOR, BACKGROUND }
 
 @Serializable
 data class ThemePackSpec(
@@ -19,12 +19,14 @@ data class ThemePackSpec(
     val icons: Map<String, ThemePackIcon> = emptyMap(),
     val iconColors: ThemePackIconColors? = null,
     val terminal: ThemePackTerminal? = null,
+    val editor: ThemePackEditor? = null,
     val background: ThemePackBackground? = null
 ) {
     fun supplies(slot: ThemePackSlot): Boolean = when (slot) {
         ThemePackSlot.APP -> app != null
         ThemePackSlot.ICONS -> icons.isNotEmpty() || iconColors != null
         ThemePackSlot.TERMINAL -> terminal != null
+        ThemePackSlot.EDITOR -> editor != null && (editor.light != null || editor.dark != null)
         ThemePackSlot.BACKGROUND -> background != null
     }
 
@@ -33,6 +35,7 @@ data class ThemePackSpec(
         icons = if (slot == ThemePackSlot.ICONS) icons else emptyMap(),
         iconColors = iconColors.takeIf { slot == ThemePackSlot.ICONS },
         terminal = terminal.takeIf { slot == ThemePackSlot.TERMINAL },
+        editor = editor.takeIf { slot == ThemePackSlot.EDITOR },
         background = background.takeIf { slot == ThemePackSlot.BACKGROUND }
     )
 }
@@ -79,6 +82,34 @@ data class ThemePackRoleColors(val normal: String? = null, val muted: String? = 
 
 @Serializable
 data class ThemePackTerminal(val background: String, val foreground: String, val cursor: String, val ansi: List<String>)
+
+/** 主题包提供的编辑器语义色板；light / dark 至少提供一个，缺少的一侧回落到内置预设。 */
+@Serializable
+data class ThemePackEditor(
+    val light: ThemePackEditorColors? = null,
+    val dark: ThemePackEditorColors? = null
+)
+
+@Serializable
+data class ThemePackEditorColors(
+    val background: String,
+    val foreground: String,
+    val comment: String,
+    val string: String,
+    val keyword: String,
+    val number: String,
+    val function: String,
+    val type: String,
+    val variable: String,
+    val constant: String,
+    val operator: String,
+    val selection: String? = null
+) {
+    internal fun values(): List<String> = listOfNotNull(
+        background, foreground, comment, string, keyword, number, function, type,
+        variable, constant, operator, selection
+    )
+}
 
 @Serializable
 data class ThemePackBackground(val file: String, val opacity: Float = 0.15f)
@@ -132,6 +163,17 @@ object ThemePackAssetReader {
         spec.terminal?.let {
             checkAsset(it.ansi.size == 16, "terminal.ansi: expected 16 colors")
             colors(listOf(it.background, it.foreground, it.cursor) + it.ansi)
+        }
+        spec.editor?.let {
+            checkAsset(it.light != null || it.dark != null, "editor: expected light or dark")
+            it.light?.let { palette ->
+                colors(palette.values())
+                checkAsset(themePackColor(palette.background).luminance() >= 0.5f, "editor.light.background")
+            }
+            it.dark?.let { palette ->
+                colors(palette.values())
+                checkAsset(themePackColor(palette.background).luminance() < 0.5f, "editor.dark.background")
+            }
         }
         spec.background?.let {
             checkAsset(it.opacity in 0f..0.2f, "background.opacity")

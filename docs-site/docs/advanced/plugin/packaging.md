@@ -36,6 +36,8 @@ zip -r ../paper-theme-1.0.0.zip plugin.json themes images
 
 如仅提供配色，省略 `images`。主题包不需要构建，不支持开发者侧载，可用 ZIP 导入或按普通插件在商店发布。确认安装后先启用，再到「设置 → 外观主题 → 主题包」选择整套主题，或分别指定每一项的来源；启用不会自动改变当前外观。已选中的主题在更新时按同一局部 ID 继续使用，只有新版仍提供的外观部分会保留。停用或卸载主题包会撤销来自该包的选择，不改动其他来源的外观设置。
 
+补全词表插件同样是纯资源包：清单声明 `contributes.completions`，把 JSON 词表放进 ZIP 即可，不需要 `runtime`，也不需要构建。参考 `plugins/samples/editor-completions/`。
+
 ### 主仓库项目
 
 位于 `plugins/samples/` 的项目可在仓库根目录使用打包脚本，`<目录名>` 替换为实际目录名：

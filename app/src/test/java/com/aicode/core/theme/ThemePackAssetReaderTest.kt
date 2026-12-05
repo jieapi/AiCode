@@ -53,11 +53,21 @@ class ThemePackAssetReaderTest {
     fun requiresSixteenAnsiColorsAndLimitsWallpaperOpacity() {
         val root = temporary.newFolder()
         File(root, "background.png").writeBytes(byteArrayOf(1))
-        assertThrows(IOException::class.java) { read(root, """"background":{"file":"background.png","opacity":0.21}""") }
+        assertThrows(IOException::class.java) { read(root, """"background":{"file":"background.png","opacity":0.21}""" ) }
         assertThrows(IOException::class.java) {
-            read(root, """"terminal":{"background":"#000000","foreground":"#FFFFFF","cursor":"#FFFFFF","ansi":[]}""")
+            read(root, """"terminal":{"background":"#000000","foreground":"#FFFFFF","cursor":"#FFFFFF","ansi":[]}""" )
         }
     }
+
+    @Test
+    fun validatesEditorPaletteAndBackgroundBrightness() {
+        val root = temporary.newFolder()
+        val spec = read(root, editorBody("#FFFFFF"))
+        assertTrue(spec.supplies(ThemePackSlot.EDITOR))
+        assertThrows(IOException::class.java) { read(root, editorBody("#000000")) }
+    }
+
+    private fun editorBody(background: String) = """"editor":{"light":{"background":"$background","foreground":"#111111","comment":"#666666","string":"#008000","keyword":"#0000FF","number":"#A31515","function":"#795E26","type":"#267F99","variable":"#001080","constant":"#0070C1","operator":"#000000"}}"""
 
     private fun read(root: File, body: String): ThemePackSpec {
         File(root, "theme.json").writeText("""{"schemaVersion":1,"name":"Example",$body}""")

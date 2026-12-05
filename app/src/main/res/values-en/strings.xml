@@ -320,6 +320,8 @@
     <string name="appearance_pack_slot_app">App colors</string>
     <string name="appearance_pack_slot_icons">Icons</string>
     <string name="appearance_pack_slot_terminal">Terminal colors</string>
+    <string name="appearance_pack_slot_editor">Editor colors</string>
+    <string name="appearance_pack_editor_builtin">Built-in (editor settings)</string>
     <string name="appearance_pack_slot_background">Background image</string>
     <string name="appearance_pack_icons_builtin">Built-in icons</string>
     <string name="appearance_pack_background_none">No background image</string>
@@ -960,6 +962,14 @@
     <string name="editor_show_indent_guide">Show indent guides</string>
     <string name="editor_show_wrap_arrow">Show word-wrap arrows</string>
     <string name="editor_show_whitespace">Show whitespace</string>
+    <string name="editor_completion">Code completion</string>
+    <string name="editor_theme_title">Color theme</string>
+    <string name="editor_theme_follow_app">Follow app</string>
+    <string name="editor_theme_one_dark">One Dark</string>
+    <string name="editor_theme_dracula">Dracula</string>
+    <string name="editor_theme_monokai">Monokai</string>
+    <string name="editor_theme_github_dark">GitHub Dark</string>
+    <string name="editor_theme_github_light">GitHub Light</string>
     <string name="editor_font_size_value">%1$d sp</string>
     <string name="editor_file_too_large">File too large (%1$d MB) to open</string>
     <string name="editor_load_failed">Failed to open file</string>

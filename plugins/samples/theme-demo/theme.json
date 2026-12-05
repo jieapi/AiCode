@@ -70,5 +70,35 @@
       "#647F89", "#FFADB0", "#B1E8C4", "#F9DCAD", "#ACCEF6", "#E3C2F0", "#A0E9EB", "#F4FAFC"
     ]
   },
+  "editor": {
+    "light": {
+      "background": "#F7FAFB",
+      "foreground": "#17292E",
+      "comment": "#64777D",
+      "string": "#14705D",
+      "keyword": "#226A76",
+      "number": "#87583C",
+      "function": "#3C627C",
+      "type": "#87583C",
+      "variable": "#17292E",
+      "constant": "#87583C",
+      "operator": "#2F4F57",
+      "selection": "#CBE4E8"
+    },
+    "dark": {
+      "background": "#101D24",
+      "foreground": "#D9E8EE",
+      "comment": "#647F89",
+      "string": "#A0E9EB",
+      "keyword": "#8DE1E6",
+      "number": "#E8C08B",
+      "function": "#ACCEF6",
+      "type": "#E9B699",
+      "variable": "#D9E8EE",
+      "constant": "#E8C08B",
+      "operator": "#B4C9CD",
+      "selection": "#2B4650"
+    }
+  },
   "background": { "file": "harbor.png", "opacity": 0.08 }
 }

@@ -101,6 +101,17 @@ data class PluginLanguageRef(
     val filenames: List<String> = emptyList()
 )
 
+/**
+ * `contributes.completions` 声明的一份补全词表。宿主按扩展名 / 文件名把词表并入
+ * 编辑器补全候选，文件是 UTF-8 JSON（`{"words": [...]}`），不要求插件提供运行时。
+ */
+data class PluginCompletionRef(
+    val id: String,
+    val file: String,
+    val extensions: List<String> = emptyList(),
+    val filenames: List<String> = emptyList()
+)
+
 /** `contributes.workspaceTools` 声明的工作区工具项，包含入口元数据与页面定义文件引用。 */
 data class PluginWorkspaceToolRef(
     val id: String,
@@ -444,6 +455,7 @@ data class PluginManifest(
     val skills: List<PluginContributionRef>,
     val agents: List<PluginContributionRef>,
     val languages: List<PluginLanguageRef> = emptyList(),
+    val completions: List<PluginCompletionRef> = emptyList(),
     val workspaceTools: List<PluginWorkspaceToolRef> = emptyList(),
     val uiEntries: List<PluginUiEntryRef> = emptyList(),
     val runtime: PluginRuntimeRef? = null,
@@ -465,7 +477,7 @@ data class PluginManifest(
 ) {
     /** 清单声明的贡献总数。 */
     val contributionCount: Int
-        get() = skills.size + agents.size + languages.size + workspaceTools.size + uiEntries.size +
+        get() = skills.size + agents.size + languages.size + completions.size + workspaceTools.size + uiEntries.size +
             tools.size + hooks.size + mcp.size + providers.size + executionBackends.size +
             workflows.size + sessions.size + themes.size +
             (if (shizuku != null) 1 else 0) +

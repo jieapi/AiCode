@@ -73,6 +73,7 @@ import com.aicode.R
 import com.aicode.core.theme.Spacing
 import com.aicode.core.util.LineDiff
 import com.aicode.feature.editor.data.EditorSettings
+import com.aicode.feature.editor.domain.ResolvedEditorTheme
 import com.aicode.feature.editor.domain.TextMateSetup
 import com.aicode.feature.editor.presentation.component.MarkdownPreviewWebView
 import com.aicode.feature.plugin.domain.PluginUiEntry
@@ -95,6 +96,7 @@ import io.github.rosemoe.sora.langs.textmate.TextMateLanguage
 import io.github.rosemoe.sora.langs.textmate.registry.ThemeRegistry
 import io.github.rosemoe.sora.text.UndoManager
 import io.github.rosemoe.sora.widget.CodeEditor
+import io.github.rosemoe.sora.widget.component.EditorAutoCompletion
 import io.github.rosemoe.sora.widget.component.EditorTextActionWindow
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 import kotlin.math.abs
@@ -640,7 +642,7 @@ private fun EditorSurface(
     AndroidView(
         modifier = modifier.graphicsLayer { alpha = contentAlpha },
         factory = { ctx ->
-            TextMateSetup.applyTheme(dark)
+            val resolvedTheme = TextMateSetup.applyTheme(settings.themeId, dark, settings.packEditorTheme)
             // sora 默认把 8 秒内的连续输入并成一条撤销记录，一次撤销会吞掉整段输入。
             UndoManager.setMergeTimeLimit(UNDO_MERGE_WINDOW_MS)
             CodeEditor(ctx).apply {
@@ -664,12 +666,17 @@ private fun EditorSurface(
                 isBlockLineEnabled = settings.showIndentGuide
                 nonPrintablePaintingFlags =
                     nonPrintableFlags(settings.showWhitespace, settings.showWrapArrow)
-                colorScheme = TextMateColorScheme.create(ThemeRegistry.getInstance())
-                applyThemedBackground(this, themeSurface)
-                applyLineNumberBackground(this, dark)
+                colorScheme = createColorScheme(resolvedTheme)
+                applyThemedBackground(this, themeSurface, resolvedTheme.tint)
+                applyLineNumberBackground(this, resolvedTheme.isDark)
                 state.scopeName?.let { scope ->
-                    setEditorLanguage(TextMateLanguage.create(scope, false))
+                    setEditorLanguage(
+                        TextMateLanguage.create(scope, true).apply {
+                            setCompleterKeywords(state.completionWords.toTypedArray())
+                        }
+                    )
                 }
+                getComponent(EditorAutoCompletion::class.java).isEnabled = settings.completionEnabled
                 // 先 setText 再订阅：初始设置不计入脏标记，只有用户后续编辑才触发。
                 setText(state.content)
                 val editorView = this
@@ -713,16 +720,25 @@ private fun EditorSurface(
 
     LaunchedEffect(state.content) { baselineText.value = state.content }
 
-    // 深浅主题切换时重设配色，而非重建编辑器——保住未保存内容与撤销栈。
+    // 深浅主题或编辑器配色切换时重设配色，而非重建编辑器——保住未保存内容与撤销栈。
     val editor = editorRef.value
-    LaunchedEffect(dark, themeSurface, editor) {
+    LaunchedEffect(dark, themeSurface, settings.themeId, settings.packEditorTheme, editor) {
         editor ?: return@LaunchedEffect
-        TextMateSetup.applyTheme(dark)
-        editor.colorScheme = TextMateColorScheme.create(ThemeRegistry.getInstance())
-        applyThemedBackground(editor, themeSurface)
-        applyLineNumberBackground(editor, dark)
+        val resolvedTheme = TextMateSetup.applyTheme(settings.themeId, dark, settings.packEditorTheme)
+        editor.colorScheme = createColorScheme(resolvedTheme)
+        applyThemedBackground(editor, themeSurface, resolvedTheme.tint)
+        applyLineNumberBackground(editor, resolvedTheme.isDark)
         editor.invalidate()
         onBackgroundResolved(Color(editor.colorScheme.getColor(EditorColorScheme.WHOLE_BACKGROUND)))
+    }
+    LaunchedEffect(settings.completionEnabled, editor) {
+        val completion = editor?.getComponent(EditorAutoCompletion::class.java) ?: return@LaunchedEffect
+        completion.isEnabled = settings.completionEnabled
+        if (!settings.completionEnabled) completion.hide()
+    }
+    LaunchedEffect(state.completionWords, editor) {
+        (editor?.editorLanguage as? TextMateLanguage)
+            ?.setCompleterKeywords(state.completionWords.toTypedArray())
     }
     LaunchedEffect(settings.fontSizeSp, editor) {
         editor?.setTextSize(settings.fontSizeSp.toFloat())
@@ -876,12 +892,20 @@ private fun HintText(text: String) {
  * TextMate 主题的背景（Dark+ 的 #1E1E1E、Light+ 的纯白）是照 VSCode 的中性色调的，
  * 原样使用会让编辑器在带色温的主题下明显脱离其余界面。保留一成原色以维持编辑区的基调。
  */
-private fun applyThemedBackground(editor: CodeEditor, themeSurface: Color) {
+private fun createColorScheme(theme: ResolvedEditorTheme): TextMateColorScheme =
+    TextMateColorScheme.create(ThemeRegistry.getInstance()).apply {
+        // sora 默认选中项是 #EEEEEE，浅色主题下几乎看不出高亮；按主题换成明确的选中色。
+        setColor(EditorColorScheme.COMPLETION_WND_ITEM_CURRENT, theme.completionSelection)
+        setColor(EditorColorScheme.COMPLETION_WND_TEXT_MATCHED, theme.completionMatched)
+    }
+
+private fun applyThemedBackground(editor: CodeEditor, themeSurface: Color, tint: Float) {
+    if (tint <= 0f) return
     val scheme = editor.colorScheme
     val base = Color(scheme.getColor(EditorColorScheme.WHOLE_BACKGROUND))
     scheme.setColor(
         EditorColorScheme.WHOLE_BACKGROUND,
-        lerp(base, themeSurface, EDITOR_THEME_TINT).toArgb()
+        lerp(base, themeSurface, tint).toArgb()
     )
 }
 
@@ -959,9 +983,6 @@ private const val FILE_ENCODING = "UTF-8"
 
 /** 垂直额外视口空间系数（占编辑器高度的比例，取值 [0,1]），用于底部过度滚动。 */
 private const val VERTICAL_EXTRA_SPACE_FACTOR = 0.5f
-
-/** 编辑器底色向主题表面色靠拢的比例。 */
-private const val EDITOR_THEME_TINT = 0.9f
 
 /** 带行号打开时等编辑器完成首次布局的最多帧数，避免宽高迟迟不就绪时死等。 */
 private const val LINE_JUMP_LAYOUT_WAIT_FRAMES = 30

@@ -201,6 +201,9 @@ class ThemePackRepository @Inject constructor(@param:ApplicationContext private 
     internal fun terminalPack(prefs: Preferences): PreparedThemePack? = readSelection(prefs).packs[ThemePackSlot.TERMINAL]
         ?.takeIf { packDir(it.pluginId, it.revision, it.themeId)?.resolve(DETAIL_FILE)?.isFile == true }
 
+    internal fun editorPack(prefs: Preferences): PreparedThemePack? = readSelection(prefs).packs[ThemePackSlot.EDITOR]
+        ?.takeIf { packDir(it.pluginId, it.revision, it.themeId)?.resolve(DETAIL_FILE)?.isFile == true }
+
     internal fun startupIconSet(selection: ThemePackSelection, dark: Boolean, widthDp: Int): ThemeIconSet {
         val keys = if (windowWidthClassOf(widthDp) == WindowWidthClass.EXPANDED) {
             STARTUP_THEME_ICON_KEYS + WIDE_STARTUP_ICON_KEYS
@@ -363,6 +366,10 @@ class ThemePackRepository @Inject constructor(@param:ApplicationContext private 
 
     internal suspend fun useBuiltInIcons() {
         editAppearance { resetSelection(it, ThemePackSlot.ICONS) }
+    }
+
+    internal suspend fun useBuiltInEditorTheme() {
+        editAppearance { resetSelection(it, ThemePackSlot.EDITOR) }
     }
 
     internal suspend fun selectBackground(usePersonal: Boolean) {

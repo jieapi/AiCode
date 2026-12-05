@@ -1779,6 +1779,34 @@ class PluginManifestParserTest {
         )
     }
 
+    @Test
+    fun completionContribution_isParsed() {
+        val m = success(completionManifest(completionEntry()))
+        val completion = m.completions.single()
+        assertEquals("kotlin-extra", completion.id)
+        assertEquals("completions/kotlin.json", completion.file)
+        assertEquals(listOf("kt", "kts"), completion.extensions)
+        assertEquals(listOf("build.gradle.kts"), completion.filenames)
+    }
+
+    @Test
+    fun completionWithoutMatchRule_isRejected() {
+        assertRejected(
+            completionManifest(completionEntry(extensions = null, filenames = null)),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.completions[0]"
+        )
+    }
+
+    @Test
+    fun completionFileMustBeJson() {
+        assertRejected(
+            completionManifest(completionEntry(file = "completions/kotlin.txt")),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.completions[0].file"
+        )
+    }
+
     private fun languageEntry(
         id: String = "demo",
         scope: String = "source.demo",
@@ -1810,6 +1838,35 @@ class PluginManifestParserTest {
           "engines": {"pluginApi": "^1.1.0"},
           "contributes": {
             "languages": [$entries]
+          }
+        }
+    """.trimIndent()
+
+    private fun completionEntry(
+        id: String = "kotlin-extra",
+        file: String = "completions/kotlin.json",
+        extensions: String? = "\"kt\", \"KTS\"",
+        filenames: String? = "\"build.gradle.kts\""
+    ): String {
+        val fields = mutableListOf("\"id\": \"$id\"", "\"file\": \"$file\"")
+        extensions?.let { fields += "\"extensions\": [$it]" }
+        filenames?.let { fields += "\"filenames\": [$it]" }
+        return "{${fields.joinToString(",")}}"
+    }
+
+    private fun completionManifest(entries: String): String = """
+        {
+          "manifestVersion": 1,
+          "id": "demo.completion",
+          "name": "Completion Demo",
+          "version": "1.0.0",
+          "publisher": "demo",
+          "repository": "https://example.com/demo/completion",
+          "description": "Completion demo",
+          "license": "MIT",
+          "engines": {"pluginApi": "^1.1.0"},
+          "contributes": {
+            "completions": [$entries]
           }
         }
     """.trimIndent()

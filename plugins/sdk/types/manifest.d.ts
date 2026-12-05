@@ -1,3 +1,14 @@
+/** `contributes.completions` 中的包内补全词表引用；按扩展名 / 文件名匹配编辑器文件。 */
+export interface PluginCompletionRef {
+  id: string;
+  /** 相对于 ZIP 根目录的 `.json` 路径，结构为 `{"words": ["..."]}`，单文件不超过 256 KiB。 */
+  file: string;
+  /** 不带点的小写扩展名。 */
+  extensions?: readonly string[];
+  /** 精确匹配的文件名。 */
+  filenames?: readonly string[];
+}
+
 /** `contributes.themes` 中的包内主题文件引用。 */
 export interface PluginThemeRef {
   id: string;
@@ -56,6 +67,26 @@ export interface ThemePackIconRoles {
   selected?: ThemePackColor;
 }
 
+export interface ThemePackEditorColors {
+  background: ThemePackColor;
+  foreground: ThemePackColor;
+  comment: ThemePackColor;
+  string: ThemePackColor;
+  keyword: ThemePackColor;
+  number: ThemePackColor;
+  function: ThemePackColor;
+  type: ThemePackColor;
+  variable: ThemePackColor;
+  constant: ThemePackColor;
+  operator: ThemePackColor;
+  selection?: ThemePackColor;
+}
+
+export interface ThemePackEditor {
+  light?: ThemePackEditorColors;
+  dark?: ThemePackEditorColors;
+}
+
 export interface ThemePackTerminal {
   background: ThemePackColor;
   foreground: ThemePackColor;
@@ -74,5 +105,6 @@ export type ThemePackSpec = { schemaVersion: 1; name: string } & AtLeastOne<{
   icons: Record<string, ThemePackIcon>;
   iconColors: AtLeastOne<{ light: ThemePackIconRoles; dark: ThemePackIconRoles }>;
   terminal: ThemePackTerminal;
+  editor: AtLeastOne<ThemePackEditor>;
   background: { file: string; opacity?: number };
 }>;

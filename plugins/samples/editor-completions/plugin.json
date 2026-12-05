@@ -1,0 +1,24 @@
+{
+  "$schema": "../../schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "id": "demo.completion-words",
+  "name": { "zh-CN": "补全词表示例", "en": "Completion Words Demo" },
+  "publisher": "demo",
+  "version": "1.0.0",
+  "repository": "https://github.com/jieapi/aicode",
+  "description": {
+    "zh-CN": "演示用纯资源插件为 Kotlin 文件补充代码提示词。",
+    "en": "Demonstrates a resource-only plugin adding completion words for Kotlin files."
+  },
+  "license": "GPL-3.0",
+  "engines": { "pluginApi": "^1.1.0" },
+  "contributes": {
+    "completions": [
+      {
+        "id": "kotlin-words",
+        "file": "completions/kotlin.json",
+        "extensions": ["kt", "kts"]
+      }
+    ]
+  }
+}

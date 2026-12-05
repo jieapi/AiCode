@@ -241,6 +241,14 @@ class PluginManager internal constructor(
             .flatMap { it.content.languages }
     }
 
+    /** 当前生效的插件补全词表；编辑器打开文件时按扩展名 / 文件名筛选。 */
+    fun activeCompletions(): List<PluginCompletion> {
+        ensureLoaded()
+        return _plugins.value
+            .filter { it.isActive }
+            .flatMap { it.content.completions }
+    }
+
     /** 当前生效的插件工作区工具：插件启用即可用。 */
     fun activeWorkspaceTools(): List<PluginWorkspaceTool> {
         ensureLoaded()

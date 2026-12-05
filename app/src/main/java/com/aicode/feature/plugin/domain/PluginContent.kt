@@ -51,6 +51,27 @@ data class PluginLanguage(
     val key: String get() = pluginContributionName(pluginId, localId)
 }
 
+/**
+ * 已校验存在性的插件补全词表。词表在编辑器打开文件时按需读取，
+ * 不随插件加载常驻内存。
+ */
+data class PluginCompletion(
+    val pluginId: String,
+    val localId: String,
+    val wordsFile: File,
+    val extensions: List<String>,
+    val filenames: List<String>,
+    val pluginVersion: String
+) {
+    val key: String get() = pluginContributionName(pluginId, localId)
+
+    fun matches(path: String): Boolean {
+        val fileName = path.substringAfterLast('/')
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        return (extension.isNotEmpty() && extension in extensions) || fileName in filenames
+    }
+}
+
 data class PluginWorkspaceTool(
     val pluginId: String,
     val localId: String,
@@ -276,6 +297,7 @@ data class PluginContent(
     val skills: List<PluginSkill> = emptyList(),
     val agents: List<PluginAgent> = emptyList(),
     val languages: List<PluginLanguage> = emptyList(),
+    val completions: List<PluginCompletion> = emptyList(),
     val workspaceTools: List<PluginWorkspaceTool> = emptyList(),
     val uiEntries: List<PluginUiEntry> = emptyList(),
     val runtime: PluginRuntime? = null,
@@ -307,6 +329,7 @@ object PluginContentLoader {
     const val MAX_MCP_BYTES = 256 * 1024
     const val MAX_ICON_BYTES = 256 * 1024
     const val MAX_GRAMMAR_BYTES = 2 * 1024 * 1024
+    const val MAX_COMPLETION_BYTES = 256 * 1024
 
     private val WHITESPACE = Regex("\\s+")
 
@@ -335,6 +358,9 @@ object PluginContentLoader {
         val agents = manifest.agents.mapNotNull { loadAgent(dir, manifest.id, it, errors) }
         val languages = manifest.languages.mapNotNull {
             loadLanguage(dir, manifest.id, manifest.version.toString(), it, errors)
+        }
+        val completions = manifest.completions.mapNotNull {
+            loadCompletion(dir, manifest.id, manifest.version.toString(), it, errors)
         }
         val workspaceTools = manifest.workspaceTools.map {
             loadWorkspaceTool(dir, manifest.id, manifest.version.toString(), it, errors)
@@ -449,6 +475,7 @@ object PluginContentLoader {
                     skills = skills,
                     agents = agents,
                     languages = languages,
+                    completions = completions,
                     workspaceTools = workspaceTools,
                     uiEntries = uiEntries,
                     runtime = runtime,
@@ -510,6 +537,33 @@ object PluginContentLoader {
             name = ref.name,
             scopeName = ref.scopeName,
             grammarFile = file,
+            extensions = ref.extensions,
+            filenames = ref.filenames,
+            pluginVersion = pluginVersion
+        )
+    }
+
+    private fun loadCompletion(
+        dir: File,
+        pluginId: String,
+        pluginVersion: String,
+        ref: PluginCompletionRef,
+        errors: MutableList<PluginError>
+    ): PluginCompletion? {
+        val file = File(dir, ref.file)
+        val inside = file.canonicalFile.toPath().startsWith(dir.canonicalFile.toPath())
+        if (!inside || !file.isFile) {
+            errors += PluginError(PluginErrorCode.FILE_MISSING, ref.file)
+            return null
+        }
+        if (file.length() > MAX_COMPLETION_BYTES) {
+            errors += PluginError(PluginErrorCode.CONTENT_INVALID, "${ref.file}: too large")
+            return null
+        }
+        return PluginCompletion(
+            pluginId = pluginId,
+            localId = ref.id,
+            wordsFile = file,
             extensions = ref.extensions,
             filenames = ref.filenames,
             pluginVersion = pluginVersion

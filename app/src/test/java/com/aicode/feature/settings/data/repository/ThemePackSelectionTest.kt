@@ -5,6 +5,8 @@ import com.aicode.core.theme.AppThemePreset
 import com.aicode.core.theme.PreparedThemePack
 import com.aicode.core.theme.ThemePackApp
 import com.aicode.core.theme.ThemePackBackground
+import com.aicode.core.theme.ThemePackEditor
+import com.aicode.core.theme.ThemePackEditorColors
 import com.aicode.core.theme.ThemePackIcon
 import com.aicode.core.theme.ThemePackSeed
 import com.aicode.core.theme.ThemePackSlot
@@ -60,7 +62,7 @@ class ThemePackSelectionTest {
 
     @Test
     fun wholeSelectionOfPartialPackPreservesUnprovidedSourcesAndBackgroundOpacity() {
-        val partial = b.copy(spec = b.spec.copy(app = null, terminal = null, background = null))
+        val partial = b.copy(spec = b.spec.copy(app = null, terminal = null, editor = null, background = null))
         val allSlots = ThemePackSlot.entries.toSet()
         val selection = ThemePackSelection().applying(a, allSlots).copy(backgroundOpacity = 0.1f)
             .applying(partial, allSlots)
@@ -71,7 +73,7 @@ class ThemePackSelectionTest {
     }
 
     @Test
-    fun wholePackSummaryRequiresTheSameEffectivePackInAllFourSlots() {
+    fun wholePackSummaryRequiresTheSameEffectivePackInAllFiveSlots() {
         val selection = ThemePackSelection().applying(a, ThemePackSlot.entries.toSet())
         val appearance = AppearanceConfiguration.Default.copy(
             selection = selection,
@@ -169,8 +171,23 @@ class ThemePackSelectionTest {
             app = ThemePackApp(seed("#FFFFFF"), seed("#222222")),
             icons = mapOf("chat.menu" to ThemePackIcon(file = "menu.png")),
             terminal = ThemePackTerminal("#000000", "#FFFFFF", "#FFFFFF", List(16) { "#FFFFFF" }),
+            editor = ThemePackEditor(light = editorColors(), dark = editorColors("#111111")),
             background = ThemePackBackground("background.png")
         )
+    )
+
+    private fun editorColors(background: String = "#FFFFFF") = ThemePackEditorColors(
+        background = background,
+        foreground = if (background == "#FFFFFF") "#111111" else "#EEEEEE",
+        comment = "#666666",
+        string = "#008000",
+        keyword = "#0000FF",
+        number = "#A31515",
+        function = "#795E26",
+        type = "#267F99",
+        variable = "#001080",
+        constant = "#0070C1",
+        operator = "#000000"
     )
 
     private fun seed(color: String) = ThemePackSeed(color, color, color, color, color, color, color, color, color, color)

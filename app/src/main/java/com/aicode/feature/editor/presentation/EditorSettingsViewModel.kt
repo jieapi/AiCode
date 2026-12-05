@@ -39,4 +39,12 @@ class EditorSettingsViewModel @Inject constructor(
     fun setShowWhitespace(enabled: Boolean) {
         viewModelScope.launch { editorSettings.setShowWhitespace(enabled) }
     }
+
+    fun setCompletionEnabled(enabled: Boolean) {
+        viewModelScope.launch { editorSettings.setCompletionEnabled(enabled) }
+    }
+
+    fun setThemeId(themeId: String) {
+        viewModelScope.launch { editorSettings.setThemeId(themeId) }
+    }
 }

@@ -1424,6 +1424,7 @@ fun SettingsScreen(
                         onUseDynamicColor = { updateAppearance { viewModel.selectDynamicAppearance() } },
                         onUseBuiltInIcons = { updateAppearance { viewModel.useBuiltInIcons() } },
                         onSelectTerminalPreset = { id -> updateAppearance { viewModel.selectTerminalAppearance(id) } },
+                        onUseBuiltInEditorTheme = { updateAppearance { viewModel.useBuiltInEditorTheme() } },
                         onSelectBackground = { usePersonal -> updateAppearance { viewModel.selectAppearanceBackground(usePersonal) } }
                     )
                 }
