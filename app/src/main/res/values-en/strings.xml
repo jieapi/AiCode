@@ -2336,9 +2336,8 @@
     <string name="plugins_store_incompatible">Incompatible</string>
     <string name="plugins_store_requires_min_version">Requires plugin API >= %1$s</string>
     <string name="plugins_store_retry">Retry</string>
-    <string name="plugins_store_download_preparing">Finding and preparing the plugin package…</string>
-    <string name="plugins_store_download_progress">Downloading: %1$d%%</string>
-    <string name="plugins_store_download_cancel">Cancel download</string>
+    <string name="plugins_store_download_preparing">Parsing…</string>
+    <string name="plugins_store_download_progress">%1$d%%</string>
     <string name="plugins_store_error_network">Cannot reach the index repository. Check the network or URL.</string>
     <string name="plugins_store_error_invalid">The index is invalid and was rejected.</string>
     <string name="plugins_store_error_no_release">No installable release found.</string>
@@ -2346,7 +2345,6 @@
     <string name="plugins_store_error_preview">The plugin package cannot be read. Installation was cancelled.</string>
     <string name="plugins_store_refresh_done">Index refreshed</string>
     <string name="plugins_store_refresh_done_failed">Index refreshed, %1$d failed</string>
-    <string name="plugins_store_detail_version">Version</string>
     <string name="plugins_store_detail_tags">Tags</string>
     <string name="plugins_store_detail_source">Source repository</string>
     <string name="plugins_store_detail_license">License</string>
@@ -2354,7 +2352,11 @@
     <string name="plugins_store_version_latest">Latest</string>
     <string name="plugins_store_detail_index_source">Index source</string>
     <string name="plugins_store_badge_unofficial">Unofficial</string>
-    <string name="plugins_store_tag_all">All</string>
+    <string name="plugins_store_developer_label">Developer</string>
+    <string name="plugins_store_version_label">Version</string>
+    <string name="plugins_filter_all">All</string>
+    <string name="plugins_store_tag_official">Official</string>
+    <string name="plugins_store_tag_updatable">Updatable</string>
     <string name="plugins_store_tag_provider">Provider</string>
     <string name="plugins_store_tag_tool">Tool</string>
     <string name="plugins_store_tag_skill">Skill</string>
@@ -2368,7 +2370,6 @@
     <string name="plugins_store_tab_changelog">Changelog</string>
     <string name="plugins_store_metric_downloads">Installs</string>
     <string name="plugins_store_metric_stars">Stars</string>
-    <string name="plugins_store_metric_version">Latest</string>
     <string name="plugins_store_metric_plugin_api">Min. API version</string>
     <string name="plugins_store_changelog_failed">Couldn\'t load the changelog. Check your network and try again.</string>
     <string name="plugins_store_changelog_empty">No changelog yet</string>

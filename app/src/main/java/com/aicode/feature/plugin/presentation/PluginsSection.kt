@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -278,17 +279,21 @@ private fun InstalledPluginsPage(
     onOpenDetail: (InstalledPlugin) -> Unit,
     onToggleEnabled: (InstalledPlugin, Boolean) -> Unit
 ) {
-    val filteredPlugins = remember(plugins, searchQuery, languageTag) {
+    var selectedFilter by rememberSaveable { mutableStateOf(InstalledPluginFilter.ALL) }
+    val filteredPlugins = remember(plugins, searchQuery, selectedFilter, languageTag) {
         val query = searchQuery.trim().lowercase()
-        if (query.isEmpty()) {
-            plugins
-        } else {
-            plugins.filter { plugin ->
-                plugin.displayName(languageTag).lowercase().contains(query) ||
-                    plugin.id.lowercase().contains(query) ||
-                    plugin.manifest?.publisher?.lowercase()?.contains(query) == true ||
-                    plugin.manifest?.description?.resolve(languageTag)?.lowercase()?.contains(query) == true
+        plugins.filter { plugin ->
+            val matchesFilter = when (selectedFilter) {
+                InstalledPluginFilter.ALL -> true
+                InstalledPluginFilter.ENABLED -> plugin.record.enabled
+                InstalledPluginFilter.DISABLED -> !plugin.record.enabled
             }
+            val matchesQuery = query.isEmpty() ||
+                plugin.displayName(languageTag).lowercase().contains(query) ||
+                plugin.id.lowercase().contains(query) ||
+                plugin.manifest?.publisher?.lowercase()?.contains(query) == true ||
+                plugin.manifest?.description?.resolve(languageTag)?.lowercase()?.contains(query) == true
+            matchesFilter && matchesQuery
         }
     }
 
@@ -315,12 +320,21 @@ private fun InstalledPluginsPage(
                     )
                 }
             }
-            if (plugins.size >= 3) {
+            if (plugins.isNotEmpty()) {
                 item(key = "search", contentType = "search") {
                     ModelSearchField(
                         query = searchQuery,
                         onQueryChange = onSearchQueryChange,
                         placeholder = stringResource(R.string.plugins_search_placeholder),
+                        modifier = Modifier.padding(bottom = Spacing.xs)
+                    )
+                }
+            }
+            if (plugins.isNotEmpty()) {
+                item(key = "filter", contentType = "filter") {
+                    InstalledPluginFilterRow(
+                        selected = selectedFilter,
+                        onSelect = { selectedFilter = it },
                         modifier = Modifier.padding(bottom = Spacing.xs)
                     )
                 }
@@ -347,6 +361,43 @@ private fun InstalledPluginsPage(
                     }
                 }
             }
+        }
+    }
+}
+
+/** 已安装列表的启停状态筛选。 */
+private enum class InstalledPluginFilter { ALL, ENABLED, DISABLED }
+
+@Composable
+private fun InstalledPluginFilterRow(
+    selected: InstalledPluginFilter,
+    onSelect: (InstalledPluginFilter) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+    ) {
+        item(key = "all") {
+            PluginFilterChip(
+                text = stringResource(R.string.plugins_filter_all),
+                selected = selected == InstalledPluginFilter.ALL,
+                onClick = { onSelect(InstalledPluginFilter.ALL) }
+            )
+        }
+        item(key = "enabled") {
+            PluginFilterChip(
+                text = stringResource(R.string.plugins_status_active),
+                selected = selected == InstalledPluginFilter.ENABLED,
+                onClick = { onSelect(InstalledPluginFilter.ENABLED) }
+            )
+        }
+        item(key = "disabled") {
+            PluginFilterChip(
+                text = stringResource(R.string.plugins_status_disabled),
+                selected = selected == InstalledPluginFilter.DISABLED,
+                onClick = { onSelect(InstalledPluginFilter.DISABLED) }
+            )
         }
     }
 }
@@ -566,7 +617,7 @@ private fun PluginRow(
     onClick: () -> Unit
 ) {
     val version = plugin.manifest?.version?.toString() ?: plugin.record.version
-    val publisher = plugin.manifest?.publisher
+    val publisher = plugin.manifest?.publisher?.takeIf { it.isNotBlank() }
     val themeCategory = if (plugin.record.hasThemes) stringResource(R.string.plugin_theme_contribution_title) else null
     val switchEnabled = plugin.status == PluginStatus.OK
 
@@ -626,13 +677,28 @@ private fun PluginRow(
 
             Spacer(modifier = Modifier.height(2.dp))
 
-            Text(
-                text = listOfNotNull(publisher?.takeIf { it.isNotBlank() }, "v$version", themeCategory).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (publisher != null) {
+                    val (publisherBackground, publisherContent) = plugin.publisherBadgeColors()
+                    McpPill(
+                        text = publisher,
+                        textColor = publisherContent,
+                        backgroundColor = publisherBackground,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(
+                    text = listOfNotNull("v$version", themeCategory).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
             val description = plugin.manifest?.description?.resolve(languageTag)
             if (!description.isNullOrBlank()) {
@@ -973,12 +1039,6 @@ private fun PluginNativeConfigContent(
                 )
                 SettingsDivider()
                 SettingsRow(
-                    icon = FeatherIcons.Github,
-                    title = stringResource(R.string.plugins_info_repository),
-                    onClick = { openUrl(context, manifest.repository) }
-                )
-                SettingsDivider()
-                SettingsRow(
                     icon = FeatherIcons.Package,
                     title = stringResource(R.string.plugins_info_origin),
                     trailing = { PluginInfoValue(pluginOriginText(plugin)) }
@@ -988,6 +1048,12 @@ private fun PluginNativeConfigContent(
                     icon = FeatherIcons.Code,
                     title = stringResource(R.string.plugins_info_plugin_api),
                     trailing = { PluginInfoValue("v${manifest.pluginApi}") }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = FeatherIcons.Github,
+                    title = stringResource(R.string.plugins_info_repository),
+                    onClick = { openUrl(context, manifest.repository) }
                 )
             }
         }
@@ -1071,6 +1137,7 @@ private fun PluginHeaderCard(
             MaterialTheme.semanticColors.capsuleSurface to MaterialTheme.colorScheme.onSurfaceVariant
     }
     val version = manifest?.version?.toString() ?: plugin.record.version
+    val publisher = manifest?.publisher?.takeIf { it.isNotBlank() }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1103,25 +1170,14 @@ private fun PluginHeaderCard(
                 }
                 Spacer(modifier = Modifier.width(Spacing.lg))
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = plugin.displayName(languageTag),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (plugin.isUnofficial()) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            McpPill(
-                                text = stringResource(R.string.plugins_store_badge_unofficial),
-                                textColor = UnofficialInstalledBadgeText,
-                                backgroundColor = UnofficialInstalledBadgeBackground
-                            )
-                        }
-                    }
+                    Text(
+                        text = plugin.displayName(languageTag),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Spacer(modifier = Modifier.height(Spacing.xs))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1132,16 +1188,22 @@ private fun PluginHeaderCard(
                             textColor = statusForeground,
                             backgroundColor = statusBackground
                         )
+                        if (publisher != null) {
+                            val (publisherBackground, publisherContent) =
+                                plugin.publisherBadgeColors()
+                            McpPill(
+                                text = publisher,
+                                textColor = publisherContent,
+                                backgroundColor = publisherBackground,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        }
                         Text(
-                            text = listOfNotNull(
-                                manifest?.publisher?.takeIf { it.isNotBlank() },
-                                "v$version"
-                            ).joinToString(" · "),
+                            text = "v$version",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     val description = manifest?.description?.resolve(languageTag)
@@ -1215,11 +1277,15 @@ private fun PluginHeaderCard(
     }
 }
 
-private val UnofficialInstalledBadgeBackground = Color(0xFFFFE082)
-private val UnofficialInstalledBadgeText = Color(0xFF5C4300)
-
-private fun InstalledPlugin.isUnofficial(): Boolean =
-    record.origin == PluginInstallOrigin.KIND_INDEX && !record.official
+@Composable
+private fun InstalledPlugin.publisherBadgeColors(): Pair<Color, Color> = when {
+    record.origin != PluginInstallOrigin.KIND_INDEX ->
+        MaterialTheme.semanticColors.capsuleSurface to MaterialTheme.colorScheme.onSurfaceVariant
+    record.official ->
+        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+    else ->
+        MaterialTheme.semanticColors.warningContainer to MaterialTheme.semanticColors.onWarningContainer
+}
 
 @Composable
 private fun pluginStatusText(plugin: InstalledPlugin): String = when {

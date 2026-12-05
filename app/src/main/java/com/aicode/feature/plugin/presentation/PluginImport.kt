@@ -69,9 +69,8 @@ internal fun PluginImportHost(viewModel: PluginsViewModel) {
         PluginImportState.Idle -> Unit
         PluginImportState.Reading -> ProgressDialog(R.string.plugins_reading)
         is PluginImportState.Failed -> ImportFailedDialog(current.errors, onDismiss = viewModel::dismissImport)
-        is PluginImportState.Preview -> if (current.installImmediately && current.installing) {
-            ProgressDialog(R.string.plugins_installing)
-        } else {
+        is PluginImportState.Preview -> if (!current.installImmediately || !current.installing) {
+            // 商店安装进度由详情页底部按钮展示，这里不再弹「安装中」对话框。
             PluginPreviewSheet(
                 state = current,
                 onInstall = viewModel::confirmInstall,
