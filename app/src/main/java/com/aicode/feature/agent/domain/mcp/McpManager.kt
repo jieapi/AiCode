@@ -21,7 +21,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -59,6 +62,16 @@ class McpManager @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val reloadMutex = Mutex()
 
+    /** 一次 reload 的完整依赖；自动触发时据此判断是否需要真正重建连接。 */
+    private data class ReloadTarget(
+        val workspacePath: String,
+        val backendInstanceId: String,
+        val servers: List<McpServerConfig>
+    )
+
+    /** 最近一次完整执行过的 reload 目标；只在 reloadMutex 内读写。 */
+    private var lastReloadTarget: ReloadTarget? = null
+
     private val activeClients = mutableMapOf<String, McpClient>()
     private val registeredToolNames = mutableSetOf<String>()
 
@@ -66,23 +79,33 @@ class McpManager @Inject constructor(
     val statuses: StateFlow<List<McpServerStatus>> = _statuses.asStateFlow()
 
     fun start() {
-        // 跟随当前工作区切换自动重载（首帧立即发射当前值，等价启动即重连；
-        // 项目切换时合并配置与 stdio 工具的项目路径都会变化，需要重建连接）。
+        // 跟随当前工作区切换自动重载。初始化完成前 current 为 null 且没有项目上下文，
+        // 跳过首个 null 快照；就绪、切换或失效（重新变 null）时重新比较并重建连接。
         scope.launch {
-            workspaceRepository.current.collectLatest {
-                reload()
-            }
+            workspaceRepository.current
+                .dropWhile { it == null }
+                .collectLatest { reloadIfChanged() }
         }
         // 配置文件被外部（容器内/手工）直接编辑：数秒内自动重载，使新增/删除/启停即时生效。
         scope.launch {
             configRepository.externalChanges.collect {
                 FileLogger.i(TAG, "检测到 MCP 配置文件外部变更，自动重载")
-                reload()
+                reloadIfChanged()
             }
         }
         // 插件安装/启用/更新/卸载时，同步重连插件贡献的 MCP server。
+        // 只看活跃插件实际贡献的 MCP 配置：首帧只作基线，插件列表的无关刷新
+        //（以及 reload 内部 ensureLoaded 的首次 publish）不再触发整轮重建。
         scope.launch {
-            pluginManager.plugins.collect { reload() }
+            pluginManager.plugins
+                .map { plugins ->
+                    plugins.filter { it.isActive }
+                        .flatMap { it.content.mcp }
+                        .map { it.config }
+                }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { reloadIfChanged() }
         }
         // 容器 profile 切换：stdio server 的进程跑在旧容器的 rootfs 上，必须重建才能用新容器；
         // HTTP server 不依赖容器，不受影响。drop(1) 跳过启动首帧（reload 已处理）。
@@ -101,15 +124,39 @@ class McpManager @Inject constructor(
         }
     }
 
-    suspend fun reload() = reloadMutex.withLock {
+    suspend fun reload() = reloadMutex.withLock { reloadLocked(force = true) }
+
+    /**
+     * 状态驱动（工作区/插件/配置变化）的重载：目标工作区、执行后端与生效 server
+     * 配置都没变且上次连接全部正常时直接跳过，避免同一状态反复 teardown/握手/注册。
+     */
+    private suspend fun reloadIfChanged() = reloadMutex.withLock { reloadLocked(force = false) }
+
+    private suspend fun reloadLocked(force: Boolean) {
         val servers = effectiveServers()
+        val target = ReloadTarget(
+            workspacePath = workspaceRepository.currentPath(),
+            backendInstanceId = executionModeHolder.currentBackend().instanceId,
+            servers = servers
+        )
+        val settled = _statuses.value.all {
+            it.state == McpServerStatus.State.CONNECTED || it.state == McpServerStatus.State.DISABLED
+        }
+        if (!force && settled && target == lastReloadTarget) {
+            FileLogger.d(TAG, "MCP 配置未变化，跳过重载")
+            return
+        }
+
         FileLogger.i(TAG, "重新加载 MCP 配置，共 ${servers.size} 个 server")
 
+        // 连接已开始拆除，目标不再是已应用状态；被取消时下一次自动重载会重做。
+        lastReloadTarget = null
         teardown()
 
         if (servers.isEmpty()) {
             _statuses.value = emptyList()
-            return@withLock
+            lastReloadTarget = target
+            return
         }
 
         // 先把所有 server 置为「连接中/禁用」，UI 立即有反馈。
@@ -132,6 +179,7 @@ class McpManager @Inject constructor(
         _statuses.value = servers.map { cfg ->
             byName[cfg.name] ?: McpServerStatus(cfg.name, McpServerStatus.State.DISABLED)
         }
+        lastReloadTarget = target
     }
 
     private suspend fun connectOne(cfg: McpServerConfig): McpServerStatus {
