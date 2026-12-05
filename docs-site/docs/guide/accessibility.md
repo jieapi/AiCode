@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | `status` | 服务是否已连接、活动应用包名、窗口尺寸 | — |
 | `dump` | 导出当前界面节点树（含包名、类名、资源 id、文本、坐标） | `maxDepth`、`maxNodes` |
-| `screenshot` | 截屏，图片直接进对话（需 Android 11+） | — |
+| `screenshot` | 截屏，图片直接进对话（无障碍被拒时自动回退 root / Shizuku） | — |
 | `click` | 点击节点或坐标 | `text` / `viewId` / `x`+`y`、`exact` |
 | `long_click` | 长按节点 | `text` / `viewId`、`durationMs` |
 | `set_text` | 向输入框写入文本 | `text` / `viewId` + `value` |
@@ -72,6 +72,12 @@ Accessibility(action=screenshot)                 → 截图确认结果
 
 某些自绘界面（部分游戏、Flutter/Unity 页面）不暴露节点树。这种情况只能用 `screenshot` 看图 + `click` 按坐标操作。
 
-**截图报「需要 Android 11+」**
+**截图报「截屏失败：无障碍截屏被系统拒绝」**
 
-系统限制：无障碍服务截屏能力从 API 30 才有。低版本用 `Root` 执行 `screencap -p /sdcard/x.png` 代替。
+部分 ROM 不允许无障碍服务截屏（或需要 Android 11+）。工具会依次回退：
+
+1. **无障碍截屏**（API 30+）：最快，无需额外权限；
+2. **root**：`su -c screencap -p` 直接写进应用 cacheDir——设备已 root 且授权就能用；
+3. **Shizuku**：以 shell 身份 `screencap -p` 到 `/data/local/tmp`，再用 `base64` 回传解码，需 Shizuku 已就绪。
+
+三条都不可用时才报错。结果文本会标注图片来源（`无障碍服务` / `root screencap` / `Shizuku screencap`），排障时看这一行就知道走的哪条路。此时也可以用 `Root` 工具手动执行 `screencap`，或改用 `action=dump` 读界面文本。

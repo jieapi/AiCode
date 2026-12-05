@@ -8,6 +8,7 @@ import com.aicode.feature.accessibility.AccessibilityBridge
 import com.aicode.feature.accessibility.AccessibilityController
 import com.aicode.feature.accessibility.AccessibilityEnableResult
 import com.aicode.feature.accessibility.AiAccessibilityService
+import com.aicode.feature.accessibility.ScreenCaptureProvider
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ParameterType
@@ -38,7 +39,8 @@ import javax.inject.Inject
  */
 class AccessibilityTool @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val accessibilityController: AccessibilityController
+    private val accessibilityController: AccessibilityController,
+    private val screenCaptureProvider: ScreenCaptureProvider
 ) : AgentTool() {
 
     private companion object {
@@ -80,7 +82,8 @@ class AccessibilityTool @Inject constructor(
 
     override val description =
         "通过无障碍服务读取并操作整个手机界面（不限于本应用）：dump 导出当前界面节点树，" +
-            "screenshot 截图看画面，click/long_click 按文本、资源 id 或坐标点击，set_text 输入文本，" +
+            "screenshot 截图看画面（无障碍截屏被系统拒绝时自动回退 root / Shizuku 的 screencap），" +
+            "click/long_click 按文本、资源 id 或坐标点击，set_text 输入文本，" +
             "swipe/scroll 滚动，global 执行返回/主页/最近任务等全局动作，launch 启动指定应用，" +
             "enable/disable 开启或关闭无障碍服务。需用户已开启本应用的无障碍服务。"
 
@@ -291,22 +294,26 @@ class AccessibilityTool @Inject constructor(
         return ToolResult.Success(JsonPrimitive(block(service)))
     }
 
+    /**
+     * 截屏：无障碍拿不到就让 [ScreenCaptureProvider] 回退到 root / Shizuku。
+     *
+     * 不少 ROM 会拒绝无障碍截屏，此时节点文本仍能读，但画面看不到——回退链保证「要么有图，
+     * 要么给出可执行的替代建议」，不让能力静默失效。
+     */
     private suspend fun screenshot(): ToolResult {
-        val service = AccessibilityBridge.service()
+        val capture = screenCaptureProvider.capture()
             ?: return ToolResult.Error(
-                "无障碍服务未开启。请先调用 action=enable。",
-                code = "ACCESSIBILITY_NOT_ENABLED"
+                buildString {
+                    appendLine("截屏失败：无障碍截屏被系统拒绝（或不可用），root 与 Shizuku 通道也没拿到图。")
+                    appendLine("可选做法：")
+                    appendLine("1. 让用户开启 Shizuku 授权（设置 → 软件权限 → Shizuku）；")
+                    appendLine("2. 已 root 时用 Root 工具直接跑 screencap 并把图带回（注意路径要可读）；")
+                    append("3. 改用 action=dump 只读界面文本。")
+                },
+                code = "ACCESSIBILITY_SCREENSHOT_FAILED"
             )
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            return ToolResult.Error(
-                "无障碍截屏需要 Android 11（API 30）及以上，当前 API ${Build.VERSION.SDK_INT}。",
-                code = "ACCESSIBILITY_SCREENSHOT_UNSUPPORTED"
-            )
-        }
-        val capture = service.captureScreenshot()
-            ?: return ToolResult.Error("截屏失败（系统未授予截屏能力或已取消）。", code = "ACCESSIBILITY_SCREENSHOT_FAILED")
         val data = JsonPrimitive(
-            "已截屏：${capture.width}×${capture.height}，文件 ${capture.file.absolutePath}"
+            "已截屏（来源：${capture.source.label}）：${capture.width}×${capture.height}，文件 ${capture.file.absolutePath}"
         )
         return ToolResult.Success(
             data,
