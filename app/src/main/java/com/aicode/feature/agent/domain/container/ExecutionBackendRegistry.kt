@@ -5,6 +5,7 @@ import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionProvider
 import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import com.aicode.feature.workspace.domain.LocalFileAccess
 import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
 import dagger.Lazy
@@ -176,6 +177,14 @@ class ExecutionBackendRegistry @Inject constructor(
     val activeBackend: StateFlow<ExecutionBackend> = _activeBackend.asStateFlow()
 
     fun currentBackend(): ExecutionBackend = _activeBackend.value
+
+    /**
+     * 前台工作区是否仍是 [ref]。插件后端把选中工作区保存在适配器内部，
+     * 后台运行必须据此判断能否继续安全调用（内置后端按真实路径执行，不依赖该状态）。
+     */
+    fun isWorkspaceCurrent(ref: WorkspaceRef?): Boolean = synchronized(lock) {
+        browserWorkspaceState.token.value?.workspaceRef == ref
+    }
 
     /**
      * 切换当前激活后端；找不到 [id] 时回退到 [BUILTIN_LOCAL_PROOT_ID] 并返回 false。

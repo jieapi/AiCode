@@ -863,6 +863,7 @@
     <string name="chat_move_to_workspace">Move to Workspace</string>
     <string name="chat_batch_move">Move</string>
     <string name="chat_move_workspace_sheet_title">Choose Target Workspace</string>
+    <string name="chat_move_workspace_sheet_description">This moves the conversation, not project files. Code snapshots from the original workspace cannot be restored in the new one.</string>
     <string name="chat_move_running_blocked">Stop the running session before moving it</string>
     <string name="chat_move_done_single">Moved to \"%1$s\"</string>
     <string name="chat_move_done_multiple">Moved %1$d sessions to \"%2$s\"</string>
@@ -2026,9 +2027,15 @@
     <string name="workspace_switch_confirm">Switching workspace will stop all running AI sessions and close terminal tabs in the current workspace. Continue?</string>
     <string name="workspace_confirm">Confirm</string>
     <string name="workspace_open">Open Workspace</string>
+    <string name="workspace_add">Add workspace</string>
+    <string name="workspace_create_failed">Could not create workspace</string>
+    <string name="workspace_rename">Rename workspace</string>
+    <string name="workspace_rename_display_hint">Changes the display name only; the folder stays where it is.</string>
+    <string name="workspace_rename_failed">Could not rename workspace</string>
     <string name="workspace_new_internal">New Internal Workspace</string>
     <string name="workspace_empty_hint">No workspaces, tap %1$s to create one</string>
     <string name="workspace_delete">Delete Workspace</string>
+    <string name="workspace_delete_busy">Workspace "%1$s" still has running sessions, queued tasks, or open terminals. Stop the tasks and close the terminals before deleting it.</string>
     <string name="workspace_delete_confirm">Delete "%1$s"? All files in this directory and this workspace\'s chats will be deleted and cannot be undone.</string>
     <string name="workspace_new_workspace">New Workspace</string>
     <string name="workspace_name_hint">e.g. my-project</string>

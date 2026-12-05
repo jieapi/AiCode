@@ -140,10 +140,12 @@ class RemoteSshConnection @Inject constructor(
     var connectionGeneration: Long = 0L
         private set
 
-    /** 已注入凭证的工作区根（真实路径）；null 表示未注入，远程命令不附加凭证配置。 */
+    /**
+     * 当前连接上已成功注入凭证的工作区根集合（真实路径）。
+     * 每条命令按自己的 CWD 选择匹配的 includeIf；没有匹配时不下发凭据。
+     */
     @Volatile
-    var gitCredentialWorkspaceRoot: String? = null
-        private set
+    private var gitCredentialWorkspaceRoots: Set<String> = emptySet()
 
     suspend fun connect(config: RemoteConnectionConfig) = mutex.withLock {
         if (isConnected() && this.config == config) return@withLock
@@ -203,7 +205,7 @@ class RemoteSshConnection @Inject constructor(
         runCatching { sshClient?.disconnect() }
         sshClient = null
         remoteHome = null
-        gitCredentialWorkspaceRoot = null
+        gitCredentialWorkspaceRoots = emptySet()
         _connectionState.value = ConnectionState.DISCONNECTED
     }
 
@@ -523,12 +525,11 @@ class RemoteSshConnection @Inject constructor(
     }
 
     /**
-     * 更新 ~/workspace 符号链接指向当前选中工作区的远程路径，让 AI 用 ~/workspace/... 路径时
-     * Bash 命令（pwd 等）能直接访问到正确的工作区目录。应在工作区选中/初始化后调用。
+     * 旧版行为：把 ~/workspace 符号链接指向当前工作区。
      *
-     * `~/workspace` 已是真实目录时跳过（工作区根被配成了 `~/workspace` 的情况）：此时 `ln` 会把
-     * 链接建到该目录**内部**，形成自引用死循环，破坏整个工作区；跳过时命令链路会回退到真实路径。
+     * 命令已改为直接 cd 真实工作区路径，运行期不再调用本方法，也不再改写用户服务器上的链接。
      */
+    @Deprecated("Runs use the real workspace path as CWD; do not rewrite remote links")
     suspend fun updateWorkspaceSymlink(workspacePath: String) {
         val client = sshClient ?: return
         val ws = workspacePath.trimEnd('/')
@@ -881,7 +882,7 @@ class RemoteSshConnection @Inject constructor(
                         }
                         writeRemoteFile(sftp, "$aicodeDir/gitconfig.credential", credentialConfig.toByteArray(Charsets.UTF_8))
                     }
-                    gitCredentialWorkspaceRoot = wsRoot
+                    gitCredentialWorkspaceRoots = gitCredentialWorkspaceRoots + wsRoot
                     FileLogger.i(TAG, "已注入 git 凭据到远程 $aicodeDir（限定 $wsRoot/）")
                     true
                 } catch (e: Exception) {
@@ -898,7 +899,7 @@ class RemoteSshConnection @Inject constructor(
      */
     suspend fun removeGitCredentialConfig(): Boolean = credentialSyncMutex.withLock {
         // 先停用当前进程的环境注入；远程文件删除失败也不能继续使用旧凭据。
-        gitCredentialWorkspaceRoot = null
+        gitCredentialWorkspaceRoots = emptySet()
         val home = remoteHome ?: return@withLock false
         if (sshClient == null) return@withLock false
         val aicodeDir = home.trimEnd('/') + "/.aicode"
@@ -922,15 +923,32 @@ class RemoteSshConnection @Inject constructor(
     /**
      * 返回当前远程命令/交互终端都要继承的 Git 凭据配置环境。
      * 空字符串表示没有成功注入配置，调用方应保持服务器原有 Git 环境不变。
+     *
+     * [workspacePath] 非空时只在该路径属于已注入许可的工作区根（根目录或其子目录）时返回前缀；
+     * 其他工作区不继承凭据，避免后台任务跨项目携带 token。默认（null）保留旧调用语义。
      */
-    internal fun gitCredentialEnvironmentPrefix(): String {
-        val wsRoot = gitCredentialWorkspaceRoot?.trimEnd('/') ?: return ""
+    internal fun gitCredentialEnvironmentPrefix(workspacePath: String? = null): String {
+        val roots = gitCredentialWorkspaceRoots
+        if (roots.isEmpty()) return ""
+        val selected = if (workspacePath == null) {
+            roots.sorted()
+        } else {
+            val target = workspacePath.trimEnd('/')
+            roots.filter { target == it || target.startsWith("$it/") }.sorted()
+        }
+        if (selected.isEmpty()) return ""
         val home = remoteHome?.trimEnd('/') ?: return ""
-        val key = shellQuote("includeIf.gitdir:$wsRoot/.path")
-        val value = shellQuote("$home/.aicode/gitconfig.credential")
-        return "export GIT_CONFIG_COUNT=1; " +
-            "export GIT_CONFIG_KEY_0=$key; " +
-            "export GIT_CONFIG_VALUE_0=$value; "
+        val credentialFile = shellQuote("$home/.aicode/gitconfig.credential")
+        return buildString {
+            append("export GIT_CONFIG_COUNT=${selected.size}; ")
+            selected.forEachIndexed { index, wsRoot ->
+                append("export GIT_CONFIG_KEY_$index=")
+                append(shellQuote("includeIf.gitdir:$wsRoot/.path"))
+                append("; export GIT_CONFIG_VALUE_$index=")
+                append(credentialFile)
+                append("; ")
+            }
+        }
     }
 
     /** 写一个远程文件；调用方必须已持有该通道的租约。 */

@@ -5,7 +5,9 @@ import com.aicode.feature.agent.domain.container.ExecutionBackend
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.runtime.PluginTerminalRunner
+import com.aicode.feature.workspace.domain.model.Workspace
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -158,6 +160,101 @@ class DelegatingTerminalSessionProviderTest {
         verify(exactly = 1) { a.closeTab(RAW_ID) }
         verify(exactly = 1) { b.closeTab(RAW_ID) }
     }
+
+    @Test
+    fun workspaceBindingKeepsListsAndHandlesInTheirOwnWorkspace() = runTest {
+        val workspaceA = workspace("instance-a", "a")
+        val workspaceB = workspace("instance-a", "b")
+        val rawByWorkspace = mapOf(workspaceA.ref to "term-a", workspaceB.ref to "term-b")
+        val closed = mutableSetOf<String>()
+        fun visibleRawIds(): List<String> {
+            val boundRef = BackendExecutionContext.binding()?.workspace?.ref
+            return rawByWorkspace.filterKeys { boundRef == null || it == boundRef }
+                .values
+                .filterNot { it in closed }
+        }
+        val provider = mockk<TerminalSessionProvider> {
+            every { tabFinishedEvents } returns MutableSharedFlow()
+            coEvery { startBackgroundCommand(any(), any(), any(), any()) } coAnswers {
+                rawByWorkspace.getValue(BackendExecutionContext.binding()!!.workspace!!.ref)
+            }
+            every { listTabs() } answers {
+                visibleRawIds().map { TabInfo(it, it, true, true, null) }
+            }
+            every { tabStatus(any()) } answers { TerminalTabStatus(firstArg<String>() !in closed, null) }
+            every { sendInput(any(), any(), any()) } answers { firstArg<String>() !in closed }
+            every { writeToTab(any(), any()) } answers { firstArg<String>() !in closed }
+            every { writeBytesToTab(any(), 0x03) } answers { firstArg<String>() !in closed }
+            every { getTabOutput(any()) } answers { if (firstArg<String>() in closed) null else "out" }
+            every { tabOutput(any()) } returns flowOf("out".encodeToByteArray())
+            every { closeTab(any()) } answers {
+                closed += firstArg<String>()
+                true
+            }
+        }
+        val sharedBackend = backend("test:shared", "instance-a", provider)
+        val router = DelegatingTerminalSessionProvider({ sharedBackend }, backgroundScope, { sharedBackend })
+
+        val handleA = withContext(BackendExecutionContext.bind(sharedBackend, workspaceA)) {
+            router.startBackgroundCommand("command A")
+        }
+        val handleB = withContext(BackendExecutionContext.bind(sharedBackend, workspaceB)) {
+            router.startBackgroundCommand("command B")
+        }
+        assertNotEquals(handleA, handleB)
+
+        withContext(BackendExecutionContext.bind(sharedBackend, workspaceB)) {
+            assertEquals(listOf(handleB), router.listTabs().map { it.id })
+            assertNull(router.tabStatus(handleA))
+            assertNull(router.getTabOutput(handleA))
+            assertFalse(router.sendInput(handleA, "wrong workspace"))
+            assertFalse(router.closeTab(handleA))
+            verify(exactly = 0) { provider.sendInput("term-a", any(), any()) }
+        }
+        assertTrue(closed.isEmpty())
+
+        withContext(BackendExecutionContext.bind(sharedBackend, workspaceA)) {
+            assertEquals(listOf(handleA), router.listTabs().map { it.id })
+            assertEquals("out", router.getTabOutput(handleA))
+            assertTrue(router.sendInput(handleA, "a"))
+            assertTrue(router.closeTab(handleA))
+        }
+        assertEquals(listOf(handleB), router.listTabs().map { it.id })
+    }
+
+    @Test
+    fun pluginBoundWorkspaceStopsNewCallsAndHandlesAfterForegroundMoves() = runTest {
+        val pluginProvider = provider("plugin")
+        val pluginBackend = backend("plugin:demo", "plugin-instance", pluginProvider)
+        val workspaceA = workspace("plugin-instance", "a")
+        val workspaceB = workspace("plugin-instance", "b")
+        var foreground = workspaceA.ref
+        val router = DelegatingTerminalSessionProvider(
+            { pluginBackend },
+            backgroundScope,
+            { pluginBackend },
+            { ref -> ref == foreground }
+        )
+        val handle = withContext(BackendExecutionContext.bind(pluginBackend, workspaceA)) {
+            router.startBackgroundCommand("command A")
+        }
+
+        foreground = workspaceB.ref
+        withContext(BackendExecutionContext.bind(pluginBackend, workspaceA)) {
+            assertTrue(runCatching { router.startBackgroundCommand("should fail") }.isFailure)
+            assertTrue(runCatching { router.listTabs() }.isFailure)
+            assertFalse(router.sendInput(handle, "input"))
+            assertFalse(router.closeTab(handle))
+        }
+
+        // 宿主无绑定清理仍可关闭旧插件标签。
+        assertTrue(router.closeTab(handle))
+        coVerify(exactly = 1) { pluginProvider.startBackgroundCommand(any(), any(), any(), any()) }
+        verify(exactly = 1) { pluginProvider.closeTab(RAW_ID) }
+    }
+
+    private fun workspace(instanceId: String, id: String): Workspace =
+        Workspace(name = id, path = "/tmp/$id", id = id, instanceId = instanceId)
 
     private fun backend(id: String, instance: String, provider: TerminalSessionProvider): ExecutionBackend = mockk(relaxed = true) {
         every { this@mockk.id } returns id

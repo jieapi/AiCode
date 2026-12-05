@@ -164,6 +164,11 @@ import com.aicode.feature.terminal.domain.TerminalKeepaliveService
 import com.aicode.feature.terminal.presentation.TerminalViewModel
 import com.aicode.feature.terminal.presentation.component.TerminalScreen
 import com.aicode.feature.workspace.presentation.WorkspaceViewModel
+import com.aicode.feature.workspace.presentation.component.WorkspaceSidebarDialog
+import com.aicode.feature.workspace.presentation.component.WorkspaceSidebarDialogHost
+import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.feature.agent.domain.model.ChatSession
+import com.aicode.feature.agent.presentation.WorkspaceSessionGroup
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -570,6 +575,15 @@ class MainActivity : ComponentActivity() {
 
 }
 
+/** 左侧工作区/会话跳转的统一意图：组内新建与打开会话都先切到目标 ref，再落到目标会话。 */
+private data class WorkspaceNavigation(
+    val ref: WorkspaceRef?,
+    val path: String,
+    val sessionId: String? = null,
+    val newSession: Boolean = false,
+    val messageId: String? = null
+)
+
 /** 大屏右栏默认占宽比，以及拖拽分栏的上下限——两边都至少留 30% 宽度。 */
 private const val DEFAULT_PANE_SPLIT = 0.5f
 private const val MIN_PANE_SPLIT = 0.3f
@@ -692,13 +706,8 @@ fun AppNavigation(
 
     // 侧边栏需要的数据。
     val currentWorkspace by workspaceViewModel.current.collectAsStateWithLifecycle()
-    androidx.compose.runtime.LaunchedEffect(currentWorkspace) {
-        // 远程模式连接未就绪时 currentWorkspace 为 null，不触发 setWorkspace，避免空路径点燃 session 加载
-        val path = currentWorkspace?.path ?: return@LaunchedEffect
-        agentViewModel.setWorkspace(path)
-    }
-
-    val sessions by agentViewModel.sessions.collectAsStateWithLifecycle()
+    val workspaceGroups by agentViewModel.workspaceSessionGroups.collectAsStateWithLifecycle()
+    val sidebarPreferences by workspaceViewModel.sidebarPreferences.collectAsStateWithLifecycle()
     val isLoadingSessions by agentViewModel.isLoadingSessions.collectAsStateWithLifecycle()
     val isInitializingWorkspace by workspaceViewModel.isInitializing.collectAsStateWithLifecycle()
     val externalSessionGroups by agentViewModel.externalSessionGroups.collectAsStateWithLifecycle()
@@ -783,6 +792,77 @@ fun AppNavigation(
     var paneSplit by rememberSaveable { mutableFloatStateOf(DEFAULT_PANE_SPLIT) }
     // 右栏编辑器有未保存修改时，换文件前先弹保存提示（窄窗全屏编辑器由返回键拦截，不经过这里）。
     val editorLeaveGuard = remember { EditorLeaveGuard() }
+
+    // 左侧工作区/会话跳转统一路由：切区前先闭合右栏编辑器的脏状态，切区后由 ViewModel 选中目标会话。
+    var pendingWorkspaceNavigation by remember { mutableStateOf<WorkspaceNavigation?>(null) }
+    var workspaceSidebarDialog by remember { mutableStateOf<WorkspaceSidebarDialog?>(null) }
+
+    fun groupForSession(session: ChatSession): WorkspaceSessionGroup? {
+        val ref = session.workspaceRef
+        if (ref != null) return workspaceGroups.firstOrNull { it.ref == ref }
+        return workspaceGroups.filter { it.path == session.workspacePath }.singleOrNull()
+    }
+
+    fun applyWorkspaceNavigation(nav: WorkspaceNavigation, stopBeforeSwitch: Boolean = false) {
+        val targetRef = nav.ref ?: return
+        if (workspaceViewModel.workspaces.value.none { it.ref == targetRef && it.available }) {
+            Toast.makeText(context, R.string.chat_workspace_unavailable, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val switching = currentWorkspace?.ref != targetRef
+        val apply = {
+            if (stopBeforeSwitch) agentViewModel.stopForWorkspaceSwitchIfNeeded()
+            if (switching && paneKind == WorkbenchPaneKind.EDITOR) {
+                paneKind = WorkbenchPaneKind.NONE
+            }
+            if (nav.sessionId != null) {
+                agentViewModel.prepareFollowSession(targetRef, nav.path, nav.sessionId, nav.messageId)
+            }
+            if (nav.newSession) {
+                agentViewModel.prepareNewSessionInWorkspace(targetRef, nav.path)
+            }
+            if (switching) workspaceViewModel.selectWorkspace(targetRef)
+        }
+        if (switching) editorLeaveGuard.requestLeave(apply) else apply()
+    }
+
+    fun requestWorkspaceNavigation(nav: WorkspaceNavigation) {
+        val targetRef = nav.ref ?: return
+        val switching = currentWorkspace?.ref != targetRef
+        if (switching && agentViewModel.requiresWorkspaceSwitchStop()) {
+            pendingWorkspaceNavigation = nav
+        } else {
+            applyWorkspaceNavigation(nav)
+        }
+    }
+
+    pendingWorkspaceNavigation?.let { nav ->
+        AlertDialog(
+            onDismissRequest = { pendingWorkspaceNavigation = null },
+            title = { Text(stringResource(R.string.workspace_switch)) },
+            text = { Text(stringResource(R.string.workspace_switch_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingWorkspaceNavigation = null
+                    applyWorkspaceNavigation(nav, stopBeforeSwitch = true)
+                }) { Text(stringResource(R.string.workspace_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingWorkspaceNavigation = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
+    }
+
+    WorkspaceSidebarDialogHost(
+        dialog = workspaceSidebarDialog,
+        viewModel = workspaceViewModel,
+        isWorkspaceBusy = { ws -> agentViewModel.isWorkspaceBusy(ws.ref, ws.path) },
+        onWorkspaceAdded = { ws -> requestWorkspaceNavigation(WorkspaceNavigation(ws.ref, ws.path)) },
+        onDialogChange = { workspaceSidebarDialog = it },
+        onDismiss = { workspaceSidebarDialog = null }
+    )
 
     // 右栏打开时返回键先收起它。限定聊天页：其他页面右栏不渲染，不能在那里吞掉返回事件。
     BackHandler(
@@ -959,7 +1039,9 @@ fun AppNavigation(
     val drawerBody: @Composable (Boolean) -> Unit = { animationsEnabled ->
         CompositionLocalProvider(LocalChatAnimationsEnabled provides animationsEnabled) {
         ChatDrawerContent(
-            sessions = sessions,
+            workspaceGroups = workspaceGroups,
+            sidebarPreferences = sidebarPreferences,
+            currentWorkspaceRef = currentWorkspace?.ref,
             sessionsLoading = isInitializingWorkspace || isLoadingSessions ||
                 (currentWorkspace != null && currentSessionId == null),
             externalSessionGroups = externalSessionGroups,
@@ -981,7 +1063,7 @@ fun AppNavigation(
             fileOpPaths = fileOpPaths,
             clipboard = browseClipboard,
             pasteConflict = pasteConflict,
-            workspaceName = currentWorkspace?.name.orEmpty(),
+            workspaceName = currentWorkspace?.let { sidebarPreferences.alias(it.ref) ?: it.name }.orEmpty(),
             onToggleExpand = { agentViewModel.toggleExpand(it) },
             onOpenFile = openTreeEntry,
             onRefreshBrowse = { agentViewModel.refreshBrowse() },
@@ -1033,10 +1115,24 @@ fun AppNavigation(
             },
             onPasteOverwrite = { agentViewModel.pasteBrowseEntryOverwrite() },
             onCancelPasteOverwrite = { agentViewModel.clearPasteConflict() },
-            onSelect = {
-                agentViewModel.selectSession(it.id)
+            onSelect = { session ->
+                val group = groupForSession(session)
+                if (group != null) {
+                    requestWorkspaceNavigation(
+                        WorkspaceNavigation(group.ref, group.path, sessionId = session.id)
+                    )
+                }
                 if (!permanentDrawer) scope.launch { drawerState.close() }
             },
+            onNewSessionInWorkspace = { group ->
+                requestWorkspaceNavigation(
+                    WorkspaceNavigation(group.ref, group.path, newSession = true)
+                )
+                if (!permanentDrawer) scope.launch { drawerState.close() }
+            },
+            onWorkspaceDialog = { workspaceSidebarDialog = it },
+            onWorkspacesCollapsedChange = { refs, collapsed -> workspaceViewModel.setWorkspacesCollapsed(refs, collapsed) },
+            onWorkspaceOrderChange = { refs -> workspaceViewModel.setWorkspaceOrder(refs) },
             onDelete = { agentViewModel.deleteSession(it.id) },
             onDeleteSessions = { agentViewModel.deleteSessions(it) },
             onRename = { session, title -> agentViewModel.renameSession(session.id, title) },
@@ -1076,7 +1172,16 @@ fun AppNavigation(
             onSearchQueryChange = { agentViewModel.updateChatSearchQuery(it) },
             onClearSearch = { agentViewModel.clearChatSearch() },
             onOpenSearchHit = { hit ->
-                agentViewModel.openChatSearchHit(hit)
+                val group = if (hit.workspaceRef != null) {
+                    workspaceGroups.firstOrNull { it.ref == hit.workspaceRef }
+                } else {
+                    workspaceGroups.filter { it.path == hit.workspacePath }.singleOrNull()
+                }
+                if (group != null) {
+                    requestWorkspaceNavigation(
+                        WorkspaceNavigation(group.ref, group.path, sessionId = hit.sessionId, messageId = hit.messageId)
+                    )
+                }
                 if (!permanentDrawer) scope.launch { drawerState.close() }
             }
         )
@@ -1222,17 +1327,15 @@ fun AppNavigation(
                     },
                     onStopAllAndCloseTerminal = { agentViewModel.stopAllAndCloseTerminal() },
                     onOpenSessionInWorkspace = { targetWs, sessionId ->
-                        agentViewModel.prepareFollowSession(targetWs.path, sessionId)
-                        if (currentWorkspace?.ref != targetWs.ref) {
-                            workspaceViewModel.selectWorkspace(targetWs.ref)
-                        }
+                        requestWorkspaceNavigation(
+                            WorkspaceNavigation(targetWs.ref, targetWs.path, sessionId = sessionId)
+                        )
                         navController.popBackStack()
                     },
                     onFollowMovedSession = { targetWs, sessionId ->
-                        agentViewModel.prepareFollowSession(targetWs.path, sessionId)
-                        if (currentWorkspace?.ref != targetWs.ref) {
-                            workspaceViewModel.selectWorkspace(targetWs.ref)
-                        }
+                        requestWorkspaceNavigation(
+                            WorkspaceNavigation(targetWs.ref, targetWs.path, sessionId = sessionId)
+                        )
                     },
                     onSessionsMutated = {
                         agentViewModel.ensureCurrentSessionStillInWorkspace()

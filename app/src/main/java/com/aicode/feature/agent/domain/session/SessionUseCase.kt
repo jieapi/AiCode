@@ -314,30 +314,81 @@ class SessionUseCase @Inject constructor(
      * 将指定的根会话（连同其子代理会话）迁移到 [targetWorkspacePath]。
      * 仅处理当前存在、属于根会话（`parentId == null`）且不在目标工作区的会话；不修改 `updatedAt`。
      * 若迁入了空会话，按目标工作区最多保留一个空会话的规则回收多余空会话（优先保留 [preferredEmptyId] 或首个迁入空会话）。
+     * 传 [targetWorkspaceRef] 时一并写入目标 workspace 身份，并允许迁移已绑定其他 ref 的会话；
+     * 此时空会话回收覆盖目标 ref 与同路径 legacy 记录（调用方需保证该路径在当前后端无歧义）。
+     * 目标是离线 legacy 路径（[targetWorkspaceRef] 为 null）时，默认只迁移原本就是 legacy 的会话；
+     * Settings 显式选择离线 bucket 时传 [allowBoundSessionsToLegacyTarget] = true，会把源会话（含子会话）清空 ref 后落到纯 path 目标。
      * 返回实际迁移的根会话实体列表（迁移前快照）。
      */
     suspend fun moveSessionsToWorkspace(
         sessionIds: Collection<String>,
         targetWorkspacePath: String,
-        preferredEmptyId: String? = null
+        preferredEmptyId: String? = null,
+        targetWorkspaceRef: WorkspaceRef? = null,
+        allowBoundSessionsToLegacyTarget: Boolean = false
     ): List<ChatSessionEntity> {
         if (sessionIds.isEmpty() || targetWorkspacePath.isBlank()) return emptyList()
         val movable = sessionIds.distinct().mapNotNull { id ->
-            chatSessionDao.getById(id)?.takeIf {
-                it.parentId == null &&
+            val session = chatSessionDao.getById(id) ?: return@mapNotNull null
+            if (session.parentId != null) return@mapNotNull null
+            when {
+                targetWorkspaceRef != null -> session.takeUnless {
+                    it.workspaceRef == targetWorkspaceRef && it.workspacePath == targetWorkspacePath
+                }
+                allowBoundSessionsToLegacyTarget -> session.takeUnless {
+                    it.workspacePath == targetWorkspacePath
+                }
+                else -> session.takeIf {
                     it.backendInstanceId == null &&
-                    it.workspaceId == null &&
-                    it.workspacePath != targetWorkspacePath
+                        it.workspaceId == null &&
+                        it.workspacePath != targetWorkspacePath
+                }
             }
         }
         if (movable.isEmpty()) return emptyList()
         val movableIds = movable.map { it.id }
-        chatSessionDao.moveSessionsToWorkspace(movableIds, targetWorkspacePath)
+        when {
+            targetWorkspaceRef != null -> chatSessionDao.moveSessionsToWorkspaceRef(
+                movableIds,
+                targetWorkspacePath,
+                targetWorkspaceRef.backendInstanceId,
+                targetWorkspaceRef.workspaceId
+            )
+            allowBoundSessionsToLegacyTarget -> chatSessionDao.moveSessionsToLegacyWorkspace(
+                movableIds,
+                targetWorkspacePath
+            )
+            else -> chatSessionDao.moveSessionsToWorkspace(movableIds, targetWorkspacePath)
+        }
         val movedEmptyIds = movable.filter { !agentMessageDao.hasMessages(it.id) }.map { it.id }
         if (movedEmptyIds.isNotEmpty()) {
             val keepEmpty = preferredEmptyId?.takeIf { it in movedEmptyIds } ?: movedEmptyIds.first()
-            recycleEmptySessions(targetWorkspacePath, keepId = keepEmpty)
+            if (targetWorkspaceRef != null) {
+                recycleEmptySessions(targetWorkspaceRef, targetWorkspacePath, keepId = keepEmpty)
+            } else {
+                recycleEmptySessions(targetWorkspacePath, keepId = keepEmpty)
+            }
         }
         return movable
+    }
+
+    /** 回收目标工作区（ref + 同路径 legacy）的多余空根会话，保留 [keepId]。 */
+    private suspend fun recycleEmptySessions(
+        workspaceRef: WorkspaceRef,
+        workspacePath: String,
+        keepId: String?
+    ): Int {
+        var count = 0
+        chatSessionDao.getEmptyRootSessionsByWorkspaceRefOrLegacy(
+            workspaceRef.backendInstanceId,
+            workspaceRef.workspaceId,
+            workspacePath
+        ).forEach { session ->
+            if (session.id != keepId) {
+                deleteSession(session.id)
+                count++
+            }
+        }
+        return count
     }
 }

@@ -2,10 +2,14 @@ package com.aicode.feature.agent.domain.permission
 
 import android.content.Context
 import com.aicode.R
+import com.aicode.feature.agent.domain.container.BackendExecutionContext
+import com.aicode.feature.agent.domain.container.ExecutionBackend
+import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ToolCapability
 import com.aicode.feature.settings.data.repository.ToolSafetySettingsRepository
+import com.aicode.feature.workspace.domain.model.Workspace
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -14,6 +18,7 @@ import io.mockk.mockk
 import io.mockk.runs
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -371,6 +376,47 @@ class ToolPermissionPolicyEngineTest {
         assertTrue(denied("rm -rf ~/workspace"))
         assertTrue(denied("rm -rf ~/workspace/*"))
         assertTrue(denied("rm -rf ~/workspace/.."))
+    }
+
+    @Test
+    fun boundRemoteWorkspaceRootAndWildcardDenied_subdirAllowed() = runTest {
+        val backend = mockk<ExecutionBackend>(relaxed = true) {
+            every { id } returns ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
+            every { instanceId } returns "builtin:remote-ssh:test"
+        }
+        val workspace = Workspace(
+            name = "project",
+            path = "/data/project",
+            backendId = backend.id,
+            instanceId = backend.instanceId
+        )
+        withContext(BackendExecutionContext.bind(backend, workspace)) {
+            assertTrue(denied("rm -rf /data/project"))
+            assertTrue(denied("rm -rf /data/project/*"))
+            assertTrue(!denied("rm -rf /data/project/build"))
+            assertTrue(denied("rm -rf /etc"))
+        }
+    }
+
+    @Test
+    fun boundWorkspaceUnderProtectedParentDoesNotBypassSystemDirProtection() = runTest {
+        val backend = mockk<ExecutionBackend>(relaxed = true) {
+            every { id } returns ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
+            every { instanceId } returns "builtin:remote-ssh:home"
+        }
+        val workspace = Workspace(
+            name = "project",
+            path = "/home/user/project",
+            backendId = backend.id,
+            instanceId = backend.instanceId
+        )
+        withContext(BackendExecutionContext.bind(backend, workspace)) {
+            assertTrue(denied("rm -rf /home/user/project"))
+            assertTrue(denied("rm -rf /home/user/project/*"))
+            // 父级是受保护系统目录时，不能用工作区身份给任意子树开豁免。
+            assertTrue(denied("rm -rf /home/user/project/build"))
+            assertTrue(denied("rm -rf /home/user"))
+        }
     }
 
     // ── AUTO：无法静态判定的疑似破坏性命令保守拦截 ─────────────────

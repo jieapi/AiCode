@@ -20,6 +20,10 @@ import kotlinx.serialization.json.putJsonObject
 class McpClient(
     val serverName: String,
     private val transport: McpTransport,
+    /** 该连接对应的项目工作区根；后台绑定运行据此拒绝跨项目调用。 */
+    val workspacePath: String? = null,
+    /** 建立连接时的执行后端实例；与绑定实例不一致时拒绝调用。 */
+    val backendInstanceId: String? = null,
     private val json: Json = Json { ignoreUnknownKeys = true }
 ) {
     private companion object {

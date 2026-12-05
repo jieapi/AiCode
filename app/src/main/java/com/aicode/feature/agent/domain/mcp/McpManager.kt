@@ -141,6 +141,8 @@ class McpManager @Inject constructor(
             if (!cfg.isStdio && cfg.auth != null) {
                 oauthManager.prepare(cfg)
             }
+            val projectPath = workspaceRepository.currentPath()
+            val backendInstanceId = executionModeHolder.currentBackend().instanceId
             val transport = if (cfg.isStdio) {
                 // stdio server 跑在「运行时容器」上：本地模式用当前容器，远程 SSH 模式用默认容器。
                 // 容器未就绪不自动初始化，直接失败并引导去终端页完成初始化。
@@ -153,7 +155,7 @@ class McpManager @Inject constructor(
                     engine = containerEngine,
                     program = cfg.command!!,
                     programArgs = cfg.args,
-                    projectPath = workspaceRepository.currentPath(),
+                    projectPath = projectPath,
                     extraEnv = cfg.env,
                     runtimeProfile = runtimeProfile
                 )
@@ -165,7 +167,12 @@ class McpManager @Inject constructor(
                     authorizationProvider = { oauthManager.cachedToken(cfg.name) }
                 )
             }
-            val client = McpClient(serverName = cfg.name, transport = transport)
+            val client = McpClient(
+                serverName = cfg.name,
+                transport = transport,
+                workspacePath = projectPath,
+                backendInstanceId = backendInstanceId
+            )
             client.connect()
 
             val tools = client.tools.map { McpTool(client, it) }

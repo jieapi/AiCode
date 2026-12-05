@@ -1,8 +1,10 @@
 package com.aicode.feature.terminal.domain
 
 import com.aicode.feature.agent.domain.container.BackendExecutionContext
+import com.aicode.feature.agent.domain.container.BackendExecutionBinding
 import com.aicode.feature.agent.domain.container.ExecutionBackend
 import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
+import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,7 +26,8 @@ import kotlinx.coroutines.withContext
 class DelegatingTerminalSessionProvider internal constructor(
     private val currentBackend: () -> ExecutionBackend,
     private val scope: CoroutineScope,
-    private val findBackend: (String) -> ExecutionBackend?
+    private val findBackend: (String) -> ExecutionBackend?,
+    private val isWorkspaceCurrent: (WorkspaceRef) -> Boolean = { true }
 ) : TerminalSessionProvider {
 
     @Inject
@@ -34,7 +37,8 @@ class DelegatingTerminalSessionProvider internal constructor(
     ) : this(
         executionBackendRegistry::currentBackend,
         CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        executionBackendRegistry::find
+        executionBackendRegistry::find,
+        executionBackendRegistry::isWorkspaceCurrent
     )
 
     private class Owner(
@@ -48,7 +52,11 @@ class DelegatingTerminalSessionProvider internal constructor(
         var collector: Job? = null
     }
 
-    private data class Binding(val owner: Owner, val remoteTabId: String)
+    private data class Binding(
+        val owner: Owner,
+        val remoteTabId: String,
+        val workspaceRef: WorkspaceRef?
+    )
 
     private val lock = Any()
     private val owners = mutableListOf<Owner>()
@@ -59,7 +67,22 @@ class DelegatingTerminalSessionProvider internal constructor(
     private fun selectedProvider(backend: ExecutionBackend): TerminalSessionProvider? {
         val context = BackendExecutionContext.binding() ?: return backend.terminalSessionProvider
         context.checkActive(backend)
+        requireBoundWorkspaceCurrent(context)
         return context.terminalSessionProvider
+    }
+
+    private fun isBuiltinBackend(backendId: String): Boolean =
+        backendId == ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID ||
+            backendId == ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
+
+    /**
+     * 插件后端把选中工作区存在适配器内部，绑定 A 而前台已切 B 时不能再发起新调用；
+     * 内置后端按真实路径执行，不依赖前台工作区。
+     */
+    private fun requireBoundWorkspaceCurrent(context: BackendExecutionBinding) {
+        val ref = context.workspace?.ref ?: return
+        if (isBuiltinBackend(context.backendId)) return
+        check(isWorkspaceCurrent(ref)) { "Execution workspace changed during the operation" }
     }
 
     private fun owner(backend: ExecutionBackend, provider: TerminalSessionProvider): Owner {
@@ -84,10 +107,25 @@ class DelegatingTerminalSessionProvider internal constructor(
         }
     }
 
-    private fun bind(owner: Owner, remoteTabId: String): String =
+    private fun bind(owner: Owner, remoteTabId: String, workspaceRef: WorkspaceRef?): String =
         owner.handles.getOrPut(remoteTabId) {
-            UUID.randomUUID().toString().also { bindings[it] = Binding(owner, remoteTabId) }
+            UUID.randomUUID().toString().also { bindings[it] = Binding(owner, remoteTabId, workspaceRef) }
         }
+
+    /** 当前协程绑定的工作区；null 表示没有执行上下文或上下文本身无工作区。 */
+    private fun boundWorkspaceRef(): WorkspaceRef? = BackendExecutionContext.binding()?.workspace?.ref
+
+    /** 有工作区绑定（包括绑定为空工作区）时，句柄只能被同一绑定访问；无上下文时放行给宿主清理。 */
+    private fun canAccess(binding: Binding): Boolean {
+        val context = BackendExecutionContext.binding() ?: return true
+        if (binding.owner.backendInstanceId != context.instanceId) return false
+        if (binding.workspaceRef != context.workspace?.ref) return false
+        val workspaceRef = binding.workspaceRef ?: return true
+        if (isBuiltinBackend(binding.owner.backendId)) return true
+        return isWorkspaceCurrent(workspaceRef)
+    }
+
+    private fun accessibleBinding(id: String): Binding? = binding(id)?.takeIf(::canAccess)
 
     private fun releaseIfEmpty(owner: Owner) {
         if (owner.starting == 0 && owner.handles.isEmpty()) {
@@ -101,11 +139,12 @@ class DelegatingTerminalSessionProvider internal constructor(
         val backend = currentBackend()
         val provider = selectedProvider(backend)
             ?: throw UnsupportedOperationException("当前执行后端「${backend.displayName}」不支持终端会话")
+        val workspaceRef = boundWorkspaceRef()
         val owner = synchronized(lock) { owner(backend, provider).also { it.starting++ } }
         try {
             val remoteTabId = create(owner.provider)
             val (handle, pending) = synchronized(lock) {
-                val handle = bind(owner, remoteTabId)
+                val handle = bind(owner, remoteTabId, workspaceRef)
                 handle to owner.pendingEvents.remove(remoteTabId)?.copy(tabId = handle)
             }
             if (pending != null) events.emit(pending)
@@ -161,39 +200,45 @@ class DelegatingTerminalSessionProvider internal constructor(
     }
 
     override fun tabStatus(id: String): TerminalTabStatus? =
-        binding(id)?.let { it.owner.provider.tabStatus(it.remoteTabId) }
+        accessibleBinding(id)?.let { it.owner.provider.tabStatus(it.remoteTabId) }
 
     override fun sendInput(id: String, input: String, appendNewline: Boolean): Boolean =
-        binding(id)?.let { it.owner.provider.sendInput(it.remoteTabId, input, appendNewline) } ?: false
+        accessibleBinding(id)?.let { it.owner.provider.sendInput(it.remoteTabId, input, appendNewline) } ?: false
 
     override fun writeToTab(id: String, text: String): Boolean =
-        binding(id)?.let { it.owner.provider.writeToTab(it.remoteTabId, text) } ?: false
+        accessibleBinding(id)?.let { it.owner.provider.writeToTab(it.remoteTabId, text) } ?: false
 
     override fun writeBytesToTab(id: String, vararg bytes: Int): Boolean =
-        binding(id)?.let { it.owner.provider.writeBytesToTab(it.remoteTabId, *bytes) } ?: false
+        accessibleBinding(id)?.let { it.owner.provider.writeBytesToTab(it.remoteTabId, *bytes) } ?: false
 
     override fun getTabOutput(id: String): String? =
-        binding(id)?.let { it.owner.provider.getTabOutput(it.remoteTabId) }
+        accessibleBinding(id)?.let { it.owner.provider.getTabOutput(it.remoteTabId) }
 
     override fun tabOutput(id: String): Flow<ByteArray>? =
-        binding(id)?.let { it.owner.provider.tabOutput(it.remoteTabId) }
+        accessibleBinding(id)?.let { it.owner.provider.tabOutput(it.remoteTabId) }
 
     override fun listTabs(): List<TabInfo> {
         val backend = currentBackend()
         val provider = selectedProvider(backend) ?: return emptyList()
+        val workspaceRef = boundWorkspaceRef()
+        val scoped = BackendExecutionContext.binding() != null
         val owner = synchronized(lock) { owner(backend, provider).also { it.starting++ } }
         return try {
-            val infos = (if (provider is TerminalSessionManager || provider is RemoteTerminalSessionManager) {
-                provider.listTabs()
-            } else {
-                kotlinx.coroutines.runBlocking(Dispatchers.IO) { provider.listTabs() }
-            }).filter { it.ownerPluginId == null }
+            val infos = provider.listTabs().filter { it.ownerPluginId == null }
             synchronized(lock) {
                 val active = currentBackend()
                 if (active.instanceId != owner.backendInstanceId || active.terminalSessionProvider !== owner.provider) {
                     emptyList()
                 } else {
-                    infos.map { it.copy(id = bind(owner, it.id)) }
+                    infos.mapNotNull { info ->
+                        val existingHandle = owner.handles[info.id]
+                        val existing = existingHandle?.let { bindings[it] }
+                        if (scoped && existing != null && existing.workspaceRef != workspaceRef) {
+                            null
+                        } else {
+                            info.copy(id = bind(owner, info.id, workspaceRef))
+                        }
+                    }
                 }
             }
         } finally {
@@ -205,6 +250,7 @@ class DelegatingTerminalSessionProvider internal constructor(
     }
 
     internal suspend fun closeTabAsync(id: String): Boolean {
+        // 插件运行器按自身 tabId 生命周期关闭，不参与 AI 终端工具的 workspace 句柄隔离。
         val binding = synchronized(lock) { bindings[id] } ?: return false
         val provider = binding.owner.provider
         val dispatcher = if (provider is TerminalSessionManager || provider is RemoteTerminalSessionManager) {
@@ -224,7 +270,7 @@ class DelegatingTerminalSessionProvider internal constructor(
     }
 
     override fun closeTab(id: String): Boolean {
-        val binding = binding(id) ?: return false
+        val binding = accessibleBinding(id) ?: return false
         if (!binding.owner.provider.closeTab(binding.remoteTabId)) return false
         synchronized(lock) {
             bindings.remove(id)

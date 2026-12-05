@@ -862,6 +862,7 @@
     <string name="chat_move_to_workspace">移动到工作区</string>
     <string name="chat_batch_move">移动</string>
     <string name="chat_move_workspace_sheet_title">选择目标工作区</string>
+    <string name="chat_move_workspace_sheet_description">仅移动对话记录，不移动项目文件。旧工作区的代码快照不能在新工作区恢复。</string>
     <string name="chat_move_running_blocked">请先停止正在运行的会话后再移动</string>
     <string name="chat_move_done_single">已移至「%1$s」</string>
     <string name="chat_move_done_multiple">已移动 %1$d 个会话至「%2$s」</string>
@@ -2024,9 +2025,15 @@
     <string name="workspace_switch_confirm">切换工作区会停止当前工作区所有正在运行的 AI 会话并关闭终端标签。确定要切换吗？</string>
     <string name="workspace_confirm">确定</string>
     <string name="workspace_open">打开工作区</string>
+    <string name="workspace_add">添加工作区</string>
+    <string name="workspace_create_failed">无法创建工作区</string>
+    <string name="workspace_rename">重命名工作区</string>
+    <string name="workspace_rename_display_hint">只更改显示名称，不会移动目录。</string>
+    <string name="workspace_rename_failed">无法重命名工作区</string>
     <string name="workspace_new_internal">新建内部工作区</string>
     <string name="workspace_empty_hint">暂无工作区，点击「%1$s」创建一个</string>
     <string name="workspace_delete">删除工作区</string>
+    <string name="workspace_delete_busy">工作区「%1$s」仍有运行中的会话、排队任务或打开的终端，请先停止后再删除。</string>
     <string name="workspace_delete_confirm">确定删除「%1$s」？该目录下的所有文件及该工作区的聊天记录都将被删除，且无法恢复。</string>
     <string name="workspace_new_workspace">新建工作区</string>
     <string name="workspace_name_hint">例如 my-project</string>

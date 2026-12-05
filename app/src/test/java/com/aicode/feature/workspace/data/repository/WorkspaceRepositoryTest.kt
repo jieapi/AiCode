@@ -13,6 +13,7 @@ import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.workspace.domain.LocalFileAccess
 import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
+import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
 import com.aicode.feature.credentials.domain.repository.CredentialRepository
@@ -35,6 +36,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -80,6 +82,7 @@ class WorkspaceRepositoryTest {
     private lateinit var remoteSshConnection: RemoteSshConnection
     private lateinit var pathHomeResolver: PathHomeResolver
     private lateinit var sessionUseCase: SessionUseCase
+    private lateinit var chatSessionDao: ChatSessionDao
     private lateinit var generalSettingsRepository: GeneralSettingsRepository
     private lateinit var credentialInjectSettings: CredentialInjectSettingsRepository
     private lateinit var credentialRepository: CredentialRepository
@@ -115,6 +118,9 @@ class WorkspaceRepositoryTest {
             every { expandHome(any()) } answers { firstArg() }
         }
         sessionUseCase = mockk(relaxed = true)
+        chatSessionDao = mockk(relaxed = true) {
+            coEvery { hasConflictingWorkspaceOnPath(any(), any(), any()) } returns false
+        }
         generalSettingsRepository = mockk(relaxed = true) {
             every { deleteExternalWorkspaceSessionsFlow } returns flowOf(false)
         }
@@ -135,6 +141,7 @@ class WorkspaceRepositoryTest {
         remoteSshConnection = remoteSshConnection,
         pathHomeResolver = pathHomeResolver,
         sessionUseCase = sessionUseCase,
+        chatSessionDao = chatSessionDao,
         generalSettingsRepository = generalSettingsRepository,
         credentialInjectSettings = credentialInjectSettings,
         credentialRepository = credentialRepository,
@@ -538,5 +545,192 @@ class WorkspaceRepositoryTest {
         assertNotEquals(second.path, second.id)
         repo.deleteWorkspace(first.ref)
         assertTrue(File(second.path).isDirectory)
+    }
+
+    @Test
+    fun sidebarPreferences_areScopedByBackendInstanceAndRestoredAfterRecreate() = runTest {
+        val projects = File(context.filesDir, "projects").apply { mkdirs() }
+        File(projects, "alpha").mkdirs()
+        File(projects, "beta").mkdirs()
+        val identity = "sidebar-a-${UUID.randomUUID()}"
+        backendRegistry.updateBuiltinInstance(ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID, identity)
+
+        val repo = createRepo()
+        repo.initialize()
+        val instanceA = repo.workspaces.value.first().instanceId
+        val alpha = repo.workspaces.value.first { it.name == "alpha" }
+        val beta = repo.workspaces.value.first { it.name == "beta" }
+        val currentBefore = repo.current.value
+        val workspacesBefore = repo.workspaces.value
+
+        repo.setWorkspacesCollapsed(listOf(alpha.ref, beta.ref, WorkspaceRef("another-backend", "foreign")), true)
+        repo.setWorkspaceOrder(listOf(beta.ref, alpha.ref, beta.ref))
+        assertTrue(repo.renameWorkspace(alpha.ref, "Alpha Team"))
+
+        val preferencesA = repo.sidebarPreferences.value
+        assertEquals(instanceA, preferencesA.backendInstanceId)
+        assertEquals(listOf(beta.id, alpha.id), preferencesA.order)
+        assertEquals("Alpha Team", preferencesA.alias(alpha.ref))
+        assertEquals(setOf(alpha.id, beta.id), preferencesA.collapsed)
+        assertNull(preferencesA.alias(alpha.ref.copy(backendInstanceId = "other-instance")))
+        assertFalse(preferencesA.isCollapsed(alpha.ref.copy(backendInstanceId = "other-instance")))
+        assertEquals(workspacesBefore, repo.workspaces.value)
+        assertEquals(currentBefore, repo.current.value)
+
+        repo.refreshAvailability()
+        assertEquals(preferencesA, repo.sidebarPreferences.value)
+
+        val recreated = createRepo()
+        recreated.initialize()
+        assertEquals(preferencesA, recreated.sidebarPreferences.value)
+
+        backendRegistry.updateBuiltinInstance(
+            ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID,
+            "sidebar-b-${UUID.randomUUID()}"
+        )
+        recreated.initialize()
+        val instanceB = recreated.workspaces.value.first().instanceId
+        assertNotEquals(instanceA, instanceB)
+        val preferencesB = recreated.sidebarPreferences.value
+        assertEquals(instanceB, preferencesB.backendInstanceId)
+        assertTrue(preferencesB.order.isEmpty())
+        assertNull(preferencesB.alias(alpha.ref))
+        assertFalse(preferencesB.isCollapsed(alpha.ref))
+
+        backendRegistry.updateBuiltinInstance(ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID, identity)
+        recreated.initialize()
+        assertEquals(preferencesA, recreated.sidebarPreferences.value)
+    }
+
+    @Test
+    fun renameAndCollapse_keepWorkspaceIdentityAndValidateDisplayNames() = runTest {
+        val projects = File(context.filesDir, "projects").apply { mkdirs() }
+        File(projects, "alpha").mkdirs()
+        File(projects, "beta").mkdirs()
+        backendRegistry.updateBuiltinInstance(
+            ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID,
+            "sidebar-rename-${UUID.randomUUID()}"
+        )
+
+        val repo = createRepo()
+        repo.initialize()
+        val alpha = repo.workspaces.value.first { it.name == "alpha" }
+        val beta = repo.workspaces.value.first { it.name == "beta" }
+        val workspacesBefore = repo.workspaces.value
+        val currentBefore = repo.current.value
+
+        assertTrue(repo.renameWorkspace(alpha.ref, "  Alpha Team  "))
+        assertEquals("Alpha Team", repo.sidebarPreferences.value.alias(alpha.ref))
+        assertFalse(repo.renameWorkspace(alpha.ref, "BETA"))
+        assertFalse(repo.renameWorkspace(alpha.ref, "beta"))
+        assertFalse(repo.renameWorkspace(alpha.ref, "   "))
+        assertFalse(repo.renameWorkspace(WorkspaceRef(alpha.ref.backendInstanceId, "missing"), "X"))
+        assertFalse(repo.renameWorkspace(WorkspaceRef("other-${UUID.randomUUID()}", alpha.id), "X"))
+        assertFalse(repo.renameWorkspace(beta.ref, "alpha team"))
+        assertNull(repo.sidebarPreferences.value.alias(beta.ref))
+        assertEquals("Alpha Team", repo.sidebarPreferences.value.alias(alpha.ref))
+
+        repo.setWorkspacesCollapsed(listOf(alpha.ref), true)
+        assertTrue(repo.sidebarPreferences.value.isCollapsed(alpha.ref))
+        repo.setWorkspacesCollapsed(listOf(alpha.ref), false)
+        assertFalse(repo.sidebarPreferences.value.isCollapsed(alpha.ref))
+
+        assertEquals(workspacesBefore, repo.workspaces.value)
+        assertEquals(currentBefore, repo.current.value)
+        assertEquals(alpha.path, repo.workspaces.value.first { it.ref == alpha.ref }.path)
+
+        assertTrue(repo.renameWorkspace(alpha.ref, " alpha "))
+        assertNull(repo.sidebarPreferences.value.alias(alpha.ref))
+        assertEquals(workspacesBefore, repo.workspaces.value)
+    }
+
+    @Test
+    fun setWorkspaceOrder_dedupesAndOrderedRefsAppendNewWorkspacesAfterManualOrder() = runTest {
+        val projects = File(context.filesDir, "projects").apply { mkdirs() }
+        File(projects, "alpha").mkdirs()
+        File(projects, "gamma").mkdirs()
+        backendRegistry.updateBuiltinInstance(
+            ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID,
+            "sidebar-order-${UUID.randomUUID()}"
+        )
+
+        val repo = createRepo()
+        repo.initialize()
+        val alpha = repo.workspaces.value.first { it.name == "alpha" }
+        val gamma = repo.workspaces.value.first { it.name == "gamma" }
+        assertTrue(repo.sidebarPreferences.value.order.isEmpty())
+
+        repo.setWorkspaceOrder(listOf(gamma.ref, alpha.ref, gamma.ref))
+        assertEquals(listOf(gamma.id, alpha.id), repo.sidebarPreferences.value.order)
+
+        val beta = checkNotNull(repo.createWorkspace("beta"))
+        assertEquals(listOf(gamma.id, alpha.id), repo.sidebarPreferences.value.order)
+        assertEquals(
+            listOf(gamma.ref, alpha.ref, beta.ref),
+            repo.sidebarPreferences.value.orderedRefs(repo.workspaces.value.map { it.ref })
+        )
+    }
+
+    @Test
+    fun setWorkspaceOrder_keepsOfflineIdsAndWritesToOwningInstance() = runTest {
+        val projects = File(context.filesDir, "projects").apply { mkdirs() }
+        File(projects, "alpha").mkdirs()
+        File(projects, "gamma").mkdirs()
+        backendRegistry.updateBuiltinInstance(
+            ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID,
+            "sidebar-offline-${UUID.randomUUID()}"
+        )
+
+        val repo = createRepo()
+        repo.initialize()
+        val alpha = repo.workspaces.value.first { it.name == "alpha" }
+        val gamma = repo.workspaces.value.first { it.name == "gamma" }
+        repo.setWorkspaceOrder(listOf(gamma.ref, alpha.ref))
+
+        val offline = WorkspaceRef(alpha.ref.backendInstanceId, "offline-id")
+        repo.setWorkspaceOrder(listOf(alpha.ref, offline, gamma.ref))
+        assertEquals(
+            listOf(alpha.id, offline.workspaceId, gamma.id),
+            repo.sidebarPreferences.value.order
+        )
+
+        repo.refreshAvailability()
+        assertEquals(
+            listOf(alpha.id, offline.workspaceId, gamma.id),
+            repo.sidebarPreferences.value.order
+        )
+
+        val before = repo.sidebarPreferences.value
+        repo.setWorkspaceOrder(listOf(WorkspaceRef("other-${UUID.randomUUID()}", "other-id")))
+        assertEquals(before, repo.sidebarPreferences.value)
+    }
+
+    @Test
+    fun setWorkspaceOrder_keepsStaleRefsInTheirOwningInstance() = runTest {
+        val projects = File(context.filesDir, "projects").apply { mkdirs() }
+        File(projects, "alpha").mkdirs()
+        File(projects, "gamma").mkdirs()
+        val identity = "sidebar-owner-${UUID.randomUUID()}"
+        backendRegistry.updateBuiltinInstance(ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID, identity)
+
+        val repo = createRepo()
+        repo.initialize()
+        val alpha = repo.workspaces.value.first { it.name == "alpha" }
+        val gamma = repo.workspaces.value.first { it.name == "gamma" }
+        repo.setWorkspaceOrder(listOf(gamma.ref, alpha.ref))
+        assertEquals(listOf(gamma.id, alpha.id), repo.sidebarPreferences.value.order)
+
+        backendRegistry.updateBuiltinInstance(
+            ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID,
+            "sidebar-other-${UUID.randomUUID()}"
+        )
+        repo.initialize()
+        val otherInstancePreferences = repo.sidebarPreferences.value
+        repo.setWorkspaceOrder(listOf(alpha.ref, gamma.ref))
+        assertEquals(otherInstancePreferences, repo.sidebarPreferences.value)
+
+        backendRegistry.updateBuiltinInstance(ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID, identity)
+        repo.initialize()
+        assertEquals(listOf(alpha.id, gamma.id), repo.sidebarPreferences.value.order)
     }
 }

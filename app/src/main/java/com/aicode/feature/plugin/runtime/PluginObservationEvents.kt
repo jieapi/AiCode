@@ -37,9 +37,17 @@ class PluginObservationEvents internal constructor(private val currentWorkspaceR
 
     internal fun hasPageObservers(): Boolean = pageEvents.subscriptionCount.value > 0
 
+    /**
+     * 绑定运行以绑定工作区为准；绑定没有工作区时返回 null（不回落前台），
+     * 避免后台会话把事件发到 UI 当前打开的其他项目。
+     */
     internal fun captureWorkspaceRef(): WorkspaceRef? {
-        val boundInstance = BackendExecutionContext.binding()?.instanceId
-        return currentWorkspaceRef()?.takeIf { boundInstance == null || it.backendInstanceId == boundInstance }
+        val binding = BackendExecutionContext.binding()
+        if (binding != null) {
+            val workspace = binding.workspace ?: return null
+            return workspace.ref.takeIf { it.backendInstanceId == binding.instanceId }
+        }
+        return currentWorkspaceRef()
     }
 
     internal fun publishPage(name: String, payload: JsonObject, workspaceRef: WorkspaceRef? = null) {

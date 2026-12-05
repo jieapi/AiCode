@@ -1,5 +1,6 @@
 package com.aicode.feature.terminal.domain
 
+import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import com.termux.terminal.TerminalSession
 import com.termux.view.TerminalView
 
@@ -50,6 +51,10 @@ class TerminalTab(
     val notifyOnExit: Boolean = false,
     /** 发起该后台命令的会话 id；交互标签为 null。回调据此路由回原会话。 */
     val sourceSessionId: String? = null,
+    /** 创建标签时固定的工作区；同一后端实例下按它隔离标签与 active 状态。 */
+    val workspaceRef: WorkspaceRef? = null,
+    /** 创建标签时固定的工作区真实路径，PRoot 挂载与 SSH cd 都使用该快照。 */
+    val workspacePath: String = "",
     /** 创建该标签的插件；用户交互标签与 AI 后台命令为 null。 */
     val ownerPluginId: String? = null,
     val client: com.termux.terminal.TerminalSessionClient? = null,

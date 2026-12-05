@@ -11,6 +11,7 @@ import com.aicode.feature.agent.data.local.database.AgentDatabase
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
 import com.aicode.feature.agent.data.local.entity.TodoItemEntity
+import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
 import com.aicode.feature.agent.domain.mcp.McpConfigRepository
 import com.aicode.feature.agent.domain.mcp.McpManager
 import com.aicode.feature.agent.domain.permission.PermissionRulesRepository
@@ -52,6 +53,7 @@ import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.feature.workspace.domain.FileReadTooLargeException
 import com.aicode.feature.workspace.domain.model.RemoteProtocol
 import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import com.aicode.feature.workspace.domain.model.WorkspaceType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -554,11 +556,7 @@ class BackupManagerImpl @Inject constructor(
                     FILE_SESSIONS -> {
                         val count = restoreJsonl(tar, ChatSessionDto.serializer()) { dtos ->
                             chatSessionDao.upsertAll(
-                                dtos.map { dto ->
-                                    dto.copy(
-                                        workspacePath = resolveSessionWorkspace(dto.workspacePath, restoreMapping)
-                                    ).toEntity()
-                                }
+                                dtos.map { dto -> restoreSessionWorkspace(dto, restoreMapping).toEntity() }
                             )
                         }
                         FileLogger.i(TAG, "恢复会话 $count 条")
@@ -688,9 +686,7 @@ class BackupManagerImpl @Inject constructor(
             // 按备份中的工作区路径逐个解析到目标工作区（不存在则自动创建空工作区），不再全部塞进当前工作区。
             val restoreMapping = mutableMapOf<String, Workspace>()
             chatSessionDao.upsertAll(
-                snapshot.chatSessions.map {
-                    it.copy(workspacePath = resolveSessionWorkspace(it.workspacePath, restoreMapping)).toEntity()
-                }
+                snapshot.chatSessions.map { restoreSessionWorkspace(it, restoreMapping).toEntity() }
             )
         }
         if (snapshot.agentMessages.isNotEmpty()) {
@@ -819,23 +815,34 @@ class BackupManagerImpl @Inject constructor(
         return resolved
     }
 
-    /**
-     * 解析某会话在备份中的原始工作区路径到目标设备的工作区：
-     * 1. 现有工作区路径与备份一致（同设备重装场景，内部/外部本地都能对上）直接复用；
-     * 2. 否则按路径末段当作工作区名，经 [resolveWorkspaceForRestore] 复用同名内部工作区或自动创建空工作区；
-     * 3. 路径为空或解析失败（如无法创建）时兜底回当前工作区。
-     */
-    private suspend fun resolveSessionWorkspace(
-        backupWorkspacePath: String,
+    private suspend fun restoreSessionWorkspace(
+        dto: ChatSessionDto,
         restoreMapping: MutableMap<String, Workspace>
-    ): String {
-        if (backupWorkspacePath.isBlank()) return workspaceRepository.currentPath()
-        workspaceRepository.workspaces.value
-            .firstOrNull { it.path == backupWorkspacePath && it.name !in restoreMapping.keys }
-            ?.let { return it.path }
-        val name = backupWorkspacePath.trimEnd('/').substringAfterLast('/')
-        if (name.isEmpty()) return workspaceRepository.currentPath()
-        return resolveWorkspaceForRestore(name, restoreMapping)?.path ?: workspaceRepository.currentPath()
+    ): ChatSessionDto {
+        val sourceRef = dto.backendInstanceId?.let { instance -> dto.workspaceId?.let { WorkspaceRef(instance, it) } }
+        val path = dto.workspacePath
+        val name = path.trimEnd('/').substringAfterLast('/')
+        val workspaces = workspaceRepository.workspaces.value
+        val exact = sourceRef?.let { ref -> workspaces.firstOrNull { it.ref == ref } }
+        val localBackend = ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID
+        val target = exact ?: if (sourceRef == null) {
+            when {
+                path.isBlank() -> workspaceRepository.activeWorkspace()
+                workspaces.count { it.path == path } > 1 -> null
+                else -> workspaces.singleOrNull { it.path == path }
+                    ?: name.takeIf { it.isNotBlank() }?.let { resolveWorkspaceForRestore(it, restoreMapping) }
+            }
+        } else if ((sourceRef.backendInstanceId == localBackend || sourceRef.backendInstanceId.startsWith("$localBackend:")) &&
+            workspaces.any { it.backendId == localBackend } && name.isNotBlank()
+        ) {
+            workspaces.singleOrNull { it.path == path } ?: resolveWorkspaceForRestore(name, restoreMapping)
+        } else {
+            // 同路径可能来自另一台 SSH 服务器；没有原身份时保留为离线会话。
+            null
+        }
+        return target?.let {
+            dto.copy(workspacePath = it.path, backendInstanceId = it.ref.backendInstanceId, workspaceId = it.ref.workspaceId)
+        } ?: dto
     }
 
     /** 防路径穿越：工作区必须是本地目录，且相对路径规范化后仍位于其内。 */

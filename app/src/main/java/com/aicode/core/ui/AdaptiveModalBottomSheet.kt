@@ -76,7 +76,7 @@ fun rememberSheetFlingFix(sheetState: SheetState): NestedScrollConnection =
  * 自适应模态底栏/弹窗：
  * - 紧凑屏幕（手机竖屏、窄分屏等，< 600dp）：呈现为标准贴底 [ModalBottomSheet]，保留下拉手势与拖拽手柄，
  *   并内置 [rememberSheetFlingFix] 杜绝快速滑动到边界时的抽搐振荡；
- * - 宽屏/平板（>= 600dp）：呈现为规范的居中模态 [Dialog]，移除拖拽手柄，限制最大宽度并居中展示。
+ * - 宽屏/平板（>= 600dp）：默认呈现为居中模态 [Dialog]；[alwaysBottom] 为真时仍使用贴底样式。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,9 +94,10 @@ fun AdaptiveModalBottomSheet(
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     sheetGesturesEnabled: Boolean = true,
     dialogMaxWidth: Dp = 560.dp,
+    alwaysBottom: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    if (isCompactWidth()) {
+    if (alwaysBottom || isCompactWidth()) {
         val flingFix = rememberSheetFlingFix(sheetState)
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,

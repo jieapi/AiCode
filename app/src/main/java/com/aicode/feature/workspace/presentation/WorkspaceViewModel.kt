@@ -7,6 +7,7 @@ import com.aicode.feature.settings.data.repository.ExecutionModeHolder
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.feature.workspace.domain.model.Workspace
 import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.feature.workspace.domain.model.WorkspaceSidebarPreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,6 +28,10 @@ class WorkspaceViewModel @Inject constructor(
 
     val workspaces: StateFlow<List<Workspace>> = repository.workspaces
     val current: StateFlow<Workspace?> = repository.current
+
+    /** 当前后端实例的侧栏展示名、折叠状态与手动顺序。 */
+    val sidebarPreferences: StateFlow<WorkspaceSidebarPreferences> = repository.sidebarPreferences
+
     private val _isInitializing = MutableStateFlow(!repository.isInitializedForActiveBackend())
     val isInitializing: StateFlow<Boolean> = _isInitializing.asStateFlow()
 
@@ -104,4 +109,20 @@ class WorkspaceViewModel @Inject constructor(
     fun deleteWorkspace(ref: WorkspaceRef) = viewModelScope.launch {
         runCatching { repository.deleteWorkspace(ref) }
     }
+
+    fun setWorkspacesCollapsed(refs: List<WorkspaceRef>, collapsed: Boolean) = viewModelScope.launch {
+        runCatching { repository.setWorkspacesCollapsed(refs, collapsed) }
+    }
+
+    /** 保存拖拽释放后的侧栏顺序；repository 按 refs 所属实例持久化。 */
+    fun setWorkspaceOrder(refs: List<WorkspaceRef>) = viewModelScope.launch {
+        runCatching { repository.setWorkspaceOrder(refs) }
+    }
+
+    /** 修改本机展示名；失败（空名/撞名/未知 ref）时回调 false。 */
+    fun renameWorkspace(ref: WorkspaceRef, name: String, onResult: (Boolean) -> Unit = {}) =
+        viewModelScope.launch {
+            val result = runCatching { repository.renameWorkspace(ref, name) }.getOrDefault(false)
+            onResult(result)
+        }
 }

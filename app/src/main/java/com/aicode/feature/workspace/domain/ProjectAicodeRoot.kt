@@ -1,6 +1,8 @@
 package com.aicode.feature.workspace.domain
 
+import com.aicode.feature.agent.domain.container.BackendExecutionContext
 import com.aicode.feature.agent.domain.container.ContainerInstaller
+import com.aicode.feature.agent.domain.container.ExecutionBackend
 import com.aicode.feature.agent.domain.container.ProjectConfigLocation
 import com.aicode.feature.settings.data.repository.ExecutionModeHolder
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
@@ -26,9 +28,13 @@ class ProjectAicodeRoot @Inject constructor(
     /** 当前工作区的项目级配置目录。 */
     fun current(): File = forPath(workspaceRepository.currentPath())
 
+    /** 绑定运行使用绑定后端，前台调用仍跟随当前执行模式。 */
+    private fun backend(): ExecutionBackend =
+        BackendExecutionContext.binding()?.backend ?: executionModeHolder.currentBackend()
+
     /** 指定工作区路径对应的项目级配置目录。 */
     fun forPath(workspacePath: String): File {
-        val backend = executionModeHolder.currentBackend()
+        val backend = backend()
         return if (backend.capabilities.projectConfigLocation == ProjectConfigLocation.APP_PRIVATE_DIR) {
             File(File(containerInstaller.aicodeDir, PROJECTS_DIR), backend.projectConfigKey(workspacePath))
         } else {
@@ -36,9 +42,13 @@ class ProjectAicodeRoot @Inject constructor(
         }
     }
 
+    /** 项目级配置是否存放在 App 私有目录（远程/插件远端后端）；绑定上下文中按绑定后端判断。 */
+    fun usesAppPrivateStorage(): Boolean =
+        backend().capabilities.projectConfigLocation == ProjectConfigLocation.APP_PRIVATE_DIR
+
     /** 远程/私有项目级资源在私有目录下的标识：由当前执行后端按身份与路径生成。 */
     fun projectKey(workspacePath: String): String =
-        executionModeHolder.currentBackend().projectConfigKey(workspacePath)
+        backend().projectConfigKey(workspacePath)
 
     private companion object {
         const val AICODE_DIR = ".aicode"

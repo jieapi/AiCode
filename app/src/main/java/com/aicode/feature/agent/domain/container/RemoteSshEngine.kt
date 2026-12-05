@@ -242,13 +242,15 @@ class RemoteSshEngine @Inject constructor(
         }
     }
 
-    /** 拼接 cd 到 projectPath 再执行 command 的完整命令；projectPath 为 null 则直接执行。
-     *  优先 cd 到 ~/workspace（符号链接），让 AI 执行 pwd 时看到 ~/workspace 而非真实路径。
-     *  ~/workspace 不存在（符号链接未建成）时 fallback 到 projectPath。 */
+    /**
+     * 拼接 cd 到 projectPath 再执行 command 的完整命令；projectPath 为 null 则直接执行。
+     * 使用真实工作区路径（quoted），不再依赖 ~/workspace 符号链接；cd 失败时直接退出，
+     * 避免命令在服务器 home 等错误目录下继续执行。
+     */
     private fun buildCdCommand(command: String, projectPath: String?): String {
-        val prefix = gitCredentialEnvPrefix()
+        val prefix = gitCredentialEnvPrefix(projectPath)
         if (projectPath == null) return prefix + command
-        return prefix + "cd ~/workspace 2>/dev/null || cd ${shellQuote(projectPath)} 2>/dev/null; $command"
+        return prefix + "cd ${shellQuote(projectPath)} || exit 1; $command"
     }
 
     /**
@@ -259,6 +261,6 @@ class RemoteSshEngine @Inject constructor(
      * 同时读不到 ~/.config/git/config 与系统级配置。环境变量只影响当前 git 进程，
      * 用户自己的全局配置照常生效。未注入时返回空串，命令完全走用户自己的 git 配置。
      */
-    private fun gitCredentialEnvPrefix(): String =
-        connection.gitCredentialEnvironmentPrefix()
+    private fun gitCredentialEnvPrefix(projectPath: String?): String =
+        connection.gitCredentialEnvironmentPrefix(projectPath)
 }

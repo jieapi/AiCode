@@ -27,6 +27,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.terminal.data.repository.TerminalSettings
 import com.aicode.feature.terminal.data.repository.TerminalSettingsRepository
+import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,7 +84,8 @@ class TerminalViewModel @Inject constructor(
     private val modeHolder: ExecutionModeHolder,
     private val remoteSshConnection: RemoteSshConnection,
     private val containerEngine: LinuxContainerEngine,
-    private val terminalSettingsRepository: TerminalSettingsRepository
+    private val terminalSettingsRepository: TerminalSettingsRepository,
+    private val workspaceRepository: WorkspaceRepository
 ) : ViewModel() {
 
     private companion object {
@@ -135,17 +139,17 @@ class TerminalViewModel @Inject constructor(
     private val _pluginTabs = MutableStateFlow<List<TerminalTab>>(emptyList())
     private val _pluginActiveTabId = MutableStateFlow<String?>(null)
     private val _pluginRevision = MutableStateFlow(0)
+    /** 工作区切换时正在关闭的插件后端标签；关闭完成前不再镜像回新的工作区。 */
+    private val closingPluginRemoteIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private fun currentWorkspace(): Workspace? = workspaceRepository.activeWorkspace()
+
+    private fun currentWorkspaceRef(): WorkspaceRef? = currentWorkspace()?.ref
 
     private fun tabsFlowFor(backend: ExecutionBackend): StateFlow<List<TerminalTab>> = when (backend.id) {
         ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID -> remoteManager.tabs
         ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID -> localManager.tabs
         else -> _pluginTabs
-    }
-
-    private fun activeTabIdFlowFor(backend: ExecutionBackend): StateFlow<String?> = when (backend.id) {
-        ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID -> remoteManager.activeTabId
-        ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID -> localManager.activeTabId
-        else -> _pluginActiveTabId
     }
 
     private fun revisionFlowFor(backend: ExecutionBackend): StateFlow<Int> = when (backend.id) {
@@ -154,29 +158,64 @@ class TerminalViewModel @Inject constructor(
         else -> _pluginRevision
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val tabs: StateFlow<List<TerminalTab>> = modeHolder.activeBackend
-        .flatMapLatest { backend ->
-            tabsFlowFor(backend).map { list ->
-                if (backend.id == ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID ||
-                    backend.id == ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID ||
-                    pluginMirrorOwner?.matches(backend) == true
-                ) list else emptyList()
-            }
+    private fun visibleTabs(backend: ExecutionBackend, ref: WorkspaceRef?): List<TerminalTab> {
+        val supported = backend.id == ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID ||
+            backend.id == ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID ||
+            pluginMirrorOwner?.matches(backend) == true
+        if (!supported || ref == null) return emptyList()
+        return tabsFlowFor(backend).value.filter { it.workspaceRef == ref }
+    }
+
+    private fun activeIdFor(backend: ExecutionBackend, ref: WorkspaceRef?): String? {
+        if (ref == null) return null
+        return when (backend.id) {
+            ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID -> remoteManager.activeTabIds.value[ref.stableKey]
+            ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID -> localManager.activeTabIds.value[ref.stableKey]
+            else -> _pluginActiveTabId.value
         }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, tabsFlowFor(currentBackend()).value)
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val activeTabId: StateFlow<String?> = modeHolder.activeBackend
-        .flatMapLatest { backend ->
-            activeTabIdFlowFor(backend).map { id ->
-                if (backend.id == ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID ||
+    val tabs: StateFlow<List<TerminalTab>> = combine(
+        modeHolder.activeBackend,
+        workspaceRepository.current
+    ) { backend, workspace -> backend to workspace?.ref }
+        .flatMapLatest { (backend, ref) ->
+            tabsFlowFor(backend).map { list ->
+                val supported = backend.id == ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID ||
                     backend.id == ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID ||
                     pluginMirrorOwner?.matches(backend) == true
-                ) id else null
+                if (!supported || ref == null) emptyList() else list.filter { it.workspaceRef == ref }
             }
         }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, activeTabIdFlowFor(currentBackend()).value)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            visibleTabs(currentBackend(), currentWorkspaceRef())
+        )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val activeTabId: StateFlow<String?> = combine(
+        modeHolder.activeBackend,
+        workspaceRepository.current
+    ) { backend, workspace -> backend to workspace?.ref }
+        .flatMapLatest { (backend, ref) ->
+            val idFlow = when (backend.id) {
+                ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID -> remoteManager.activeTabIds
+                    .map { ids -> ref?.let { ids[it.stableKey] } }
+                ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID -> localManager.activeTabIds
+                    .map { ids -> ref?.let { ids[it.stableKey] } }
+                else -> _pluginActiveTabId.map { id ->
+                    if (ref == null || pluginMirrorOwner?.matches(backend) != true) null else id
+                }
+            }
+            idFlow.distinctUntilChanged()
+        }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            activeIdFor(currentBackend(), currentWorkspaceRef())
+        )
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val revision: StateFlow<Int> = modeHolder.activeBackend
@@ -211,39 +250,63 @@ class TerminalViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(modeHolder.activeBackend, remoteSshConnection.connectionState) { backend, state ->
-                backend to state.takeIf { backend.id == ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID }
-            }.distinctUntilChanged().collect { (backend, connectionState) ->
-                prepareJob?.cancel()
-                createJob?.cancel()
-                _creatingTab.value = false
-                clearPluginMirrors()
-                if (backend.id != ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID &&
-                    backend.id != ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
-                ) {
-                    backend.terminalSessionProvider?.let {
-                        pluginMirrorOwner = PluginTerminalMirrorOwner(backend.instanceId, it)
+            var lastBackendInstance: String? = null
+            var lastWorkspaceKey: String? = null
+            combine(
+                modeHolder.activeBackend,
+                remoteSshConnection.connectionState,
+                workspaceRepository.current
+            ) { backend, state, workspace -> Triple(backend, state, workspace) }
+                .distinctUntilChanged()
+                .collect { (backend, connectionState, workspace) ->
+                    val backendChanged = lastBackendInstance != backend.instanceId
+                    val workspaceKey = workspace?.ref?.stableKey
+                    val workspaceChanged = lastWorkspaceKey != workspaceKey && !backendChanged
+                    lastBackendInstance = backend.instanceId
+                    lastWorkspaceKey = workspaceKey
+                    val workspaceReady = workspace == null || workspace.instanceId == backend.instanceId
+                    if (backendChanged) {
+                        prepareJob?.cancel()
+                        createJob?.cancel()
+                        _creatingTab.value = false
+                        clearPluginMirrors()
+                    } else if (workspaceChanged && isPluginBackend(backend)) {
+                        // 插件后端不支持跨工作区并发：离开工作区时镜像与底层标签一起收起。
+                        prepareJob?.cancel()
+                        createJob?.cancel()
+                        _creatingTab.value = false
+                        clearPluginMirrors(closeRemote = true)
+                    }
+                    if (isPluginBackend(backend) && pluginMirrorOwner?.matches(backend) != true) {
+                        backend.terminalSessionProvider?.let {
+                            pluginMirrorOwner = PluginTerminalMirrorOwner(backend.instanceId, it)
+                        }
+                    }
+                    if (backend.id == ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID) {
+                        if (connectionState != ConnectionState.CONNECTED) {
+                            remoteManager.tabs.value.map { it.id }.forEach(remoteManager::closeTab)
+                        }
+                        when (connectionState) {
+                            ConnectionState.CONNECTED -> if (workspaceReady) prepare() else _prepareState.value = PrepareState.Loading
+                            ConnectionState.CONNECTING -> _prepareState.value = PrepareState.Loading
+                            else -> _prepareState.value = PrepareState.Error(
+                                context.getString(R.string.chat_remote_connect_failed)
+                            )
+                        }
+                    } else if (workspaceReady) {
+                        prepare()
+                    } else {
+                        _prepareState.value = PrepareState.Loading
                     }
                 }
-                if (backend.id == ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID) {
-                    if (connectionState != ConnectionState.CONNECTED) {
-                        remoteManager.tabs.value.map { it.id }.forEach(remoteManager::closeTab)
-                    }
-                    when (connectionState) {
-                        ConnectionState.CONNECTED -> prepare()
-                        ConnectionState.CONNECTING -> _prepareState.value = PrepareState.Loading
-                        else -> _prepareState.value = PrepareState.Error(
-                            context.getString(R.string.chat_remote_connect_failed)
-                        )
-                    }
-                } else {
-                    prepare()
-                }
-            }
         }
     }
 
-    /** 进入终端页：确保至少有一个标签（首次会解压容器或连 SSH；插件后端则同步或提示不支持）。 */
+    private fun isPluginBackend(backend: ExecutionBackend): Boolean =
+        backend.id != ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID &&
+            backend.id != ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
+
+    /** 进入终端页：确保当前工作区至少有一个标签（首次会解压容器或连 SSH；插件后端则同步或提示不支持）。 */
     fun prepare() {
         prepareJob?.cancel()
         val backend = currentBackend()
@@ -257,6 +320,11 @@ class TerminalViewModel @Inject constructor(
             }
             return
         }
+        val workspace = currentWorkspace()
+        if (workspace == null || workspace.instanceId != backend.instanceId) {
+            _prepareState.value = PrepareState.Loading
+            return
+        }
         val owner = activePluginOwner()
         val generation = pluginMirrorGeneration
         prepareJob = viewModelScope.launch {
@@ -264,11 +332,11 @@ class TerminalViewModel @Inject constructor(
             try {
                 when (backend.id) {
                     ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID -> {
-                        remoteManager.ensureInitialTab()
+                        remoteManager.ensureInitialTab(workspace)
                         _prepareState.value = PrepareState.Ready
                     }
                     ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID -> {
-                        localManager.ensureInitialTab()
+                        localManager.ensureInitialTab(workspace)
                         _prepareState.value = PrepareState.Ready
                     }
                     else -> {
@@ -279,7 +347,7 @@ class TerminalViewModel @Inject constructor(
                             )
                         } else {
                             if (owner == null || generation != pluginMirrorGeneration) return@launch
-                            syncPluginTabs(owner)
+                            syncPluginTabs(owner, workspace.ref, workspace.path)
                             if (ownsMirror(owner)) _prepareState.value = PrepareState.Ready
                         }
                     }
@@ -295,22 +363,29 @@ class TerminalViewModel @Inject constructor(
 
     fun newTab() {
         if (_creatingTab.value) return
-        _creatingTab.value = true
         val backend = currentBackend()
+        val workspace = currentWorkspace()
+        if (workspace == null || workspace.instanceId != backend.instanceId) return
+        _creatingTab.value = true
         val owner = activePluginOwner()
         val generation = pluginMirrorGeneration
         createJob = viewModelScope.launch {
             try {
                 when (backend.id) {
-                    ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID -> remoteManager.createInteractiveTab()
-                    ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID -> localManager.createInteractiveTab()
+                    ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID -> remoteManager.createInteractiveTab(workspace)
+                    ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID -> localManager.createInteractiveTab(workspace)
                     else -> {
                         if (owner != null && generation == pluginMirrorGeneration) {
                             val remoteId = withContext(Dispatchers.IO) {
                                 owner.provider.startBackgroundCommand("", title = backend.displayName, notify = false)
                             }
-                            if (generation == pluginMirrorGeneration) {
-                                syncPluginTabs(owner, preferredActiveRemoteId = remoteId)
+                            if (generation == pluginMirrorGeneration && ownsMirror(owner)) {
+                                syncPluginTabs(owner, workspace.ref, workspace.path, preferredActiveRemoteId = remoteId)
+                            } else {
+                                // 启动期间已切走：插件后端不允许跨工作区并发，关闭刚创建的远端标签。
+                                viewModelScope.launch(Dispatchers.IO) {
+                                    runCatching { owner.provider.closeTab(remoteId) }
+                                }
                             }
                         }
                     }
@@ -329,8 +404,13 @@ class TerminalViewModel @Inject constructor(
         when {
             isRemoteSsh() -> remoteManager.activate(id)
             isLocalProot() -> localManager.activate(id)
-            else -> if (activePluginOwner() != null && _pluginTabs.value.any { it.id == id }) {
-                _pluginActiveTabId.value = id
+            else -> {
+                val ref = currentWorkspaceRef() ?: return
+                if (activePluginOwner() != null &&
+                    _pluginTabs.value.any { it.id == id && it.workspaceRef == ref }
+                ) {
+                    _pluginActiveTabId.value = id
+                }
             }
         }
     }
@@ -341,14 +421,15 @@ class TerminalViewModel @Inject constructor(
             isLocalProot() -> localManager.closeTab(id)
             else -> {
                 val owner = activePluginOwner() ?: return
-                val target = _pluginTabs.value.firstOrNull { it.id == id } ?: return
+                val ref = currentWorkspaceRef() ?: return
+                val target = _pluginTabs.value.firstOrNull { it.id == id && it.workspaceRef == ref } ?: return
                 val remoteTabId = (target.client as PluginSessionClient).remoteTabId
                 target.view = null
                 runCatching { target.session.finishIfRunning() }
                 val remaining = _pluginTabs.value.filterNot { it.id == id }
                 _pluginTabs.value = remaining
                 if (_pluginActiveTabId.value == id) {
-                    _pluginActiveTabId.value = remaining.firstOrNull()?.id
+                    _pluginActiveTabId.value = remaining.firstOrNull { it.workspaceRef == ref }?.id
                 }
                 _pluginRevision.value++
                 viewModelScope.launch(Dispatchers.IO) {
@@ -358,37 +439,53 @@ class TerminalViewModel @Inject constructor(
         }
     }
 
-    /** 关闭所有终端标签（切换工作区前调用）。 */
+    /** 关闭当前工作区的全部终端标签；其它工作区的 shell 保持运行。 */
     fun closeAllTabs() {
+        val ref = currentWorkspaceRef() ?: return
         when {
-            isRemoteSsh() -> remoteManager.tabs.value.map { it.id }.forEach { remoteManager.closeTab(it) }
-            isLocalProot() -> localManager.tabs.value.map { it.id }.forEach { localManager.closeTab(it) }
-            else -> _pluginTabs.value.map { it.id }.forEach { closeTab(it) }
+            isRemoteSsh() -> remoteManager.tabs.value
+                .filter { it.workspaceRef == ref }
+                .map { it.id }
+                .forEach { remoteManager.closeTab(it) }
+            isLocalProot() -> localManager.tabs.value
+                .filter { it.workspaceRef == ref }
+                .map { it.id }
+                .forEach { localManager.closeTab(it) }
+            else -> _pluginTabs.value
+                .filter { it.workspaceRef == ref }
+                .map { it.id }
+                .forEach { closeTab(it) }
         }
     }
 
-    /** 向当前活动标签写入文本（额外按键行：方向键/Tab 等）。 */
+    /** 向当前工作区活动标签写入文本（额外按键行：方向键/Tab 等）。 */
     fun write(text: String) {
+        val ref = currentWorkspaceRef() ?: return
         when {
-            isRemoteSsh() -> remoteManager.writeToActive(text)
-            isLocalProot() -> localManager.writeToActive(text)
+            isRemoteSsh() -> remoteManager.writeToActive(ref, text)
+            isLocalProot() -> localManager.writeToActive(ref, text)
             else -> {
                 if (activePluginOwner() == null) return
-                val active = _pluginTabs.value.firstOrNull { it.id == _pluginActiveTabId.value } ?: return
+                val active = _pluginTabs.value.firstOrNull {
+                    it.id == _pluginActiveTabId.value && it.workspaceRef == ref
+                } ?: return
                 val bytes = text.toByteArray(Charsets.UTF_8)
                 active.session.write(bytes, 0, bytes.size)
             }
         }
     }
 
-    /** 向当前活动标签写入原始字节（发送控制字符，如 Ctrl-C=0x03、Ctrl-D=0x04）。 */
+    /** 向当前工作区活动标签写入原始字节（发送控制字符，如 Ctrl-C=0x03、Ctrl-D=0x04）。 */
     fun writeBytes(vararg bytes: Int) {
+        val ref = currentWorkspaceRef() ?: return
         when {
-            isRemoteSsh() -> remoteManager.writeBytesToActive(*bytes)
-            isLocalProot() -> localManager.writeBytesToActive(*bytes)
+            isRemoteSsh() -> remoteManager.writeBytesToActive(ref, *bytes)
+            isLocalProot() -> localManager.writeBytesToActive(ref, *bytes)
             else -> {
                 if (activePluginOwner() == null) return
-                val active = _pluginTabs.value.firstOrNull { it.id == _pluginActiveTabId.value } ?: return
+                val active = _pluginTabs.value.firstOrNull {
+                    it.id == _pluginActiveTabId.value && it.workspaceRef == ref
+                } ?: return
                 val arr = ByteArray(bytes.size) { bytes[it].toByte() }
                 active.session.write(arr, 0, arr.size)
             }
@@ -397,11 +494,14 @@ class TerminalViewModel @Inject constructor(
 
     private suspend fun syncPluginTabs(
         owner: PluginTerminalMirrorOwner,
+        workspaceRef: WorkspaceRef,
+        workspacePath: String,
         preferredActiveRemoteId: String? = null
     ) {
         if (!ownsMirror(owner)) return
         val provider = owner.provider
         val remoteInfos = withContext(Dispatchers.IO) { provider.listTabs() }
+            .filterNot { it.id in closingPluginRemoteIds }
         if (!ownsMirror(owner)) return
         val existingByRemoteId = _pluginTabs.value.associateBy { (it.client as PluginSessionClient).remoteTabId }
         val remoteIds = remoteInfos.map { it.id }.toSet()
@@ -414,7 +514,10 @@ class TerminalViewModel @Inject constructor(
             existingByRemoteId[info.id]?.also { tab ->
                 tab.title = info.title
                 tab.runState = if (info.running) RunState.Running else RunState.Finished(0)
-            } ?: buildPluginTab(owner, hostId, info.id, info.title, info.isBackground, info.command, info.running, info.ownerPluginId)
+            } ?: buildPluginTab(
+                owner, hostId, info.id, info.title, info.isBackground, info.command, info.running,
+                info.ownerPluginId, workspaceRef, workspacePath
+            )
         }
         _pluginTabs.value = nextTabs
         _pluginActiveTabId.value = nextTabs.firstOrNull {
@@ -432,7 +535,9 @@ class TerminalViewModel @Inject constructor(
         isBackground: Boolean,
         command: String?,
         running: Boolean,
-        ownerPluginId: String?
+        ownerPluginId: String?,
+        workspaceRef: WorkspaceRef,
+        workspacePath: String
     ): TerminalTab {
         val sessionClient = PluginSessionClient(owner, remoteTabId)
         val backend = PluginTabSessionBackend(owner.provider, remoteTabId, viewModelScope)
@@ -446,19 +551,35 @@ class TerminalViewModel @Inject constructor(
             command = command,
             ownerPluginId = ownerPluginId,
             client = sessionClient,
+            workspaceRef = workspaceRef,
+            workspacePath = workspacePath,
             runState = if (running) RunState.Running else RunState.Finished(0)
         )
     }
 
-    private fun clearPluginMirrors() {
+    private fun clearPluginMirrors(closeRemote: Boolean = false) {
         pluginMirrorGeneration++
-        pluginMirrorOwner = null
+        val owner = pluginMirrorOwner
         val oldTabs = _pluginTabs.value
+        pluginMirrorOwner = null
         _pluginTabs.value = emptyList()
         _pluginActiveTabId.value = null
         oldTabs.forEach { tab ->
             tab.view = null
             runCatching { tab.session.finishIfRunning() }
+        }
+        if (closeRemote && owner != null) {
+            val remoteIds = oldTabs.mapNotNull { (it.client as? PluginSessionClient)?.remoteTabId }
+            if (remoteIds.isNotEmpty()) {
+                closingPluginRemoteIds.addAll(remoteIds)
+                viewModelScope.launch(Dispatchers.IO) {
+                    remoteIds.forEach { remoteId ->
+                        if (runCatching { owner.provider.closeTab(remoteId) }.getOrDefault(false)) {
+                            closingPluginRemoteIds.remove(remoteId)
+                        }
+                    }
+                }
+            }
         }
         _pluginRevision.value++
     }

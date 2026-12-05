@@ -1,12 +1,17 @@
 package com.aicode.feature.workspace.domain
 
+import com.aicode.feature.agent.domain.container.BackendExecutionContext
+import com.aicode.feature.agent.domain.container.ExecutionBackend
 import com.aicode.feature.agent.domain.container.RemoteSshConnection
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.model.Workspace
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.nio.file.FileSystemLoopException
@@ -41,6 +46,33 @@ class RemoteSftpFileAccessSafetyTest {
         every { workspace.currentPath() } returns "/root/workspace"
         every { sftp.lstat(any()) } returns directory
         every { sftp.canonicalize(any()) } throws SFTPException(StatusCode.OP_UNSUPPORTED, "unsupported")
+    }
+
+    @Test
+    fun runBlockingSftpEntryKeepsBoundWorkspaceAcrossDispatcherSwitch() = runBlocking {
+        val backend = mockk<ExecutionBackend>(relaxed = true)
+        every { backend.id } returns "builtin:remote-ssh"
+        every { backend.instanceId } returns "builtin:remote-ssh:test"
+        every { backend.environmentCacheKey() } returns "env"
+        val bound = Workspace(
+            name = "proj",
+            path = "/srv/a",
+            backendId = backend.id,
+            instanceId = backend.instanceId
+        )
+        // 模拟真实 WorkspaceRepository：有绑定时取绑定根，没有绑定时取前台根。
+        every { workspace.currentPath() } answers {
+            BackendExecutionContext.binding()?.workspace?.path ?: "/srv/foreground"
+        }
+        every { sftp.statExistence("/srv/a/file") } returns directory
+
+        val exists = withContext(BackendExecutionContext.bind(backend, bound)) {
+            access.exists("~/workspace/file")
+        }
+
+        assertTrue(exists)
+        verify { sftp.statExistence("/srv/a/file") }
+        verify(exactly = 0) { sftp.statExistence("/srv/foreground/file") }
     }
 
     @Test

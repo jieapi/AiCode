@@ -53,8 +53,9 @@ class FileVersionRegistry @Inject constructor() {
     fun record(sessionId: String?, key: String, fingerprint: String) {
         val sid = sessionId?.trim().orEmpty()
         if (sid.isEmpty() || key.isEmpty()) return
+        val scopedKey = scopedFileKey(key)
         val map = sessions.computeIfAbsent(sid) { newSessionMap() }
-        synchronized(map) { map[key] = fingerprint }
+        synchronized(map) { map[scopedKey] = fingerprint }
     }
 
     /** 取 [sessionId] 记录的 [key] 指纹；从未记录过返回 null。 */
@@ -62,27 +63,26 @@ class FileVersionRegistry @Inject constructor() {
         val sid = sessionId?.trim().orEmpty()
         if (sid.isEmpty() || key.isEmpty()) return null
         val map = sessions[sid] ?: return null
-        synchronized(map) { return map[key] }
+        synchronized(map) { return map[scopedFileKey(key)] }
     }
 
     /**
      * 登记一次**不属于任何 AI 会话**的写入（典型是编辑器保存）。
      *
-     * 这里刻意不按会话分桶：编辑器是用户本人的操作，用户改完文件后，**所有**会话手上的
-     * 版本都已过期，因此每个已存在的会话桶都要更新。只记在"通配桶"里会漏判——写前校验查的是
-     * 自己会话的桶。
+     * 更新已经跟踪这个文件的会话，别为另一个工作区的同名文件登记指纹。
      */
     fun recordExternal(key: String, fingerprint: String) {
         if (key.isEmpty()) return
+        val scopedKey = scopedFileKey(key)
         for (map in sessions.values) {
-            synchronized(map) { map[key] = fingerprint }
+            synchronized(map) { if (scopedKey in map) map[scopedKey] = fingerprint }
         }
     }
 
     /** 忘记某会话对某路径的记录（如文件被删除、或回滚后需要重新建立基线）。 */
     fun forget(sessionId: String, key: String) {
         val map = sessions[sessionId] ?: return
-        synchronized(map) { map.remove(key) }
+        synchronized(map) { map.remove(scopedFileKey(key)) }
     }
 
     /** 会话结束时清空其全部记录，避免长期驻留。 */

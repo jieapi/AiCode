@@ -2,6 +2,7 @@ package com.aicode.feature.agent.domain.permission
 
 import android.content.Context
 import com.aicode.R
+import com.aicode.feature.agent.domain.container.BackendExecutionContext
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ToolCapability
@@ -331,18 +332,28 @@ class ToolPermissionPolicyEngine @Inject constructor(
         return null
     }
 
+    /** 绑定运行的真实工作区根（SSH 远端路径或本地宿主路径）；用于补齐符号链接别名之外的保护。 */
+    private fun boundWorkspaceRoot(): String? =
+        BackendExecutionContext.binding()?.workspace?.path
+            ?.trim()
+            ?.trimEnd('/')
+            ?.takeIf { it.startsWith("/") && it != "/" }
+
     /** 单个删除目标的裁决：命中受保护范围返回对应原因，否则 null。 */
     private fun catastrophicReasonFor(rawPath: String): String? {
         val raw = rawPath.trim()
         if (raw.isEmpty()) return null
         val path = normalizePath(raw)
+        val boundRoot = boundWorkspaceRoot()
         return when {
             path == "/" || path == "/*" -> REASON_RM_ROOT
             path in RELATIVE_WILDCARD_TARGETS -> REASON_RM_RELATIVE
             ROOT_LEVEL_GLOB.matches(path) -> REASON_RM_SYSTEM_DIR
             path == HOME_DIR || path == "$HOME_DIR/*" -> REASON_RM_HOME
             path in WORKSPACE_ROOT_TARGETS -> REASON_RM_WORKSPACE
-            // 工作区子目录（构建产物等）属正常操作，置于系统目录判定之前放行
+            boundRoot != null && (path == boundRoot || path == "$boundRoot/*") -> REASON_RM_WORKSPACE
+            // 工作区别名子目录（构建产物等）属正常操作，置于系统目录判定之前放行；
+            // 绑定真实根不追加子树豁免，避免把根设到 /etc 等受保护目录下绕过原规则。
             path.startsWith("$HOME_DIR/workspace/") || path.startsWith("workspace/") -> null
             path == "/tmp" || path == "/tmp/*" -> REASON_RM_TMP
             PROTECTED_SYSTEM_DIRS.any { path == it || path.startsWith("$it/") } -> REASON_RM_SYSTEM_DIR

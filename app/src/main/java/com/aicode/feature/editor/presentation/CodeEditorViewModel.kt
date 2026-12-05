@@ -4,12 +4,18 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.container.BackendExecutionContext
+import com.aicode.feature.agent.domain.container.ExecutionBackend
+import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
 import com.aicode.feature.editor.data.EditorSettings
 import com.aicode.feature.editor.data.EditorSettingsRepository
 import com.aicode.feature.editor.domain.PluginLanguageRegistry
 import com.aicode.feature.editor.domain.TextMateSetup
 import com.aicode.feature.agent.domain.tool.FileVersionRegistry
+import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.feature.workspace.domain.WorkspacePathMapper
+import com.aicode.feature.workspace.domain.model.Workspace
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.rosemoe.sora.langs.textmate.TextMateLanguage
@@ -22,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /** 编辑器页状态。 */
@@ -55,7 +62,9 @@ class CodeEditorViewModel @Inject constructor(
     private val fileAccess: FileAccessProvider,
     private val editorSettings: EditorSettingsRepository,
     private val versions: FileVersionRegistry,
-    private val pluginLanguages: PluginLanguageRegistry
+    private val pluginLanguages: PluginLanguageRegistry,
+    private val workspaces: WorkspaceRepository,
+    private val backends: ExecutionBackendRegistry
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<EditorUiState>(EditorUiState.Loading)
@@ -71,20 +80,35 @@ class CodeEditorViewModel @Inject constructor(
     val settings: StateFlow<EditorSettings> = editorSettings.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EditorSettings())
 
-    private var loadedPath: String? = null
+    private class Document(val path: String, val backend: ExecutionBackend, val workspace: Workspace?) {
+        val execution = BackendExecutionContext.bind(backend, workspace)
+        @Volatile var fingerprint: String? = null
+    }
 
-    /** 加载时磁盘内容的指纹，用于保存前判断「文件是否被 AI/其他会话改过」。 */
-    private var loadedFingerprint: String? = null
+    @Volatile private var document: Document? = null
 
-    /** 重复调用同一路径不会重复读盘，供 Compose 重组时安全调用。 */
+    internal val documentExecution get() = checkNotNull(document).execution
+
     fun load(path: String) {
-        if (loadedPath == path) return
-        loadedPath = path
-        // 换文件时先清空基线：否则旧文件的指纹会被拿来跟新文件比，误报冲突。
-        loadedFingerprint = null
+        val backend = backends.currentBackend()
+        val workspace = workspaces.activeWorkspace()?.takeIf { it.instanceId == backend.instanceId }
+        val current = document
+        if (current != null && current.path == path && current.backend === backend && current.workspace == workspace) return
+        val root = WorkspacePathMapper.CONTAINER_ROOT
+        if (workspace == null && (path == root || path.startsWith("$root/"))) {
+            document = null
+            _uiState.value = EditorUiState.Error(null)
+            return
+        }
+        readDocument(Document(path, backend, workspace))
+    }
+
+    private fun readDocument(target: Document) {
+        document = target
         _uiState.value = EditorUiState.Loading
-        viewModelScope.launch(Dispatchers.IO) {
-            _uiState.value = runCatching {
+        val path = target.path
+        viewModelScope.launch(Dispatchers.IO + target.execution) {
+            val state = runCatching {
                 if (!fileAccess.exists(path) || !fileAccess.isFile(path)) {
                     return@runCatching EditorUiState.Error(null)
                 }
@@ -112,15 +136,14 @@ class CodeEditorViewModel @Inject constructor(
                     scopeName = scope
                 ).also {
                     // 记下磁盘指纹：保存前据此判断「编辑器打开后文件是否被 AI/其他会话改过」。
-                    loadedFingerprint = runCatching { fileAccess.fingerprint(path) }.getOrNull()
-                    // 同时登记给并发保护：用户保存后，所有 AI 会话手上的版本都算过期。
-                    loadedFingerprint?.let { fp ->
-                        versions.recordExternal(fileAccess.toDisplayPath(path), fp)
-                    }
+                    target.fingerprint = runCatching { fileAccess.fingerprint(path) }.getOrNull()
                 }
             }.getOrElse { e ->
                 FileLogger.w(TAG, "打开文件失败: $path", e)
                 EditorUiState.Error(e.message)
+            }
+            withContext(Dispatchers.Main) {
+                if (document === target) _uiState.value = state
             }
         }
     }
@@ -132,68 +155,50 @@ class CodeEditorViewModel @Inject constructor(
      * 改为下发 [SaveResult.Conflict]，由用户决定覆盖还是放弃自己的编辑。否则用户的保存会
      * 静默抹掉 AI 刚写的改动（反向亦然）。
      */
-    fun save(content: String) {
-        val path = loadedPath ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            _saving.value = true
+    fun save(content: String) = persist(content, force = false)
+
+    fun saveForce(content: String) = persist(content, force = true)
+
+    private fun persist(content: String, force: Boolean) {
+        val target = document ?: return
+        if (_saving.value) return
+        _saving.value = true
+        viewModelScope.launch(Dispatchers.IO + target.execution) {
             try {
-                val current = runCatching { fileAccess.fingerprint(path) }.getOrNull()
-                if (loadedFingerprint != null && current != null && current != loadedFingerprint) {
+                val path = target.path
+                val baseline = target.fingerprint
+                val current = if (force || baseline == null) null else runCatching { fileAccess.fingerprint(path) }.getOrNull()
+                val result = if (current != null && current != baseline) {
                     FileLogger.w(TAG, "保存冲突（磁盘内容已变）: $path")
                     val disk = runCatching { fileAccess.readFile(path) }.getOrNull()
-                    _saveEvents.send(SaveResult.Conflict(disk.orEmpty()))
-                    return@launch
+                    SaveResult.Conflict(disk.orEmpty())
+                } else {
+                    writeThrough(target, content)
                 }
-                _saveEvents.send(writeThrough(path, content))
+                if (document === target) _saveEvents.send(result)
             } finally {
                 _saving.value = false
             }
         }
     }
 
-    /**
-     * 无视冲突直接覆盖磁盘（用户在冲突提示里选了「覆盖」）。
-     *
-     * 这是用户显式确认的覆盖，因此不再比对指纹——但仍走 [fileAccess] 的原子写。
-     */
-    fun saveForce(content: String) {
-        val path = loadedPath ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            _saving.value = true
-            try {
-                _saveEvents.send(writeThrough(path, content))
-            } finally {
-                _saving.value = false
-            }
-        }
-    }
-
-    /**
-     * 放弃编辑器里的修改、重新从磁盘加载（用户在冲突提示里选了「放弃我的修改」）。
-     *
-     * 复用 [load] 会因 `loadedPath` 未变而直接返回，所以这里先清掉再走加载，
-     * 保证拿到的是磁盘最新内容。
-     */
     fun reloadFromDisk() {
-        val path = loadedPath ?: return
-        loadedPath = null
-        load(path)
+        document?.let(::readDocument)
     }
 
-    /** 真正写盘并维护版本基线；成功/失败统一转成 [SaveResult]。 */
-    private fun writeThrough(path: String, content: String): SaveResult =
-        runCatching { fileAccess.writeFile(path, content) }
+    private fun writeThrough(target: Document, content: String): SaveResult =
+        runCatching { fileAccess.writeFile(target.path, content) }
             .fold(
                 onSuccess = {
                     // 更新基线，否则紧接着的第二次保存会被自己上一次的写入判成冲突。
-                    loadedFingerprint = runCatching { fileAccess.fingerprint(path) }.getOrNull()
-                    loadedFingerprint?.let { fp ->
-                        versions.recordExternal(fileAccess.toDisplayPath(path), fp)
+                    target.fingerprint = runCatching { fileAccess.fingerprint(target.path) }.getOrNull()
+                    target.fingerprint?.let { fp ->
+                        versions.recordExternal(fileAccess.toDisplayPath(target.path), fp)
                     }
                     SaveResult.Success
                 },
                 onFailure = { e ->
-                    FileLogger.w(TAG, "保存文件失败: $path", e)
+                    FileLogger.w(TAG, "保存文件失败: ${target.path}", e)
                     SaveResult.Error(e.message)
                 }
             )

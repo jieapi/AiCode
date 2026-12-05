@@ -9,6 +9,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.aicode.core.datastore.preferencesCorruptionHandler
 import com.aicode.R
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.data.local.dao.ChatSessionDao
+import com.aicode.feature.agent.domain.container.BackendExecutionContext
 import com.aicode.feature.agent.domain.container.ConnectionState
 import com.aicode.feature.agent.domain.container.ExecutionBackend
 import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
@@ -25,6 +27,7 @@ import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.workspace.domain.PathHomeResolver
 import com.aicode.feature.workspace.domain.UriPathResolver
 import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.feature.workspace.domain.model.WorkspaceSidebarPreferences
 import com.aicode.feature.workspace.domain.model.WorkspaceType
 import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -42,6 +45,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -84,6 +88,7 @@ class WorkspaceRepository internal constructor(
     private val remoteSshConnection: RemoteSshConnection,
     private val pathHomeResolver: PathHomeResolver,
     private val sessionUseCase: SessionUseCase,
+    private val chatSessionDao: ChatSessionDao,
     private val generalSettingsRepository: GeneralSettingsRepository,
     private val credentialInjectSettings: CredentialInjectSettingsRepository,
     private val credentialRepository: CredentialRepository,
@@ -97,6 +102,7 @@ class WorkspaceRepository internal constructor(
         remoteSshConnection: RemoteSshConnection,
         pathHomeResolver: PathHomeResolver,
         sessionUseCase: SessionUseCase,
+        chatSessionDao: ChatSessionDao,
         generalSettingsRepository: GeneralSettingsRepository,
         credentialInjectSettings: CredentialInjectSettingsRepository,
         credentialRepository: CredentialRepository
@@ -107,6 +113,7 @@ class WorkspaceRepository internal constructor(
         remoteSshConnection = remoteSshConnection,
         pathHomeResolver = pathHomeResolver,
         sessionUseCase = sessionUseCase,
+        chatSessionDao = chatSessionDao,
         generalSettingsRepository = generalSettingsRepository,
         credentialInjectSettings = credentialInjectSettings,
         credentialRepository = credentialRepository,
@@ -279,6 +286,13 @@ class WorkspaceRepository internal constructor(
     private val _initError = MutableStateFlow<String?>(null)
     val initError: StateFlow<String?> = _initError.asStateFlow()
 
+    /** 当前后端实例的侧栏展示偏好；切换实例时整体替换，不读取其他实例的数据。 */
+    private val sidebarPreferencesMutex = Mutex()
+    private val _sidebarPreferences = MutableStateFlow(
+        WorkspaceSidebarPreferences(backendInstanceId = activeBackend().instanceId)
+    )
+    val sidebarPreferences: StateFlow<WorkspaceSidebarPreferences> = _sidebarPreferences.asStateFlow()
+
     /** UI 消费错误提示后调用，清除待展示的文案。 */
     fun consumeInitError() {
         _initError.value = null
@@ -312,6 +326,20 @@ class WorkspaceRepository internal constructor(
                     }
                 }
         }
+        scope.launch {
+            executionBackendRegistry.activeBackend
+                .map { it.instanceId }
+                .distinctUntilChanged()
+                .collectLatest { instanceId ->
+                    try {
+                        loadSidebarPreferences(instanceId)
+                    } catch (e: CancellationException) {
+                        currentCoroutineContext().ensureActive()
+                    } catch (e: Exception) {
+                        FileLogger.w(TAG, "侧栏偏好加载失败", e)
+                    }
+                }
+        }
     }
 
     /** 扫描并恢复上次选中的工作区；首次启动按后端发现模式决定是否创建默认工作区。应在 App/ViewModel 启动时调用一次。 */
@@ -319,6 +347,7 @@ class WorkspaceRepository internal constructor(
         val operation = prepareBackend()
         operation.initialization.withLock {
             checkCurrent(operation)
+            loadSidebarPreferences(operation.instanceId)
             val backend = operation.backend
             if (synchronized(operationLock) { isInitializedFor(operation, backend) }) return@withLock
             if (isBuiltinRemoteSsh(backend)) {
@@ -477,7 +506,7 @@ class WorkspaceRepository internal constructor(
         if (target == null || target.instanceId != operation.instanceId) return
         when {
             isBuiltinRemoteSsh(backend) -> {
-                remoteSshConnection.updateWorkspaceSymlink(target.path)
+                // 命令统一使用真实工作区路径作为 CWD，不再改写 ~/workspace 符号链接。
                 checkCurrent(operation)
                 syncRemoteCredentials(operation, target.path)
             }
@@ -928,9 +957,17 @@ class WorkspaceRepository internal constructor(
     @Deprecated("Pass WorkspaceRef to keep backend instance identity")
     suspend fun deleteWorkspace(id: String) = deleteWorkspace(WorkspaceRef(activeBackend().instanceId, id))
 
-    /** 新建会话尚未写入工作区身份，其 ref 列为空、只能按路径匹配，故两种方式都要清。 */
+    /**
+     * 精确 ref 的会话始终删除；legacy（ref 为空、只有路径）会话仅当同实例路径唯一且没有
+     * 其他 workspace/环境在同路径写入过引用时才归本工作区，避免误删外环境历史。
+     */
     private suspend fun deleteWorkspaceSessions(target: Workspace) {
         sessionUseCase.deleteSessionsByWorkspace(target.ref)
+        val samePath = _workspaces.value.filter {
+            it.instanceId == target.instanceId && it.path.trimEnd('/') == target.path.trimEnd('/')
+        }.distinctBy { it.ref }
+        if (samePath.size > 1) return
+        if (chatSessionDao.hasConflictingWorkspaceOnPath(target.path, target.instanceId, target.id)) return
         sessionUseCase.deleteSessionsByWorkspace(target.path)
     }
 
@@ -1030,10 +1067,210 @@ class WorkspaceRepository internal constructor(
 
     fun activeWorkspace(): Workspace? = _current.value?.takeIf { it.instanceId == activeBackend().instanceId }
 
+    /**
+     * 折叠/展开当前实例的侧栏工作区组。只更新本机展示偏好，不切换工作区，
+     * 也不触碰 [Workspace.name]、路径或 [WorkspaceRef]。
+     */
+    suspend fun setWorkspacesCollapsed(refs: List<WorkspaceRef>, collapsed: Boolean) {
+        val instanceId = refs.firstOrNull()?.backendInstanceId?.takeIf { it.isNotBlank() } ?: return
+        val workspaceIds = refs.filter { it.backendInstanceId == instanceId && it.workspaceId.isNotBlank() }
+            .mapTo(mutableSetOf()) { it.workspaceId }
+        if (workspaceIds.isEmpty()) return
+        updateSidebarPreferences(instanceId) { current ->
+            current.copy(collapsed = if (collapsed) current.collapsed + workspaceIds else current.collapsed - workspaceIds)
+        }
+    }
+
+    /**
+     * 保存某个实例的侧栏手动顺序。所属实例在方法入口从 refs 捕获，之后的 DataStore
+     * 写入始终落到该实例，避免快速切换环境时把 ID 串写进新环境。
+     *
+     * 传入顺序去重后置前；已持久化但暂不在列表中的 ID 保留在末尾，离线工作区恢复后
+     * 仍能沿用用户排序。
+     */
+    suspend fun setWorkspaceOrder(refs: List<WorkspaceRef>) {
+        val instanceId = refs.firstOrNull { it.backendInstanceId.isNotBlank() }?.backendInstanceId ?: return
+        val requested = refs.asSequence()
+            .filter { it.backendInstanceId == instanceId }
+            .map { it.workspaceId }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .toList()
+        if (requested.isEmpty()) return
+        updateSidebarPreferences(instanceId) { current ->
+            current.copy(order = requested + current.order.filterNot { it in requested })
+        }
+    }
+
+    /**
+     * 修改工作区在本机的展示名。只持久化别名，不重命名磁盘目录，也不要求插件后端
+     * 提供 rename 能力；[name] trim 后与原名相同时清除别名。
+     *
+     * @return ref 不属于当前已知工作区、名称为空或与同实例其他展示名不分大小写冲突时返回 false。
+     */
+    suspend fun renameWorkspace(ref: WorkspaceRef, name: String): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        val target = _workspaces.value.firstOrNull { it.ref == ref } ?: return false
+        if (ref.backendInstanceId.isBlank() || ref.workspaceId.isBlank()) return false
+
+        var updated: WorkspaceSidebarPreferences? = null
+        sidebarPreferencesMutex.withLock {
+            val key = sidebarPreferencesKey(ref.backendInstanceId)
+            context.workspaceDataStore.edit { prefs ->
+                val current = decodeSidebarPreferences(prefs[key], ref.backendInstanceId)
+                val collides = _workspaces.value.asSequence()
+                    .filter { it.instanceId == ref.backendInstanceId && it.ref != ref }
+                    .map { current.names[it.id] ?: it.name }
+                    .any { it.equals(trimmed, ignoreCase = true) }
+                if (collides) return@edit
+                val names = if (trimmed == target.name) {
+                    current.names - ref.workspaceId
+                } else {
+                    current.names + (ref.workspaceId to trimmed)
+                }
+                val next = current.copy(names = names)
+                if (next != current) prefs[key] = json.encodeToString(next)
+                updated = next
+            }
+            updated?.let { preferences ->
+                if (activeBackend().instanceId == ref.backendInstanceId) {
+                    _sidebarPreferences.value = preferences
+                }
+            }
+        }
+        return updated != null
+    }
+
+    private fun sidebarPreferencesKey(instanceId: String) =
+        stringPreferencesKey("sidebar_preferences_$instanceId")
+
+    private suspend fun loadSidebarPreferences(instanceId: String) {
+        if (instanceId.isBlank()) return
+        sidebarPreferencesMutex.withLock {
+            if (activeBackend().instanceId != instanceId) return@withLock
+            if (_sidebarPreferences.value.backendInstanceId != instanceId) {
+                _sidebarPreferences.value = WorkspaceSidebarPreferences(backendInstanceId = instanceId)
+            }
+            val loaded = readSidebarPreferences(instanceId)
+            if (activeBackend().instanceId == instanceId) {
+                _sidebarPreferences.value = loaded
+            }
+        }
+    }
+
+    private suspend fun readSidebarPreferences(instanceId: String): WorkspaceSidebarPreferences {
+        val raw = context.workspaceDataStore.data.first()[sidebarPreferencesKey(instanceId)]
+        return decodeSidebarPreferences(raw, instanceId)
+    }
+
+    private suspend fun updateSidebarPreferences(
+        instanceId: String,
+        transform: (WorkspaceSidebarPreferences) -> WorkspaceSidebarPreferences
+    ): WorkspaceSidebarPreferences = sidebarPreferencesMutex.withLock {
+        val key = sidebarPreferencesKey(instanceId)
+        var updated = WorkspaceSidebarPreferences(backendInstanceId = instanceId)
+        context.workspaceDataStore.edit { prefs ->
+            val current = decodeSidebarPreferences(prefs[key], instanceId)
+            val next = transform(current).normalizedFor(instanceId)
+            if (next != current) prefs[key] = json.encodeToString(next)
+            updated = next
+        }
+        if (activeBackend().instanceId == instanceId) {
+            _sidebarPreferences.value = updated
+        }
+        updated
+    }
+
+    private fun decodeSidebarPreferences(raw: String?, instanceId: String): WorkspaceSidebarPreferences {
+        if (raw.isNullOrBlank()) return WorkspaceSidebarPreferences(backendInstanceId = instanceId)
+        return runCatching { json.decodeFromString<WorkspaceSidebarPreferences>(raw) }
+            .getOrElse {
+                FileLogger.w(TAG, "侧栏偏好解析失败，已忽略", it)
+                WorkspaceSidebarPreferences(backendInstanceId = instanceId)
+            }
+            .normalizedFor(instanceId)
+    }
+
+    private fun WorkspaceSidebarPreferences.normalizedFor(instanceId: String): WorkspaceSidebarPreferences = copy(
+        backendInstanceId = instanceId,
+        order = order.filter { it.isNotBlank() }.distinct(),
+        collapsed = collapsed.filter { it.isNotBlank() }.toSet(),
+        names = names.filter { (workspaceId, alias) -> workspaceId.isNotBlank() && alias.isNotBlank() }
+    )
+
+    /**
+     * 解析一个已持久化的 [WorkspaceRef]。
+     *
+     * 内置后端的列表只保留当前后端实例（切换后端由停止边界处理）；插件注册工作区按后端 ID
+     * 常驻内存，但只有该后端仍是当前激活实例时才允许解析。目录是否可用由调用方结合
+     * [Workspace.available] 判断。
+     */
+    fun resolveWorkspace(ref: WorkspaceRef): Workspace? {
+        _workspaces.value.firstOrNull { it.ref == ref }?.let { return it }
+        // 插件工作区缓存按后端常驻；只有该后端仍是当前激活实例时才允许解析，
+        // 避免把旧插件环境的 WorkspaceRef 当成可运行上下文。
+        val active = activeBackend()
+        if (ref.backendInstanceId != active.instanceId) return null
+        return pluginWorkspaceRegistry.workspacesFor(ref.backendInstanceId)
+            .firstOrNull { it.id == ref.workspaceId }
+            ?.copy(backendId = ref.backendInstanceId, instanceId = ref.backendInstanceId)
+    }
+
+    /**
+     * legacy 会话只带路径：仅当该路径能在当前后端实例内确认是已知工作区时才可用于运行，
+     * 避免把历史路径误跑到别的前台环境。
+     */
+    fun resolveLegacyWorkspace(path: String): Workspace? {
+        val normalized = path.trim().trimEnd('/')
+        if (normalized.isEmpty()) return null
+        val backend = activeBackend()
+        return (_workspaces.value + listOfNotNull(_current.value))
+            .filter { it.instanceId == backend.instanceId && it.path.trimEnd('/') == normalized }
+            .distinctBy { it.ref }
+            .singleOrNull()
+    }
+
+    /**
+     * legacy 会话运行的准入：路径必须在当前实例内唯一，且同一路径没有已绑定到其他
+     * workspace/后端的会话（DAO 冲突检查），否则归属不可判定，直接失效。
+     */
+    suspend fun resolveLegacyRunWorkspace(path: String): Workspace? {
+        val workspace = resolveLegacyWorkspace(path) ?: return null
+        if (chatSessionDao.hasConflictingWorkspaceOnPath(
+                workspace.path,
+                workspace.instanceId,
+                workspace.id
+            )
+        ) return null
+        return workspace
+    }
+
     /** 当前工作区的路径，供 projectRoot / 命令执行目录使用。
      * 本地模式返回宿主工作区绝对路径；远程模式返回选中工作区的远程绝对路径（命令 cd 到此）。
-     * 无选中时本地回退到项目根目录，远程回退到配置的 remoteWorkspacePath，插件后端返回空串。 */
+     * 无选中时本地回退到项目根目录，远程回退到配置的 remoteWorkspacePath，插件后端返回空串。
+     *
+     * 有 [BackendExecutionContext] 绑定时使用绑定工作区的真实根并校验后端仍可用，不跟随前台切换；
+     * 绑定失效时直接失败，绝不回退到前台工作区。 */
     fun currentPath(): String {
+        BackendExecutionContext.binding()?.let { binding ->
+            check(binding.isAvailable(executionBackendRegistry)) { "Execution backend is no longer available" }
+            val workspace = binding.workspace
+            if (workspace != null) {
+                check(workspace.instanceId == binding.instanceId) {
+                    "Bound workspace does not belong to the execution backend"
+                }
+                return workspace.path
+            }
+            return when (binding.backendId) {
+                ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID -> projectsRoot.absolutePath
+                ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID -> remoteSshConnection.config?.remoteWorkspacePath
+                    ?.let { pathHomeResolver.expandHome(it) }
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "/"
+                else -> ""
+            }
+        }
         val backend = activeBackend()
         val current = _current.value?.takeIf { it.instanceId == backend.instanceId }
         return when {

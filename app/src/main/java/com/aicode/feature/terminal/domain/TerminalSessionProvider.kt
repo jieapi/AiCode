@@ -52,7 +52,7 @@ interface TerminalSessionProvider {
     /** 订阅标签的原始输出；标签关闭或会话结束时流完成。返回 null 表示无此标签。 */
     fun tabOutput(id: String): Flow<ByteArray>?
 
-    /** 列出当前后端上下文的非插件标签摘要；不汇总其他后端的标签。 */
+    /** 列出当前后端上下文（有工作区绑定时仅该工作区）的非插件标签摘要；宿主无绑定时汇总全部。 */
     fun listTabs(): List<TabInfo>
 
     /** 关闭并销毁标签。返回是否成功。 */

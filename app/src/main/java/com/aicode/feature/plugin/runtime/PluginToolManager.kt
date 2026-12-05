@@ -2,10 +2,12 @@ package com.aicode.feature.plugin.runtime
 
 import android.content.Context
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
 import com.aicode.feature.agent.domain.tool.ToolRegistry
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.overlay.PluginOverlayManager
+import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -30,7 +32,9 @@ class PluginToolManager @Inject constructor(
     private val runtime: PluginRuntimeManager,
     private val terminalRunner: PluginTerminalRunner,
     private val modelService: PluginModelService,
-    private val overlayManager: PluginOverlayManager
+    private val overlayManager: PluginOverlayManager,
+    private val executionBackendRegistry: ExecutionBackendRegistry,
+    private val workspaceRepository: WorkspaceRepository
 ) {
     private val started = AtomicBoolean(false)
     private val registeredLock = Any()
@@ -71,7 +75,15 @@ class PluginToolManager @Inject constructor(
                             pluginVersion = plugin.record.version,
                             tool = tool,
                             runtime = runtime,
-                            isStillAuthorized = { isAuthorized(plugin.id) }
+                            isStillAuthorized = { isAuthorized(plugin.id) },
+                            isForegroundBinding = { binding ->
+                                // 插件工具没有自己的项目参数，只在绑定的工作区/后端仍是前台上下文时执行，
+                                // 否则宿主侧（tools.execute 等）会落到用户当前打开的另一个项目。
+                                val backend = executionBackendRegistry.currentBackend()
+                                val current = workspaceRepository.current.value
+                                binding.workspace != null && binding.instanceId == backend.instanceId &&
+                                    current?.ref == binding.workspace.ref
+                            }
                         )
                     }
             }

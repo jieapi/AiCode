@@ -6,6 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.aicode.feature.agent.data.local.database.AgentDatabase
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicode.feature.agent.data.local.entity.CheckpointEntity
+import com.aicode.feature.agent.data.local.entity.CheckpointFileSnapshotEntity
+import com.aicode.feature.agent.data.local.entity.DETACHED_FILE_SNAPSHOT
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.workspace.domain.model.WorkspaceRef
@@ -76,6 +79,30 @@ class ChatSessionWorkspaceRefTest {
     }
 
     @Test
+    fun movingRootAndChildKeepsHistoryButDoesNotCarryCodeSnapshots() = runTest {
+        val root = useCase.newSessionEntity(first, path).copy(id = "moved-root")
+        val child = useCase.newSubSessionEntity("child", root.id, root, "explore")
+        val other = useCase.newSessionEntity(first, path).copy(id = "unmoved")
+        sessions.upsertAll(listOf(root, child, other))
+        val checkpoints = db.checkpointDao()
+        for (session in listOf(root, child, other)) {
+            checkpoints.insertCheckpoint(CheckpointEntity(session.id, session.id, "m-${session.id}", "prompt"))
+            checkpoints.insertFileSnapshot(
+                CheckpointFileSnapshotEntity(session.id, session.id, "~/workspace/a.txt", "${session.id}/file", "CREATE")
+            )
+        }
+
+        sessions.moveSessionsToWorkspaceRef(listOf(root.id), "/another/project", second.backendInstanceId, second.workspaceId)
+
+        assertEquals(second, sessions.getById(root.id)?.workspaceRef)
+        assertEquals(second, sessions.getById(child.id)?.workspaceRef)
+        assertEquals(1, checkpoints.getCheckpointsForSession(root.id).size)
+        assertEquals(DETACHED_FILE_SNAPSHOT, checkpoints.getFileSnapshotsForCheckpoint(root.id).single().changeType)
+        assertEquals(DETACHED_FILE_SNAPSHOT, checkpoints.getFileSnapshotsForCheckpoint(child.id).single().changeType)
+        assertEquals("CREATE", checkpoints.getFileSnapshotsForCheckpoint(other.id).single().changeType)
+    }
+
+    @Test
     fun modelAndModeSwitchesReturnCommittedPreviousValuesAndIgnoreNoops() = runTest {
         val session = useCase.newSessionEntity(first, path, "p1", "m1").copy(mode = "AUTO", lastInputTokens = 24)
         sessions.upsert(session)
@@ -104,6 +131,63 @@ class ChatSessionWorkspaceRefTest {
         assertTrue(ChatSessionEntity.fromDomain(restored.toDomain()).fastMode)
         assertFalse(useCase.newSessionEntity(path).fastMode)
         assertFalse(child.fastMode)
+    }
+
+    @Test
+    fun backendScopeIncludesRefSessionsAndUniqueLegacyButFailsClosedOnOtherInstanceBinding() = runTest {
+        val ref = WorkspaceRef("backend-a", "workspace-a")
+        val bound = useCase.newSessionEntity(ref, path).copy(id = "bound")
+        val legacy = useCase.newSessionEntity(path).copy(id = "legacy")
+        val child = useCase.newSubSessionEntity("sub", bound.id, bound, "explore").copy(id = "child")
+        sessions.upsertAll(listOf(bound, legacy, child))
+        messages.insertAll(
+            listOf(bound, legacy).map { session ->
+                AgentMessageEntity("m-${session.id}", session.id, "USER", "hello ${session.id}", 1L)
+            }
+        )
+
+        val scoped = sessions.getAllSessionsByBackendWorkspacesOnce(
+            backendInstanceId = "backend-a",
+            workspaceIds = listOf("workspace-a"),
+            legacyPaths = listOf(path)
+        )
+
+        assertEquals(setOf("bound", "legacy", "child"), scoped.map { it.id }.toSet())
+        assertEquals(bound, sessions.getByIdAndWorkspaceRef("bound", "backend-a", "workspace-a"))
+        assertFalse(sessions.hasConflictingWorkspaceOnPath(path, "backend-a", "workspace-a"))
+        assertEquals(
+            setOf("m-bound", "m-legacy"),
+            messages.searchInBackendWorkspaces(
+                backendInstanceId = "backend-a",
+                workspaceIds = listOf("workspace-a"),
+                legacyPaths = listOf(path),
+                escapedQuery = "hello",
+                limit = 10
+            ).map { it.messageId }.toSet()
+        )
+
+        val otherInstance = useCase.newSessionEntity(WorkspaceRef("backend-b", "shared"), path)
+            .copy(id = "other-instance")
+        sessions.upsert(otherInstance)
+
+        val afterAmbiguity = sessions.getAllSessionsByBackendWorkspacesOnce(
+            backendInstanceId = "backend-a",
+            workspaceIds = listOf("workspace-a"),
+            legacyPaths = listOf(path)
+        )
+
+        assertEquals(setOf("bound", "child"), afterAmbiguity.map { it.id }.toSet())
+        assertTrue(sessions.hasConflictingWorkspaceOnPath(path, "backend-a", "workspace-a"))
+        assertEquals(
+            setOf("m-bound"),
+            messages.searchInBackendWorkspaces(
+                backendInstanceId = "backend-a",
+                workspaceIds = listOf("workspace-a"),
+                legacyPaths = listOf(path),
+                escapedQuery = "hello",
+                limit = 10
+            ).map { it.messageId }.toSet()
+        )
     }
 
     @Test

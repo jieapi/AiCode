@@ -4,6 +4,8 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+internal const val DETACHED_FILE_SNAPSHOT = "DETACHED"
+
 @Entity(
     tableName = "checkpoint_file_snapshots",
     indices = [Index(value = ["checkpointId"])]

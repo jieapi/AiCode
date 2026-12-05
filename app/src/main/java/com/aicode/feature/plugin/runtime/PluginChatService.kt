@@ -49,7 +49,9 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 internal fun ChatSessionEntity.belongsToPluginWorkspace(workspace: Workspace): Boolean =
-    workspaceRef?.let { it == workspace.ref } ?: (workspacePath.trimEnd('/') == workspace.path.trimEnd('/'))
+    workspaceRef?.let { it == workspace.ref } ?: (
+        backendInstanceId == null && workspaceId == null && workspacePath.trimEnd('/') == workspace.path.trimEnd('/')
+    )
 
 /**
  * 插件会话与消息能力。读取范围限定当前工作区；发送消息仍由聊天页 ViewModel 执行，
@@ -86,10 +88,10 @@ class PluginChatService @Inject constructor(
         } else {
             chatSessionDao.getRootSessionsByWorkspaceRefOnce(workspace.instanceId, workspace.id)
         }
-        val legacy = if (includeSubagents) {
-            chatSessionDao.getAllSessionsByWorkspaceOnce(workspace.path)
-        } else {
-            chatSessionDao.getRootSessionsByWorkspaceOnce(workspace.path)
+        val legacy = when {
+            !canUseLegacyPath(workspace) -> emptyList()
+            includeSubagents -> chatSessionDao.getAllSessionsByWorkspaceOnce(workspace.path)
+            else -> chatSessionDao.getRootSessionsByWorkspaceOnce(workspace.path)
         }
         val sessions = (bound + legacy).sortedWith(
             compareByDescending<ChatSessionEntity> { it.isPinned }.thenByDescending { it.updatedAt }
@@ -118,6 +120,7 @@ class PluginChatService @Inject constructor(
             ReasoningEffort.MEDIUM.name
         }
         val session = sessionUseCase.newSessionEntity(
+            workspaceRef = workspace.ref,
             workspacePath = workspace.path,
             providerId = providerId,
             model = model,
@@ -455,10 +458,20 @@ class PluginChatService @Inject constructor(
         if (sessionId.isBlank()) throw paramInvalid("missing sessionId")
         val session = sessionUseCase.getSessionById(sessionId)
             ?: throw PluginHostException("SESSION_NOT_FOUND", "session not found: $sessionId")
-        if (!session.belongsToPluginWorkspace(workspace) || workspaceRepository.activeWorkspace()?.ref != workspace.ref) {
+        if (!session.belongsToPluginWorkspace(workspace) ||
+            (session.workspaceRef == null && !canUseLegacyPath(workspace)) ||
+            workspaceRepository.activeWorkspace()?.ref != workspace.ref
+        ) {
             throw PluginHostException("SESSION_FORBIDDEN", "session is outside the current workspace")
         }
         return session
+    }
+
+    private suspend fun canUseLegacyPath(workspace: Workspace): Boolean {
+        val ambiguous = workspaceRepository.workspaces.value.any {
+            it.instanceId == workspace.instanceId && it.ref != workspace.ref && it.path.trimEnd('/') == workspace.path.trimEnd('/')
+        }
+        return !ambiguous && !chatSessionDao.hasConflictingWorkspaceOnPath(workspace.path, workspace.instanceId, workspace.id)
     }
 
     private fun parseMode(value: JsonElement?): AgentMode {

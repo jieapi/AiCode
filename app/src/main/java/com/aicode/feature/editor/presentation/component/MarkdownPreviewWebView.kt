@@ -26,6 +26,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.aicode.R
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.editor.presentation.MarkdownPreviewViewModel
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Markdown 预览页：用 WebView 渲染完整 Markdown（含内嵌 HTML），还原 GitHub 观感。
@@ -39,6 +40,7 @@ import com.aicode.feature.editor.presentation.MarkdownPreviewViewModel
 internal fun MarkdownPreviewWebView(
     text: String,
     path: String,
+    execution: CoroutineContext,
     onExitPreview: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MarkdownPreviewViewModel = hiltViewModel()
@@ -49,7 +51,8 @@ internal fun MarkdownPreviewWebView(
     val exitPreview by rememberUpdatedState(onExitPreview)
     var webViewEpoch by remember { mutableIntStateOf(0) }
 
-    val webView = remember(webViewEpoch) {
+    val webView = remember(webViewEpoch, execution) {
+        val assetLoader = viewModel.assetLoader(execution)
         val themedContext = ContextThemeWrapper(context, webViewThemeRes(dark))
         WebView(themedContext).apply {
             settings.javaScriptEnabled = true
@@ -67,7 +70,7 @@ internal fun MarkdownPreviewWebView(
                     view: WebView,
                     request: WebResourceRequest
                 ): WebResourceResponse? {
-                    val response = viewModel.assetLoader.shouldInterceptRequest(request.url)
+                    val response = assetLoader.shouldInterceptRequest(request.url)
                     FileLogger.v(TAG, "预览资源请求: ${request.url} -> ${if (response == null) "走网络" else "已拦截"}")
                     return response
                 }
@@ -115,14 +118,14 @@ internal fun MarkdownPreviewWebView(
 
     LaunchedEffect(webView, text, path, dark) {
         val html = viewModel.buildHtml(text, dark)
-        webView.loadDataWithBaseURL(viewModel.baseUrl(path), html, "text/html", "utf-8", null)
+        webView.loadDataWithBaseURL(viewModel.baseUrl(path, execution), html, "text/html", "utf-8", null)
     }
 
     BackHandler {
         if (webView.canGoBack()) webView.goBack() else exitPreview()
     }
 
-    androidx.compose.runtime.key(webViewEpoch) {
+    androidx.compose.runtime.key(webView) {
         AndroidView(factory = { webView }, modifier = modifier)
     }
 }

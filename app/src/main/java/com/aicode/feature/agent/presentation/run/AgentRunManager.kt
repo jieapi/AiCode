@@ -22,6 +22,7 @@ import com.aicode.feature.agent.domain.command.SlashCommandContext
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry.ResolvedCommand
 import com.aicode.feature.agent.domain.container.LinuxContainerEngine
+import com.aicode.feature.agent.domain.container.ExecutionBackend
 import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
 import com.aicode.feature.agent.domain.container.BackendExecutionContext
 import com.aicode.feature.agent.domain.workflow.SessionRef
@@ -53,6 +54,7 @@ import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.tool.ToolPermissionManager
 import com.aicode.feature.agent.domain.tool.ToolRegistry
+import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceToken
 import com.aicode.feature.agent.domain.tool.mode.PlanApprovalManager
 import com.aicode.feature.agent.domain.tool.question.AskUserQuestionManager
 import com.aicode.feature.agent.domain.workflow.AgentEvent
@@ -94,6 +96,7 @@ import com.aicode.feature.terminal.domain.TerminalKeepaliveService
 import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionProvider
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.model.Workspace
 import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -141,6 +144,15 @@ sealed interface RewindContextUsage {
         val workspaceRef: WorkspaceRef?,
         val workspacePath: String
     ) : RewindContextUsage
+}
+
+/** 一次会话运行固定下来的执行后端与工作区。 */
+private data class RunContext(
+    val backend: ExecutionBackend,
+    val workspace: Workspace,
+    val browserToken: BrowserWorkspaceToken?
+) {
+    val workspacePath: String get() = workspace.path
 }
 
 /**
@@ -311,6 +323,86 @@ class AgentRunManager @Inject constructor(
         sessionIds.any { sessionJobs[it]?.isActive == true }
 
     fun activeSessionIds(): Set<String> = sessionJobs.filterValues { it.isActive }.keys
+
+    private fun findBackend(instanceId: String): ExecutionBackend? {
+        executionBackendRegistry.backends.value.firstOrNull { it.instanceId == instanceId }?.let { return it }
+        val current = executionBackendRegistry.currentBackend()
+        if (current.instanceId == instanceId) return current
+        return executionBackendRegistry.find(instanceId)
+    }
+
+    /**
+     * 按会话已保存的 WorkspaceRef 固定运行上下文；legacy 会话只带路径时，只有该路径能在当前
+     * 后端实例内确认为已知工作区才继续，否则判定失效。绝不在解析失败时回退到前台工作区。
+     */
+    private suspend fun resolveRunContext(session: ChatSessionEntity): RunContext? {
+        val ref = session.workspaceRef
+        if (ref != null) {
+            val backend = findBackend(ref.backendInstanceId) ?: return null
+            val workspace = workspaceRepository.resolveWorkspace(ref) ?: return null
+            if (!isRunWorkspaceUsable(workspace, backend)) return null
+            val bound = workspace.copy(backendId = backend.id, instanceId = backend.instanceId)
+            return RunContext(backend, bound, browserTokenFor(bound))
+        }
+        // 只缺一个字段的“半截 ref”说明会话已有环境身份，不能降级成 legacy path。
+        if (session.backendInstanceId != null || session.workspaceId != null) return null
+        if (session.workspacePath.isBlank()) return null
+        val backend = executionBackendRegistry.currentBackend()
+        val workspace = workspaceRepository.resolveLegacyRunWorkspace(session.workspacePath) ?: return null
+        if (!isRunWorkspaceUsable(workspace, backend)) return null
+        val bound = workspace.copy(backendId = backend.id, instanceId = backend.instanceId)
+        return RunContext(backend, bound, browserTokenFor(bound))
+    }
+
+    /** 插件后端不支持同一后端的并发工作区，运行必须仍停在前台选中的工作区。 */
+    private fun isRunWorkspaceUsable(workspace: Workspace, backend: ExecutionBackend): Boolean {
+        if (!workspace.available || workspace.instanceId != backend.instanceId) return false
+        if (backend.id == ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID ||
+            backend.id == ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
+        ) return true
+        return executionBackendRegistry.isWorkspaceCurrent(workspace.ref)
+    }
+
+    /**
+     * 外部会话由插件显式传入工作区路径/ID。必须能解析到真实 Workspace（可用、路径一致）；
+     * 解析不到时直接失效，不构造虚拟替工作区，避免宿主 fallback 工具跑到错误项目。
+     */
+    private fun resolveExternalRunContext(
+        workspacePath: String,
+        workspaceId: String?,
+        backendId: String?
+    ): RunContext? {
+        val backend = if (backendId.isNullOrBlank()) {
+            executionBackendRegistry.currentBackend()
+        } else {
+            findBackend(backendId) ?: return null
+        }
+        val path = workspacePath.trim()
+        val ref = workspaceId?.takeIf { it.isNotBlank() }
+            ?.let { WorkspaceRef(backend.instanceId, it) }
+        val workspace = if (ref != null) {
+            val resolved = workspaceRepository.resolveWorkspace(ref) ?: return null
+            if (path.isNotEmpty() && resolved.path.trimEnd('/') != path.trimEnd('/')) return null
+            if (!isRunWorkspaceUsable(resolved, backend)) return null
+            resolved
+        } else {
+            val resolved = workspaceRepository.resolveLegacyWorkspace(path) ?: return null
+            if (!isRunWorkspaceUsable(resolved, backend)) return null
+            resolved
+        }
+        val bound = workspace.copy(backendId = backend.id, instanceId = backend.instanceId)
+        return RunContext(backend, bound, browserTokenFor(bound))
+    }
+
+    private fun browserTokenFor(workspace: Workspace): BrowserWorkspaceToken? =
+        workspaceRepository.bindBrowserWorkspace(workspace.ref)
+
+    /** 运行上下文不可用：显式报错并清空该会话的排队请求，避免表单在错误项目里继续执行。 */
+    private fun rejectRun(sessionId: String): Job {
+        setAgentState(sessionId, AgentUIState.Error(context.getString(R.string.chat_workspace_unavailable)))
+        _queuedRequests.update { it - sessionId }
+        return Job().apply { complete() }
+    }
 
     /** 进程启动时拉起订阅；重复调用幂等。 */
     fun start() {
@@ -772,8 +864,8 @@ class AgentRunManager @Inject constructor(
     }
 
     suspend fun withSessionRewind(sessionId: String, rewind: suspend () -> Unit): Boolean {
-        val backend = executionBackendRegistry.currentBackend()
-        val workspaceRef = workspaceRepository.current.value?.ref
+        val session = sessionUseCase.getSessionById(sessionId) ?: return false
+        val runContext = resolveRunContext(session) ?: return false
         val jobs = synchronized(sessionJobs) {
             if (sessionId in rewindingSessions.value) return false
             rewindingSessions.update { it + sessionId }
@@ -797,9 +889,9 @@ class AgentRunManager @Inject constructor(
                 setRetryState(sessionId, null)
             }
             currentCoroutineContext().ensureActive()
-            return workspaceRepository.withCurrentWorkspace(workspaceRef) {
-                if (executionBackendRegistry.currentBackend() !== backend) return@withCurrentWorkspace false
-                withContext(BackendExecutionContext.bind(backend)) { rewind() }
+            return withContext(BackendExecutionContext.bind(runContext.backend, runContext.workspace)) {
+                BackendExecutionContext.binding()?.checkActive(executionBackendRegistry)
+                rewind()
                 true
             }
         } finally {
@@ -814,17 +906,24 @@ class AgentRunManager @Inject constructor(
         synchronized(sessionJobs) {
             _rewindContextUsages.update { it + (sessionId to calculating) }
         }
-        return scope.launch(BackendExecutionContext.bind(executionBackendRegistry.currentBackend())) {
+        val inherited = BackendExecutionContext.binding()
+        val launchContext = if (inherited != null) {
+            BackendExecutionContext.bind(inherited.backend, inherited.workspace)
+        } else {
+            BackendExecutionContext.bind(executionBackendRegistry.currentBackend())
+        }
+        return scope.launch(launchContext) {
             try {
                 val session = sessionUseCase.getSessionById(sessionId) ?: return@launch
                 val history = messagePersistenceUseCase.buildHistory(sessionId, SessionUseCase.PENDING_TOOL_MARKER)
                 val domain = session.toDomain()
                 val definition = resolveAgentDefinition(session)
                 val (providerId, model) = effectiveRoomModel(session)
+                val workspacePath = BackendExecutionContext.binding()?.workspace?.path ?: session.workspacePath
                 val estimateContext = AgentContext(
                     currentFile = null,
                     selectedCode = null,
-                    projectRoot = session.workspacePath,
+                    projectRoot = workspacePath,
                     language = null,
                     history = history,
                     sessionId = sessionId,
@@ -848,7 +947,7 @@ class AgentRunManager @Inject constructor(
                 BackendExecutionContext.binding()?.checkActive(executionBackendRegistry)
                 synchronized(sessionJobs) {
                     if (_rewindContextUsages.value[sessionId] === calculating) {
-                        val ready = RewindContextUsage.Ready(estimate, session.workspaceRef, session.workspacePath)
+                        val ready = RewindContextUsage.Ready(estimate, session.workspaceRef, workspacePath)
                         _rewindContextUsages.update { it + (sessionId to ready) }
                     }
                 }
@@ -868,21 +967,33 @@ class AgentRunManager @Inject constructor(
 
     /** /compress：手动压缩当前会话上下文；结束后续跑队列。 */
     fun compactSession(sessionId: String) {
-        val job = scope.launch(
-            context = BackendExecutionContext.bind(executionBackendRegistry.currentBackend()),
-            start = CoroutineStart.LAZY
-        ) {
-            var cancelled = false
-            try {
-                runCompaction(sessionId)
-            } catch (e: CancellationException) {
-                cancelled = true
-                throw e
-            } finally {
-                finishCommand(sessionId, cancelled, followUp = null, owner = requireNotNull(coroutineContext[Job]))
+        scope.launch {
+            val session = sessionUseCase.getSessionById(sessionId)
+            if (session == null) {
+                rejectRun(sessionId)
+                return@launch
             }
+            val runContext = resolveRunContext(session)
+            if (runContext == null) {
+                rejectRun(sessionId)
+                return@launch
+            }
+            val job = scope.launch(
+                context = BackendExecutionContext.bind(runContext.backend, runContext.workspace),
+                start = CoroutineStart.LAZY
+            ) {
+                var cancelled = false
+                try {
+                    runCompaction(sessionId)
+                } catch (e: CancellationException) {
+                    cancelled = true
+                    throw e
+                } finally {
+                    finishCommand(sessionId, cancelled, followUp = null, owner = requireNotNull(coroutineContext[Job]))
+                }
+            }
+            startCommand(sessionId, job)
         }
-        startCommand(sessionId, job)
     }
 
     private suspend fun runCompaction(sessionId: String) {
@@ -892,10 +1003,11 @@ class AgentRunManager @Inject constructor(
         try {
             val session = sessionUseCase.getSessionById(sessionId)
             val sessionDomain = session?.toDomain()
+            val workspacePath = BackendExecutionContext.binding()?.workspace?.path ?: session?.workspacePath.orEmpty()
             val compactionContext = AgentContext(
                 currentFile = null,
                 selectedCode = null,
-                projectRoot = session?.workspacePath.orEmpty(),
+                projectRoot = workspacePath,
                 language = null,
                 sessionId = sessionId,
                 mode = sessionDomain?.mode ?: AgentMode.BUILD,
@@ -959,9 +1071,21 @@ class AgentRunManager @Inject constructor(
     /** /goal：管理指定会话的持续目标。 */
     fun setSessionGoal(sessionId: String, rawArgs: String, workspacePath: String = "") {
         scope.launch {
+            val session = sessionUseCase.getSessionById(sessionId)
+            if (session == null) {
+                rejectRun(sessionId)
+                return@launch
+            }
+            val runContext = resolveRunContext(session)
+            if (runContext == null) {
+                rejectRun(sessionId)
+                return@launch
+            }
             var followUp: (() -> Unit)? = null
-            handleSetSessionGoal(sessionId, rawArgs, workspacePath) { goalPrompt, root ->
-                followUp = { enqueueGoalTurn(sessionId, root, goalPrompt) }
+            withContext(BackendExecutionContext.bind(runContext.backend, runContext.workspace)) {
+                handleSetSessionGoal(sessionId, rawArgs, runContext.workspacePath) { goalPrompt, root ->
+                    followUp = { enqueueGoalTurn(sessionId, root, goalPrompt) }
+                }
             }
             followUp?.invoke()
         }
@@ -969,20 +1093,46 @@ class AgentRunManager @Inject constructor(
 
     fun setGoalPaused(sessionId: String, paused: Boolean) {
         scope.launch {
-            if (paused) {
-                pauseGoal(sessionId)
-            } else {
-                var followUp: (() -> Unit)? = null
-                resumeGoal(sessionId) { goalPrompt, root ->
-                    followUp = { enqueueGoalTurn(sessionId, root, goalPrompt) }
+            val session = sessionUseCase.getSessionById(sessionId)
+            if (session == null) {
+                rejectRun(sessionId)
+                return@launch
+            }
+            val runContext = resolveRunContext(session)
+            if (runContext == null) {
+                rejectRun(sessionId)
+                return@launch
+            }
+            withContext(BackendExecutionContext.bind(runContext.backend, runContext.workspace)) {
+                if (paused) {
+                    pauseGoal(sessionId)
+                } else {
+                    var followUp: (() -> Unit)? = null
+                    resumeGoal(sessionId) { goalPrompt, root ->
+                        followUp = { enqueueGoalTurn(sessionId, root, goalPrompt) }
+                    }
+                    followUp?.invoke()
                 }
-                followUp?.invoke()
             }
         }
     }
 
     fun clearGoal(sessionId: String) {
-        scope.launch { clearGoalInternal(sessionId) }
+        scope.launch {
+            val session = sessionUseCase.getSessionById(sessionId)
+            if (session == null) {
+                rejectRun(sessionId)
+                return@launch
+            }
+            val runContext = resolveRunContext(session)
+            if (runContext == null) {
+                rejectRun(sessionId)
+                return@launch
+            }
+            withContext(BackendExecutionContext.bind(runContext.backend, runContext.workspace)) {
+                clearGoalInternal(sessionId)
+            }
+        }
     }
 
     private data class UsageSummary(
@@ -1042,7 +1192,8 @@ class AgentRunManager @Inject constructor(
         onStartTurn: (prompt: String, workspacePath: String) -> Unit
     ) {
         val session = sessionUseCase.getSessionById(sessionId) ?: return
-        val resolvedRoot = workspacePath.ifBlank { session.workspacePath }
+        val resolvedRoot = BackendExecutionContext.binding()?.workspace?.path
+            ?: workspacePath.ifBlank { session.workspacePath }
         val arg = rawArgs.trim()
         when {
             arg.isEmpty() -> persistGoalNotice(sessionId, goalSummary(session))
@@ -1131,22 +1282,35 @@ class AgentRunManager @Inject constructor(
     private fun launchResolvedCommand(
         resolved: ResolvedCommand,
         input: String,
-        sessionId: String,
-        projectRoot: String
+        sessionId: String
     ): Job? {
-        val job = scope.launch(
-            context = BackendExecutionContext.bind(executionBackendRegistry.currentBackend()),
-            start = CoroutineStart.LAZY
-        ) {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val owner = coroutineContext[Job]
+            val session = sessionUseCase.getSessionById(sessionId)
+            val runContext = if (session != null) resolveRunContext(session) else null
+            if (runContext == null) {
+                rejectRun(sessionId)
+                finishCommand(sessionId, cancelled = false, followUp = null, owner = owner)
+                return@launch
+            }
+            withContext(BackendExecutionContext.bind(runContext.backend, runContext.workspace)) {
             var cancelled = false
             var followUp: (() -> Unit)? = null
             var suspendAction: (suspend () -> Unit)? = null
             try {
                 messagePersistenceUseCase.persist(sessionId, MessageRole.USER, input)
                 sessionUseCase.touch(sessionId, messagePersistenceUseCase.nextTimestamp())
-                val workspacePath = projectRoot.ifBlank {
-                    sessionUseCase.getSessionById(sessionId)?.workspacePath.orEmpty()
+                val boundResolved = slashCommandRegistry.resolveInCurrentContext(resolved)
+                if (boundResolved == null) {
+                    messagePersistenceUseCase.persist(
+                        sessionId,
+                        MessageRole.ASSISTANT,
+                        "技能「${resolved.name}」在当前会话绑定的工作区中不可用，未执行。",
+                        isContextExcluded = true
+                    )
+                    return@withContext
                 }
+                val workspacePath = runContext.workspacePath
                 val commandContext = object : SlashCommandContext {
                     override fun compactCurrentSession() {
                         suspendAction = { runCompaction(sessionId) }
@@ -1186,16 +1350,17 @@ class AgentRunManager @Inject constructor(
                         }
                     }
                 }
-                when (resolved) {
-                    is ResolvedCommand.Action -> resolved.handler.execute(commandContext, resolved.args)
-                    is ResolvedCommand.SkillCommand -> commandContext.runSkill(resolved.skill, resolved.args)
+                when (boundResolved) {
+                    is ResolvedCommand.Action -> boundResolved.handler.execute(commandContext, boundResolved.args)
+                    is ResolvedCommand.SkillCommand -> commandContext.runSkill(boundResolved.skill, boundResolved.args)
                 }
                 suspendAction?.invoke()
             } catch (e: CancellationException) {
                 cancelled = true
                 throw e
             } finally {
-                finishCommand(sessionId, cancelled, followUp, owner = requireNotNull(coroutineContext[Job]))
+                finishCommand(sessionId, cancelled, followUp, owner = owner)
+            }
             }
         }
         return job.takeIf { startCommand(sessionId, it) }
@@ -1651,6 +1816,8 @@ class AgentRunManager @Inject constructor(
         notificationSeqs: List<Long> = emptyList()
     ): Job? {
         val sessionId = targetSessionId ?: return null
+        // 会话忙时保持原有「入队」语义，等占用方结束后再解析固定的工作区上下文。
+        if (isSessionBusy(sessionId)) return null
         val resolvedCommand = if (
             !isAutoTrigger && persistUserMessage && notificationSeqs.isEmpty() &&
             request.trimStart().startsWith("/")
@@ -1660,19 +1827,22 @@ class AgentRunManager @Inject constructor(
             null
         }
         if (resolvedCommand != null) {
-            return launchResolvedCommand(resolvedCommand, request, sessionId, projectRoot)
+            return launchResolvedCommand(resolvedCommand, request, sessionId)
         }
         val runToken = Any()
-        val selectedWorkspace = workspaceRepository.current.value
-        val browserWorkspace = workspaceRepository.bindBrowserWorkspace(selectedWorkspace?.ref)
-        val job = scope.launch(
-            context = BackendExecutionContext.bind(executionBackendRegistry.currentBackend()),
-            start = CoroutineStart.LAZY
-        ) {
-        val currentSession = sessionUseCase.getSessionById(sessionId)
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+        val ownerJob = coroutineContext[Job]
+        val session = sessionUseCase.getSessionById(sessionId)
+        val runContext = if (session != null) resolveRunContext(session) else null
+        if (runContext == null) {
+            rejectRun(sessionId)
+            return@launch
+        }
         if (notificationSeqs.isNotEmpty() && agentNotificationCenter.peek(sessionId).none { it.seq in notificationSeqs }) {
             return@launch
         }
+        withContext(BackendExecutionContext.bind(runContext.backend, runContext.workspace)) {
+        val currentSession = sessionUseCase.getSessionById(sessionId)
         if (currentSession != null && (currentSession.providerId.isNullOrBlank() || currentSession.model.isNullOrBlank())) {
             val (providerId, model) = effectiveRoomModel(currentSession)
             if (!providerId.isNullOrBlank() && !model.isNullOrBlank()) {
@@ -1735,13 +1905,13 @@ class AgentRunManager @Inject constructor(
                 if (isFirst && !skipTitleUpdate) {
                     sessionUseCase.updateTitle(sessionId, sessionUseCase.deriveTitle(request))
                     pendingTitleRequest = {
-                        scope.launch {
+                        scope.launch(BackendExecutionContext.bind(runContext.backend, runContext.workspace)) {
                             workflowRegistry.resolve(currentSession?.workflowId)
                                 .generateTitle(
                                     AgentContext(
                                         currentFile = null,
                                         selectedCode = null,
-                                        projectRoot = currentSession?.workspacePath.orEmpty(),
+                                        projectRoot = runContext.workspacePath,
                                         language = null,
                                         sessionId = sessionId,
                                         mode = currentSession?.toDomain()?.mode ?: AgentMode.BUILD,
@@ -1778,7 +1948,7 @@ class AgentRunManager @Inject constructor(
             val agentContext = AgentContext(
                 currentFile = currentFile,
                 selectedCode = selectedCode,
-                projectRoot = projectRoot,
+                projectRoot = runContext.workspacePath,
                 language = currentFile?.let { detectLanguage(it) },
                 history = history,
                 inputImages = inputImages,
@@ -1792,11 +1962,7 @@ class AgentRunManager @Inject constructor(
                 reasoningEffort = sessionDomain?.reasoningEffort?.apiValue,
                 fastMode = sessionDomain?.fastMode ?: false,
                 agentDefinition = agentDefinition,
-                browserWorkspaceToken = browserWorkspace?.takeIf {
-                    val ref = sessionEntity?.workspaceRef
-                    if (ref != null) ref == selectedWorkspace?.ref
-                    else sessionEntity != null && sessionEntity.workspacePath == selectedWorkspace?.path.orEmpty()
-                },
+                browserWorkspaceToken = runContext.browserToken,
                 turn = WorkflowTurnContext(
                     runId = runToken.toString(),
                     sessionRef = SessionRef.Room(sessionId),
@@ -2096,7 +2262,7 @@ class AgentRunManager @Inject constructor(
 
         } catch (e: CancellationException) {
             val cancelledState = _agentStates.value[sessionId]
-            val isOwnJob = sessionJobs[sessionId] == coroutineContext[Job]
+            val isOwnJob = sessionJobs[sessionId] == ownerJob
             FileLogger.d(TAG, "stream cancelled: sid=$sessionId isOwnJob=$isOwnJob state=$cancelledState")
             if (isOwnJob && (cancelledState is AgentUIState.Loading || cancelledState is AgentUIState.Streaming)) {
                 setAgentState(sessionId, AgentUIState.Idle)
@@ -2130,9 +2296,9 @@ class AgentRunManager @Inject constructor(
         } finally {
             if (sessionId !in rewindingSessions.value) startPendingTitle()
             val canContinue = synchronized(sessionJobs) {
-                val owner = sessionJobs[sessionId]
-                if (owner !== coroutineContext[Job]) {
-                    if (owner == null && agentRunStateStore.snapshot(sessionId)?.running == true) {
+                val registered = sessionJobs[sessionId]
+                if (registered !== ownerJob) {
+                    if (registered == null && agentRunStateStore.snapshot(sessionId)?.running == true) {
                         agentRunStateStore.finished(sessionId, runStatus, runError)
                     }
                     return@synchronized false
@@ -2169,6 +2335,7 @@ class AgentRunManager @Inject constructor(
             if (activeSessionIds().isEmpty()) {
                 releaseKeepalive()
             }
+        }
         }
     }
         // LAZY job 在 start() 前 isActive 为 false，登记与启动必须在同一把锁内完成，其他入口才不会在空档里误判空闲。
@@ -2214,20 +2381,18 @@ class AgentRunManager @Inject constructor(
         onCommittedEvent: suspend (AgentEvent) -> Unit = {},
         onFinished: suspend (succeeded: Boolean) -> Unit = {}
     ): Job {
+        sessionJobs[externalSessionId]?.takeIf { it.isActive }?.let { return it }
         val runToken = Any()
+        val runContext = resolveExternalRunContext(workspacePath, workspaceId, backendId)
+            ?: return rejectRun(externalSessionId)
         val job: Job = synchronized(sessionJobs) {
             sessionJobs[externalSessionId]?.takeIf { it.isActive }?.let { return it }
-            val selectedWorkspace = workspaceRepository.current.value
-            val browserWorkspace = if (
-                (workspaceId == null || workspaceId == selectedWorkspace?.id || workspaceId == selectedWorkspace?.path) &&
-                (backendId == null || backendId == selectedWorkspace?.backendId || backendId == selectedWorkspace?.instanceId)
-            ) workspaceRepository.bindBrowserWorkspace(selectedWorkspace?.ref) else null
             externalSessionIds.add(externalSessionId)
             streamingAssistantStore.startRun(externalSessionId, runToken)
             setAgentState(externalSessionId, AgentUIState.Streaming)
             acquireKeepalive()
             scope.launch(
-                context = BackendExecutionContext.bind(executionBackendRegistry.currentBackend()),
+                context = BackendExecutionContext.bind(runContext.backend, runContext.workspace),
                 start = CoroutineStart.LAZY
             ) {
                 var turnSucceeded = false
@@ -2240,14 +2405,14 @@ class AgentRunManager @Inject constructor(
                     val agentContext = AgentContext(
                         currentFile = null,
                         selectedCode = null,
-                        projectRoot = workspacePath,
+                        projectRoot = runContext.workspacePath,
                         language = null,
                         history = history,
                         inputImages = inputImages,
                         sessionId = externalSessionId,
                         inputMessageId = UUID.randomUUID().toString(),
                         mode = mode,
-                        browserWorkspaceToken = browserWorkspace,
+                        browserWorkspaceToken = runContext.browserToken,
                         turn = WorkflowTurnContext(
                             runId = runToken.toString(),
                             sessionRef = sessionRef,

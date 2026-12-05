@@ -14,7 +14,11 @@ import com.aicode.feature.agent.domain.command.GoalCommandHandler
 import com.aicode.feature.agent.domain.command.InitCommandHandler
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry
 import com.aicode.feature.agent.domain.command.UsageCommandHandler
+import com.aicode.feature.agent.domain.container.BackendExecutionContext
+import com.aicode.feature.agent.domain.container.ExecutionBackend
+import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
 import com.aicode.feature.agent.domain.container.LinuxContainerEngine
+import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.GoalStatus
@@ -50,6 +54,9 @@ import com.aicode.feature.settings.domain.repository.AIProviderRepository
 import com.aicode.feature.settings.domain.service.ModelCostCalculator
 import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionProvider
+import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -112,7 +119,20 @@ class AgentRunManagerSlashCommandTest {
     private val context = mockk<Context>(relaxed = true)
     private val powerManager = mockk<PowerManager>(relaxed = true)
     private val wakeLock = mockk<PowerManager.WakeLock>(relaxed = true)
+    private val backend = mockk<ExecutionBackend>(relaxed = true) {
+        every { id } returns ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID
+        every { instanceId } returns ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID
+        every { environmentCacheKey() } returns "test-environment"
+        every { displayName } returns "test"
+    }
+    private val backendRegistry = mockk<ExecutionBackendRegistry>(relaxed = true) {
+        every { currentBackend() } returns backend
+        every { backends } returns MutableStateFlow(listOf(backend))
+        every { find(any()) } returns backend
+    }
 
+    private val foregroundWorkspace = MutableStateFlow<Workspace?>(null)
+    private val workspaceRepository = mockk<WorkspaceRepository>()
     private lateinit var slashCommandRegistry: SlashCommandRegistry
     private lateinit var manager: AgentRunManager
 
@@ -168,6 +188,16 @@ class AgentRunManagerSlashCommandTest {
         )
         runBlocking { slashCommandRegistry.refresh() }
 
+        every { workspaceRepository.current } returns foregroundWorkspace
+        every { workspaceRepository.bindBrowserWorkspace(any()) } returns null
+        every { workspaceRepository.resolveWorkspace(any()) } returns null
+        coEvery { workspaceRepository.resolveLegacyRunWorkspace(workspace) } returns Workspace(
+            name = "workspace",
+            path = workspace,
+            id = "workspace-id",
+            backendId = backend.id,
+            instanceId = backend.instanceId
+        )
         manager = AgentRunManager(
             workflowRegistry = workflowRegistry,
             toolRegistry = toolRegistry,
@@ -179,7 +209,7 @@ class AgentRunManagerSlashCommandTest {
             toolPermissionManager = toolPermissionManager,
             askUserQuestionManager = askUserQuestionManager,
             containerEngine = containerEngine,
-            executionBackendRegistry = mockk<com.aicode.feature.agent.domain.container.ExecutionBackendRegistry>(relaxed = true),
+            executionBackendRegistry = backendRegistry,
             sessionUseCase = sessionUseCase,
             messagePersistenceUseCase = messagePersistenceUseCase,
             checkpointManager = checkpointManager,
@@ -201,15 +231,71 @@ class AgentRunManagerSlashCommandTest {
             agentNotificationCenter = agentNotificationCenter,
             agentDefinitionRepository = agentDefinitionRepository,
             pluginObservations = mockk(relaxed = true),
-            workspaceRepository = mockk {
-                every { current } returns MutableStateFlow(null)
-                every { bindBrowserWorkspace(null) } returns null
-                coEvery { withCurrentWorkspace(null, any()) } coAnswers {
-                    secondArg<suspend () -> Boolean>().invoke()
-                }
-            },
+            workspaceRepository = workspaceRepository,
             context = context
         )
+    }
+
+    @Test
+    fun inFlightAndQueuedTurnsKeepTheirCheckoutWhenForegroundChanges() = runBlocking {
+        withTimeout(8_000) {
+            val a = Workspace("A", "/projects/A", id = "a", backendId = backend.id, instanceId = backend.instanceId)
+            val b = a.copy(name = "B", path = "/projects/B", id = "b")
+            for (checkout in listOf(a, b)) {
+                every { workspaceRepository.resolveWorkspace(checkout.ref) } returns checkout
+                coEvery { sessionUseCase.getSessionById(checkout.id) } returns ChatSessionEntity(
+                    id = checkout.id, title = checkout.name, workspacePath = checkout.path,
+                    createdAt = 1L, updatedAt = 1L, providerId = "p1", model = "m1",
+                    backendInstanceId = checkout.instanceId, workspaceId = checkout.id
+                )
+            }
+            val aStarted = CompletableDeferred<Pair<WorkspaceRef?, String>>()
+            val aResumed = CompletableDeferred<WorkspaceRef?>()
+            val bStarted = CompletableDeferred<Pair<WorkspaceRef?, String>>()
+            val aQueued = CompletableDeferred<Pair<WorkspaceRef?, String>>()
+            val finishA = CompletableDeferred<Unit>()
+            val finishB = CompletableDeferred<Unit>()
+            every { agentWorkflow.executeEvents(any(), any(), any()) } answers {
+                val request = invocation.args[0] as String
+                val project = (invocation.args[1] as AgentContext).projectRoot
+                flow {
+                    val binding = BackendExecutionContext.binding()?.workspace?.ref
+                    when (request) {
+                        "first A" -> {
+                            aStarted.complete(binding to project)
+                            finishA.await()
+                            aResumed.complete(BackendExecutionContext.binding()?.workspace?.ref)
+                        }
+                        "first B" -> {
+                            bStarted.complete(binding to project)
+                            finishB.await()
+                        }
+                        "queued A" -> aQueued.complete(binding to project)
+                    }
+                    emit(AgentEvent.Completed)
+                }
+            }
+            foregroundWorkspace.value = a
+            val jobA = requireNotNull(manager.executeAgentRequestStream("first A", targetSessionId = a.id))
+            try {
+                assertEquals(a.ref to a.path, aStarted.await())
+                manager.enqueueAgentRequest("queued A", projectRoot = a.path, targetSessionId = a.id)
+                foregroundWorkspace.value = b
+                val jobB = requireNotNull(manager.executeAgentRequestStream("first B", targetSessionId = b.id))
+                assertEquals(b.ref to b.path, bStarted.await())
+                assertTrue(jobA.isActive)
+                finishA.complete(Unit)
+                assertEquals(a.ref, aResumed.await())
+                assertEquals(a.ref to a.path, aQueued.await())
+                assertTrue(jobB.isActive)
+                finishB.complete(Unit)
+                jobB.join()
+                jobA.join()
+            } finally {
+                finishA.complete(Unit)
+                finishB.complete(Unit)
+            }
+        }
     }
 
     @Test

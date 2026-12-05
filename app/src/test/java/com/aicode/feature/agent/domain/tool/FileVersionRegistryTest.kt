@@ -1,5 +1,12 @@
 package com.aicode.feature.agent.domain.tool
 
+import com.aicode.feature.agent.domain.container.BackendExecutionContext
+import com.aicode.feature.agent.domain.container.ExecutionBackend
+import com.aicode.feature.workspace.domain.model.Workspace
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -69,6 +76,31 @@ class FileVersionRegistryTest {
         registry.recordExternal("k", "new")
         assertEquals("new", registry.get("s1", "k"))
         assertEquals("new", registry.get("s2", "k"))
+    }
+
+    @Test
+    fun editorFingerprintInOneWorkspaceDoesNotUpdateTheOther() = runBlocking {
+        val backend = mockk<ExecutionBackend>(relaxed = true)
+        every { backend.instanceId } returns "test-backend"
+        val a = Workspace(name = "A", path = "/projects/A", instanceId = backend.instanceId)
+        val b = Workspace(name = "B", path = "/projects/B", instanceId = backend.instanceId)
+        val samePath = "~/workspace/same.txt"
+
+        withContext(BackendExecutionContext.bind(backend, a)) {
+            registry.record("session-a", samePath, "sha256:a")
+        }
+        withContext(BackendExecutionContext.bind(backend, b)) {
+            registry.record("session-b", samePath, "sha256:b")
+        }
+        withContext(BackendExecutionContext.bind(backend, a)) {
+            registry.recordExternal(samePath, "sha256:a-new")
+            assertEquals("sha256:a-new", registry.get("session-a", samePath))
+            assertNull(registry.get("session-b", samePath))
+        }
+        withContext(BackendExecutionContext.bind(backend, b)) {
+            assertEquals("sha256:b", registry.get("session-b", samePath))
+            assertEquals(1, registry.trackedEntryCount("session-b"))
+        }
     }
 
     @Test

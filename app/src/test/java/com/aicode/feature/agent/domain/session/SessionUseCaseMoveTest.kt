@@ -124,6 +124,81 @@ class SessionUseCaseMoveTest {
     }
 
     @Test
+    fun refMoveRewritesRootChildPathAndRefWithinTransaction() = runTest {
+        val refA = WorkspaceRef("builtin:local-proot", "alpha-id")
+        val refB = WorkspaceRef("builtin:local-proot", "beta-id")
+        val root = useCase.newSessionEntity(refA, wsA).copy(id = "ref-root", updatedAt = 100L)
+        val child = useCase.newSubSessionEntity("sub", root.id, root, "explore").copy(id = "ref-child")
+        val stay = useCase.newSessionEntity(refA, wsA).copy(id = "ref-stay")
+        sessions.upsertAll(listOf(root, child, stay))
+        messages.insert(AgentMessageEntity("m-root", root.id, "USER", "hello", 1L))
+
+        val moved = useCase.moveSessionsToWorkspace(
+            sessionIds = listOf(root.id),
+            targetWorkspacePath = wsB,
+            targetWorkspaceRef = refB
+        )
+
+        assertEquals(listOf(root.id), moved.map { it.id })
+        val movedRoot = sessions.getById(root.id)!!
+        val movedChild = sessions.getById(child.id)!!
+        assertEquals(refB, movedRoot.workspaceRef)
+        assertEquals(wsB, movedRoot.workspacePath)
+        assertEquals(refB, movedChild.workspaceRef)
+        assertEquals(wsB, movedChild.workspacePath)
+        assertEquals(refA, sessions.getById(stay.id)?.workspaceRef)
+        assertEquals(wsA, sessions.getById(stay.id)?.workspacePath)
+    }
+
+    @Test
+    fun explicitOfflineTargetCanMoveBoundSessionAndChildrenToLegacyPath() = runTest {
+        val refA = WorkspaceRef("builtin:local-proot", "alpha-id")
+        val root = useCase.newSessionEntity(refA, wsA).copy(id = "bound-root")
+        val child = useCase.newSubSessionEntity("sub", root.id, root, "explore").copy(id = "bound-child")
+        sessions.upsertAll(listOf(root, child))
+        messages.insert(AgentMessageEntity("m-bound", root.id, "USER", "hello", 1L))
+
+        val ignored = useCase.moveSessionsToWorkspace(
+            sessionIds = listOf(root.id),
+            targetWorkspacePath = wsB
+        )
+        assertEquals(emptyList<String>(), ignored.map { it.id })
+
+        val moved = useCase.moveSessionsToWorkspace(
+            sessionIds = listOf(root.id),
+            targetWorkspacePath = wsB,
+            allowBoundSessionsToLegacyTarget = true
+        )
+
+        assertEquals(listOf(root.id), moved.map { it.id })
+        val movedRoot = sessions.getById(root.id)!!
+        val movedChild = sessions.getById(child.id)!!
+        assertNull(movedRoot.workspaceRef)
+        assertEquals(wsB, movedRoot.workspacePath)
+        assertNull(movedChild.workspaceRef)
+        assertEquals(wsB, movedChild.workspacePath)
+    }
+
+    @Test
+    fun searchAllWorkspacesIncludesRefBoundSessions() = runTest {
+        val ref = WorkspaceRef("plugin", "workspace-1")
+        val bound = useCase.newSessionEntity(ref, wsA).copy(id = "bound", title = "Bound")
+        val legacy = useCase.newSessionEntity(wsRemote).copy(id = "legacy", title = "Legacy")
+        sessions.upsertAll(listOf(bound, legacy))
+        messages.insertAll(
+            listOf(
+                AgentMessageEntity("m-bound", bound.id, "USER", "bound target keyword", 200L),
+                AgentMessageEntity("m-legacy", legacy.id, "USER", "legacy target keyword", 100L)
+            )
+        )
+
+        val hits = messages.searchAllWorkspaces("target", 10)
+
+        assertEquals(listOf("m-bound", "m-legacy"), hits.map { it.messageId })
+        assertEquals(setOf("bound", "legacy"), useCase.getAllStandardSessionsFlow().first().map { it.id }.toSet())
+    }
+
+    @Test
     fun searchAllWorkspacesAndMessageCountsIncludeRemoteSessions() = runTest {
         val a1 = useCase.newSessionEntity(wsA).copy(id = "a1", title = "Local Alpha", updatedAt = 100L)
         val r1 = useCase.newSessionEntity(wsRemote).copy(id = "r1", title = "Remote Cloud", updatedAt = 300L)

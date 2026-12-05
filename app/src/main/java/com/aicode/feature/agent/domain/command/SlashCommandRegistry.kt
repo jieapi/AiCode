@@ -11,6 +11,7 @@ import javax.inject.Inject
 import java.io.IOException
 import java.io.InterruptedIOException
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -132,6 +133,26 @@ class SlashCommandRegistry @Inject constructor(
         }
         val skill = skills.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return null
         return ResolvedCommand.SkillCommand(skill, args)
+    }
+
+    /**
+     * 绑定运行内按当前工作区重新读取技能清单；同名技能必须使用绑定工作区的正文。
+     * 内置动作是全局的，直接返回；技能在当前工作区不存在时返回 null（不执行前台同名技能）。
+     */
+    suspend fun resolveInCurrentContext(resolved: ResolvedCommand): ResolvedCommand? {
+        if (resolved !is ResolvedCommand.SkillCommand) return resolved
+        val scopedSkills = try {
+            runInterruptible(Dispatchers.IO) { skillRepository.listSkills() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FileLogger.w(TAG, "按绑定工作区重读技能失败: ${e.message}")
+            return null
+        }
+        val skill = scopedSkills.firstOrNull {
+            it.name.equals(resolved.skill.name, ignoreCase = true)
+        } ?: return null
+        return ResolvedCommand.SkillCommand(skill, resolved.args)
     }
 
     /** 解析结果：内置动作或技能。 */

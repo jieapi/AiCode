@@ -462,6 +462,7 @@ fun CodeEditorScreen(
                     MarkdownPreviewWebView(
                         text = previewText,
                         path = path,
+                        execution = viewModel.documentExecution,
                         onExitPreview = { previewMode = false },
                         modifier = Modifier
                             .fillMaxSize()

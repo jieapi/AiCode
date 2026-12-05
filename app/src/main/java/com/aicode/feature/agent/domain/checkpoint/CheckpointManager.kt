@@ -5,6 +5,7 @@ import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.data.local.dao.CheckpointDao
 import com.aicode.feature.agent.data.local.entity.CheckpointEntity
 import com.aicode.feature.agent.data.local.entity.CheckpointFileSnapshotEntity
+import com.aicode.feature.agent.data.local.entity.DETACHED_FILE_SNAPSHOT
 import com.aicode.feature.agent.domain.tool.FileVersionRegistry
 import com.aicode.feature.agent.domain.tool.WorkspaceFileLock
 import com.aicode.feature.workspace.domain.FileAccessProvider
@@ -176,6 +177,7 @@ class CheckpointManager @Inject constructor(
         for (cp in checkpointsToRollback) {
             val snapshots = checkpointDao.getFileSnapshotsForCheckpoint(cp.id)
             for (snapshot in snapshots) {
+                if (snapshot.changeType == DETACHED_FILE_SNAPSHOT) continue
                 val snapshotFile = File(baseCheckpointDir, snapshot.snapshotRelativePath)
                 val displayPath = fileAccess.toDisplayPath(snapshot.filePath)
 

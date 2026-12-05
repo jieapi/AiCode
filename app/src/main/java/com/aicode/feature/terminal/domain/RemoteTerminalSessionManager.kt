@@ -4,18 +4,24 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.container.BackendExecutionContext
 import com.aicode.feature.agent.domain.container.RemoteSshConnection
 import com.aicode.feature.agent.domain.tool.explorer.shellQuote
 import com.aicode.feature.settings.data.repository.ExecutionMode
 import com.aicode.feature.settings.data.repository.ExecutionModeHolder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -43,6 +49,30 @@ private const val EXIT_MARKER_POLL_MS = 1_000L
 private const val EXIT_MARKER_GRACE_MS = 1_500L
 
 /**
+ * 构造 SSH shell 启动后要写入的首行脚本：先继承 Git 凭据环境，再 cd 到调用时固定的工作区路径。
+ * cd 失败必须 `exit 1`，不允许回退到共享的 ~/workspace，也不运行后续命令。
+ */
+internal fun buildRemoteShellInit(
+    workspacePath: String,
+    command: String?,
+    environmentPrefix: String,
+    notify: Boolean,
+    exitOnFinish: Boolean
+): String {
+    val env = environmentPrefix.trimEnd()
+    val prefix = when {
+        env.isEmpty() -> ""
+        env.endsWith(";") -> "$env "
+        else -> "$env; "
+    }
+    val cd = "cd ${shellQuote(workspacePath)} || exit 1"
+    if (command == null) return prefix + cd + "\n"
+    val after = if (notify || exitOnFinish) "exit \$ec" else "exec /bin/sh"
+    return prefix + cd + "; " + command +
+        "; ec=\$?; echo \"$EXIT_MARKER_PREFIX\$ec]\"; " + after + "\n"
+}
+
+/**
  * 远程 SSH 终端会话管理器：用 sshj shell channel 驱动 [TerminalSession]（接 [SshShellBackend]），
  * 与本地 [TerminalSessionManager]（fork PTY 进程）共用同一套 UI/工具接口。
  *
@@ -59,8 +89,9 @@ class RemoteTerminalSessionManager @Inject constructor(
     private val _tabs = MutableStateFlow<List<TerminalTab>>(emptyList())
     val tabs: StateFlow<List<TerminalTab>> = _tabs.asStateFlow()
 
-    private val _activeTabId = MutableStateFlow<String?>(null)
-    val activeTabId: StateFlow<String?> = _activeTabId.asStateFlow()
+    private val _activeTabIds = MutableStateFlow<Map<String, String?>>(emptyMap())
+    /** 每个工作区各自的 active 标签（按 WorkspaceRef.stableKey 隔离）。 */
+    val activeTabIds: StateFlow<Map<String, String?>> = _activeTabIds.asStateFlow()
 
     private val _revision = MutableStateFlow(0)
     val revision: StateFlow<Int> = _revision.asStateFlow()
@@ -76,30 +107,47 @@ class RemoteTerminalSessionManager @Inject constructor(
     // 后台命令退出兜底监控（见 monitorBackgroundExit），随单例生命周期常驻。
     private val monitorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    val activeTab: TerminalTab? get() = _tabs.value.firstOrNull { it.id == _activeTabId.value }
+    fun activeTab(ref: WorkspaceRef?): TerminalTab? {
+        val key = ref?.stableKey ?: return null
+        val id = _activeTabIds.value[key] ?: return null
+        return _tabs.value.firstOrNull { it.id == id }
+    }
 
     fun tab(id: String): TerminalTab? = _tabs.value.firstOrNull { it.id == id }
+
+    fun activeTabId(ref: WorkspaceRef?): String? = ref?.let { _activeTabIds.value[it.stableKey] }
 
     /** 仅当当前模式是 REMOTE_SSH 且已连接时才可使用。 */
     private fun ensureRemote(): Boolean =
         modeHolder.currentMode() == ExecutionMode.REMOTE_SSH && connection.isConnected()
 
-    /** 终端页进入时调用：没有用户标签则建一个交互 shell。幂等；不会把插件标签设为当前。 */
-    suspend fun ensureInitialTab() {
-        val firstUserTab = _tabs.value.firstOrNull { it.ownerPluginId == null }
+    /** 终端页进入时调用：该工作区没有用户标签则建一个交互 shell。幂等；不会把插件标签设为当前。 */
+    suspend fun ensureInitialTab(workspace: Workspace? = null) {
+        val target = workspace ?: resolveWorkspace()
+        val firstUserTab = _tabs.value.firstOrNull {
+            it.ownerPluginId == null && it.workspaceRef == target.ref
+        }
         if (firstUserTab == null) {
-            createInteractiveTab()
-        } else if (_activeTabId.value == null) {
-            _activeTabId.value = firstUserTab.id
+            createInteractiveTab(target)
+        } else if (activeTabId(target.ref) == null) {
+            setActive(target.ref, firstUserTab.id)
         }
     }
 
-    /** 新建一个交互 shell 标签并设为当前。返回新标签 id。 */
-    suspend fun createInteractiveTab(): String {
+    /** 新建一个交互 shell 标签并设为该工作区的当前标签。返回新标签 id。 */
+    suspend fun createInteractiveTab(workspace: Workspace? = null): String {
+        val target = workspace ?: resolveWorkspace()
         if (!ensureRemote()) throw IllegalStateException("非远程模式或 SSH 未连接")
-        return openShellTab(command = null, isBackground = false, notify = false, title = null, sourceSessionId = null).also { id ->
-            _activeTabId.value = id
-            FileLogger.i(TAG, "新建交互远程终端标签 $id")
+        return openShellTab(
+            command = null,
+            isBackground = false,
+            notify = false,
+            title = null,
+            sourceSessionId = null,
+            workspace = target
+        ).also { id ->
+            setActive(target.ref, id)
+            FileLogger.i(TAG, "新建交互远程终端标签 $id workspace=${target.ref.workspaceId}")
         }
     }
 
@@ -109,11 +157,13 @@ class RemoteTerminalSessionManager @Inject constructor(
         notify: Boolean,
         sourceSessionId: String?
     ): String {
+        val workspace = resolveWorkspace()
         if (!ensureRemote()) throw IllegalStateException("非远程模式或 SSH 未连接")
         val id = openShellTab(
             command, isBackground = true, notify = notify, title = title,
-            sourceSessionId = sourceSessionId, exitOnFinish = notify
+            sourceSessionId = sourceSessionId, exitOnFinish = notify, workspace = workspace
         )
+        if (activeTabId(workspace.ref) == null) setActive(workspace.ref, id)
         if (notify) monitorBackgroundExit(id)
         FileLogger.i(TAG, "后台命令标签 $id: $command")
         return id
@@ -121,10 +171,11 @@ class RemoteTerminalSessionManager @Inject constructor(
 
     /** 插件命令标签：执行完命令后退出 shell，标签保留为 Finished，由插件关闭。 */
     override suspend fun startPluginCommand(command: String, title: String?, pluginId: String): String {
+        val workspace = resolveWorkspace()
         if (!ensureRemote()) throw IllegalStateException("非远程模式或 SSH 未连接")
         val id = openShellTab(
             command, isBackground = true, notify = false, title = title,
-            sourceSessionId = null, ownerPluginId = pluginId, exitOnFinish = true
+            sourceSessionId = null, ownerPluginId = pluginId, exitOnFinish = true, workspace = workspace
         )
         monitorBackgroundExit(id)
         FileLogger.i(TAG, "插件命令标签 $id（$pluginId）: $command")
@@ -132,7 +183,7 @@ class RemoteTerminalSessionManager @Inject constructor(
     }
 
     override fun tabStatus(id: String): TerminalTabStatus? {
-        val tab = tab(id) ?: return null
+        val tab = tabForCall(id) ?: return null
         return when (val state = tab.runState) {
             is RunState.Running -> TerminalTabStatus(running = true, exitCode = null)
             is RunState.Finished -> TerminalTabStatus(running = false, exitCode = state.exitCode)
@@ -142,6 +193,7 @@ class RemoteTerminalSessionManager @Inject constructor(
     /**
      * 开一个 SSH shell channel，分配 PTY，构造 [TerminalSession]（接 [SshShellBackend]），
      * 加入标签列表。交互标签与后台命令共用此路径，区别仅在元数据。
+     * [workspace] 在调用前固定，避免网络 suspend 后再读取已经切换的前台工作区。
      */
     private suspend fun openShellTab(
         command: String?,
@@ -149,16 +201,27 @@ class RemoteTerminalSessionManager @Inject constructor(
         notify: Boolean,
         title: String?,
         sourceSessionId: String?,
+        workspace: Workspace,
         ownerPluginId: String? = null,
         exitOnFinish: Boolean = false
     ): String {
+        val workspaceRef = workspace.ref
+        val workspacePath = workspace.path
+        require(workspacePath.isNotBlank()) { "终端缺少工作区路径" }
         val id = nextId()
+        val connectionGeneration = connection.connectionGeneration
         // sshj startSession/startShell 走网络 I/O，必须离开主线程，否则 NetworkOnMainThreadException。
         // 但 TerminalSession 构造时会 new Handler()（绑当前线程 Looper），必须在有 Looper 的线程（主线程）构造，
         // 所以只把 sshj channel 建立切到 IO，拿到 shell 句柄后回主线程构造 session。
         val shell = withContext(Dispatchers.IO) {
             connection.startShellSession().also { it.allocateDefaultPTY() }.startShell()
         }
+        // 网络等待期间 SSH 已断开/重连或模式已切走：不能把旧 channel 挂成新标签。
+        if (!ensureRemote() || connection.connectionGeneration != connectionGeneration) {
+            withContext(Dispatchers.IO) { runCatching { shell.close() } }
+            throw IllegalStateException("SSH 连接已变更，取消创建终端标签")
+        }
+        currentCoroutineContext().ensureActive()
         val backend = SshShellBackend(shell)
         val termSession = TerminalSession(TRANSCRIPT_ROWS, AppRemoteSessionClient(), backend)
         termSession.updateSize(DEFAULT_COLUMNS, DEFAULT_ROWS)
@@ -168,27 +231,10 @@ class RemoteTerminalSessionManager @Inject constructor(
         termSession.setRawOutputListener { _, data, length ->
             outputChannel.trySend(data.copyOf(length))
         }
-        // shell 登录后默认在 home，先继承 Git 凭据配置环境，再 cd 到当前工作区；
-        // 与 RemoteSshEngine 的非交互命令保持一致。
-        connection.gitCredentialEnvironmentPrefix().takeIf { it.isNotEmpty() }?.let {
-            termSession.write(it + "\n")
-        }
-        val wsPath = workspaceRepository.currentPath()
-        if (wsPath.isNotBlank() && wsPath != "/") {
-            termSession.write("cd ~/workspace 2>/dev/null || cd ${shellQuote(wsPath.trimEnd('/'))} 2>/dev/null\n")
-        }
-        if (command != null) {
-            // notify=true：命令后打印退出标记并 exit，让交互 shell 结束 → channel 关闭 →
-            // onSessionFinished 触发；标记同时供 monitorBackgroundExit 解析真实退出码
-            //（SSH shell 不透传退出码，waitForExit 恒返回 0）。
-            // notify=false：exec /bin/sh 保活，标签可复用。
-            val init = if (notify || exitOnFinish) {
-                "$command; ec=\$?; echo \"$EXIT_MARKER_PREFIX\$ec]\"; exit \$ec"
-            } else {
-                "$command; ec=\$?; echo \"$EXIT_MARKER_PREFIX\$ec]\"; exec /bin/sh"
-            }
-            termSession.write(init + "\n")
-        }
+        // shell 登录后默认在 home：先继承当前固定工作区的 Git 凭据配置环境，再 cd 到该实际路径；
+        // cd 失败立即退出，绝不回退 ~/workspace 或继续执行后续命令。
+        val envPrefix = connection.gitCredentialEnvironmentPrefix(workspacePath)
+        termSession.write(buildRemoteShellInit(workspacePath, command, envPrefix, notify, exitOnFinish))
         val tab = TerminalTab(
             id = id,
             title = title ?: id,
@@ -198,15 +244,17 @@ class RemoteTerminalSessionManager @Inject constructor(
             notifyOnExit = notify,
             sourceSessionId = sourceSessionId,
             ownerPluginId = ownerPluginId,
+            workspaceRef = workspaceRef,
+            workspacePath = workspacePath,
             runState = RunState.Running
         )
-        addTab(tab)
-        if (_activeTabId.value == null) _activeTabId.value = id
+        addTabChecked(tab)
+        if (ownerPluginId == null && activeTabId(workspaceRef) == null) setActive(workspaceRef, id)
         return id
     }
 
     override fun sendInput(id: String, input: String, appendNewline: Boolean): Boolean {
-        val tab = tab(id) ?: return false
+        val tab = tabForCall(id) ?: return false
         if (tab.runState !is RunState.Running) return false
         val text = if (appendNewline && !input.endsWith("\n")) input + "\n" else input
         val bytes = text.toByteArray(Charsets.UTF_8)
@@ -215,7 +263,7 @@ class RemoteTerminalSessionManager @Inject constructor(
     }
 
     override fun writeToTab(id: String, text: String): Boolean {
-        val tab = tab(id) ?: return false
+        val tab = tabForCall(id) ?: return false
         if (tab.runState !is RunState.Running) return false
         val bytes = text.toByteArray(Charsets.UTF_8)
         tab.session.write(bytes, 0, bytes.size)
@@ -223,7 +271,7 @@ class RemoteTerminalSessionManager @Inject constructor(
     }
 
     override fun writeBytesToTab(id: String, vararg bytes: Int): Boolean {
-        val tab = tab(id) ?: return false
+        val tab = tabForCall(id) ?: return false
         if (tab.runState !is RunState.Running) return false
         val arr = ByteArray(bytes.size) { bytes[it].toByte() }
         tab.session.write(arr, 0, arr.size)
@@ -231,36 +279,46 @@ class RemoteTerminalSessionManager @Inject constructor(
     }
 
     override fun getTabOutput(id: String): String? {
-        val tab = tab(id) ?: return null
+        val tab = tabForCall(id) ?: return null
         return runCatching {
             tab.session.emulator?.screen?.transcriptText?.trimEnd('\n')
         }.getOrNull() ?: ""
     }
 
-    override fun tabOutput(id: String): Flow<ByteArray>? = outputChannels[id]?.receiveAsFlow()
+    override fun tabOutput(id: String): Flow<ByteArray>? =
+        tabForCall(id)?.let { outputChannels[id]?.receiveAsFlow() }
 
-    override fun listTabs(): List<TabInfo> = _tabs.value
-        .filter { it.ownerPluginId == null }
-        .map {
-            TabInfo(
-                id = it.id,
-                title = it.title,
-                isBackground = it.isBackground,
-                running = it.runState is RunState.Running,
-                command = it.command,
-                ownerPluginId = it.ownerPluginId
-            )
-        }
+    override fun listTabs(): List<TabInfo> {
+        val binding = BackendExecutionContext.binding()
+        val boundRef = binding?.workspace?.ref
+        return _tabs.value
+            .filter { it.ownerPluginId == null && (binding == null || it.workspaceRef == boundRef) }
+            .map {
+                TabInfo(
+                    id = it.id,
+                    title = it.title,
+                    isBackground = it.isBackground,
+                    running = it.runState is RunState.Running,
+                    command = it.command,
+                    ownerPluginId = it.ownerPluginId
+                )
+            }
+    }
 
     override fun closeTab(id: String): Boolean {
-        val tab = tab(id) ?: return false
+        val tab = tabForCall(id) ?: return false
         runCatching { tab.session.finishIfRunning() }
         outputChannels.remove(id)?.close()
         tab.view = null
         val remaining = _tabs.value.filterNot { it.id == id }
         _tabs.value = remaining
-        if (_activeTabId.value == id) {
-            _activeTabId.value = remaining.lastOrNull()?.id
+        val ref = tab.workspaceRef
+        val key = ref?.stableKey
+        if (key != null && _activeTabIds.value[key] == id) {
+            val next = remaining.lastOrNull { it.workspaceRef == ref }?.id
+            _activeTabIds.value = _activeTabIds.value.toMutableMap().apply {
+                if (next != null) put(key, next) else remove(key)
+            }
         }
         bumpRevision()
         FileLogger.i(TAG, "关闭远程终端标签 $id")
@@ -268,7 +326,9 @@ class RemoteTerminalSessionManager @Inject constructor(
     }
 
     fun activate(id: String) {
-        if (_tabs.value.any { it.id == id }) _activeTabId.value = id
+        val tab = tab(id) ?: return
+        val ref = tab.workspaceRef ?: return
+        setActive(ref, id)
     }
 
     fun rename(id: String, title: String) {
@@ -278,18 +338,18 @@ class RemoteTerminalSessionManager @Inject constructor(
         }
     }
 
-    /** 向当前活动标签写入文本（额外按键行：方向键/Tab 等）。 */
-    fun writeToActive(text: String) {
-        activeTab?.let { tab ->
+    /** 向指定工作区的当前活动标签写入文本（额外按键行：方向键/Tab 等）。 */
+    fun writeToActive(ref: WorkspaceRef?, text: String) {
+        activeTab(ref)?.let { tab ->
             if (tab.runState !is RunState.Running) return
             val bytes = text.toByteArray(Charsets.UTF_8)
             tab.session.write(bytes, 0, bytes.size)
         }
     }
 
-    /** 向当前活动标签写入原始字节（控制字符，如 Ctrl-C=0x03）。 */
-    fun writeBytesToActive(vararg bytes: Int) {
-        val tab = activeTab ?: return
+    /** 向指定工作区的当前活动标签写入原始字节（控制字符，如 Ctrl-C=0x03）。 */
+    fun writeBytesToActive(ref: WorkspaceRef?, vararg bytes: Int) {
+        val tab = activeTab(ref) ?: return
         if (tab.runState !is RunState.Running) return
         val arr = ByteArray(bytes.size) { bytes[it].toByte() }
         tab.session.write(arr, 0, arr.size)
@@ -300,6 +360,39 @@ class RemoteTerminalSessionManager @Inject constructor(
     private fun addTab(tab: TerminalTab) {
         _tabs.value = _tabs.value + tab
         bumpRevision()
+    }
+
+    /** 添加标签前再检查协程是否已被取消（SSH 建链竞态）；取消则销毁刚建好的会话。 */
+    private suspend fun addTabChecked(tab: TerminalTab) {
+        try {
+            currentCoroutineContext().ensureActive()
+        } catch (e: CancellationException) {
+            outputChannels.remove(tab.id)?.close()
+            runCatching { tab.session.finishIfRunning() }
+            throw e
+        }
+        addTab(tab)
+    }
+
+    private fun setActive(ref: WorkspaceRef, id: String) {
+        _activeTabIds.value = _activeTabIds.value + (ref.stableKey to id)
+    }
+
+    private fun resolveWorkspace(): Workspace {
+        BackendExecutionContext.binding()?.let { binding ->
+            val workspace = binding.workspace
+                ?: throw IllegalStateException("终端缺少工作区绑定")
+            check(workspace.instanceId == binding.instanceId) { "终端工作区不属于当前执行后端" }
+            return workspace
+        }
+        return workspaceRepository.activeWorkspace()
+            ?: throw IllegalStateException("终端缺少当前工作区")
+    }
+
+    private fun tabForCall(id: String): TerminalTab? {
+        val tab = tab(id) ?: return null
+        val binding = BackendExecutionContext.binding() ?: return tab
+        return tab.takeIf { it.workspaceRef == binding.workspace?.ref }
     }
 
     private fun bumpRevision() {

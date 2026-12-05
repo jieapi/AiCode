@@ -238,9 +238,7 @@ interface AgentMessageDao {
                m.timestamp AS timestamp
         FROM agent_messages m
         JOIN chat_sessions s ON s.id = m.sessionId
-        WHERE s.backendInstanceId IS NULL
-          AND s.workspaceId IS NULL
-          AND m.isCompacted = 0
+        WHERE m.isCompacted = 0
           AND m.isContextSummary = 0
           AND m.isCompactionMarker = 0
           AND m.role IN ('USER', 'ASSISTANT')
@@ -250,6 +248,48 @@ interface AgentMessageDao {
         """
     )
     suspend fun searchAllWorkspaces(escapedQuery: String, limit: Int): List<ChatSearchMatch>
+
+    /**
+     * 当前后端可见工作区范围搜索：ref 精确匹配 + 同路径无歧义 legacy。
+     * 结果带 ref 身份，供侧边栏命中后精准切区。
+     */
+    @Query(
+        """
+        SELECT m.id AS messageId,
+               m.sessionId AS sessionId,
+               s.title AS sessionTitle,
+               s.workspacePath AS workspacePath,
+               s.backendInstanceId AS backendInstanceId,
+               s.workspaceId AS workspaceId,
+               m.role AS role,
+               m.content AS content,
+               m.timestamp AS timestamp
+        FROM agent_messages m
+        JOIN chat_sessions s ON s.id = m.sessionId
+        WHERE ((s.backendInstanceId = :backendInstanceId AND s.workspaceId IN (:workspaceIds))
+            OR (s.backendInstanceId IS NULL AND s.workspaceId IS NULL AND s.workspacePath IN (:legacyPaths)
+                AND NOT EXISTS (
+                    SELECT 1 FROM chat_sessions bound
+                    WHERE bound.workspacePath = s.workspacePath
+                      AND (bound.backendInstanceId IS NOT NULL OR bound.workspaceId IS NOT NULL)
+                      AND NOT (bound.backendInstanceId = :backendInstanceId AND bound.workspaceId IN (:workspaceIds))
+                )))
+          AND m.isCompacted = 0
+          AND m.isContextSummary = 0
+          AND m.isCompactionMarker = 0
+          AND m.role IN ('USER', 'ASSISTANT')
+          AND m.content LIKE '%' || :escapedQuery || '%' ESCAPE '!'
+        ORDER BY m.timestamp DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun searchInBackendWorkspaces(
+        backendInstanceId: String,
+        workspaceIds: List<String>,
+        legacyPaths: List<String>,
+        escapedQuery: String,
+        limit: Int
+    ): List<ScopedChatSearchMatch>
 
     /** 实时统计各会话的可见消息条数，供设置页「会话管理」列表展示。 */
     @Query(
@@ -337,6 +377,19 @@ data class ChatSearchMatch(
     val content: String,
     val timestamp: Long,
     val workspacePath: String = ""
+)
+
+/** 带工作区身份的作用域搜索结果（侧边栏切区用）。 */
+data class ScopedChatSearchMatch(
+    val messageId: String,
+    val sessionId: String,
+    val sessionTitle: String,
+    val role: String,
+    val content: String,
+    val timestamp: Long,
+    val workspacePath: String,
+    val backendInstanceId: String?,
+    val workspaceId: String?
 )
 
 /** 单个会话的消息条数投影（[AgentMessageDao.getSessionMessageCountsFlow] 的投影）。 */

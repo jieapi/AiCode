@@ -2,17 +2,23 @@ package com.aicode.feature.terminal.domain
 
 import android.content.Context
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.container.BackendExecutionContext
 import com.aicode.feature.agent.domain.container.ContainerNotInitializedException
 import com.aicode.feature.agent.domain.container.LinuxContainerEngine
 import com.aicode.feature.terminal.presentation.component.AppTerminalSessionClient
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import com.termux.terminal.TerminalSession
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -73,8 +79,9 @@ class TerminalSessionManager @Inject constructor(
     private val _tabs = MutableStateFlow<List<TerminalTab>>(emptyList())
     val tabs: StateFlow<List<TerminalTab>> = _tabs.asStateFlow()
 
-    private val _activeTabId = MutableStateFlow<String?>(null)
-    val activeTabId: StateFlow<String?> = _activeTabId.asStateFlow()
+    private val _activeTabIds = MutableStateFlow<Map<String, String?>>(emptyMap())
+    /** 每个工作区各自的 active 标签（按 WorkspaceRef.stableKey 隔离）；切换前台只切换读取项。 */
+    val activeTabIds: StateFlow<Map<String, String?>> = _activeTabIds.asStateFlow()
 
     /** 触发任一标签输出/状态变化时自增，供 Compose 重组拉取最新屏幕内容。 */
     private val _revision = MutableStateFlow(0)
@@ -90,45 +97,59 @@ class TerminalSessionManager @Inject constructor(
 
     private val monitorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    val activeTab: TerminalTab? get() = _tabs.value.firstOrNull { it.id == _activeTabId.value }
+    fun activeTab(ref: WorkspaceRef?): TerminalTab? {
+        val key = ref?.stableKey ?: return null
+        val id = _activeTabIds.value[key] ?: return null
+        return _tabs.value.firstOrNull { it.id == id }
+    }
 
     fun tab(id: String): TerminalTab? = _tabs.value.firstOrNull { it.id == id }
+
+    /** 当前工作区绑定的 active 标签 id；无绑定返回 null。 */
+    fun activeTabId(ref: WorkspaceRef?): String? = ref?.let { _activeTabIds.value[it.stableKey] }
 
     /** 是否有后台终端标签仍在运行（用于判断 KeepaliveService 能否停）。 */
     fun hasBackgroundTabs(): Boolean =
         _tabs.value.any { it.isBackground && it.runState is RunState.Running }
 
-    /** 终端页进入时调用：没有用户标签则建一个交互 shell。幂等；不会把插件标签设为当前。 */
-    suspend fun ensureInitialTab() {
-        val firstUserTab = _tabs.value.firstOrNull { it.ownerPluginId == null }
+    /** 终端页进入时调用：该工作区没有用户标签则建一个交互 shell。幂等；不会把插件标签设为当前。 */
+    suspend fun ensureInitialTab(workspace: Workspace? = null) {
+        val target = workspace ?: resolveWorkspace()
+        val firstUserTab = _tabs.value.firstOrNull {
+            it.ownerPluginId == null && it.workspaceRef == target.ref
+        }
         if (firstUserTab == null) {
-            createInteractiveTab()
-        } else if (_activeTabId.value == null) {
-            _activeTabId.value = firstUserTab.id
+            createInteractiveTab(target)
+        } else if (activeTabId(target.ref) == null) {
+            setActive(target.ref, firstUserTab.id)
         }
     }
 
     /**
-     * 新建一个交互 shell 标签并设为当前。返回新标签 id。
+     * 新建一个交互 shell 标签并设为该工作区的当前标签。返回新标签 id。
      *
      * 首次会触发 rootfs/proot 解压（幂等）；失败抛异常由调用方处理。
+     * [workspace] 在工作区切换竞态下由调用方传入点击时的快照；缺省时读取绑定或前台工作区。
      */
-    suspend fun createInteractiveTab(): String = createTab()
+    suspend fun createInteractiveTab(workspace: Workspace? = null): String = createTab(workspace ?: resolveWorkspace())
 
-    private suspend fun createTab(): String {
-        FileLogger.i(TAG, "新建交互终端标签：开始准备容器")
+    private suspend fun createTab(workspace: Workspace): String {
+        val workspaceRef = workspace.ref
+        val workspacePath = workspace.path
+        FileLogger.i(TAG, "新建交互终端标签：开始准备容器 workspace=${workspaceRef.workspaceId}")
         ensureContainer()
+        currentCoroutineContext().ensureActive()
         val id = nextId()
         val shellCommand = buildInteractiveCommand()
         FileLogger.i(TAG, "交互 shell 命令（$id）：$shellCommand")
         val (session, client) = try {
-            buildSession(id, shellCommand)
+            buildSession(id, shellCommand, workspacePath)
         } catch (e: Exception) {
             FileLogger.e(TAG, "创建交互终端会话失败（$id）", e)
             containerEngine.logContainerDiagnostics("创建交互终端会话失败")
             throw e
         }
-        addTab(
+        addTabChecked(
             TerminalTab(
                 id = id,
                 title = id,
@@ -136,10 +157,12 @@ class TerminalSessionManager @Inject constructor(
                 isBackground = false,
                 command = null,
                 client = client,
+                workspaceRef = workspaceRef,
+                workspacePath = workspacePath,
                 runState = RunState.Running
             )
         )
-        _activeTabId.value = id
+        setActive(workspaceRef, id)
         FileLogger.i(TAG, "新建交互终端标签 $id：pid=${session.pid} 运行中=${session.isRunning}")
         scheduleSilentSessionDiagnostic(id)
         return id
@@ -187,7 +210,11 @@ class TerminalSessionManager @Inject constructor(
         notify: Boolean,
         sourceSessionId: String?
     ): String {
+        val workspace = resolveWorkspace()
+        val workspaceRef = workspace.ref
+        val workspacePath = workspace.path
         ensureContainer()
+        currentCoroutineContext().ensureActive()
         val id = nextId()
         // 用 `ec=$?` 捕获命令真实退出码后再 echo，否则 echo 本身恒为 0 会覆盖进程退出码，导致
         // onFinished 回调里的 exitStatus 永远是 0、与屏幕上 echo 出来的码对不上。
@@ -199,8 +226,8 @@ class TerminalSessionManager @Inject constructor(
         val afterCommand = if (notify) "; exit \$ec" else "; exec ${containerEngine.defaultShell()}"
         val shellCommand = "cd ~/workspace 2>/dev/null; export ENV=/etc/profile; " +
             "$command; ec=\$?; echo \"[command exited: \$ec]\"$afterCommand"
-        val (session, client) = buildSession(id, shellCommand)
-        addTab(
+        val (session, client) = buildSession(id, shellCommand, workspacePath)
+        addTabChecked(
             TerminalTab(
                 id = id,
                 title = title ?: id,
@@ -210,11 +237,13 @@ class TerminalSessionManager @Inject constructor(
                 notifyOnExit = notify,
                 sourceSessionId = sourceSessionId,
                 client = client,
+                workspaceRef = workspaceRef,
+                workspacePath = workspacePath,
                 runState = RunState.Running
             )
         )
-        // 后台命令不抢占当前标签焦点：仅当没有活动标签时才设为当前。
-        if (_activeTabId.value == null) _activeTabId.value = id
+        // 后台命令不抢占当前标签焦点：仅当该工作区没有活动标签时才设为当前。
+        if (activeTabId(workspaceRef) == null) setActive(workspaceRef, id)
 
         if (notify) monitorBackgroundExit(id)
 
@@ -227,12 +256,16 @@ class TerminalSessionManager @Inject constructor(
      * 插件命令标签：执行完命令后 exit，标签保留为 Finished，由插件关闭；不设为当前标签。
      */
     override suspend fun startPluginCommand(command: String, title: String?, pluginId: String): String {
+        val workspace = resolveWorkspace()
+        val workspaceRef = workspace.ref
+        val workspacePath = workspace.path
         ensureContainer()
+        currentCoroutineContext().ensureActive()
         val id = nextId()
         val shellCommand = "cd ~/workspace 2>/dev/null; export ENV=/etc/profile; " +
             "$command; ec=\$?; echo \"[command exited: \$ec]\"; exit \$ec"
-        val (session, client) = buildSession(id, shellCommand)
-        addTab(
+        val (session, client) = buildSession(id, shellCommand, workspacePath)
+        addTabChecked(
             TerminalTab(
                 id = id,
                 title = title ?: id,
@@ -242,6 +275,8 @@ class TerminalSessionManager @Inject constructor(
                 notifyOnExit = false,
                 ownerPluginId = pluginId,
                 client = client,
+                workspaceRef = workspaceRef,
+                workspacePath = workspacePath,
                 runState = RunState.Running
             )
         )
@@ -252,7 +287,7 @@ class TerminalSessionManager @Inject constructor(
     }
 
     override fun tabStatus(id: String): TerminalTabStatus? {
-        val tab = tab(id) ?: return null
+        val tab = tabForCall(id) ?: return null
         return when (val state = tab.runState) {
             is RunState.Running -> TerminalTabStatus(running = true, exitCode = null)
             is RunState.Finished -> TerminalTabStatus(running = false, exitCode = state.exitCode)
@@ -260,7 +295,7 @@ class TerminalSessionManager @Inject constructor(
     }
 
     private fun runningTab(id: String): TerminalTab? {
-        val t = tab(id) ?: return null
+        val t = tabForCall(id) ?: return null
         return if (t.runState is RunState.Running) t else null
     }
 
@@ -287,60 +322,72 @@ class TerminalSessionManager @Inject constructor(
         return true
     }
 
-    /** 向当前活动标签写入文本（额外按键行：方向键/Tab 等）。 */
-    fun writeToActive(text: String) {
-        activeTab?.let { writeToSession(it.session, text) }
+    /** 向指定工作区的当前活动标签写入文本（额外按键行：方向键/Tab 等）。 */
+    fun writeToActive(ref: WorkspaceRef?, text: String) {
+        activeTab(ref)?.let { writeToSession(it.session, text) }
     }
 
-    /** 向当前活动标签写入原始字节（控制字符，如 Ctrl-C=0x03）。 */
-    fun writeBytesToActive(vararg bytes: Int) {
-        val tab = activeTab ?: return
+    /** 向指定工作区的当前活动标签写入原始字节（控制字符，如 Ctrl-C=0x03）。 */
+    fun writeBytesToActive(ref: WorkspaceRef?, vararg bytes: Int) {
+        val tab = activeTab(ref) ?: return
         val arr = ByteArray(bytes.size) { bytes[it].toByte() }
         tab.session.write(arr, 0, arr.size)
     }
 
     /**
      * 按 id 读取终端内容（emulator 屏幕缓冲的完整 transcript），供 AI 拉取。
-     * 返回 null 表示无此标签。
+     * 返回 null 表示无此标签或该标签不属于当前绑定的工作区。
      */
     override fun getTabOutput(id: String): String? {
-        val tab = tab(id) ?: return null
+        val tab = tabForCall(id) ?: return null
         return runCatching {
             tab.session.emulator?.screen?.transcriptText?.trimEnd('\n')
         }.getOrNull() ?: ""
     }
 
-    override fun tabOutput(id: String): Flow<ByteArray>? = outputChannels[id]?.receiveAsFlow()
+    override fun tabOutput(id: String): Flow<ByteArray>? =
+        tabForCall(id)?.let { outputChannels[id]?.receiveAsFlow() }
 
-    /** 列出全部标签的摘要（id/标题/是否后台/运行状态/命令），供 AI 选目标。 */
-    override fun listTabs(): List<TabInfo> = _tabs.value
-        .filter { it.ownerPluginId == null }
-        .map {
-            TabInfo(
-                id = it.id,
-                title = it.title,
-                isBackground = it.isBackground,
-                running = it.runState is RunState.Running,
-                command = it.command,
-                ownerPluginId = it.ownerPluginId
-            )
-        }
-
-    /** 切换当前标签。 */
-    fun activate(id: String) {
-        if (_tabs.value.any { it.id == id }) _activeTabId.value = id
+    /** 列出当前后端上下文的标签摘要；有工作区绑定时只返回该工作区的标签。 */
+    override fun listTabs(): List<TabInfo> {
+        val binding = BackendExecutionContext.binding()
+        val boundRef = binding?.workspace?.ref
+        return _tabs.value
+            .filter { it.ownerPluginId == null && (binding == null || it.workspaceRef == boundRef) }
+            .map {
+                TabInfo(
+                    id = it.id,
+                    title = it.title,
+                    isBackground = it.isBackground,
+                    running = it.runState is RunState.Running,
+                    command = it.command,
+                    ownerPluginId = it.ownerPluginId
+                )
+            }
     }
 
-    /** 关闭并销毁标签（用户主动关 / AI close）。从列表移除并杀会话。 */
+    /** 切换标签所在工作区的当前标签；不影响其它工作区的 active。 */
+    fun activate(id: String) {
+        val tab = tab(id) ?: return
+        val ref = tab.workspaceRef ?: return
+        setActive(ref, id)
+    }
+
+    /** 关闭并销毁标签（用户主动关 / AI close）。从列表移除并杀会话。有工作区绑定时拒绝跨区关闭。 */
     override fun closeTab(id: String): Boolean {
-        val tab = tab(id) ?: return false
+        val tab = tabForCall(id) ?: return false
         runCatching { tab.session.finishIfRunning() }
         outputChannels.remove(id)?.close()
         tab.view = null
         val remaining = _tabs.value.filterNot { it.id == id }
         _tabs.value = remaining
-        if (_activeTabId.value == id) {
-            _activeTabId.value = remaining.lastOrNull()?.id
+        val ref = tab.workspaceRef
+        val key = ref?.stableKey
+        if (key != null && _activeTabIds.value[key] == id) {
+            val next = remaining.lastOrNull { it.workspaceRef == ref }?.id
+            _activeTabIds.value = _activeTabIds.value.toMutableMap().apply {
+                if (next != null) put(key, next) else remove(key)
+            }
         }
         bumpRevision()
 
@@ -437,6 +484,41 @@ class TerminalSessionManager @Inject constructor(
         bumpRevision()
     }
 
+    /** 添加标签前再检查协程是否已被取消（容器准备/启动竞态）；取消则销毁刚建好的会话。 */
+    private suspend fun addTabChecked(tab: TerminalTab) {
+        try {
+            currentCoroutineContext().ensureActive()
+        } catch (e: CancellationException) {
+            outputChannels.remove(tab.id)?.close()
+            runCatching { tab.session.finishIfRunning() }
+            throw e
+        }
+        addTab(tab)
+    }
+
+    private fun setActive(ref: WorkspaceRef, id: String) {
+        _activeTabIds.value = _activeTabIds.value + (ref.stableKey to id)
+    }
+
+    /** 创建标签时固定工作区：有执行上下文绑定时必须命中其工作区，否则退回前台工作区。 */
+    private fun resolveWorkspace(): Workspace {
+        BackendExecutionContext.binding()?.let { binding ->
+            val workspace = binding.workspace
+                ?: throw IllegalStateException("终端缺少工作区绑定")
+            check(workspace.instanceId == binding.instanceId) { "终端工作区不属于当前执行后端" }
+            return workspace
+        }
+        return workspaceRepository.activeWorkspace()
+            ?: throw IllegalStateException("终端缺少当前工作区")
+    }
+
+    /** 有工作区绑定时，标签操作只能命中同一工作区；无绑定（宿主清理/UI）不限制。 */
+    private fun tabForCall(id: String): TerminalTab? {
+        val tab = tab(id) ?: return null
+        val binding = BackendExecutionContext.binding() ?: return tab
+        return tab.takeIf { it.workspaceRef == binding.workspace?.ref }
+    }
+
     private fun writeToSession(session: TerminalSession, text: String) {
         val bytes = text.toByteArray(Charsets.UTF_8)
         session.write(bytes, 0, bytes.size)
@@ -452,12 +534,15 @@ class TerminalSessionManager @Inject constructor(
      * client 的 viewProvider/onFinished 都以 session 为键回查 [_tabs]：会话与标签一一对应，
      * 故无需把 tab 引用提前注入 client（避免「构造 client 时 tab 还不存在」的先有鸡先有蛋）。
      */
-    private fun buildSession(tabId: String, shellCommand: String): Pair<TerminalSession, AppTerminalSessionClient> {
-        val workspace = workspaceRepository.currentPath()
-        val invocation = containerEngine.buildProotInvocation(shellCommand, workspace)
+    private fun buildSession(
+        tabId: String,
+        shellCommand: String,
+        workspacePath: String
+    ): Pair<TerminalSession, AppTerminalSessionClient> {
+        val invocation = containerEngine.buildProotInvocation(shellCommand, workspacePath)
         FileLogger.i(
             TAG,
-            "PTY 启动：workspace=$workspace 可执行=${invocation.executable}" +
+            "PTY 启动：workspace=$workspacePath 可执行=${invocation.executable}" +
                 "（存在=${java.io.File(invocation.executable).exists()}）argv=${invocation.argv.joinToString(" ")}"
         )
         FileLogger.d(TAG, "PTY 环境变量键：${invocation.env.keys.joinToString(",")}")

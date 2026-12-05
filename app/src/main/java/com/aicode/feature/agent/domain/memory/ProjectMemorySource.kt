@@ -2,8 +2,6 @@ package com.aicode.feature.agent.domain.memory
 
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.container.ContainerInstaller
-import com.aicode.feature.agent.domain.container.ProjectConfigLocation
-import com.aicode.feature.settings.data.repository.ExecutionModeHolder
 import com.aicode.feature.workspace.domain.ProjectAicodeRoot
 import java.io.File
 
@@ -18,13 +16,12 @@ import java.io.File
  */
 class ProjectMemorySource(
     private val projectRoot: String,
-    private val executionModeHolder: ExecutionModeHolder,
     private val containerInstaller: ContainerInstaller,
     private val projectAicodeRoot: ProjectAicodeRoot
 ) : MemorySource {
 
     private val memoryRoot: File by lazy {
-        if (executionModeHolder.capabilities().projectConfigLocation == ProjectConfigLocation.APP_PRIVATE_DIR) {
+        if (projectAicodeRoot.usesAppPrivateStorage()) {
             File(File(containerInstaller.aicodeDir, "memory/projects"), projectAicodeRoot.projectKey(projectRoot))
         } else {
             File(projectRoot, ".aicode/memory")

@@ -133,8 +133,16 @@ class WorkspacePathMapper @Inject constructor(
      *
      * `/root/.aicode` 必须先于通用 `/`→rootfs 规则匹配，否则会落到 rootfs 内的临时副本（升级即丢）。
      */
-    fun toHostFile(path: String): File {
-        val root = hostRoot()
+    fun toHostFile(path: String): File = toHostFile(path, hostRoot())
+
+    /**
+     * 使用显式工作区根解析路径，供固定工作区快照的调用方（如后台 watcher）避免重读
+     * [WorkspaceRepository.currentPath]；调用方需保证 [workspacePath] 非空。
+     */
+    fun toHostFile(path: String, workspacePath: String): File =
+        toHostFile(path, File(workspacePath))
+
+    private fun toHostFile(path: String, root: File): File {
         val wsRoot = resolvedContainerRoot()
         val p = pathHomeResolver.expandHome(path.trim())
         localFolderHostPath(p)?.let { return File(it) }

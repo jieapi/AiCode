@@ -1,6 +1,7 @@
 package com.aicode.feature.agent.domain.mcp
 
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.container.BackendExecutionContext
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.PendingToolPermission
 import com.aicode.feature.agent.domain.tool.ToolCapability
@@ -85,6 +86,7 @@ class McpTool(
     }
 
     override suspend fun execute(args: Map<String, JsonElement>): ToolResult {
+        workspaceMismatchReason()?.let { return ToolResult.Error(it, "WORKSPACE_MISMATCH") }
         return try {
             FileLogger.d(TAG, "调用 MCP 工具 $name (remote=$remoteName) args=${args.keys}")
             val call = client.callTool(remoteName, JsonObject(args))
@@ -119,6 +121,25 @@ class McpTool(
     }
 
     private val serverName: String get() = client.serverName
+
+    /**
+     * 前台调用没有绑定，保持原有全局 MCP 语义；后台绑定运行时只允许调用与绑定工作区/后端
+     * 完全一致的连接，否则 fail closed，避免 UI 切到别的项目后同名工具操作错项目。
+     */
+    private fun workspaceMismatchReason(): String? {
+        val binding = BackendExecutionContext.binding() ?: return null
+        val workspace = binding.workspace
+            ?: return "MCP 工具需要已绑定的工作区，已拒绝在后台执行"
+        if (binding.instanceId != client.backendInstanceId) {
+            return "MCP 工具所属执行环境与当前会话不一致，已拒绝执行"
+        }
+        val owner = client.workspacePath
+            ?: return "MCP 工具缺少工作区归属，已拒绝在后台执行"
+        if (owner.trimEnd('/') != workspace.path.trimEnd('/')) {
+            return "MCP 工具属于其他工作区，已拒绝在当前会话执行"
+        }
+        return null
+    }
 
     /** kotlinx JsonElement → 普通 Kotlin 类型（Map/List/String/Number/Boolean/null），供 Gson 正确序列化。 */
     private fun jsonElementToAny(element: JsonElement): Any? = when (element) {

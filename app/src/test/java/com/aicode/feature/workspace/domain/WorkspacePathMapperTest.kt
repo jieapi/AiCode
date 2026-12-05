@@ -5,6 +5,7 @@ import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -107,6 +108,17 @@ class WorkspacePathMapperTest {
     @Test
     fun toHostFile_inputIsTrimmed() {
         assertEquals(File(wsRoot), newMapper().toHostFile("  ~/workspace  "))
+    }
+
+    @Test
+    fun toHostFile_explicitWorkspacePath_doesNotReadCurrentWorkspace() {
+        val mapper = newMapper()
+        every { workspaceRepository.currentPath() } throws
+            IllegalStateException("explicit workspace path must not read current workspace")
+
+        assertEquals(File("/other/ws/src/Main.kt"), mapper.toHostFile("~/workspace/src/Main.kt", "/other/ws"))
+        assertEquals(File("/other/ws/src/Main.kt"), mapper.toHostFile("src/Main.kt", "/other/ws"))
+        verify(exactly = 0) { workspaceRepository.currentPath() }
     }
 
     // ---------- toContainerPath：宿主路径 → 容器路径 ----------

@@ -1,6 +1,9 @@
 package com.aicode.feature.agent.domain.tool
 
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.container.BackendExecutionContext
+import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.feature.workspace.domain.WorkspacePathMapper
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
@@ -9,6 +12,17 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "WorkspaceFileLock"
+
+internal fun scopedFileKey(path: String): String {
+    val binding = BackendExecutionContext.binding() ?: return path
+    val root = WorkspacePathMapper.CONTAINER_ROOT
+    val scope = if (path == root || path.startsWith("$root/")) {
+        binding.workspace?.ref?.stableKey ?: binding.instanceId
+    } else {
+        binding.instanceId
+    }
+    return "${scope.length}:$scope$path"
+}
 
 /**
  * 工作区路径级互斥：把「同一文件的读-改-写」在多会话之间串行化。
@@ -26,7 +40,7 @@ private const val TAG = "WorkspaceFileLock"
  * 键必须用 [FileAccessProvider.toDisplayPath] 的结果（`~/workspace/...` 这类**逻辑**路径），
  * **不能**用物理路径：同一个文件在本地模式是宿主绝对路径、PRoot 下是 `/data/...`、
  * 远端 SFTP 下是 `/root/workspace/...`，三者字符串不同，用物理路径会导致锁形同虚设。
- * 逻辑路径在三种后端下对同一文件稳定一致。
+ * 工作区内的逻辑路径只有和工作区身份一起使用，才能区分不同项目中的同名文件。
  *
  * ### 边界（必须知道）
  *
@@ -66,6 +80,7 @@ class WorkspaceFileLock @Inject constructor() {
         val ordered = keys.asSequence()
             .mapNotNull { it?.trim() }
             .filter { it.isNotEmpty() }
+            .map(::scopedFileKey)
             .distinct()
             .sorted()
             .toList()

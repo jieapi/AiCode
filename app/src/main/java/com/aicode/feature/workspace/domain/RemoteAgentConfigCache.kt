@@ -136,17 +136,34 @@ internal class SshAgentConfigTransport(
         val cfg = connection.config ?: throw RemoteAgentConfigIdentityChangedException()
         val home = connection.remoteHome ?: throw RemoteAgentConfigIdentityChangedException()
         if (connection.connectionGeneration != key.connectionGeneration || cfg.host != key.host || cfg.port != key.port ||
-            cfg.username != key.username || home != key.home || selectedAgentWorkspace(workspacePath(), cfg.remoteWorkspacePath, home) != key.workspace
+            cfg.username != key.username || home != key.home
         ) throw RemoteAgentConfigIdentityChangedException()
     }
 
-    override fun manifest(key: RemoteAgentConfigKey): Map<String, RemoteAgentConfigFingerprint> = RemoteAgentConfigProtocol.manifest(
-        execute(key, RemoteAgentConfigProtocol.manifestCommand(key.remoteRoot, key.kind), ByteArray(0), RemoteAgentConfigProtocol.MAX_MANIFEST_BYTES),
-        key.kind
-    )
+    /**
+     * 工作区身份已在派生前固化进 [RemoteAgentConfigKey.workspace]；这里只在调用方线程校验一次。
+     * 不能把 [workspacePath] 带进 IO worker：worker 线程没有协程的 BackendExecutionContext，
+     * 会读到前台工作区而误判。
+     */
+    private fun checkWorkspace(key: RemoteAgentConfigKey) {
+        val cfg = connection.config ?: throw RemoteAgentConfigIdentityChangedException()
+        val home = connection.remoteHome ?: throw RemoteAgentConfigIdentityChangedException()
+        if (selectedAgentWorkspace(workspacePath(), cfg.remoteWorkspacePath, home) != key.workspace) {
+            throw RemoteAgentConfigIdentityChangedException()
+        }
+    }
 
-    override fun bodies(key: RemoteAgentConfigKey, expected: Map<String, RemoteAgentConfigFingerprint>): Map<String, String> =
-        RemoteAgentConfigProtocol.bodies(
+    override fun manifest(key: RemoteAgentConfigKey): Map<String, RemoteAgentConfigFingerprint> {
+        checkWorkspace(key)
+        return RemoteAgentConfigProtocol.manifest(
+            execute(key, RemoteAgentConfigProtocol.manifestCommand(key.remoteRoot, key.kind), ByteArray(0), RemoteAgentConfigProtocol.MAX_MANIFEST_BYTES),
+            key.kind
+        )
+    }
+
+    override fun bodies(key: RemoteAgentConfigKey, expected: Map<String, RemoteAgentConfigFingerprint>): Map<String, String> {
+        checkWorkspace(key)
+        return RemoteAgentConfigProtocol.bodies(
             execute(
                 key,
                 RemoteAgentConfigProtocol.bodiesCommand(key.remoteRoot),
@@ -155,6 +172,7 @@ internal class SshAgentConfigTransport(
             ),
             expected
         )
+    }
 
     private fun execute(key: RemoteAgentConfigKey, command: String, stdin: ByteArray, limit: Int): ByteArray {
         checkIdentity(key)

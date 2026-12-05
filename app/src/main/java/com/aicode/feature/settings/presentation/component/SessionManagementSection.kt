@@ -199,6 +199,9 @@ internal fun SessionManagementSectionHost(
     val allRootSessions = remember(allBuckets) {
         allBuckets.flatMap { it.sessions }.associateBy { it.id }
     }
+    val bucketKeysBySession = remember(allBuckets) {
+        allBuckets.flatMap { bucket -> bucket.sessions.map { it.id to bucket.key } }.toMap()
+    }
     val visibleSelectableIds = remember(filteredBuckets) {
         filteredBuckets.flatMap { bucket -> bucket.sessions.map { it.id } }
     }
@@ -246,8 +249,8 @@ internal fun SessionManagementSectionHost(
 
     fun requestMove(sessionIds: Set<String>, targetBucket: WorkspaceBucket) {
         val movable = sessionIds.filter { sid ->
-            val s = allRootSessions[sid]
-            s != null && s.workspacePath != targetBucket.path
+            val sourceKey = bucketKeysBySession[sid]
+            sourceKey != null && sourceKey != targetBucket.key
         }.toSet()
         if (movable.isEmpty()) return
         val idle = movable.filterNot { it in activeOrQueuedIds }.toSet()
@@ -255,12 +258,11 @@ internal fun SessionManagementSectionHost(
             Toast.makeText(context, runningBlockedText, Toast.LENGTH_SHORT).show()
             return
         }
-        val sourcePaths = idle.mapNotNull { allRootSessions[it]?.workspacePath }.toSet()
-        if (viewModel.isCrossEnvironmentMove(sourcePaths, targetBucket)) {
+        if (viewModel.isCrossEnvironmentMove(idle, targetBucket)) {
             pendingConfirmMove = PendingConfirmMove.CrossEnv(idle, targetBucket)
             return
         }
-        if (viewModel.willMoveTriggerCurrentFollow(idle, targetBucket) && viewModel.hasRunningSessionsInCurrentWorkspace()) {
+        if (viewModel.moveNeedsSwitchConfirmation(idle, targetBucket)) {
             pendingConfirmMove = PendingConfirmMove.SwitchWorkspace(idle, targetBucket)
             return
         }
@@ -358,10 +360,10 @@ internal fun SessionManagementSectionHost(
     }
 
     pendingMoveIds?.let { ids ->
-        val sourcePaths = ids.mapNotNull { allRootSessions[it]?.workspacePath }.toSet()
+        val sourceKeys = ids.mapNotNull(bucketKeysBySession::get).toSet()
         TargetWorkspacePickerSheet(
             buckets = allBuckets,
-            disabledPaths = if (sourcePaths.size == 1) sourcePaths else emptySet(),
+            disabledKeys = if (sourceKeys.size == 1) sourceKeys else emptySet(),
             onSelectBucket = { targetBucket ->
                 pendingMoveIds = null
                 if (selection.isActive) selection.exit()
@@ -388,9 +390,7 @@ internal fun SessionManagementSectionHost(
                 confirmButton = {
                     TextButton(onClick = {
                         pendingConfirmMove = null
-                        if (viewModel.willMoveTriggerCurrentFollow(confirm.sessionIds, confirm.targetBucket) &&
-                            viewModel.hasRunningSessionsInCurrentWorkspace()
-                        ) {
+                        if (viewModel.moveNeedsSwitchConfirmation(confirm.sessionIds, confirm.targetBucket)) {
                             pendingConfirmMove = PendingConfirmMove.SwitchWorkspace(confirm.sessionIds, confirm.targetBucket)
                         } else {
                             executeMove(confirm.sessionIds, confirm.targetBucket, stopRunningFirst = false)
@@ -531,7 +531,7 @@ private fun SessionManagementContent(
     onBatchMove: () -> Unit,
     onBatchDelete: () -> Unit
 ) {
-    var collapsedPaths by rememberSaveable(
+    var collapsedKeys by rememberSaveable(
         stateSaver = listSaver<Set<String>, String>(
             save = { it.toList() },
             restore = { it.toSet() }
@@ -601,20 +601,20 @@ private fun SessionManagementContent(
                     )
                 ) {
                     filteredBuckets.forEach { bucket ->
-                        val expanded = bucket.path !in collapsedPaths
-                        item(key = "mgmt-hdr-${bucket.path}", contentType = "bucket-header") {
+                        val expanded = bucket.key !in collapsedKeys
+                        item(key = "mgmt-hdr-${bucket.key}", contentType = "bucket-header") {
                             WorkspaceBucketHeader(
                                 bucket = bucket,
                                 expanded = expanded,
                                 onToggleExpand = {
-                                    collapsedPaths = if (expanded) collapsedPaths + bucket.path else collapsedPaths - bucket.path
+                                    collapsedKeys = if (expanded) collapsedKeys + bucket.key else collapsedKeys - bucket.key
                                 }
                             )
                         }
 
                         if (expanded) {
                             if (bucket.sessions.isEmpty()) {
-                                item(key = "mgmt-empty-${bucket.path}", contentType = "bucket-empty") {
+                                item(key = "mgmt-empty-${bucket.key}", contentType = "bucket-empty") {
                                     Surface(
                                         shape = RoundedCornerShape(Radius.mdLarge),
                                         color = MaterialTheme.semanticColors.cardSurface.copy(alpha = 0.6f),
@@ -1115,7 +1115,7 @@ private fun ManagedSheetActionRow(
 @Composable
 private fun TargetWorkspacePickerSheet(
     buckets: List<WorkspaceBucket>,
-    disabledPaths: Set<String>,
+    disabledKeys: Set<String>,
     onSelectBucket: (WorkspaceBucket) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1136,14 +1136,20 @@ private fun TargetWorkspacePickerSheet(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(bottom = Spacing.sm)
+            )
+            Text(
+                text = stringResource(R.string.chat_move_workspace_sheet_description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = Spacing.md)
             )
             LazyColumn(
                 modifier = Modifier.heightIn(max = 360.dp),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
-                items(buckets, key = { it.path }) { bucket ->
-                    val isSource = bucket.path in disabledPaths
+                items(buckets, key = { it.key }) { bucket ->
+                    val isSource = bucket.key in disabledKeys
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1320,14 +1326,12 @@ internal fun SessionDetailSectionHost(
     if (showMoveSheet) {
         TargetWorkspacePickerSheet(
             buckets = allBuckets,
-            disabledPaths = setOf(session.workspacePath),
+            disabledKeys = setOfNotNull(bucket?.key),
             onSelectBucket = { targetBucket ->
                 showMoveSheet = false
-                if (viewModel.isCrossEnvironmentMove(setOf(session.workspacePath), targetBucket)) {
+                if (viewModel.isCrossEnvironmentMove(setOf(session.id), targetBucket)) {
                     pendingConfirmMove = PendingConfirmMove.CrossEnv(setOf(session.id), targetBucket)
-                } else if (viewModel.willMoveTriggerCurrentFollow(setOf(session.id), targetBucket) &&
-                    viewModel.hasRunningSessionsInCurrentWorkspace()
-                ) {
+                } else if (viewModel.moveNeedsSwitchConfirmation(setOf(session.id), targetBucket)) {
                     pendingConfirmMove = PendingConfirmMove.SwitchWorkspace(setOf(session.id), targetBucket)
                 } else {
                     executeMove(targetBucket, stopRunningFirst = false)
@@ -1354,9 +1358,7 @@ internal fun SessionDetailSectionHost(
                 confirmButton = {
                     TextButton(onClick = {
                         pendingConfirmMove = null
-                        if (viewModel.willMoveTriggerCurrentFollow(setOf(session.id), confirm.targetBucket) &&
-                            viewModel.hasRunningSessionsInCurrentWorkspace()
-                        ) {
+                        if (viewModel.moveNeedsSwitchConfirmation(setOf(session.id), confirm.targetBucket)) {
                             pendingConfirmMove = PendingConfirmMove.SwitchWorkspace(setOf(session.id), confirm.targetBucket)
                         } else {
                             executeMove(confirm.targetBucket, stopRunningFirst = false)

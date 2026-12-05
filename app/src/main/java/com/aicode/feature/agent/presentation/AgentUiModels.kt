@@ -2,9 +2,11 @@ package com.aicode.feature.agent.presentation
 
 import androidx.compose.runtime.Immutable
 import com.aicode.feature.agent.domain.model.AgentImage
+import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.model.GoalStatus
 import com.aicode.feature.agent.domain.provider.RetryErrorInfo
 import com.aicode.feature.workspace.domain.FileEntry
+import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import kotlinx.serialization.Serializable
 
 /**
@@ -71,7 +73,10 @@ data class BrowseClipboard(
     /** 源条目显示名（UI 提示用）。 */
     val sourceName: String,
     /** 是否剪切（粘贴成功后删除源）。 */
-    val isCut: Boolean
+    val isCut: Boolean,
+    /** 复制/剪切发生时的工作区 ref；切区后旧剪贴板作废。 */
+    val workspaceRef: WorkspaceRef? = null,
+    val workspacePath: String = ""
 )
 
 /** 单轮工作流的最终结果状态（供 [AgentUIState.Result] 使用）。 */
@@ -94,6 +99,16 @@ sealed interface FileBrowseState {
     data class Error(val detail: String?) : FileBrowseState
 }
 
+/** 侧边栏按执行后端的可见工作区分组；[sessions] 为该工作区的根会话。 */
+@Immutable
+data class WorkspaceSessionGroup(
+    val ref: WorkspaceRef,
+    val name: String,
+    val path: String,
+    val available: Boolean = true,
+    val sessions: List<ChatSession> = emptyList()
+)
+
 /** 一条聊天记录搜索命中：会话标题 + 消息片段，供侧边栏结果行展示。 */
 @Immutable
 data class ChatSearchHit(
@@ -102,7 +117,10 @@ data class ChatSearchHit(
     val messageId: String,
     /** 命中词为中心的正文片段（已折叠换行空白，两端按需加省略号）。 */
     val snippet: String,
-    val timestamp: Long
+    val timestamp: Long,
+    /** 命中会话所属工作区；legacy 记录无 ref，只能按 [workspacePath] 匹配。 */
+    val workspaceRef: WorkspaceRef? = null,
+    val workspacePath: String = ""
 )
 
 /** 侧边栏聊天记录搜索状态：当前关键词与命中的扁平结果（按时间倒序）。 */
