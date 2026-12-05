@@ -72,6 +72,20 @@ data class PluginCompletion(
     }
 }
 
+data class PluginLanguageServer(
+    val pluginId: String,
+    val localId: String,
+    val name: LocalizedText,
+    val languageId: String,
+    val extensions: List<String>,
+    val filenames: List<String>,
+    val command: List<String>,
+    val initializationOptions: JsonObject?,
+    val settings: JsonObject
+) {
+    val key: String get() = pluginContributionName(pluginId, localId)
+}
+
 data class PluginWorkspaceTool(
     val pluginId: String,
     val localId: String,
@@ -298,6 +312,7 @@ data class PluginContent(
     val agents: List<PluginAgent> = emptyList(),
     val languages: List<PluginLanguage> = emptyList(),
     val completions: List<PluginCompletion> = emptyList(),
+    val languageServers: List<PluginLanguageServer> = emptyList(),
     val workspaceTools: List<PluginWorkspaceTool> = emptyList(),
     val uiEntries: List<PluginUiEntry> = emptyList(),
     val runtime: PluginRuntime? = null,
@@ -361,6 +376,19 @@ object PluginContentLoader {
         }
         val completions = manifest.completions.mapNotNull {
             loadCompletion(dir, manifest.id, manifest.version.toString(), it, errors)
+        }
+        val languageServers = manifest.languageServers.map { server ->
+            PluginLanguageServer(
+                pluginId = manifest.id,
+                localId = server.id,
+                name = server.name,
+                languageId = server.languageId,
+                extensions = server.extensions,
+                filenames = server.filenames,
+                command = server.command,
+                initializationOptions = server.initializationOptions,
+                settings = server.settings
+            )
         }
         val workspaceTools = manifest.workspaceTools.map {
             loadWorkspaceTool(dir, manifest.id, manifest.version.toString(), it, errors)
@@ -476,6 +504,7 @@ object PluginContentLoader {
                     agents = agents,
                     languages = languages,
                     completions = completions,
+                    languageServers = languageServers,
                     workspaceTools = workspaceTools,
                     uiEntries = uiEntries,
                     runtime = runtime,

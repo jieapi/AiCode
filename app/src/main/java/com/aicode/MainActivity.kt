@@ -115,6 +115,7 @@ import com.aicode.feature.agreement.presentation.AgreementGate
 import com.aicode.feature.editor.presentation.CodeEditorScreen
 import com.aicode.feature.editor.presentation.EditorEditSessionRegistry
 import com.aicode.feature.editor.presentation.EditorLeaveGuard
+import com.aicode.feature.editor.presentation.EditorNavigationHistory
 import com.aicode.feature.browser.presentation.BrowserScreen
 import com.aicode.feature.git.presentation.GitViewModel
 import com.aicode.feature.credentials.presentation.component.CredentialScreen
@@ -790,6 +791,7 @@ fun AppNavigation(
     var paneKind by rememberSaveable { mutableStateOf(WorkbenchPaneKind.NONE) }
     var paneEditorPath by rememberSaveable { mutableStateOf("") }
     var paneEditorLine by rememberSaveable { mutableIntStateOf(0) }
+    var paneEditorColumn by rememberSaveable { mutableIntStateOf(0) }
     var panePluginKey by rememberSaveable { mutableStateOf("") }
     var panePluginContext by remember { mutableStateOf(PluginEntryContext()) }
     // 右栏插件页只存 key，页面对象从插件快照重新解析；插件更新或卸载后不会继续用旧页面。
@@ -804,6 +806,9 @@ fun AppNavigation(
     var paneSplit by rememberSaveable { mutableFloatStateOf(DEFAULT_PANE_SPLIT) }
     // 右栏编辑器有未保存修改时，换文件前先弹保存提示（窄窗全屏编辑器由返回键拦截，不经过这里）。
     val editorLeaveGuard = remember { EditorLeaveGuard() }
+    // 定义跳转来源栈：只存路径/行列，不保存草稿文本；切工作区、关闭编辑器或手动打开文件时清空。
+    val editorNavigationHistory = remember { EditorNavigationHistory() }
+    LaunchedEffect(currentWorkspace?.ref) { editorNavigationHistory.clear() }
 
     // 左侧工作区/会话跳转统一路由：切区前先闭合右栏编辑器的脏状态，切区后由 ViewModel 选中目标会话。
     var pendingWorkspaceNavigation by remember { mutableStateOf<WorkspaceNavigation?>(null) }
@@ -826,6 +831,7 @@ fun AppNavigation(
             if (stopBeforeSwitch) agentViewModel.stopForWorkspaceSwitchIfNeeded()
             if (switching && paneKind == WorkbenchPaneKind.EDITOR) {
                 paneKind = WorkbenchPaneKind.NONE
+                editorNavigationHistory.clear()
             }
             if (nav.sessionId != null) {
                 agentViewModel.prepareFollowSession(targetRef, nav.path, nav.sessionId, nav.messageId)
@@ -881,6 +887,7 @@ fun AppNavigation(
         enabled = expanded && currentRoute == "chat" &&
             paneKind != WorkbenchPaneKind.NONE && !drawerState.isOpen
     ) {
+        editorNavigationHistory.clear()
         paneKind = WorkbenchPaneKind.NONE
     }
 
@@ -893,8 +900,10 @@ fun AppNavigation(
     val openFile: (String, Int, Boolean) -> Unit = { filePath, line, fromDrawer ->
         if (expanded) {
             val apply = {
+                editorNavigationHistory.clear()
                 paneEditorPath = filePath
                 paneEditorLine = line
+                paneEditorColumn = 0
                 paneKind = WorkbenchPaneKind.EDITOR
             }
             // 重复点同一个文件：内容不换，只是重新走到目标行（交给编辑器的行定位 effect），
@@ -909,10 +918,29 @@ fun AppNavigation(
             if (modalDrawerOpen) scope.launch { drawerState.close() }
         } else {
             scope.launch { drawerState.close() }
+            editorNavigationHistory.clear()
             navController.navigate(
-                "editor?path=${android.net.Uri.encode(filePath)}&line=$line&drawer=$fromDrawer"
+                "editor?path=${android.net.Uri.encode(filePath)}&line=$line&column=0&drawer=$fromDrawer"
             )
         }
+    }
+
+    // LSP 定义跳转专用：来源栈由编辑器在确认保存/放弃后维护，这里不能再按“手动打开”清空。
+    val openDefinitionTarget: (String, Int, Int) -> Unit = { filePath, line, column ->
+        val apply = {
+            paneEditorPath = filePath
+            paneEditorLine = line
+            paneEditorColumn = column
+            paneKind = WorkbenchPaneKind.EDITOR
+        }
+        if (paneKind == WorkbenchPaneKind.EDITOR && paneEditorPath == filePath &&
+            paneEditorLine == line && paneEditorColumn == column
+        ) {
+            apply()
+        } else {
+            editorLeaveGuard.requestLeave(apply)
+        }
+        if (modalDrawerOpen) scope.launch { drawerState.close() }
     }
 
     // 文件树里点文件：图片进内置全屏查看器、APK 走系统安装器，其余仍进编辑器。
@@ -952,8 +980,12 @@ fun AppNavigation(
             val next = if (paneKind == target) WorkbenchPaneKind.NONE else target
             // 从编辑器切走（含再点一次图标收起）同样会丢掉未保存的修改，走同一套确认。
             if (paneKind == WorkbenchPaneKind.EDITOR && next != WorkbenchPaneKind.EDITOR) {
-                editorLeaveGuard.requestLeave { paneKind = next }
+                editorLeaveGuard.requestLeave {
+                    editorNavigationHistory.clear()
+                    paneKind = next
+                }
             } else {
+                if (next != WorkbenchPaneKind.EDITOR) editorNavigationHistory.clear()
                 paneKind = next
             }
         } else {
@@ -1296,6 +1328,7 @@ fun AppNavigation(
                                 kind = paneKind,
                                 editorPath = paneEditorPath,
                                 editorLine = paneEditorLine,
+                                editorColumn = paneEditorColumn,
                                 pluginPage = panePluginPage,
                                 pluginLanguageTag = pluginLanguageTag,
                                 pluginsViewModel = pluginsViewModel,
@@ -1308,11 +1341,14 @@ fun AppNavigation(
                                 },
                                 editorPluginEntries = editorPluginEntries,
                                 editorEditSessions = editorEditSessions,
+                                editorNavigationHistory = editorNavigationHistory,
+                                onEditorOpenLocation = openDefinitionTarget,
                                 onEditorPluginEntry = { entry, entryContext ->
                                     runPluginEntry(entry, entryContext)
                                 },
                                 onClose = {
                                     paneKind = WorkbenchPaneKind.NONE
+                                    editorNavigationHistory.clear()
                                     panePluginContext = PluginEntryContext()
                                 },
                                 onOpenFile = { path -> openFile(path, 0, false) },
@@ -1423,13 +1459,17 @@ fun AppNavigation(
                 )
             }
             composable(
-                route = "editor?path={path}&line={line}&drawer={drawer}",
+                route = "editor?path={path}&line={line}&column={column}&drawer={drawer}",
                 arguments = listOf(
                     navArgument("path") {
                         type = NavType.StringType
                         defaultValue = ""
                     },
                     navArgument("line") {
+                        type = NavType.IntType
+                        defaultValue = 0
+                    },
+                    navArgument("column") {
                         type = NavType.IntType
                         defaultValue = 0
                     },
@@ -1442,16 +1482,29 @@ fun AppNavigation(
                 // 从侧边栏文件页进入时返回要重新弹出抽屉（否则看完一个文件就得重新拉开抽屉进目录）；
                 // 从聊天区链接进入时返回应回到聊天，不弹抽屉。
                 val openDrawerOnBack = entry.arguments?.getBoolean("drawer") ?: false
+                val editorEntry = entry
                 CodeEditorScreen(
                     path = entry.arguments?.getString("path").orEmpty(),
                     initialLine = entry.arguments?.getInt("line") ?: 0,
+                    initialColumn = entry.arguments?.getInt("column") ?: 0,
                     pluginEntries = editorPluginEntries,
                     pluginLanguageTag = pluginLanguageTag,
                     onPluginEntry = { pluginEntry, entryContext ->
                         runPluginEntry(pluginEntry, entryContext)
                     },
                     editSessions = editorEditSessions,
+                    navigationHistory = editorNavigationHistory,
+                    onOpenLocation = { targetPath, line, column ->
+                        // 替换当前编辑器路由而不是叠加：来源位置已由编辑器历史记录，
+                        // 返回来源时再 replace 回去，避免旧路由留着草稿却从磁盘重建。
+                        navController.navigate(
+                            "editor?path=${android.net.Uri.encode(targetPath)}&line=$line&column=$column&drawer=$openDrawerOnBack"
+                        ) {
+                            popUpTo(editorEntry.destination.id) { inclusive = true }
+                        }
+                    },
                     onBack = {
+                        editorNavigationHistory.clear()
                         navController.popBackStack()
                         if (openDrawerOnBack && !expanded) scope.launch { drawerState.open() }
                     }

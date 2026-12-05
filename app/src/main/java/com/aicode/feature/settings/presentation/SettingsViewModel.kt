@@ -116,6 +116,7 @@ import com.aicode.feature.settings.domain.model.ProviderType
 import com.aicode.feature.settings.domain.model.ProxyType
 import com.aicode.R
 import com.aicode.core.theme.ThemePackSlot
+import com.aicode.feature.editor.data.lsp.LspLocalRuntime
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginTheme
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
@@ -133,6 +134,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -425,7 +427,8 @@ class SettingsViewModel @Inject constructor(
     private val apkVerifier: ApkVerifier,
     private val providerDashboardRunner: ProviderDashboardRunner,
     private val terminalSettingsRepository: TerminalSettingsRepository,
-    private val proxySettingsRepository: ProxySettingsRepository
+    private val proxySettingsRepository: ProxySettingsRepository,
+    private val lspLocalRuntime: LspLocalRuntime
 ) : ViewModel() {
     private companion object {
         /** 正式包的 applicationId：只有它能应用内覆盖安装 GitHub Releases 里的包。 */
@@ -2850,11 +2853,14 @@ class SettingsViewModel @Inject constructor(
     fun resetContainer(profile: ContainerProfile) {
         if (_containerReset.value != null) return
         viewModelScope.launch {
-            if (profile.isBuiltin) {
-                containerSettingsRepository.upsertCustomProfile(ContainerProfile.BUILTIN_ALPINE)
-            }
-            withResetProgress(profile) { onProgress ->
-                containerInstaller.resetRootfs(profile, onProgress)
+            // 与 LSP 启动共享维护门控：先终止旧进程并拒绝新进程，再删除 rootfs。
+            withLspMaintenance {
+                if (profile.isBuiltin) {
+                    containerSettingsRepository.upsertCustomProfile(ContainerProfile.BUILTIN_ALPINE)
+                }
+                withResetProgress(profile) { onProgress ->
+                    containerInstaller.resetRootfs(profile, onProgress)
+                }
             }
         }
     }
@@ -2867,6 +2873,17 @@ class SettingsViewModel @Inject constructor(
         }
         withResetProgress(profile) { onProgress ->
             containerInstaller.deleteCustomRootfs(profile, onProgress)
+        }
+    }
+
+    /** LSP 维护门控失败时中止容器操作（fail closed），不把异常抛到 viewModelScope 造成崩溃。 */
+    private suspend fun withLspMaintenance(block: suspend () -> Unit) {
+        try {
+            lspLocalRuntime.withMaintenance(block)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FileLogger.w("SettingsViewModel", "LSP 维护门控失败，已中止容器操作: ${e.javaClass.simpleName}")
         }
     }
 
@@ -2920,36 +2937,42 @@ class SettingsViewModel @Inject constructor(
     /** 编辑自定义 profile：覆盖配置；若镜像来源变了则删旧 rootfs 触发重新解压。 */
     fun editCustomContainerProfile(profile: ContainerProfile) {
         viewModelScope.launch {
-            val old = _customProfiles.value.firstOrNull { it.id == profile.id }
-            if (_activeProfileId.value == profile.id && old != profile) {
-                executionBackendSwitchCoordinator.cleanup(executionBackendRegistry.currentBackend())
+            // 镜像来源变化 = reimport：整个清理+保存过程都挡住 LSP 新进程，避免旧 ty 进程钉在旧 rootfs。
+            withLspMaintenance {
+                val old = _customProfiles.value.firstOrNull { it.id == profile.id }
+                if (_activeProfileId.value == profile.id && old != profile) {
+                    executionBackendSwitchCoordinator.cleanup(executionBackendRegistry.currentBackend())
+                }
+                val oldUri = (old?.rootfsSource as? RootfsSource.LocalFile)?.uri
+                val newUri = (profile.rootfsSource as? RootfsSource.LocalFile)?.uri
+                if (old != null && oldUri != newUri) {
+                    cleanRootfsWithProgress(profile)
+                }
+                containerSettingsRepository.upsertCustomProfile(profile)
             }
-            val oldUri = (old?.rootfsSource as? RootfsSource.LocalFile)?.uri
-            val newUri = (profile.rootfsSource as? RootfsSource.LocalFile)?.uri
-            if (old != null && oldUri != newUri) {
-                cleanRootfsWithProgress(profile)
-            }
-            containerSettingsRepository.upsertCustomProfile(profile)
         }
     }
 
     /** 删除容器 profile（内置 Alpine 也可删，删光后由空态恢复），连带清理本地 rootfs。 */
     fun deleteContainerProfile(profile: ContainerProfile) {
         viewModelScope.launch {
-            if (_activeProfileId.value == profile.id) {
-                executionBackendSwitchCoordinator.cleanup(executionBackendRegistry.currentBackend())
-            }
-            containerSettingsRepository.deleteCustomProfile(profile.id)
-            if (_defaultContainerId.value == profile.id) {
-                val next = _customProfiles.value
-                    .firstOrNull { it.id != profile.id && it.mode == ExecutionMode.LOCAL_PROOT }
-                containerSettingsRepository.setDefaultContainerId(next?.id ?: ContainerProfile.BUILTIN_ID)
-            }
-            cleanRootfsWithProgress(profile)
-            if (_activeProfileId.value == profile.id) {
-                // 删除的是当前激活项：切到剩余第一个；列表空则回退内置 id（引擎 Alpine 兜底）
-                val remaining = _customProfiles.value.filterNot { it.id == profile.id }
-                applyProfile(remaining.firstOrNull()?.id ?: ContainerProfile.BUILTIN_ID)
+            // 删除 profile/rootfs 期间终止并挡住 LSP，防止旧进程在目录删除后继续持有 fd。
+            withLspMaintenance {
+                if (_activeProfileId.value == profile.id) {
+                    executionBackendSwitchCoordinator.cleanup(executionBackendRegistry.currentBackend())
+                }
+                containerSettingsRepository.deleteCustomProfile(profile.id)
+                if (_defaultContainerId.value == profile.id) {
+                    val next = _customProfiles.value
+                        .firstOrNull { it.id != profile.id && it.mode == ExecutionMode.LOCAL_PROOT }
+                    containerSettingsRepository.setDefaultContainerId(next?.id ?: ContainerProfile.BUILTIN_ID)
+                }
+                cleanRootfsWithProgress(profile)
+                if (_activeProfileId.value == profile.id) {
+                    // 删除的是当前激活项：切到剩余第一个；列表空则回退内置 id（引擎 Alpine 兜底）
+                    val remaining = _customProfiles.value.filterNot { it.id == profile.id }
+                    applyProfile(remaining.firstOrNull()?.id ?: ContainerProfile.BUILTIN_ID)
+                }
             }
         }
     }

@@ -34,10 +34,14 @@ data class EditorSettings(
     val showWrapArrow: Boolean = false,
     val showWhitespace: Boolean = false,
     val completionEnabled: Boolean = true,
+    /** 是否为支持的语言启动本地 LSP；首次读取 DataStore 前 [loaded] 为 false。 */
+    val lspEnabled: Boolean = true,
     val themeId: String = EditorThemePreset.FOLLOW_APP.id,
     /** 当前主题包对编辑器配色的覆盖；选择内置预设后清空。 */
     val packThemeName: String? = null,
-    val packEditorTheme: ThemePackEditor? = null
+    val packEditorTheme: ThemePackEditor? = null,
+    /** 已读到真实持久化值；false 表示仍是内存默认值，UI 不应据此启动 LSP。 */
+    val loaded: Boolean = false
 ) {
     val theme: EditorThemePreset
         get() = EditorThemePreset.findById(themeId)
@@ -56,6 +60,7 @@ class EditorSettingsRepository @Inject constructor(
         val SHOW_WRAP_ARROW_KEY = booleanPreferencesKey("show_wrap_arrow")
         val SHOW_WHITESPACE_KEY = booleanPreferencesKey("show_whitespace")
         val COMPLETION_ENABLED_KEY = booleanPreferencesKey("completion_enabled")
+        val LSP_ENABLED_KEY = booleanPreferencesKey("lsp_enabled")
         val THEME_ID_KEY = stringPreferencesKey("theme_id")
     }
 
@@ -69,9 +74,11 @@ class EditorSettingsRepository @Inject constructor(
                 showWrapArrow = prefs[SHOW_WRAP_ARROW_KEY] ?: false,
                 showWhitespace = prefs[SHOW_WHITESPACE_KEY] ?: false,
                 completionEnabled = prefs[COMPLETION_ENABLED_KEY] ?: true,
+                lspEnabled = prefs[LSP_ENABLED_KEY] ?: true,
                 themeId = prefs[THEME_ID_KEY] ?: EditorThemePreset.FOLLOW_APP.id,
                 packThemeName = pack?.spec?.name,
-                packEditorTheme = pack?.spec?.editor
+                packEditorTheme = pack?.spec?.editor,
+                loaded = true
             )
         }
 
@@ -98,6 +105,10 @@ class EditorSettingsRepository @Inject constructor(
 
     suspend fun setCompletionEnabled(enabled: Boolean) {
         context.editorSettingsDataStore.edit { it[COMPLETION_ENABLED_KEY] = enabled }
+    }
+
+    suspend fun setLspEnabled(enabled: Boolean) {
+        context.editorSettingsDataStore.edit { it[LSP_ENABLED_KEY] = enabled }
     }
 
     suspend fun setThemeId(themeId: String) {

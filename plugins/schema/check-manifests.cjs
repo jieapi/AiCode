@@ -29,6 +29,21 @@ function validateManifest(manifest) {
       ids.add(theme.id);
     }
   }
+  if (Array.isArray(contributes.languageServers)) {
+    const ids = new Set();
+    for (const server of contributes.languageServers) {
+      if (typeof server?.id !== 'string') continue;
+      if (ids.has(server.id)) errors.push(`contributes.languageServers: duplicate id ${server.id}`);
+      ids.add(server.id);
+      for (const key of ['initializationOptions', 'settings']) {
+        const value = server?.[key];
+        if (value && typeof value === 'object' && !Array.isArray(value) &&
+            Buffer.byteLength(JSON.stringify(value), 'utf8') > 32 * 1024) {
+          errors.push(`contributes.languageServers ${server.id}: ${key} exceeds 32 KiB`);
+        }
+      }
+    }
+  }
   return errors;
 }
 

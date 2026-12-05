@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -75,6 +78,10 @@ import com.aicode.core.util.LineDiff
 import com.aicode.feature.editor.data.EditorSettings
 import com.aicode.feature.editor.domain.ResolvedEditorTheme
 import com.aicode.feature.editor.domain.TextMateSetup
+import com.aicode.feature.editor.domain.lsp.LspDiagnostic
+import com.aicode.feature.editor.domain.lsp.LspNavigationTarget
+import com.aicode.feature.editor.domain.lsp.LspPosition
+import com.aicode.feature.editor.domain.lsp.LspStatus
 import com.aicode.feature.editor.presentation.component.MarkdownPreviewWebView
 import com.aicode.feature.plugin.domain.PluginUiEntry
 import com.aicode.feature.plugin.presentation.PluginEntryContext
@@ -85,12 +92,16 @@ import compose.icons.feathericons.ChevronLeft
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Code
 import compose.icons.feathericons.Eye
+import compose.icons.feathericons.MoreVertical
 import compose.icons.feathericons.Save
 import compose.icons.feathericons.Settings
 import compose.icons.feathericons.X
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.event.ScrollEvent
 import io.github.rosemoe.sora.event.SelectionChangeEvent
+import io.github.rosemoe.sora.lang.diagnostic.DiagnosticDetail
+import io.github.rosemoe.sora.lang.diagnostic.DiagnosticRegion
+import io.github.rosemoe.sora.lang.diagnostic.DiagnosticsContainer
 import io.github.rosemoe.sora.langs.textmate.TextMateColorScheme
 import io.github.rosemoe.sora.langs.textmate.TextMateLanguage
 import io.github.rosemoe.sora.langs.textmate.registry.ThemeRegistry
@@ -99,6 +110,7 @@ import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.component.EditorAutoCompletion
 import io.github.rosemoe.sora.widget.component.EditorTextActionWindow
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
@@ -108,6 +120,13 @@ import kotlin.math.abs
  * 大屏右栏换个文件接着看是「保存并切换」。
  */
 private data class PendingLeave(val confirmLabelRes: Int, val action: () -> Unit)
+
+/** 一次跨文件 LSP 跳转：记录来源或消费来源历史，只在保存成功/明确放弃后才执行。 */
+private data class EditorNavigationIntent(
+    val target: EditorLocation,
+    val recordSource: EditorLocation? = null,
+    val returnSource: Boolean = false
+)
 
 /**
  * 独立全屏代码编辑页。支持语法高亮、撤销/重做、底部符号快捷栏与保存。
@@ -119,22 +138,26 @@ fun CodeEditorScreen(
     path: String,
     onBack: () -> Unit,
     initialLine: Int = 0,
+    initialColumn: Int = 0,
     embedded: Boolean = false,
     leaveGuard: EditorLeaveGuard? = null,
     pluginEntries: List<PluginUiEntry> = emptyList(),
     pluginLanguageTag: String = "zh-CN",
     onPluginEntry: (PluginUiEntry, PluginEntryContext) -> Unit = { _, _ -> },
     editSessions: EditorEditSessionRegistry,
+    navigationHistory: EditorNavigationHistory? = null,
+    onOpenLocation: ((path: String, line: Int, column: Int) -> Unit)? = null,
     viewModel: CodeEditorViewModel = hiltViewModel()
 ) {
     LaunchedEffect(path) { viewModel.load(path) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lspState by viewModel.lspState.collectAsStateWithLifecycle()
+    val document = state as? EditorUiState.Success
 
     val editorRef = remember { mutableStateOf<CodeEditor?>(null) }
     // 插件动作可能异步返回（如模型改写），用会话 ID 找到发起动作的编辑器，
     // 再用文档版本拒绝“动作期间用户已经改过”的过期写入。
-    val editSessionId = remember(path) { UUID.randomUUID().toString() }
-    val documentVersionState = remember(path) { mutableStateOf(0L) }
+    val editSessionId = remember(path, document?.identity?.id) { UUID.randomUUID().toString() }
     var canUndo by remember { mutableStateOf(false) }
     var canRedo by remember { mutableStateOf(false) }
     // 脏标记的 State 单独留一份引用：注册给宿主的回调要读「调用时」的值，不能捕获布尔快照。
@@ -143,10 +166,19 @@ fun CodeEditorScreen(
     // 已保存（或刚加载）的内容。脏标记按与它的差异判定，撤销回原样时才能自行复位。
     val baselineText = remember { mutableStateOf("") }
     var pendingSaveText by remember { mutableStateOf("") }
+    var pendingSaveRevision by remember { mutableStateOf(0L) }
     // 待确认的离开动作（关页面 / 大屏右栏换文件），保存成功后执行。
     var pendingLeave by remember { mutableStateOf<PendingLeave?>(null) }
+    var pendingNavigation by remember { mutableStateOf<EditorNavigationIntent?>(null) }
     var showUnsavedDialog by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showLspMenu by remember { mutableStateOf(false) }
+    var showProblems by remember { mutableStateOf(false) }
+    var showServerChooser by remember { mutableStateOf(false) }
+    var hoverText by remember { mutableStateOf<String?>(null) }
+    var definitionTargets by remember { mutableStateOf<List<LspNavigationTarget>>(emptyList()) }
+    var showDefinitionChooser by remember { mutableStateOf(false) }
+    var lspBusy by remember { mutableStateOf(false) }
     var previewMode by remember { mutableStateOf(false) }
     var cursorLine by remember { mutableStateOf(1) }
     var cursorColumn by remember { mutableStateOf(1) }
@@ -156,6 +188,36 @@ fun CodeEditorScreen(
     var editorBackground by remember { mutableStateOf<Color?>(null) }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val saving by viewModel.saving.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    val completionBridge = remember(document?.identity?.id, viewModel) {
+        document?.identity?.id?.let { documentId ->
+            LspCompletionBridge(
+                documentId = documentId,
+                completionEnabled = settings.completionEnabled,
+                stateProvider = { viewModel.lspState.value },
+                revisionProvider = { viewModel.currentRevision() },
+                completionProvider = { text, revision, position, trigger ->
+                    viewModel.completeLspBlocking(documentId, text, revision, position, trigger)
+                }
+            )
+        }
+    }
+    LaunchedEffect(completionBridge, settings.completionEnabled) {
+        completionBridge?.completionEnabled = settings.completionEnabled
+    }
+
+    // LSP 只有在真实设置读到、编辑器真正进入组合后才启动；宽屏右栏换走时 onDispose 会关闭。
+    DisposableEffect(document?.identity?.id, settings.loaded, settings.lspEnabled) {
+        val documentId = document?.identity?.id
+        if (documentId != null && settings.loaded && settings.lspEnabled) {
+            viewModel.beginLsp(documentId) { editorRef.value?.text?.toString() }
+        }
+        onDispose {
+            if (documentId != null) viewModel.endLsp(documentId)
+        }
+    }
 
     // 插件槽位上下文：文件路径 + 当前选区；没有选中文本时不传 selection。
     val buildPluginContext: () -> PluginEntryContext = {
@@ -190,7 +252,7 @@ fun CodeEditorScreen(
             lineStart = selectionStart?.line?.plus(1),
             lineEnd = selectionEnd?.line?.plus(1),
             editorSessionId = editSessionId,
-            documentVersion = documentVersionState.value,
+            documentVersion = viewModel.currentRevision(),
             startColumn = selectionStart?.column?.plus(1),
             endColumn = selectionEnd?.column?.plus(1),
             selectionTruncated = selectionTruncated,
@@ -226,37 +288,210 @@ fun CodeEditorScreen(
         )
     }
 
-    // 切换文件时重置编辑态，避免旧文件的撤销/脏标记残留到新文件。
-    LaunchedEffect(path) {
-        documentVersionState.value = 0L
+    // 切换文件/重新加载时重置编辑态，避免旧文件的撤销/脏标记残留到新文件。
+    LaunchedEffect(path, document?.identity?.id) {
         canUndo = false
         canRedo = false
         dirty = false
         pendingLeave = null
+        pendingNavigation = null
+        pendingSaveRevision = 0L
         cursorLine = 1
         cursorColumn = 1
         previewMode = false
+        showLspMenu = false
+        showProblems = false
+        showServerChooser = false
+        hoverText = null
+        definitionTargets = emptyList()
+        showDefinitionChooser = false
+        lspBusy = false
     }
 
     DisposableEffect(editSessionId, editSessions) {
         editSessions.register(
             editSessionId,
             EditorEditSessionRegistry.Session(
-                currentVersion = { documentVersionState.value },
+                currentVersion = { viewModel.currentRevision() },
                 apply = { edits -> applyPluginEdits(editorRef.value, edits) }
             )
         )
         onDispose { editSessions.unregister(editSessionId) }
     }
 
-    // 大屏右栏宿主（点文件树 / 点聊天里的路径链接）要换文件时，先过这里：无脏数据直接放行，
+    // 导航/LSP 动作的公共实现。必须在 leaveGuard 注册与保存事件之前定义，供回调读取最新状态。
+    fun jumpToPosition(line0: Int, column0: Int) {
+        val editor = editorRef.value ?: return
+        val line = line0.coerceIn(0, (editor.lineCount - 1).coerceAtLeast(0))
+        val column = column0.coerceIn(0, editor.text.getColumnCount(line))
+        editor.setSelection(line, column)
+        val desired = centerScrollOffset(editor, line)
+        if (desired != null) scrollVerticallyTo(editor, desired) else editor.ensurePositionVisible(line, column, true)
+        editor.requestFocus()
+    }
+
+    fun consumeNavigation(intent: EditorNavigationIntent) {
+        if (intent.returnSource) {
+            navigationHistory?.popSource(path)
+        } else {
+            intent.recordSource?.let { navigationHistory?.record(it, intent.target.path) }
+        }
+    }
+
+    fun performNavigation(intent: EditorNavigationIntent) {
+        onOpenLocation?.invoke(intent.target.path, intent.target.line, intent.target.column)
+    }
+
+    fun finishNavigation(intent: EditorNavigationIntent) {
+        consumeNavigation(intent)
+        performNavigation(intent)
+    }
+
+    fun startNavigation(intent: EditorNavigationIntent) {
+        if (onOpenLocation == null) {
+            Toast.makeText(context, R.string.editor_lsp_definition_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!embedded) {
+            if (dirty) {
+                pendingNavigation = intent
+                pendingLeave = PendingLeave(R.string.editor_save_and_switch) {
+                    pendingNavigation = null
+                    finishNavigation(intent)
+                }
+                showUnsavedDialog = true
+            } else {
+                finishNavigation(intent)
+            }
+            return
+        }
+        // 右栏换文件统一走宿主 EditorLeaveGuard；先把脏状态同步成当前值，避免宿主读到滞后状态。
+        leaveGuard?.isDirty = dirtyState.value
+        if (!dirty) {
+            pendingNavigation = null
+            finishNavigation(intent)
+            return
+        }
+        pendingNavigation = intent
+        if (leaveGuard != null) {
+            // 触发宿主 openFile -> EditorLeaveGuard -> 本编辑器注册的离开处理弹保存确认。
+            performNavigation(intent)
+        } else {
+            pendingLeave = PendingLeave(R.string.editor_save_and_switch) {
+                pendingNavigation = null
+                finishNavigation(intent)
+            }
+            showUnsavedDialog = true
+        }
+    }
+
+    fun requestReturnToSource() {
+        val source = navigationHistory?.peekSource(path) ?: return
+        startNavigation(
+            EditorNavigationIntent(target = source, returnSource = true)
+        )
+    }
+
+    fun navigateToDefinition(target: LspNavigationTarget) {
+        val current = document ?: return
+        if (viewModel.isSamePathAsCurrent(current.identity.id, target.path)) {
+            jumpToPosition(target.position.line, target.position.character)
+            return
+        }
+        val editor = editorRef.value ?: return
+        if (onOpenLocation == null) return
+        startNavigation(
+            EditorNavigationIntent(
+                target = EditorLocation(
+                    path = target.path,
+                    line = target.position.line + 1,
+                    column = target.position.character + 1
+                ),
+                recordSource = EditorLocation(
+                    path = current.identity.path,
+                    line = editor.cursor.leftLine + 1,
+                    column = editor.cursor.leftColumn + 1
+                )
+            )
+        )
+    }
+
+    fun triggerManualCompletion() {
+        val editor = editorRef.value ?: return
+        if (!settings.completionEnabled) return
+        completionBridge?.requestManualCompletion()
+        editor.requestFocus()
+        editor.getComponent(EditorAutoCompletion::class.java).requireCompletion()
+    }
+
+    fun requestHover() {
+        if (lspBusy) return
+        val editor = editorRef.value ?: return
+        val current = document ?: return
+        val text = editor.text.toString()
+        val revision = viewModel.currentRevision()
+        val position = LspPosition(editor.cursor.leftLine, editor.cursor.leftColumn)
+        lspBusy = true
+        scope.launch {
+            try {
+                val result = viewModel.hoverLsp(current.identity.id, text, revision, position)
+                val safe = result?.let { sanitizeLspText(it, MAX_HOVER_CHARS) }
+                if (safe.isNullOrBlank()) {
+                    Toast.makeText(context, R.string.editor_lsp_hover_empty, Toast.LENGTH_SHORT).show()
+                } else {
+                    hoverText = safe
+                }
+            } finally {
+                lspBusy = false
+            }
+        }
+    }
+
+    fun requestDefinition() {
+        if (lspBusy) return
+        val editor = editorRef.value ?: return
+        val current = document ?: return
+        val text = editor.text.toString()
+        val revision = viewModel.currentRevision()
+        val position = LspPosition(editor.cursor.leftLine, editor.cursor.leftColumn)
+        lspBusy = true
+        scope.launch {
+            try {
+                val targets = viewModel.definitionLsp(current.identity.id, text, revision, position)
+                    .filter { it.path.isNotBlank() }
+                    .distinctBy { it.path to it.position }
+                    .take(MAX_DEFINITION_TARGETS)
+                when {
+                    targets.isEmpty() -> Toast.makeText(
+                        context,
+                        R.string.editor_lsp_definition_empty,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    targets.size == 1 -> navigateToDefinition(targets.first())
+                    else -> {
+                        definitionTargets = targets
+                        showDefinitionChooser = true
+                    }
+                }
+            } finally {
+                lspBusy = false
+            }
+        }
+    }
+
     // 有脏数据复用同一套保存提示，确认后再换，避免静默丢弃未保存的修改。
     LaunchedEffect(leaveGuard) {
         leaveGuard?.register { onLeave ->
             if (!dirtyState.value) {
+                pendingNavigation?.let { consumeNavigation(it) }
+                pendingNavigation = null
                 onLeave()
             } else {
-                pendingLeave = PendingLeave(R.string.editor_save_and_switch, onLeave)
+                pendingLeave = PendingLeave(R.string.editor_save_and_switch) {
+                    pendingNavigation?.let { consumeNavigation(it) }
+                    pendingNavigation = null
+                    onLeave()
+                }
                 showUnsavedDialog = true
             }
         }
@@ -271,7 +506,6 @@ fun CodeEditorScreen(
         }
     }
 
-    val context = LocalContext.current
     val savedText = stringResource(R.string.editor_save_success)
     val saveFailedText = stringResource(R.string.editor_save_failed)
     val conflictDiscardedText = stringResource(R.string.editor_save_conflict_discarded)
@@ -281,22 +515,33 @@ fun CodeEditorScreen(
         viewModel.saveEvents.collect { result ->
             when (result) {
                 is SaveResult.Success -> {
-                    baselineText.value = pendingSaveText
-                    dirty = false
+                    // 只按实际落盘的快照更新基线；保存期间继续输入时保持脏标记，不能误清。
+                    baselineText.value = result.savedText
+                    val current = editorRef.value?.text?.toString()
+                    val savedExactly = current != null && current == result.savedText
+                    dirty = isDirtyAfterSave(current, result.savedText)
                     Toast.makeText(context, savedText, Toast.LENGTH_SHORT).show()
-                    pendingLeave?.let { leave ->
+                    if (savedExactly) {
+                        // action 自己负责消费/清理 pendingNavigation（记录来源或返回来源）。
+                        pendingLeave?.let { leave ->
+                            pendingLeave = null
+                            leave.action()
+                        }
+                    } else {
+                        // 写盘期间用户又改了内容：这次保存只覆盖旧快照，不能按旧意图离开。
                         pendingLeave = null
-                        leave.action()
+                        pendingNavigation = null
                     }
                 }
                 is SaveResult.Conflict -> {
                     // 冲突时放弃"保存并退出"的意图：先让用户决定怎么处理这次冲突。
-                    // rc5 起 pendingExit 已被 pendingLeave（+ EditorLeaveGuard）取代，这里跟着换成它。
                     pendingLeave = null
+                    pendingNavigation = null
                     saveConflictDiskContent = result.diskContent
                 }
                 is SaveResult.Error -> {
                     pendingLeave = null
+                    pendingNavigation = null
                     Toast.makeText(
                         context,
                         result.detail ?: saveFailedText,
@@ -309,12 +554,22 @@ fun CodeEditorScreen(
 
     fun requestSave() {
         val editor = editorRef.value ?: return
-        pendingSaveText = editor.text.toString()
-        viewModel.save(pendingSaveText)
+        if (saving) return
+        val snapshot = editor.text.toString()
+        val revision = viewModel.currentRevision()
+        if (viewModel.save(snapshot, revision)) {
+            pendingSaveText = snapshot
+            pendingSaveRevision = revision
+        }
     }
 
     fun handleBack() {
+        if (navigationHistory?.canReturnFrom(path) == true) {
+            requestReturnToSource()
+            return
+        }
         if (dirty) {
+            pendingNavigation = null
             pendingLeave = PendingLeave(R.string.editor_save_and_exit) { onBack() }
             showUnsavedDialog = true
         } else {
@@ -399,6 +654,64 @@ fun CodeEditorScreen(
                                 contentDescription = stringResource(R.string.editor_settings)
                             )
                         }
+                        if (editable) {
+                            val capabilities = lspState?.capabilities
+                            val lspReady = lspState?.status == LspStatus.READY
+                            val canReturnSource = navigationHistory?.canReturnFrom(path) == true
+                            Box {
+                                IconButton(onClick = { showLspMenu = true }) {
+                                    Icon(
+                                        FeatherIcons.MoreVertical,
+                                        contentDescription = stringResource(R.string.editor_lsp_more)
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showLspMenu,
+                                    onDismissRequest = { showLspMenu = false }
+                                ) {
+                                    if (settings.completionEnabled) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.editor_lsp_trigger_completion)) },
+                                            onClick = {
+                                                showLspMenu = false
+                                                triggerManualCompletion()
+                                            },
+                                            enabled = !lspBusy
+                                        )
+                                    }
+                                    if (lspReady && capabilities?.hover == true) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.editor_lsp_symbol_info)) },
+                                            onClick = {
+                                                showLspMenu = false
+                                                requestHover()
+                                            },
+                                            enabled = !lspBusy
+                                        )
+                                    }
+                                    if (lspReady && capabilities?.definition == true) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.editor_lsp_go_definition)) },
+                                            onClick = {
+                                                showLspMenu = false
+                                                requestDefinition()
+                                            },
+                                            enabled = !lspBusy
+                                        )
+                                    }
+                                    if (canReturnSource) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.editor_lsp_return_source)) },
+                                            onClick = {
+                                                showLspMenu = false
+                                                requestReturnToSource()
+                                            },
+                                            enabled = !lspBusy
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 )
                 HorizontalDivider(thickness = 0.5.dp)
@@ -407,6 +720,15 @@ fun CodeEditorScreen(
                     dirty = dirty,
                     line = cursorLine,
                     column = cursorColumn
+                )
+                LspStatusBar(
+                    state = lspState.takeIf { document != null },
+                    diagnosticsCount = lspState?.diagnostics?.size
+                        ?.coerceAtMost(MAX_LSP_DIAGNOSTICS) ?: 0,
+                    onChooseServer = { showServerChooser = true },
+                    onRetry = { viewModel.retryLsp() },
+                    onPrepareContainer = { viewModel.prepareLspContainer() },
+                    onProblemsClick = { showProblems = true }
                 )
                 HorizontalDivider()
             }
@@ -429,25 +751,25 @@ fun CodeEditorScreen(
         when (val s = state) {
             is EditorUiState.Loading -> CenterBox(content) { CircularProgressIndicator() }
             is EditorUiState.Success -> Box(modifier = content) {
-                // 文档身份作 key：窄窗全屏路由每次导航都是新组合，编辑器自然重建；
-                // 但大屏右栏常驻在聊天页里，切换文件时这个组合位置不变，AndroidView 的 factory
-                // 不会重跑，会一直显示上一个文件的内容、沿用上一个文件的语法语言。
-                // 这里按加载出的文档（内容 + 语法）重建编辑器，与窄窗行为对齐。
-                // 只按内容/语法而非路径作 key：路径先变、内容后到，按路径会先用旧内容白建一次。
-                key(s.content, s.scopeName) {
+                // 文档身份作 key：后端 + 工作区 + 路径 + 本次 load token，不只是内容/语法。
+                // 大屏右栏切换文件或重载同一路径时 AndroidView 必须重建，避免旧内容/旧语言残留。
+                key(s.identity) {
                     EditorSurface(
                         state = s,
                         modifier = Modifier.fillMaxSize(),
                         editorRef = editorRef,
                         settings = settings,
+                        completionBridge = completionBridge,
+                        lspDiagnostics = lspState?.diagnostics.orEmpty(),
                         baselineText = baselineText,
                         initialLine = initialLine,
+                        initialColumn = initialColumn,
                         onBackgroundResolved = { editorBackground = it },
                         onCursorChanged = { l, c ->
                             cursorLine = l
                             cursorColumn = c
                         },
-                        onDocumentChanged = { documentVersionState.value += 1 },
+                        onDocumentChanged = { viewModel.markEdited(s.identity.id) },
                         onContentChanged = { undo, redo, changed ->
                             canUndo = undo
                             canRedo = redo
@@ -495,6 +817,7 @@ fun CodeEditorScreen(
                 // 取消：丢掉待执行的离开动作，留在当前文件。
                 showUnsavedDialog = false
                 pendingLeave = null
+                pendingNavigation = null
             },
             title = { Text(stringResource(R.string.editor_unsaved_title)) },
             text = { Text(stringResource(R.string.editor_unsaved_message)) },
@@ -511,6 +834,7 @@ fun CodeEditorScreen(
                         pendingLeave = null
                         leave.action()
                     }
+                    pendingNavigation = null
                 }) { Text(stringResource(R.string.editor_dont_save)) }
             }
         )
@@ -542,7 +866,7 @@ fun CodeEditorScreen(
             confirmButton = {
                 TextButton(onClick = {
                     saveConflictDiskContent = null
-                    viewModel.saveForce(pendingSaveText)
+                    viewModel.saveForce(pendingSaveText, pendingSaveRevision)
                 }) { Text(stringResource(R.string.editor_save_conflict_overwrite)) }
             },
             dismissButton = {
@@ -556,6 +880,41 @@ fun CodeEditorScreen(
                         Toast.makeText(context, conflictDiscardedText, Toast.LENGTH_SHORT).show()
                     }) { Text(stringResource(R.string.editor_save_conflict_discard)) }
                 }
+            }
+        )
+    }
+
+    if (showProblems) {
+        LspProblemsDialog(
+            diagnostics = lspState?.diagnostics.orEmpty(),
+            editorText = editorRef.value?.text?.toString() ?: document?.content.orEmpty(),
+            onDismiss = { showProblems = false },
+            onNavigate = { line, column -> jumpToPosition(line, column) }
+        )
+    }
+
+    hoverText?.let { text ->
+        LspHoverDialog(text = text, onDismiss = { hoverText = null })
+    }
+
+    if (showDefinitionChooser) {
+        LspDefinitionDialog(
+            targets = definitionTargets,
+            onDismiss = { showDefinitionChooser = false },
+            onSelect = { target ->
+                showDefinitionChooser = false
+                navigateToDefinition(target)
+            }
+        )
+    }
+
+    if (showServerChooser) {
+        LspServerChooserDialog(
+            candidates = lspState?.candidates.orEmpty(),
+            onDismiss = { showServerChooser = false },
+            onChoose = { server ->
+                showServerChooser = false
+                viewModel.chooseLspServer(server)
             }
         )
     }
@@ -615,8 +974,11 @@ private fun EditorSurface(
     modifier: Modifier,
     editorRef: MutableState<CodeEditor?>,
     settings: EditorSettings,
+    completionBridge: LspCompletionBridge?,
+    lspDiagnostics: List<LspDiagnostic>,
     baselineText: MutableState<String>,
     initialLine: Int = 0,
+    initialColumn: Int = 0,
     onBackgroundResolved: (Color) -> Unit,
     onCursorChanged: (line: Int, column: Int) -> Unit,
     onDocumentChanged: () -> Unit,
@@ -627,8 +989,8 @@ private fun EditorSurface(
     val themeSurface = MaterialTheme.colorScheme.surface
     // sora 的语法分析在后台线程跑，首帧必然还没上色。用一次渐显护住这段窗口，
     // 把「先纯文本后突然上色」的跳变变成内容渐现。
-    var revealed by remember(state.content) { mutableStateOf(false) }
-    LaunchedEffect(state.content) { revealed = true }
+    var revealed by remember(state.identity.id) { mutableStateOf(false) }
+    LaunchedEffect(state.identity.id) { revealed = true }
     val contentAlpha by animateFloatAsState(
         targetValue = if (revealed) 1f else 0f,
         animationSpec = tween(durationMillis = HIGHLIGHT_REVEAL_MS),
@@ -670,11 +1032,15 @@ private fun EditorSurface(
                 applyThemedBackground(this, themeSurface, resolvedTheme.tint)
                 applyLineNumberBackground(this, resolvedTheme.isDark)
                 state.scopeName?.let { scope ->
-                    setEditorLanguage(
-                        TextMateLanguage.create(scope, true).apply {
-                            setCompleterKeywords(state.completionWords.toTypedArray())
-                        }
-                    )
+                    TextMateLanguage.create(scope, true).apply {
+                        setCompleterKeywords(state.completionWords.toTypedArray())
+                    }
+                }?.let { base ->
+                    val language = completionBridge?.let { LspCompletionLanguage(base, it) } ?: base
+                    setEditorLanguage(language)
+                } ?: run {
+                    // 无 grammer 的插件语言也保留纯文本，但把 LSP 补全接入同一个 Sora 弹窗。
+                    completionBridge?.let { setEditorLanguage(LspCompletionLanguage(null, it)) }
                 }
                 getComponent(EditorAutoCompletion::class.java).isEnabled = settings.completionEnabled
                 // 先 setText 再订阅：初始设置不计入脏标记，只有用户后续编辑才触发。
@@ -685,17 +1051,21 @@ private fun EditorSurface(
                     // UndoManager 先改文本、后移动栈指针，事件回调里同帧读 canUndo/canRedo 拿到的
                     // 是移动前的旧值（撤销后重做键不亮、撤销到底后撤销键仍亮），延后一帧才准。
                     editorView.post {
-                        val baseline = baselineText.value
-                        val text = editorView.text
-                        onContentChanged(
-                            editorView.canUndo(),
-                            editorView.canRedo(),
-                            text.length != baseline.length || text.toString() != baseline
-                        )
+                        if (editorRef.value === editorView) {
+                            val baseline = baselineText.value
+                            val text = editorView.text
+                            onContentChanged(
+                                editorView.canUndo(),
+                                editorView.canRedo(),
+                                text.length != baseline.length || text.toString() != baseline
+                            )
+                        }
                     }
                 }
                 subscribeAlways(SelectionChangeEvent::class.java) {
-                    onCursorChanged(cursor.leftLine + 1, cursor.leftColumn + 1)
+                    if (editorRef.value === editorView) {
+                        onCursorChanged(cursor.leftLine + 1, cursor.leftColumn + 1)
+                    }
                 }
                 subscribeAlways(ScrollEvent::class.java) { event ->
                     // sora 在尺寸变化后会经 touchHandler 做一次滚动 clamp，事件 cause 同样是
@@ -713,15 +1083,44 @@ private fun EditorSurface(
             }
         },
         onRelease = {
-            editorRef.value = null
+            if (editorRef.value === it) editorRef.value = null
+            it.setDiagnostics(null)
             it.release()
         }
     )
 
-    LaunchedEffect(state.content) { baselineText.value = state.content }
+    LaunchedEffect(state.identity.id) { baselineText.value = state.content }
 
-    // 深浅主题或编辑器配色切换时重设配色，而非重建编辑器——保住未保存内容与撤销栈。
     val editor = editorRef.value
+    // 诊断区域只在主线程构建/挂到当前编辑器；空列表或关闭会话立即清除，避免 stale 下划线。
+    LaunchedEffect(editor, state.identity.id, lspDiagnostics) {
+        val editorView = editor ?: return@LaunchedEffect
+        if (lspDiagnostics.isEmpty()) {
+            editorView.setDiagnostics(null)
+            return@LaunchedEffect
+        }
+        val markers = lspDiagnosticMarkers(editorView.text.toString(), lspDiagnostics)
+        if (markers.isEmpty()) {
+            editorView.setDiagnostics(null)
+            return@LaunchedEffect
+        }
+        val container = DiagnosticsContainer()
+        markers.forEachIndexed { index, marker ->
+            container.addDiagnostic(
+                DiagnosticRegion(
+                    marker.startIndex,
+                    marker.endIndex,
+                    soraSeverity(marker.severity),
+                    index.toLong(),
+                    DiagnosticDetail(marker.message, marker.message, emptyList(), null)
+                )
+            )
+        }
+        editorView.setDiagnostics(container)
+    }
+    DisposableEffect(editor) {
+        onDispose { editor?.setDiagnostics(null) }
+    }
     LaunchedEffect(dark, themeSurface, settings.themeId, settings.packEditorTheme, editor) {
         editor ?: return@LaunchedEffect
         val resolvedTheme = TextMateSetup.applyTheme(settings.themeId, dark, settings.packEditorTheme)
@@ -737,7 +1136,7 @@ private fun EditorSurface(
         if (!settings.completionEnabled) completion.hide()
     }
     LaunchedEffect(state.completionWords, editor) {
-        (editor?.editorLanguage as? TextMateLanguage)
+        (editor?.editorLanguage as? LspCompletionLanguage)
             ?.setCompleterKeywords(state.completionWords.toTypedArray())
     }
     LaunchedEffect(settings.fontSizeSp, editor) {
@@ -754,8 +1153,8 @@ private fun EditorSurface(
     //
     // 字号与自动换行读自 DataStore，真实值往往比首帧晚到，setTextSize / setWordwrap 同样重建布局
     // 打乱位置，所以它们也进 key 重新定位一次；用户自己滚动过之后（scrolledByUser）不再拽回目标行。
-    LaunchedEffect(state.content, initialLine) { scrolledByUser.value = false }
-    LaunchedEffect(editor, initialLine, state.content, settings.wordWrap, settings.fontSizeSp) {
+    LaunchedEffect(state.identity.id, initialLine, initialColumn) { scrolledByUser.value = false }
+    LaunchedEffect(editor, state.identity.id, initialLine, initialColumn, settings.wordWrap, settings.fontSizeSp) {
         val editorView = editor ?: return@LaunchedEffect
         if (initialLine <= 0 || scrolledByUser.value) return@LaunchedEffect
         var frames = 0
@@ -769,17 +1168,19 @@ private fun EditorSurface(
             return@LaunchedEffect
         }
         val line = (initialLine - 1).coerceIn(0, (editorView.lineCount - 1).coerceAtLeast(0))
+        val column = (initialColumn - 1).takeIf { it >= 0 }
+            ?.coerceAtMost(editorView.text.getColumnCount(line)) ?: 0
         // 定位后校验目标行是否真的停在期望位置，没停上就重试：布局重建（设置迟到、语法
         // 分析完成、自动换行重排）会把刚定好的位置冲掉，单次定位不够。
         var attempt = 0
         while (attempt < LINE_JUMP_MAX_ATTEMPTS && !scrolledByUser.value) {
-            editorView.setSelection(line, 0)
+            editorView.setSelection(line, column)
             val desired = centerScrollOffset(editorView, line)
             if (desired != null) {
                 scrollVerticallyTo(editorView, desired)
             } else {
                 // 拿不到布局信息时退回官方的「仅保证可见」，无动画避免被布局重建打断在半路。
-                editorView.ensurePositionVisible(line, 0, true)
+                editorView.ensurePositionVisible(line, column, true)
             }
             repeat(LINE_JUMP_VERIFY_FRAMES) { withFrameNanos { } }
             val settled = if (desired != null) {
@@ -917,6 +1318,13 @@ private fun applyLineNumberBackground(editor: CodeEditor, dark: Boolean) {
 }
 
 /** 行号 gutter 背景与编辑区拉开一点亮度差便于区分。基于编辑器背景色自适应，随主题走。 */
+
+/** 把 LSP 1..4 严重级别映射到 Sora 的 squiggle 类型。 */
+private fun soraSeverity(severity: Int): Short = when (severity) {
+    LSP_SEVERITY_ERROR -> DiagnosticRegion.SEVERITY_ERROR
+    LSP_SEVERITY_WARNING -> DiagnosticRegion.SEVERITY_WARNING
+    else -> DiagnosticRegion.SEVERITY_TYPO
+}
 
 /** 把 sp 换算为像素，用于行号左边距等需 px 的 sora API。 */
 private fun spToPx(context: android.content.Context, sp: Float): Float =

@@ -20,6 +20,7 @@ import type {
   HostResultOf,
   ObservedChatMode,
   OkResult,
+  PluginLanguageServerRef,
   ThemePackSpec,
   ThemePackTerminal,
   ThemePluginManifest,
@@ -46,6 +47,18 @@ export const iconTheme = {
   name: '纸庭',
   iconColors: { light: { selected: '#9A5038' } }
 } satisfies ThemePackSpec;
+
+/** `contributes.languageServers`：命令从容器 PATH 解析，JSON 参数为普通对象。 */
+export const goplsServer = {
+  id: 'gopls',
+  name: { default: 'Gopls', 'zh-CN': 'Gopls' },
+  languageId: 'go',
+  extensions: ['go'],
+  filenames: ['go.work'],
+  command: ['gopls', 'serve'],
+  initializationOptions: { usePlaceholders: true },
+  settings: { gopls: { staticcheck: true } }
+} satisfies PluginLanguageServerRef;
 
 /** `agent.http.before`：仅内置对话生成请求带完整关联字段。 */
 export const httpBeforeMainPayload = {

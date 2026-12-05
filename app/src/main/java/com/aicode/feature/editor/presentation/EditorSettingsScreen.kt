@@ -113,6 +113,11 @@ fun EditorSettingsScreen(
                 onCheckedChange = viewModel::setCompletionEnabled
             )
             SettingSwitchRow(
+                label = stringResource(R.string.editor_lsp),
+                checked = settings.lspEnabled,
+                onCheckedChange = viewModel::setLspEnabled
+            )
+            SettingSwitchRow(
                 label = stringResource(R.string.editor_word_wrap),
                 checked = settings.wordWrap,
                 onCheckedChange = viewModel::setWordWrap

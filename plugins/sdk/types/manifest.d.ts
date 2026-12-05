@@ -9,6 +9,27 @@ export interface PluginCompletionRef {
   filenames?: readonly string[];
 }
 
+/**
+ * `contributes.languageServers` 中的本地 LSP server。命令从容器 PATH 解析，不接受
+ * 包内或绝对/相对路径；声明不会安装、联网或启动进程。
+ */
+export interface PluginLanguageServerRef {
+  id: string;
+  name: LocalizedText;
+  /** LSP languageId，如 `go`、`typescriptreact`。 */
+  languageId: string;
+  /** 不带点的小写扩展名。 */
+  extensions?: readonly string[];
+  /** 精确匹配的文件名。 */
+  filenames?: readonly string[];
+  /** 非空 argv；首项是容器 PATH 中的简单命令名，后续项不能是路径。 */
+  command: readonly [string, ...string[]];
+  /** 透传给 LSP initialize，序列化后不超过 32 KiB。 */
+  initializationOptions?: Record<string, unknown>;
+  /** 透传给 workspace/configuration，序列化后不超过 32 KiB。 */
+  settings?: Record<string, unknown>;
+}
+
 /** `contributes.themes` 中的包内主题文件引用。 */
 export interface PluginThemeRef {
   id: string;

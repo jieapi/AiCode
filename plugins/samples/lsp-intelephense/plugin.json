@@ -1,0 +1,44 @@
+{
+  "$schema": "../../schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "id": "community.lsp-intelephense",
+  "name": {
+    "default": "PHP Intelephense",
+    "zh-CN": "PHP 语言服务器 (Intelephense)"
+  },
+  "version": "1.0.0",
+  "publisher": "community",
+  "repository": "https://github.com/jieapi/AiCode",
+  "description": {
+    "default": "Registers Intelephense as a local PHP language server. Node.js and the Intelephense server must be installed separately in the on-device container; this package does not distribute Intelephense's proprietary server files.",
+    "zh-CN": "把 Intelephense 注册为本地 PHP 语言服务器。需要先在手机本地容器中自行安装 Node.js 与 Intelephense；本包不分发 Intelephense 的专有服务器文件。"
+  },
+  "license": "MIT",
+  "engines": {
+    "pluginApi": "^1.1.0"
+  },
+  "contributes": {
+    "languageServers": [
+      {
+        "id": "intelephense",
+        "name": {
+          "default": "Intelephense",
+          "zh-CN": "Intelephense"
+        },
+        "languageId": "php",
+        "extensions": ["php"],
+        "command": ["intelephense", "--stdio"],
+        "settings": {
+          "intelephense": {
+            "telemetry": {
+              "enabled": false
+            },
+            "files": {
+              "maxSize": 524288
+            }
+          }
+        }
+      }
+    ]
+  }
+}

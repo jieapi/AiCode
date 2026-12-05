@@ -44,6 +44,10 @@ class EditorSettingsViewModel @Inject constructor(
         viewModelScope.launch { editorSettings.setCompletionEnabled(enabled) }
     }
 
+    fun setLspEnabled(enabled: Boolean) {
+        viewModelScope.launch { editorSettings.setLspEnabled(enabled) }
+    }
+
     fun setThemeId(themeId: String) {
         viewModelScope.launch { editorSettings.setThemeId(themeId) }
     }

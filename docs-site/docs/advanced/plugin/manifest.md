@@ -56,7 +56,9 @@
 
 ### 版本范围
 
-`engines.pluginApi` 支持 `^1.1.0`、`~1.1.0`、`>=1.1.0 <2.0.0`、精确版本 `1.1.0`。不支持 `1.x`、`*`、`||` 和区间简写。宿主插件 API 为 `1.1.0`，范围必须包含该版本；旧的 `^1.0.0` 范围仍然有效，使用 `contributes.languages`、`contributes.completions` 或 `uiEntries[].when` 的插件应要求 `^1.1.0`。
+`engines.pluginApi` 支持 `^1.1.0`、`~1.1.0`、`>=1.1.0 <2.0.0`、精确版本 `1.1.0`。不支持 `1.x`、`*`、`||` 和区间简写。宿主插件 API 为 `1.1.0`，范围必须包含该版本；旧的 `^1.0.0` 范围仍然有效，使用 `contributes.languages`、`contributes.completions`、`contributes.languageServers` 或 `uiEntries[].when` 的插件应要求 `^1.1.0`。
+
+开发期 API 版本尚未提升：`contributes.languageServers` 只在包含本地 LSP 支持的宿主上可用。旧版 App 即使声明范围包含 `1.1.0`，也会把该字段当作未支持的贡献类型拒绝安装，不能据此认为旧版已兼容。
 
 ## runtime
 
@@ -83,7 +85,7 @@
 
 ## contributes
 
-`contributes` 是一个对象，可用键如下。每类最多 64 项（`languages`、`completions` 最多 16 项，`themes` 最多 8 项），至少要有其中一项：
+`contributes` 是一个对象，可用键如下。每类最多 64 项（`languages`、`completions`、`languageServers` 最多 16 项，`themes` 最多 8 项），至少要有其中一项：
 
 | 键 | 类型 | 作用 |
 | --- | --- | --- |
@@ -91,6 +93,7 @@
 | `agents` | 数组 | 子代理定义 |
 | `languages` | 数组 | 编辑器 TextMate 语法，最多 16 项 |
 | `completions` | 数组 | 编辑器补全词表，最多 16 项，不需要 runtime |
+| `languageServers` | 数组 | 本地 LSP server，最多 16 项，不需要 runtime |
 | `tools` | 数组 | AI 可调用工具 |
 | `hooks` | 数组 | 生命周期 hook |
 | `modelAccess` | 对象 | 声明调用使用者已配置的 AI 供应商 |
@@ -532,6 +535,44 @@ if (result.decision === 'allow') {
 
 内置语法优先，插件不能覆盖内置 scope；多个插件声明同一 scope 时，宿主按插件 ID 稳定排序，先注册者生效。停用或卸载插件后映射立即移除，已打开的编辑器保留当前实例，重新打开文件后降级为纯文本；重启 App 后 grammar 才会从内存中释放。声明的 grammar 文件缺失或超过 2 MiB 会导致插件加载失败；文件存在但 JSON 解析失败时只影响该语言，不会阻止插件其他能力。
 
+### languageServers
+
+注册容器内的本地 LSP server。声明是纯数据，不需要 `runtime`；安装或启用插件不会自动安装、联网或启动 server。
+
+```json
+{
+  "languageServers": [
+    {
+      "id": "gopls",
+      "name": {"default": "Gopls", "zh-CN": "Gopls"},
+      "languageId": "go",
+      "extensions": ["go"],
+      "filenames": ["go.work"],
+      "command": ["gopls", "serve"],
+      "initializationOptions": {"usePlaceholders": true},
+      "settings": {"gopls": {"staticcheck": false}}
+    }
+  ]
+}
+```
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `id` | 是 | 局部 ID，同一插件内不可重名 |
+| `name` | 是 | 本地化名称，最多 80 字符；只用于展示，不参与执行身份判断 |
+| `languageId` | 是 | LSP languageId，如 `go`、`typescriptreact`，最多 64 字符 |
+| `extensions` | 至少一个 | 不带点的小写扩展名，最多 16 个 |
+| `filenames` | 至少一个 | 精确匹配的文件名，最多 16 个 |
+| `command` | 是 | 非空 argv，直接交给 execve，不经 shell |
+| `initializationOptions` | 否 | 透传给 LSP `initialize` 的 JSON 对象，序列化后不超过 32 KiB |
+| `settings` | 否 | 透传给 `workspace/configuration` 的 JSON 对象，序列化后不超过 32 KiB |
+
+上面的 `initializationOptions` 与 `settings` 只是结构示意，实际键值按所用 server 的文档填写；`staticcheck: false` 表示不额外开启高开销检查。
+
+`command` 最多 16 项。首项必须是容器 `PATH` 中的简单命令名（字母或数字开头，仅含字母、数字、`_`、`.`、`+`、`-`，最多 64 字符），如 `gopls`、`clangd`；后续参数每项最多 200 字符，不能包含 `/`、`\`、`..` 或控制字符。不允许绝对路径、相对路径或包内路径，插件包也不能携带要执行的二进制；请让使用者先把 server 安装到容器 `PATH`。server 通过标准输入输出说 LSP，不需要宿主桥或页面接口。
+
+声明只登记候选，不会自动选择或启动 server。使用者在编辑器中选择并确认后，宿主才按工作区启动进程，并把当前文件全文（包括未保存内容）发送给 server；插件停用、卸载或版本替换后，旧描述与正在使用的进程会失效。完整示例见 `plugins/samples/lsp-gopls/`。
+
 ### uiEntries
 
 ```json
@@ -710,6 +751,8 @@ if (result.decision === 'allow') {
 | `executionBackends` 的 `fileWatch` 或 `portForward` 为 `true`，或远端后端使用 `workspaceDir` | `FIELD_INVALID` |
 | `workflows` 缺少 `handlers.startTurn` / `cancelTurn` 或 `sessions` 缺少 `handlers.readMessages` | `FIELD_MISSING` |
 | hook 的 `event` 不在支持列表，或 `mode` 与事件不匹配 | `FIELD_INVALID` |
+| `languageServers` 的命令首项是路径，或参数包含 `/`、`\`、`..`、控制字符 | `FIELD_INVALID` |
+| `languageServers` 的 `extensions` / `filenames` 都为空，或 JSON 参数超过 32 KiB | `FIELD_INVALID` |
 | 同一类型内 `id` 重复 | `DUPLICATE_ID` |
 | `contributes` 为空或仅包含未支持的类型 | `FIELD_INVALID` |
 

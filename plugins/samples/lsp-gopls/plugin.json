@@ -1,0 +1,34 @@
+{
+  "$schema": "../../schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "id": "community.lsp-gopls",
+  "name": {
+    "default": "Gopls LSP",
+    "zh-CN": "Gopls 语言服务器"
+  },
+  "version": "1.0.0",
+  "publisher": "community",
+  "repository": "https://github.com/jieapi/AiCode",
+  "description": {
+    "default": "Registers gopls as a local Go language server. Install gopls in the container PATH first; this package contains no binary.",
+    "zh-CN": "把 gopls 注册为本地 Go 语言服务器。请先把 gopls 安装到容器 PATH；本示例包不含二进制。"
+  },
+  "license": "MIT",
+  "engines": {
+    "pluginApi": "^1.1.0"
+  },
+  "contributes": {
+    "languageServers": [
+      {
+        "id": "gopls",
+        "name": {
+          "default": "Gopls",
+          "zh-CN": "Gopls"
+        },
+        "languageId": "go",
+        "extensions": ["go"],
+        "command": ["gopls", "serve"]
+      }
+    ]
+  }
+}

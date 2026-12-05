@@ -66,8 +66,9 @@ class PluginManifestParserTest {
             assertRejected(PluginFixtures.themeManifest(extra = ",\"$key\":$value"), PluginErrorCode.FIELD_INVALID, key)
         }
         for (key in listOf(
-            "skills", "agents", "workspaceTools", "uiEntries", "tools", "hooks", "mcp", "providers",
-            "executionBackends", "workflows", "sessions", "shizuku", "overlay", "backup", "modelAccess", "configPage"
+            "skills", "agents", "languages", "completions", "languageServers", "workspaceTools", "uiEntries",
+            "tools", "hooks", "mcp", "providers", "executionBackends", "workflows", "sessions", "shizuku",
+            "overlay", "backup", "modelAccess", "configPage"
         )) {
             assertRejected(
                 PluginFixtures.themeManifest(contributesExtra = ",\"$key\":[]"),
@@ -1734,7 +1735,9 @@ class PluginManifestParserTest {
         valid.forEachIndexed { index, manifest ->
             val result = parse(manifest.toString())
             assertTrue("validManifests[$index]: $result", result is ManifestParseResult.Success)
-            assertEquals("^1.0.0", (result as ManifestParseResult.Success).manifest.pluginApi)
+            val apiRange = (result as ManifestParseResult.Success).manifest.pluginApi
+            assertTrue("validManifests[$index] pluginApi: $apiRange",
+                SemVerRange.parse(apiRange)?.matches(PluginApi.VERSION) == true)
         }
         invalid.forEachIndexed { index, manifest ->
             assertTrue("invalidManifests[$index]", parse(manifest.toString()) is ManifestParseResult.Failure)
@@ -1806,6 +1809,146 @@ class PluginManifestParserTest {
             "contributes.completions[0].file"
         )
     }
+
+    @Test
+    fun languageServerContribution_isParsedWithoutRuntime() {
+        val m = success(languageServerManifest(languageServerEntry(
+            filenames = "\"go.work\"",
+            extra = ", \"initializationOptions\": {\"usePlaceholders\": true}, " +
+                "\"settings\": {\"gopls\": {\"staticcheck\": true}}"
+        )))
+        val server = m.languageServers.single()
+        assertEquals("gopls", server.id)
+        assertEquals("Gopls", server.name.resolve("en"))
+        assertEquals("go", server.languageId)
+        assertEquals(listOf("go"), server.extensions)
+        assertEquals(listOf("go.work"), server.filenames)
+        assertEquals(listOf("gopls", "serve"), server.command)
+        assertEquals("true", server.initializationOptions?.get("usePlaceholders")?.toString())
+        assertEquals("{\"staticcheck\":true}", server.settings.getValue("gopls").toString())
+        assertNull(m.runtime)
+        assertEquals(1, m.contributionCount)
+    }
+
+    @Test
+    fun languageServerWithoutMatchRule_isRejected() {
+        assertRejected(
+            languageServerManifest(languageServerEntry(extensions = null, filenames = null)),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.languageServers[0]"
+        )
+    }
+
+    @Test
+    fun languageServerWithFilenameOnly_isAccepted() {
+        val m = success(languageServerManifest(languageServerEntry(extensions = null, filenames = "\"go.work\"")))
+        assertTrue(m.languageServers.single().extensions.isEmpty())
+        assertEquals(listOf("go.work"), m.languageServers.single().filenames)
+    }
+
+    @Test
+    fun languageServerCommandMustStayOnPath() {
+        val commands = listOf(
+            "[]",
+            "null",
+            "[\"/usr/bin/gopls\"]",
+            "[\"./gopls\"]",
+            "[\"bin/gopls\"]",
+            "[\"gopls\", \"../config\"]",
+            "[\"gopls\", \"a/b\"]",
+            "[\"gopls\", \"a\\\\b\"]",
+            "[\"gopls\", \"bad\\narg\"]",
+            "[\"gopls!\"]",
+            "[\"${"a".repeat(65)}\"]",
+            (0..16).joinToString(",", "[", "]") { "\"a$it\"" }
+        )
+        for (command in commands) {
+            val found = errors(languageServerManifest(languageServerEntry(command = command)))
+            assertTrue(
+                "command=$command: $found",
+                found.any {
+                    it.code == PluginErrorCode.FIELD_INVALID &&
+                        it.detail.startsWith("contributes.languageServers[0].command")
+                }
+            )
+        }
+        success(languageServerManifest(languageServerEntry(command = "[\"gopls\", \"serve\", \"--stdio\"]")))
+    }
+
+    @Test
+    fun languageServerRejectsInvalidMatchCaseAndOptions() {
+        assertRejected(
+            languageServerManifest(languageServerEntry(extensions = "\"GO\"")),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.languageServers[0].extensions[0]"
+        )
+        assertRejected(
+            languageServerManifest(languageServerEntry(extra = ", \"initializationOptions\": []")),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.languageServers[0].initializationOptions"
+        )
+        assertRejected(
+            languageServerManifest(languageServerEntry(extra = ", \"settings\": \"x\"")),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.languageServers[0].settings"
+        )
+        val oversized = "a".repeat(33 * 1024)
+        assertRejected(
+            languageServerManifest(languageServerEntry(extra = ", \"settings\": {\"x\": \"$oversized\"}")),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.languageServers[0].settings"
+        )
+    }
+
+    @Test
+    fun languageServerRejectsDuplicateIdsAndUnknownFields() {
+        assertRejected(
+            languageServerManifest("${languageServerEntry()},${languageServerEntry()}"),
+            PluginErrorCode.DUPLICATE_ID,
+            "contributes.languageServers.gopls"
+        )
+        assertRejected(
+            languageServerManifest(languageServerEntry(extra = ", \"runtime\": {}")),
+            PluginErrorCode.UNSUPPORTED_FIELD,
+            "contributes.languageServers[0].runtime"
+        )
+    }
+
+    private fun languageServerEntry(
+        id: String = "gopls",
+        languageId: String = "go",
+        extensions: String? = "\"go\"",
+        filenames: String? = null,
+        command: String = "[\"gopls\", \"serve\"]",
+        extra: String = ""
+    ): String {
+        val fields = mutableListOf(
+            "\"id\": \"$id\"",
+            "\"name\": {\"default\": \"Gopls\", \"en\": \"Gopls\"}",
+            "\"languageId\": \"$languageId\"",
+            "\"command\": $command"
+        )
+        extensions?.let { fields += "\"extensions\": [$it]" }
+        filenames?.let { fields += "\"filenames\": [$it]" }
+        return "{${fields.joinToString(",")}$extra}"
+    }
+
+    private fun languageServerManifest(entries: String): String = """
+        {
+          "manifestVersion": 1,
+          "id": "demo.lsp",
+          "name": "LSP Demo",
+          "version": "1.0.0",
+          "publisher": "demo",
+          "repository": "https://example.com/demo/lsp",
+          "description": "LSP demo",
+          "license": "MIT",
+          "engines": {"pluginApi": "^1.1.0"},
+          "contributes": {
+            "languageServers": [$entries]
+          }
+        }
+    """.trimIndent()
 
     private fun languageEntry(
         id: String = "demo",

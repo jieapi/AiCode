@@ -13,6 +13,7 @@ import com.aicode.feature.credentials.presentation.component.CredentialScreen
 import com.aicode.feature.editor.presentation.CodeEditorScreen
 import com.aicode.feature.editor.presentation.EditorEditSessionRegistry
 import com.aicode.feature.editor.presentation.EditorLeaveGuard
+import com.aicode.feature.editor.presentation.EditorNavigationHistory
 import com.aicode.feature.browser.presentation.BrowserScreen
 import com.aicode.feature.browser.presentation.BrowserViewModel
 import com.aicode.feature.git.presentation.GitViewModel
@@ -44,10 +45,13 @@ internal fun WorkbenchPaneContent(
     kind: WorkbenchPaneKind,
     editorPath: String,
     editorLine: Int,
+    editorColumn: Int,
     pluginPage: PluginPage?,
     pluginPageContext: () -> PluginEntryContext,
     editorPluginEntries: List<PluginUiEntry>,
     editorEditSessions: EditorEditSessionRegistry,
+    editorNavigationHistory: EditorNavigationHistory,
+    onEditorOpenLocation: (path: String, line: Int, column: Int) -> Unit,
     pluginLanguageTag: String,
     pluginsViewModel: PluginsViewModel,
     onEditorPluginEntry: (PluginUiEntry, PluginEntryContext) -> Unit,
@@ -63,13 +67,16 @@ internal fun WorkbenchPaneContent(
             WorkbenchPaneKind.EDITOR -> CodeEditorScreen(
                 path = editorPath,
                 initialLine = editorLine,
+                initialColumn = editorColumn,
                 onBack = onClose,
                 embedded = true,
                 leaveGuard = editorLeaveGuard,
                 pluginEntries = editorPluginEntries,
                 pluginLanguageTag = pluginLanguageTag,
                 onPluginEntry = onEditorPluginEntry,
-                editSessions = editorEditSessions
+                editSessions = editorEditSessions,
+                navigationHistory = editorNavigationHistory,
+                onOpenLocation = onEditorOpenLocation
             )
 
             WorkbenchPaneKind.TERMINAL -> {
