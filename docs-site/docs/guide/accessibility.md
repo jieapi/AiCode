@@ -52,6 +52,15 @@ Accessibility(action=screenshot)                 → 截图确认结果
 - 节点不可点击时工具会自动退化为坐标点按（取节点中心），仍然失败会返回 `ACCESSIBILITY_CLICK_FAILED`。
 - 自定义输入框可能拒绝 `ACTION_SET_TEXT`（返回 `ACCESSIBILITY_SET_TEXT_FAILED`），此时先 `click` 聚焦，再用 `Root` 执行 `input text 内容`。
 
+## 截图缓存与保留策略
+
+每次 `screenshot` 成功后，图片存成 `cacheDir/aicode-shot-<时间戳>.jpg`（PNG 源文件当场删除）。为避免无限堆积与隐私残留，做了两层处理：
+
+- **自动保留上限**：只留最新 30 张、最多 7 天，超量或超龄的在下一次截图时自动删；
+- **手动清空**：「设置 → 软件权限 → AI 截图缓存」显示当前张数，点击即全部删除。
+
+截图可能包含验证码、密码框等敏感内容，共享屏幕或借出设备前建议先清一下。
+
 ## 安全边界
 
 - 默认**每次调用都弹授权确认**，与 `Shizuku`、`Root` 同档；PLAN 模式下只有 `status` / `dump` / `screenshot` 放行，点击、输入、滑动、开关服务都被拦截。

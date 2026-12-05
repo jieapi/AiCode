@@ -46,6 +46,7 @@ import compose.icons.feathericons.Cpu
 import compose.icons.feathericons.Download
 import compose.icons.feathericons.Eye
 import compose.icons.feathericons.Folder
+import compose.icons.feathericons.Image
 import compose.icons.feathericons.Monitor
 import compose.icons.feathericons.Power
 import compose.icons.feathericons.RefreshCw
@@ -269,6 +270,19 @@ internal fun AppPermissionsSection(
                     )
                 }
             )
+            SettingsDivider()
+            // AI 截图缓存：自动保留上限已在 ScreenCaptureProvider 里做（30 张 / 7 天），
+            // 这里只给一个看得见、点得着的清空入口（截图可能含验证码、密码框）。
+            SettingsRow(
+                icon = FeatherIcons.Image,
+                title = stringResource(R.string.settings_ai_screenshots),
+                subtitle = if (privilegedAccess.screenshotCount > 0) {
+                    stringResource(R.string.settings_ai_screenshots_hint, privilegedAccess.screenshotCount)
+                } else {
+                    stringResource(R.string.settings_ai_screenshots_empty)
+                },
+                onClick = privilegedAccess.onClearScreenshots.takeIf { privilegedAccess.screenshotCount > 0 }
+            )
         }
     }
 
@@ -436,10 +450,12 @@ internal data class PrivilegedAccessUiState(
     val rootBusy: Boolean,
     val accessibilityEnabled: Boolean,
     val accessibilityBusy: Boolean,
+    val screenshotCount: Int,
     val onRequestRoot: () -> Unit,
     val onOpenRootManager: () -> Unit,
     val onToggleAccessibility: (Boolean) -> Unit,
-    val onOpenAccessibilitySettings: () -> Unit
+    val onOpenAccessibilitySettings: () -> Unit,
+    val onClearScreenshots: () -> Unit
 )
 
 /** 无障碍开关结果对应的提示文案（Toast）。 */

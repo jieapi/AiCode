@@ -1706,6 +1706,7 @@ fun SettingsScreen(
                     val accessibilityEnabled by privilegedViewModel.accessibilityEnabled.collectAsStateWithLifecycle()
                     val privilegedBusy by privilegedViewModel.busy.collectAsStateWithLifecycle()
                     val privilegedContext = LocalContext.current
+                    var screenshotCount by remember { mutableStateOf(privilegedViewModel.screenshotCount()) }
                     // 开关无障碍的结果差异只在提示文案：写成功 / 没绑定 / 无 root 已跳设置页。
                     LaunchedEffect(privilegedViewModel) {
                         privilegedViewModel.outcome.collect { outcome ->
@@ -1727,13 +1728,28 @@ fun SettingsScreen(
                             rootBusy = privilegedBusy,
                             accessibilityEnabled = accessibilityEnabled,
                             accessibilityBusy = privilegedBusy,
+                            screenshotCount = screenshotCount,
                             onRequestRoot = { privilegedViewModel.requestRoot() },
                             onOpenRootManager = { privilegedViewModel.openRootManager() },
                             onToggleAccessibility = { enabled ->
                                 if (enabled) privilegedViewModel.enableAccessibility()
                                 else privilegedViewModel.disableAccessibility()
                             },
-                            onOpenAccessibilitySettings = { privilegedViewModel.openAccessibilitySettings() }
+                            onOpenAccessibilitySettings = { privilegedViewModel.openAccessibilitySettings() },
+                            onClearScreenshots = {
+                                val cleared = privilegedViewModel.clearScreenshots()
+                                screenshotCount = privilegedViewModel.screenshotCount()
+                                if (cleared > 0) {
+                                    Toast.makeText(
+                                        privilegedContext,
+                                        privilegedContext.getString(
+                                            R.string.settings_ai_screenshots_cleared,
+                                            cleared
+                                        ),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
                         )
                     )
                 }

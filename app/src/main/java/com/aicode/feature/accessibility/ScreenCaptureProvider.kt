@@ -64,16 +64,68 @@ class ScreenCaptureProvider @Inject constructor(
 
         /** Shizuku 回传用的临时文件（shell 可写、应用不可读，故必须编码回传）。 */
         const val SHIZUKU_TMP_DIR = "/data/local/tmp"
+
+        /** 截图保留上限：最多留多少张、最长留多久（超龄或超量即删）。 */
+        const val MAX_KEPT_CAPTURES = 30
+        const val MAX_CAPTURE_AGE_MS = 7L * 24 * 60 * 60 * 1000
+
+        /** 本模块产生的文件名：`aicode-shot-<毫秒时间戳>.jpg|png`。 */
+        val CAPTURE_NAME = Regex("^aicode-shot-\\d+\\.(jpg|png)$")
     }
 
     /** 按 无障碍 → root → Shizuku 的顺序尝试截屏；全部失败返回 null。 */
     suspend fun capture(maxWidth: Int = 1080, quality: Int = 80): CapturedScreen? {
-        captureViaAccessibility(maxWidth, quality)?.let { return it }
-        captureViaRoot(maxWidth, quality)?.let { return it }
-        captureViaShizuku(maxWidth, quality)?.let { return it }
+        captureViaAccessibility(maxWidth, quality)?.let { return finish(it) }
+        captureViaRoot(maxWidth, quality)?.let { return finish(it) }
+        captureViaShizuku(maxWidth, quality)?.let { return finish(it) }
         FileLogger.w(TAG, "三条截屏通道均不可用")
         return null
     }
+
+    /** 成功截屏后顺手做一次保留策略清理，避免 cacheDir 无限增长。 */
+    private fun finish(capture: CapturedScreen): CapturedScreen {
+        val removed = pruneOldCaptures()
+        if (removed > 0) FileLogger.d(TAG, "清理旧截图 $removed 张")
+        return capture
+    }
+
+    /**
+     * 磁盘保留策略：按修改时间倒序只留最新 [keep] 张，并删掉超过 [maxAgeMs] 的。
+     *
+     * 只动本模块自己生成的文件（`aicode-shot-*`），不碰 cacheDir 里其它东西。
+     * 返回删除的张数。
+     */
+    fun pruneOldCaptures(
+        keep: Int = MAX_KEPT_CAPTURES,
+        maxAgeMs: Long = MAX_CAPTURE_AGE_MS
+    ): Int {
+        val now = System.currentTimeMillis()
+        var removed = 0
+        captureFiles()
+            .sortedByDescending { it.lastModified() }
+            .forEachIndexed { index, file ->
+                val expired = now - file.lastModified() > maxAgeMs
+                if ((expired || index >= keep) && file.delete()) removed++
+            }
+        return removed
+    }
+
+    /** 当前保留的截图张数（设置页展示用）。 */
+    fun captureFileCount(): Int = captureFiles().size
+
+    /** 清空全部 AI 截图，返回删除张数（设置页「清空 AI 截图」用）。 */
+    fun clearAllCaptures(): Int {
+        var removed = 0
+        captureFiles().forEach { if (it.delete()) removed++ }
+        if (removed > 0) FileLogger.d(TAG, "已清空 AI 截图 $removed 张")
+        return removed
+    }
+
+    private fun captureFiles(): List<File> =
+        context.cacheDir
+            .listFiles { file -> file.isFile && CAPTURE_NAME.matches(file.name) }
+            ?.toList()
+            .orEmpty()
 
     /** 无障碍截屏：系统可能不支持（API < 30）或直接拒绝（部分 ROM）。 */
     private suspend fun captureViaAccessibility(maxWidth: Int, quality: Int): CapturedScreen? {

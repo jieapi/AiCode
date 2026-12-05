@@ -51,6 +51,10 @@
     <string name="settings_accessibility_toast_enable_manual">Opened system accessibility settings; please enable AiCode UI Control manually</string>
     <string name="settings_accessibility_toast_disabled">Accessibility service disabled via root</string>
     <string name="settings_accessibility_toast_disable_manual">Opened system accessibility settings; please disable AiCode UI Control manually</string>
+    <string name="settings_ai_screenshots">AI screenshot cache</string>
+    <string name="settings_ai_screenshots_hint">%1$d kept; tap to clear (keeps only the latest 30 / 7 days)</string>
+    <string name="settings_ai_screenshots_empty">No AI screenshots</string>
+    <string name="settings_ai_screenshots_cleared">Cleared %1$d AI screenshots</string>
     <string name="tool_vision_images_attached">Attached %1$d images for direct viewing and analysis.</string>
     <string name="tool_vision_focus">Focus: %1$s</string>
     <string name="tool_vision_empty_response">The vision model returned no analysis.</string>

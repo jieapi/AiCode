@@ -51,6 +51,10 @@
     <string name="settings_accessibility_toast_enable_manual">已打开系统无障碍设置，请手动开启「AiCode 界面控制」</string>
     <string name="settings_accessibility_toast_disabled">已通过 root 关闭无障碍服务</string>
     <string name="settings_accessibility_toast_disable_manual">已打开系统无障碍设置，请手动关闭「AiCode 界面控制」</string>
+    <string name="settings_ai_screenshots">AI 截图缓存</string>
+    <string name="settings_ai_screenshots_hint">已保留 %1$d 张，点击清空（自动只留最近 30 张 / 7 天）</string>
+    <string name="settings_ai_screenshots_empty">暂无 AI 截图</string>
+    <string name="settings_ai_screenshots_cleared">已清空 %1$d 张 AI 截图</string>
     <string name="tool_vision_images_attached">已附加 %1$d 张图片，可直接查看和分析。</string>
     <string name="tool_vision_focus">关注点：%1$s</string>
     <string name="tool_vision_empty_response">识图模型未返回分析内容。</string>

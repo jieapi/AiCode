@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aicode.feature.accessibility.AccessibilityController
 import com.aicode.feature.accessibility.AccessibilityEnableResult
+import com.aicode.feature.accessibility.ScreenCaptureProvider
 import com.aicode.feature.agent.domain.root.RootManager
 import com.aicode.feature.agent.domain.root.RootState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -50,7 +51,8 @@ enum class AccessibilityToggleOutcome {
 @HiltViewModel
 class PrivilegedAccessViewModel @Inject constructor(
     private val rootManager: RootManager,
-    private val accessibilityController: AccessibilityController
+    private val accessibilityController: AccessibilityController,
+    private val screenCaptureProvider: ScreenCaptureProvider
 ) : ViewModel() {
 
     val rootState: StateFlow<RootState> = rootManager.state
@@ -123,6 +125,12 @@ class PrivilegedAccessViewModel @Inject constructor(
     fun openAccessibilitySettings() {
         accessibilityController.openSettings()
     }
+
+    /** 当前保留的 AI 截图张数（每张约 100–400 KB，缓存在应用私有 cacheDir）。 */
+    fun screenshotCount(): Int = screenCaptureProvider.captureFileCount()
+
+    /** 清空全部 AI 截图，返回删除张数。 */
+    fun clearScreenshots(): Int = screenCaptureProvider.clearAllCaptures()
 
     private fun AccessibilityEnableResult.toOutcome(): AccessibilityToggleOutcome = when (this) {
         AccessibilityEnableResult.ALREADY_ENABLED -> AccessibilityToggleOutcome.ALREADY_ENABLED
