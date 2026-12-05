@@ -1,5 +1,6 @@
 package com.aicode.feature.settings.presentation.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -63,7 +65,6 @@ import com.aicode.feature.settings.domain.model.modelMetadataKey
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowDown
 import compose.icons.feathericons.ArrowUp
-import compose.icons.feathericons.Check
 import compose.icons.feathericons.Camera
 import compose.icons.feathericons.Cpu
 import compose.icons.feathericons.Image
@@ -71,6 +72,7 @@ import compose.icons.feathericons.Minimize2
 import compose.icons.feathericons.Sliders
 import compose.icons.feathericons.Type
 import compose.icons.feathericons.Zap
+import kotlinx.coroutines.delay
 
 /**
  * 默认模型二级页：集中管理应用中的默认/特定用途模型设置（如识图模型、压缩模型）。
@@ -358,12 +360,68 @@ private fun tierIcon(tier: SubagentModelTier): ImageVector = when (tier) {
     SubagentModelTier.STRONG -> FeatherIcons.Cpu
 }
 
+/** 搜索输入的防抖窗口：连续输入时保留上一帧过滤结果，避免每敲一个字都重建整表。 */
+private const val SEARCH_DEBOUNCE_MS = 250L
+
+/** 模型弹窗中的一行：提供商分组头或模型行，LazyColumn 按此逐项虚拟化。 */
+private sealed interface ModelSheetEntry {
+    val key: String
+
+    data class Header(
+        val provider: AIProviderConfig,
+        val modelCount: Int,
+        val expanded: Boolean
+    ) : ModelSheetEntry {
+        override val key: String = "header_${provider.id}"
+    }
+
+    data class Model(
+        val provider: AIProviderConfig,
+        val model: String,
+        val indexInGroup: Int
+    ) : ModelSheetEntry {
+        override val key: String = "model_${provider.id}_$indexInGroup"
+    }
+}
+
+private fun buildModelSheetEntries(
+    providers: List<AIProviderConfig>,
+    query: String,
+    collapsedProviderIds: Set<String>,
+    searchCollapsedProviderIds: Set<String>,
+    forcedExpandedProviderId: String?
+): List<ModelSheetEntry> {
+    val searching = query.isNotBlank()
+    return buildList {
+        providers.forEach { provider ->
+            if (!provider.isEnabled || provider.models.isEmpty()) return@forEach
+            val models = provider.models.filter {
+                query.isBlank() || it.contains(query, ignoreCase = true)
+            }
+            if (models.isEmpty()) return@forEach
+            // 搜索时命中分组默认展开，但允许手动折叠；非搜索时沿用持久化的折叠状态。
+            val expanded = if (searching) {
+                provider.id !in searchCollapsedProviderIds
+            } else {
+                provider.id == forcedExpandedProviderId || provider.id !in collapsedProviderIds
+            }
+            add(ModelSheetEntry.Header(provider, models.size, expanded))
+            if (expanded) {
+                models.forEachIndexed { index, model ->
+                    add(ModelSheetEntry.Model(provider, model, index))
+                }
+            }
+        }
+    }
+}
+
 /**
- * 模型选择弹窗：风格与拉取模型弹窗保持一致（iOS 胶囊搜索框、提供商分组卡片、能力 Tag）。
+ * 模型选择弹窗：风格与拉取模型弹窗保持一致（iOS 胶囊搜索框、提供商分组、能力 Tag）。
  * 识图模型、压缩模型与主页聊天模型共用此组件，仅文案不同；右上角「重置」清除专用模型配置（回退跟随聊天模型），主页场景传 null 不显示。
+ * 打开时自动滚动到当前模型，选中行以背景高亮标记。
  *
- * 测试支持：传入 [onTestModel]（主页场景）时每个模型行尾显示「测试」按钮与结果，不显示选中小勾；
- * 未传（识图/压缩等设置页场景）保持原样，仅在选中行尾显示小勾。测试态与结果由调用方持有，key 用 [modelMetadataKey]。
+ * 测试支持：传入 [onTestModel]（主页场景）时每个模型行尾额外显示「测试」按钮与结果；
+ * 测试态与结果由调用方持有，key 用 [modelMetadataKey]。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -384,8 +442,60 @@ internal fun ModelSelectionSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
     val collapseStore = remember { ModelSheetCollapseStore(context.applicationContext) }
+    val initialCollapsed = remember { collapseStore.collapsedProviderIds() }
     var searchQuery by remember { mutableStateOf("") }
-    var collapsedProviderIds by remember { mutableStateOf(collapseStore.collapsedProviderIds()) }
+    // 输入框即时回显，过滤结果用防抖后的值：连续输入时保留上一帧列表，避免整表反复重建。
+    var filteredQuery by remember { mutableStateOf("") }
+    var collapsedProviderIds by remember { mutableStateOf(initialCollapsed) }
+    // 搜索期间命中的分组默认展开；这里只记录用户手动折叠的分组，搜索结束即清空，不写入持久化。
+    var searchCollapsedProviderIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 当前模型所在分组若被持久化折叠，本次打开先临时展开，保证能定位到当前模型。
+    var forcedExpandedProviderId by remember {
+        mutableStateOf(currentProviderId.takeIf { it.isNotBlank() && it in initialCollapsed })
+    }
+
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isBlank()) {
+            filteredQuery = ""
+            searchCollapsedProviderIds = emptySet()
+        } else {
+            delay(SEARCH_DEBOUNCE_MS)
+            filteredQuery = searchQuery
+        }
+    }
+
+    val activeProviders = remember(providers) {
+        providers.filter { it.isEnabled && it.models.isNotEmpty() }
+    }
+    val searching = filteredQuery.isNotBlank()
+    val entries = remember(
+        providers,
+        filteredQuery,
+        collapsedProviderIds,
+        searchCollapsedProviderIds,
+        forcedExpandedProviderId
+    ) {
+        buildModelSheetEntries(
+            providers = providers,
+            query = filteredQuery,
+            collapsedProviderIds = collapsedProviderIds,
+            searchCollapsedProviderIds = searchCollapsedProviderIds,
+            forcedExpandedProviderId = forcedExpandedProviderId
+        )
+    }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(Unit) {
+        val currentIndex = entries.indexOfFirst {
+            it is ModelSheetEntry.Model &&
+                it.provider.id == currentProviderId &&
+                it.model == currentModel
+        }
+        if (currentIndex >= 0) {
+            // 连同分组头一起滚到顶部，当前模型不会贴边，也能看出它属于哪个供应商。
+            listState.scrollToItem((currentIndex - 1).coerceAtLeast(0))
+        }
+    }
 
     AdaptiveModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -428,7 +538,6 @@ internal fun ModelSelectionSheet(
                 placeholder = stringResource(R.string.provider_filter_models_hint)
             )
 
-            val activeProviders = providers.filter { it.isEnabled && it.models.isNotEmpty() }
             if (activeProviders.isEmpty()) {
                 SettingsGroup {
                     Box(
@@ -447,52 +556,61 @@ internal fun ModelSelectionSheet(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 360.dp, max = 420.dp),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.sm)
                 ) {
-                    activeProviders.forEach { provider ->
-                        val filteredModels = provider.models.filter {
-                            searchQuery.isBlank() || it.contains(searchQuery, ignoreCase = true)
+                    items(
+                        items = entries,
+                        key = { it.key },
+                        contentType = {
+                            when (it) {
+                                is ModelSheetEntry.Header -> "header"
+                                is ModelSheetEntry.Model -> "model"
+                            }
                         }
-                        if (filteredModels.isNotEmpty()) {
-                            // 搜索时强制展开，否则用折叠状态：用户搜到名字却看不到结果会很困惑。
-                            val expanded = searchQuery.isNotBlank() || provider.id !in collapsedProviderIds
-                            item(key = "header_${provider.id}") {
-                                CollapsibleGroupHeader(
-                                    text = "${provider.name} (${filteredModels.size})",
-                                    expanded = expanded,
-                                    onToggle = {
-                                        val updated = if (provider.id in collapsedProviderIds) {
-                                            collapsedProviderIds - provider.id
+                    ) { entry ->
+                        when (entry) {
+                            is ModelSheetEntry.Header -> CollapsibleGroupHeader(
+                                text = "${entry.provider.name} (${entry.modelCount})",
+                                expanded = entry.expanded,
+                                onToggle = {
+                                    if (searching) {
+                                        searchCollapsedProviderIds =
+                                            if (entry.provider.id in searchCollapsedProviderIds) {
+                                                searchCollapsedProviderIds - entry.provider.id
+                                            } else {
+                                                searchCollapsedProviderIds + entry.provider.id
+                                            }
+                                    } else {
+                                        val updated = if (entry.provider.id in collapsedProviderIds) {
+                                            collapsedProviderIds - entry.provider.id
                                         } else {
-                                            collapsedProviderIds + provider.id
+                                            collapsedProviderIds + entry.provider.id
                                         }
                                         collapsedProviderIds = updated
+                                        if (forcedExpandedProviderId == entry.provider.id) {
+                                            forcedExpandedProviderId = null
+                                        }
                                         collapseStore.save(updated)
                                     }
-                                )
-                            }
-                            if (expanded) {
-                                item(key = "card_${provider.id}") {
-                                    SettingsGroup {
-                                        filteredModels.forEachIndexed { index, model ->
-                                            if (index > 0) {
-                                                SettingsDivider()
-                                            }
-                                            val testKey = modelMetadataKey(provider.id, model)
-                                            ModelSelectionRow(
-                                                model = model,
-                                                selected = provider.id == currentProviderId && model == currentModel,
-                                                metadata = modelMetadata[testKey],
-                                                onClick = { onSelect(provider.id, model) },
-                                                onTest = onTestModel?.let { test -> { test(provider, model) } },
-                                                testing = testKey in testingModels,
-                                                result = if (onTestModel != null) testResults[testKey] else null
-                                            )
-                                        }
-                                    }
+                                }
+                            )
+                            is ModelSheetEntry.Model -> {
+                                val testKey = modelMetadataKey(entry.provider.id, entry.model)
+                                LazyGroupItem {
+                                    ModelSelectionRow(
+                                        model = entry.model,
+                                        selected = entry.provider.id == currentProviderId && entry.model == currentModel,
+                                        metadata = modelMetadata[testKey],
+                                        onClick = { onSelect(entry.provider.id, entry.model) },
+                                        onTest = onTestModel?.let { test -> { test(entry.provider, entry.model) } },
+                                        testing = testKey in testingModels,
+                                        result = if (onTestModel != null) testResults[testKey] else null
+                                    )
                                 }
                             }
                         }
@@ -504,8 +622,8 @@ internal fun ModelSelectionSheet(
 }
 
 /**
- * 单个模型行。传 [onTest]（主页场景）时行尾显示「测试」按钮 / 测试中转圈与结果行，选中态只用名称颜色表达；
- * 未传时保持原样：选中行尾显示小勾。
+ * 单个模型行。传 [onTest]（主页场景）时行尾显示「测试」按钮 / 测试中转圈与结果行；
+ * 选中行用背景高亮标记，不再只靠名称变色区分。
  */
 @Composable
 private fun ModelSelectionRow(
@@ -521,6 +639,10 @@ private fun ModelSelectionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                else Color.Transparent
+            )
             .clickable { onClick() }
             .padding(vertical = Spacing.sm, horizontal = Spacing.lg),
         verticalAlignment = Alignment.CenterVertically
@@ -564,14 +686,6 @@ private fun ModelSelectionRow(
                     }
                 }
             }
-        } else if (selected) {
-            Spacer(Modifier.width(Spacing.sm))
-            Icon(
-                imageVector = FeatherIcons.Check,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
         }
     }
 }
