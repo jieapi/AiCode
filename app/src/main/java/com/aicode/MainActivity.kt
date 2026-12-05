@@ -761,15 +761,27 @@ fun AppNavigation(
 
     // ── 大屏（平板横屏及以上）布局 ──
     val expanded = isExpandedWidth()
-    // 常驻侧栏只在聊天页开：终端 / 编辑器 / 设置都是全屏页，被侧栏挤窄反而难用。
-    // 常驻侧栏只看窗口宽度：它只在聊天页展开，切到其他页会滑回去（见下方 sidebarWidth）。
-    val permanentDrawer = expanded
+    // 大屏侧栏默认常驻，但允许用左上角按钮收起，把整幅宽度让给对话；收起状态跨旋转 / 重建保留。
+    // 只在聊天页生效：终端 / 编辑器 / 设置都是全屏页，被侧栏挤窄反而难用，它们本身也不渲染侧栏。
+    // 右栏工作台与内嵌页面仍按 expanded 判断，不随侧栏收起退回单栏。
+    var sidebarCollapsed by rememberSaveable { mutableStateOf(false) }
+    val permanentDrawer = expanded && !sidebarCollapsed
+    // 用 modal 抽屉的只有两档：窄窗，以及大屏（平板横屏）把侧栏收起之后。
+    // 中等宽度（平板竖屏）本就没有常驻侧栏，之前 `!permanentDrawer` 在这种窗口下一律为真，
+    // 点侧栏项时会去 close 一个从未打开过的抽屉；这里只在实际开着时才关。
+    val modalDrawerInUse = !expanded || sidebarCollapsed
+    val modalDrawerOpen = modalDrawerInUse && drawerState.isOpen
 
     // 侧栏出现时刷一次文件列表：本地模式兼顾 inotify 漏事件，远程模式无 inotify 则完全靠它。
-    // 不能直接盯 drawerState.isOpen：大屏常驻侧栏不走 ModalNavigationDrawer，drawerState 永远是 Closed，
-    // 那样大屏远程模式下文件树只能靠手动刷新按钮。改取「侧栏可见」：窄窗看抽屉开没开，
-    // 大屏看是否停在聊天页（侧栏只在聊天页展开）。
-    val sidebarVisible = if (permanentDrawer) currentRoute == "chat" else drawerState.isOpen
+    // 不能直接盯 drawerState.isOpen：大屏常驻侧栏不走 ModalNavigationDrawer，drawerState 永远是 Closed；
+    // 也不能只看「停在聊天页」：大屏侧栏收起后同样要能刷新。
+    // 窄窗等抽屉开合动画停下来再刷，免得每次拉开 / 收起各触发一轮目录扫描。
+    val drawerSettled = drawerState.currentValue == drawerState.targetValue
+    val sidebarVisible = if (expanded) {
+        currentRoute == "chat" && permanentDrawer
+    } else {
+        drawerSettled && drawerState.currentValue == DrawerValue.Open
+    }
     LaunchedEffect(sidebarVisible) {
         if (sidebarVisible) agentViewModel.refreshBrowse()
     }
@@ -872,6 +884,11 @@ fun AppNavigation(
         paneKind = WorkbenchPaneKind.NONE
     }
 
+    // 大屏常驻侧栏展开时，返回键先收起侧栏而不是直接退出应用（与窄窗抽屉的返回键行为对齐）。
+    BackHandler(enabled = permanentDrawer && currentRoute == "chat") {
+        sidebarCollapsed = true
+    }
+
     // 打开文件：大屏进右栏，窄窗跳全屏编辑器页。
     val openFile: (String, Int, Boolean) -> Unit = { filePath, line, fromDrawer ->
         if (expanded) {
@@ -889,7 +906,7 @@ fun AppNavigation(
                 editorLeaveGuard.requestLeave(apply)
             }
             // 常驻侧栏不需要关；平板竖屏等仍用 modal 抽屉的情况下选完文件要收起。
-            if (!permanentDrawer) scope.launch { drawerState.close() }
+            if (modalDrawerOpen) scope.launch { drawerState.close() }
         } else {
             scope.launch { drawerState.close() }
             navController.navigate(
@@ -1048,7 +1065,7 @@ fun AppNavigation(
             currentExternalSessionId = activeExternalSession?.id,
             onSelectExternalSession = { session ->
                 agentViewModel.openExternalSession(session)
-                if (!permanentDrawer) scope.launch { drawerState.close() }
+                if (modalDrawerOpen) scope.launch { drawerState.close() }
             },
             onDeleteExternalSession = { session -> agentViewModel.deleteExternalSession(session) },
             onRenameExternalSession = { session, title -> agentViewModel.renameExternalSession(session, title) },
@@ -1122,13 +1139,13 @@ fun AppNavigation(
                         WorkspaceNavigation(group.ref, group.path, sessionId = session.id)
                     )
                 }
-                if (!permanentDrawer) scope.launch { drawerState.close() }
+                if (modalDrawerOpen) scope.launch { drawerState.close() }
             },
             onNewSessionInWorkspace = { group ->
                 requestWorkspaceNavigation(
                     WorkspaceNavigation(group.ref, group.path, newSession = true)
                 )
-                if (!permanentDrawer) scope.launch { drawerState.close() }
+                if (modalDrawerOpen) scope.launch { drawerState.close() }
             },
             onWorkspaceDialog = { workspaceSidebarDialog = it },
             onWorkspacesCollapsedChange = { refs, collapsed -> workspaceViewModel.setWorkspacesCollapsed(refs, collapsed) },
@@ -1144,11 +1161,11 @@ fun AppNavigation(
             },
             onNavigateToBrowser = {
                 openWorkbench(WorkbenchPaneKind.BROWSER)
-                if (!permanentDrawer) scope.launch { drawerState.close() }
+                if (modalDrawerOpen) scope.launch { drawerState.close() }
             },
             onNavigateToSettings = {
                 navController.navigate("settings")
-                if (!permanentDrawer) scope.launch { drawerState.snapTo(DrawerValue.Closed) }
+                if (modalDrawerOpen) scope.launch { drawerState.snapTo(DrawerValue.Closed) }
             },
             pluginEntries = drawerPluginEntries,
             pluginLanguageTag = pluginLanguageTag,
@@ -1182,7 +1199,7 @@ fun AppNavigation(
                         WorkspaceNavigation(group.ref, group.path, sessionId = hit.sessionId, messageId = hit.messageId)
                     )
                 }
-                if (!permanentDrawer) scope.launch { drawerState.close() }
+                if (modalDrawerOpen) scope.launch { drawerState.close() }
             }
         )
         }
@@ -1243,8 +1260,13 @@ fun AppNavigation(
                                     viewModel = agentViewModel,
                                     settingsViewModel = settingsViewModel,
                                     workspaceViewModel = workspaceViewModel,
-                                    onOpenDrawer = { scope.launch { drawerState.open() } },
-                                    showMenuButton = !permanentDrawer,
+                                    // 窄窗拉开 modal 抽屉；大屏则始终是常驻侧栏的开关：展开时收起，收起时展开。
+                                    // 大屏收起侧栏时侧栏完全离开组合（见下方 sidebarWidth），不会与抽屉层抢同一个位置。
+                                    onOpenDrawer = {
+                                        if (expanded) sidebarCollapsed = !sidebarCollapsed
+                                        else scope.launch { drawerState.open() }
+                                    },
+                                    showMenuButton = true,
                                     onNavigateToTerminal = { openWorkbench(WorkbenchPaneKind.TERMINAL) },
                                     onNavigateToGit = { openWorkbench(WorkbenchPaneKind.GIT) },
                                     onEnterTouchLock = onEnterTouchLock,
@@ -1526,11 +1548,12 @@ fun AppNavigation(
     ImageViewerHost(state = drawerImageViewerState, load = drawerImageLoad)
     if (expanded) {
         // 大屏左侧会话侧栏常驻，不走 ModalNavigationDrawer；右侧工具抽屉仍用 Modal 覆盖内容区。
-        // 侧栏只在聊天页展开：设置页自己就是「菜单 + 详情」两栏，外面再套一层会话侧栏就成了三栏。
-        // 宽度走补间而不是直接增删，否则右侧区域宽度突变，切页时会明显闪一下；
+        // 侧栏只在聊天页展开，且可以被左上角按钮收起：设置页自己就是「菜单 + 详情」两栏，
+        // 外面再套一层会话侧栏就成了三栏。
+        // 宽度走补间而不是直接增删，否则右侧区域宽度突变，切页时会明显闪一下，收起侧栏也会很生硬；
         // 时长与页面过渡取同一个值，两段动画同时收尾。
         val sidebarWidth by animateDpAsState(
-            targetValue = if (currentRoute == "chat") drawerWidth() else 0.dp,
+            targetValue = if (currentRoute == "chat" && !sidebarCollapsed) drawerWidth() else 0.dp,
             animationSpec = tween(durationMillis = PAGE_MOTION_MS),
             label = "sidebar-width"
         )
@@ -1707,7 +1730,9 @@ fun AppNavigation(
                 val step = onboardingStateHolder.state.value.step
                 when (step) {
                     OnboardingStep.OPEN_SIDEBAR -> {
-                        scope.launch { drawerState.open() }
+                        // 大屏侧栏本来就常驻，这里相当于「确保它展开」，不能再往 modal 抽屉里叠一层；
+                        // 窄窗才真正拉开抽屉。
+                        if (expanded) sidebarCollapsed = false else scope.launch { drawerState.open() }
                         onboardingCoordinator.nextStep()
                     }
                     OnboardingStep.ENTER_SETTINGS -> {
@@ -1754,7 +1779,9 @@ fun AppNavigation(
                 val step = onboardingStateHolder.state.value.step
                 when (step) {
                     OnboardingStep.OPEN_SIDEBAR -> {
-                        scope.launch { drawerState.open() }
+                        // 大屏侧栏本来就常驻，这里相当于「确保它展开」，不能再往 modal 抽屉里叠一层；
+                        // 窄窗才真正拉开抽屉。
+                        if (expanded) sidebarCollapsed = false else scope.launch { drawerState.open() }
                         onboardingCoordinator.nextStep()
                     }
                     OnboardingStep.ENTER_SETTINGS -> {
