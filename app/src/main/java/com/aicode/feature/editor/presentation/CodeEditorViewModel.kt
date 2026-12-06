@@ -107,6 +107,7 @@ private sealed interface SaveResult {
 /** 根级 EditorDocumentDialogs 展示的确认状态；编辑器不在前台时也必须能完成。 */
 sealed interface EditorDialogState {
     data class CloseTab(val tabId: String, val fileName: String) : EditorDialogState
+    data class CloseTabs(val tabIds: List<String>, val dirtyFileNames: List<String>) : EditorDialogState
     data class WorkspaceSwitch(val dirtyFileNames: List<String>) : EditorDialogState
     data class SaveConflict(
         val tabId: String,
@@ -242,6 +243,8 @@ class CodeEditorViewModel @Inject constructor(
     private val activeByScope = HashMap<String, String>()
     private var lastScopeKey: String? = null
     private var pendingWorkspaceChange: WorkspaceChange? = null
+    /** 批量关闭保存进行中；期间拒绝新的关闭/切换请求。 */
+    private var pendingCloseTabs: Set<String>? = null
 
     private val navigationHistory = EditorNavigationHistory()
 
@@ -349,11 +352,53 @@ class CodeEditorViewModel @Inject constructor(
     internal fun requestCloseTab(tabId: String) {
         val doc = documents[tabId] ?: return
         if (!isScopeCurrent(doc) || doc.saving) return
-        if (_dialog.value != null) return
+        if (_dialog.value != null || pendingCloseTabs != null) return
         if (doc.dirty) {
             _dialog.value = EditorDialogState.CloseTab(doc.tabId, doc.path)
         } else {
             closeDocument(doc)
+        }
+    }
+
+    internal fun requestCloseOtherTabs(tabId: String) {
+        val visible = currentScopeDocuments()
+        if (visible.none { it.tabId == tabId }) return
+        requestCloseTabs(visible.mapNotNull { doc -> doc.tabId.takeIf { it != tabId } })
+    }
+
+    internal fun requestCloseTabsToLeft(tabId: String) {
+        val visible = currentScopeDocuments()
+        val index = visible.indexOfFirst { it.tabId == tabId }
+        if (index > 0) requestCloseTabs(visible.take(index).map { it.tabId })
+    }
+
+    internal fun requestCloseTabsToRight(tabId: String) {
+        val visible = currentScopeDocuments()
+        val index = visible.indexOfFirst { it.tabId == tabId }
+        if (index in 0 until visible.lastIndex) {
+            requestCloseTabs(visible.drop(index + 1).map { it.tabId })
+        }
+    }
+
+    internal fun requestCloseAllTabs() {
+        requestCloseTabs(currentScopeDocuments().map { it.tabId })
+    }
+
+    /** 批量关闭入口：全部干净直接关，有脏标签则先确认保存或放弃。 */
+    private fun requestCloseTabs(tabIds: List<String>) {
+        if (_dialog.value != null || pendingWorkspaceChange != null || pendingCloseTabs != null) return
+        val ids = tabIds.toSet()
+        if (ids.isEmpty()) return
+        val targets = currentScopeDocuments().filter { it.tabId in ids && !it.saving }
+        if (targets.isEmpty()) return
+        val dirty = targets.filter { it.dirty }
+        if (dirty.isEmpty()) {
+            closeDocuments(targets)
+        } else {
+            _dialog.value = EditorDialogState.CloseTabs(
+                tabIds = targets.map { it.tabId },
+                dirtyFileNames = dirty.map { it.path }
+            )
         }
     }
 
@@ -377,6 +422,65 @@ class CodeEditorViewModel @Inject constructor(
         val pending = _dialog.value as? EditorDialogState.CloseTab ?: return
         _dialog.value = null
         documents[pending.tabId]?.let(::closeDocumentIfPresent)
+    }
+
+    /** 批量关闭：逐个保存脏标签，全部成功后再关闭；任一失败/冲突/重新编辑则中止并保留标签。 */
+    internal fun confirmCloseTabsAndSave() {
+        val pending = _dialog.value as? EditorDialogState.CloseTabs ?: return
+        _dialog.value = null
+        val targets = pending.tabIds.mapNotNull { documents[it] }
+            .filter { isScopeCurrent(it) && !it.saving }
+        if (targets.isEmpty()) return
+        if (targets.none { it.dirty }) {
+            closeDocuments(targets)
+            return
+        }
+        pendingCloseTabs = targets.mapTo(HashSet()) { it.tabId }
+        viewModelScope.launch {
+            try {
+                for (doc in targets.filter { it.dirty }) {
+                    if (pendingCloseTabs == null) return@launch
+                    if (documents[doc.tabId] !== doc || !isScopeCurrent(doc) || doc.saving) {
+                        pendingCloseTabs = null
+                        return@launch
+                    }
+                    val snapshot = doc.content?.toString() ?: run {
+                        pendingCloseTabs = null
+                        _events.tryEmit(EditorEvent.SaveFailed(null))
+                        return@launch
+                    }
+                    val revision = doc.revision
+                    val result = persistDocument(doc, snapshot, revision)
+                    if (pendingCloseTabs == null) return@launch
+                    if (result !is SaveResult.Success) {
+                        pendingCloseTabs = null
+                        reportSaveResult(doc, snapshot, revision, result, closeAfterSave = false)
+                        return@launch
+                    }
+                    if (!isSameEditorContent(doc, snapshot, revision)) {
+                        pendingCloseTabs = null
+                        _events.tryEmit(EditorEvent.EditsChanged)
+                        return@launch
+                    }
+                }
+                pendingCloseTabs = null
+                val closing = pending.tabIds.mapNotNull { documents[it] }
+                    .filter { isScopeCurrent(it) && !it.dirty && !it.saving }
+                closeDocuments(closing)
+            } catch (e: CancellationException) {
+                pendingCloseTabs = null
+                throw e
+            }
+        }
+    }
+
+    internal fun confirmCloseTabsDiscard() {
+        val pending = _dialog.value as? EditorDialogState.CloseTabs ?: return
+        _dialog.value = null
+        closeDocuments(
+            pending.tabIds.mapNotNull { documents[it] }
+                .filter { isScopeCurrent(it) && !it.saving }
+        )
     }
 
     internal fun dismissDialog() {
@@ -457,7 +561,7 @@ class CodeEditorViewModel @Inject constructor(
      * 才执行回调；失败、冲突或保存期间又有编辑都不继续。其他作用域的草稿不在这里清理。
      */
     fun requestWorkspaceChange(onApproved: () -> Unit) {
-        if (_dialog.value != null || pendingWorkspaceChange != null) return
+        if (_dialog.value != null || pendingWorkspaceChange != null || pendingCloseTabs != null) return
         val documents = currentScopeDocuments()
         val request = WorkspaceChange(currentScopeKey(), onApproved)
         val dirty = documents.filter { it.dirty || it.saving }
@@ -693,7 +797,7 @@ class CodeEditorViewModel @Inject constructor(
 
     internal fun saveActiveDocument() {
         val doc = activeDocument() ?: return
-        if (doc.saving || !doc.dirty || pendingWorkspaceChange != null) return
+        if (doc.saving || !doc.dirty || pendingWorkspaceChange != null || pendingCloseTabs != null) return
         viewModelScope.launch { saveDocument(doc) }
     }
 
@@ -945,6 +1049,38 @@ class CodeEditorViewModel @Inject constructor(
 
     private fun closeDocumentIfPresent(doc: Document) {
         if (documents[doc.tabId] === doc) closeDocument(doc)
+    }
+
+    /** 批量关闭：激活标签被关时优先落到左侧存活标签，否则取右侧；最后统一发布一次状态。 */
+    private fun closeDocuments(targets: List<Document>) {
+        val closing = targets.filter { documents[it.tabId] === it && !it.saving }
+        if (closing.isEmpty()) return
+        val closingIds = closing.mapTo(HashSet()) { it.tabId }
+        val visible = currentScopeDocuments()
+        if (activeTabId in closingIds) {
+            val activeIndex = visible.indexOfFirst { it.tabId == activeTabId }
+            val neighbor = if (activeIndex >= 0) {
+                visible.take(activeIndex).lastOrNull { it.tabId !in closingIds }
+                    ?: visible.drop(activeIndex + 1).firstOrNull { it.tabId !in closingIds }
+            } else {
+                visible.firstOrNull { it.tabId !in closingIds }
+            }
+            activeTabId = neighbor?.tabId
+            val scope = scopeKey(closing.first().binding, closing.first().workspace)
+            if (neighbor != null) {
+                activeByScope[scope] = neighbor.tabId
+            } else {
+                activeByScope.remove(scope)
+            }
+        }
+        closing.forEach { doc ->
+            if (lspDocumentId == doc.identity?.id) endLsp()
+            documents.remove(doc.tabId)
+            doc.pendingReveal = null
+        }
+        publishUiState()
+        publishTabs()
+        publishSaving()
     }
 
     private fun closeDocument(doc: Document) {

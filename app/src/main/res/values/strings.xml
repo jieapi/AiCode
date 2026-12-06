@@ -938,6 +938,12 @@
     <string name="editor_title">编辑器</string>
     <string name="editor_back_to_chat">回会话</string>
     <string name="editor_close_tab">关闭标签：%1$s</string>
+    <string name="editor_close_other_tabs">关闭其他</string>
+    <string name="editor_close_tabs_left">关闭左侧标签</string>
+    <string name="editor_close_tabs_right">关闭右侧标签</string>
+    <string name="editor_close_all_tabs">关闭全部</string>
+    <string name="editor_close_tabs_message">关闭前是否保存以下文件的修改？\n\n%1$s</string>
+    <string name="editor_save_all_and_close">全部保存并关闭</string>
     <string name="editor_tab_unsaved">%1$s，未保存</string>
     <string name="editor_undo">撤销</string>
     <string name="editor_redo">重做</string>

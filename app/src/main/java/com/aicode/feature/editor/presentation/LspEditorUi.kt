@@ -1,6 +1,5 @@
 package com.aicode.feature.editor.presentation
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,9 +48,9 @@ import compose.icons.feathericons.RefreshCw
 import compose.icons.feathericons.Zap
 
 /**
- * 编辑器标题栏下方的 LSP 状态条。
+ * 编辑器底部状态条中的 LSP 部分。
  *
- * 未配置/不可用/全局关闭不占位置；只有用户能采取动作或需要理解当前状态时才出现。
+ * 未配置/不可用/全局关闭时不占位置；只有用户能采取动作或需要理解当前状态时才出现。
  */
 @Composable
 internal fun LspStatusBar(
@@ -60,16 +59,14 @@ internal fun LspStatusBar(
     onChooseServer: () -> Unit,
     onRetry: () -> Unit,
     onPrepareContainer: () -> Unit,
-    onProblemsClick: () -> Unit
+    onProblemsClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val current = state ?: return
     val status = current.status
     if (!lspStatusPresentation(status, current.candidates.size, current.canPrepareContainer).visible) return
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = Spacing.sm, vertical = 2.dp),
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
         when (status) {

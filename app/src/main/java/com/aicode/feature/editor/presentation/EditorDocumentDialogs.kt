@@ -79,6 +79,35 @@ fun EditorDocumentDialogs(viewModel: CodeEditorViewModel) {
             }
         )
 
+        is EditorDialogState.CloseTabs -> AlertDialog(
+            onDismissRequest = viewModel::dismissDialog,
+            title = { Text(stringResource(R.string.editor_unsaved_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.editor_close_tabs_message,
+                        current.dirtyFileNames.joinToString("\n")
+                    ),
+                    modifier = Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmCloseTabsAndSave) {
+                    Text(stringResource(R.string.editor_save_all_and_close))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = viewModel::confirmCloseTabsDiscard) {
+                        Text(stringResource(R.string.editor_dont_save))
+                    }
+                    TextButton(onClick = viewModel::dismissDialog) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
+                }
+            }
+        )
+
         is EditorDialogState.WorkspaceSwitch -> AlertDialog(
             onDismissRequest = viewModel::dismissDialog,
             title = { Text(stringResource(R.string.editor_unsaved_title)) },

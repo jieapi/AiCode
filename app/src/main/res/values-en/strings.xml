@@ -944,6 +944,12 @@
     <string name="editor_title">Editor</string>
     <string name="editor_back_to_chat">Back to chat</string>
     <string name="editor_close_tab">Close tab: %1$s</string>
+    <string name="editor_close_other_tabs">Close others</string>
+    <string name="editor_close_tabs_left">Close tabs to the left</string>
+    <string name="editor_close_tabs_right">Close tabs to the right</string>
+    <string name="editor_close_all_tabs">Close all</string>
+    <string name="editor_close_tabs_message">Save changes to the following files before closing?\n\n%1$s</string>
+    <string name="editor_save_all_and_close">Save all and close</string>
     <string name="editor_tab_unsaved">%1$s, unsaved</string>
     <string name="editor_undo">Undo</string>
     <string name="editor_redo">Redo</string>

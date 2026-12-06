@@ -83,7 +83,6 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronLeft
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Menu
-import compose.icons.feathericons.MessageSquare
 import compose.icons.feathericons.MoreVertical
 import compose.icons.feathericons.Save
 import io.github.rosemoe.sora.event.ContentChangeEvent
@@ -470,12 +469,6 @@ fun CodeEditorScreen(
                                     )
                                 }
                             }
-                            IconButton(onClick = onBack) {
-                                Icon(
-                                    FeatherIcons.MessageSquare,
-                                    contentDescription = stringResource(R.string.editor_back_to_chat)
-                                )
-                            }
                             Box {
                                 IconButton(onClick = { showLspMenu = true }) {
                                     Icon(
@@ -589,10 +582,17 @@ fun CodeEditorScreen(
                                 )
                             },
                             activeId = activeTab?.id,
-                            line = cursorLine,
-                            column = cursorColumn,
                             onSelect = viewModel::activateTab,
-                            onClose = viewModel::requestCloseTab
+                            onClose = viewModel::requestCloseTab,
+                            onMenuAction = { tabId, action ->
+                                when (action) {
+                                    EditorTabMenuAction.CLOSE -> viewModel.requestCloseTab(tabId)
+                                    EditorTabMenuAction.CLOSE_OTHERS -> viewModel.requestCloseOtherTabs(tabId)
+                                    EditorTabMenuAction.CLOSE_LEFT -> viewModel.requestCloseTabsToLeft(tabId)
+                                    EditorTabMenuAction.CLOSE_RIGHT -> viewModel.requestCloseTabsToRight(tabId)
+                                    EditorTabMenuAction.CLOSE_ALL -> viewModel.requestCloseAllTabs()
+                                }
+                            }
                         )
                     } else {
                         Text(
@@ -621,27 +621,55 @@ fun CodeEditorScreen(
                             )
                         }
                     }
-                    LspStatusBar(
-                        state = lspState.takeIf { document != null },
-                        diagnosticsCount = lspState?.diagnostics?.size
-                            ?.coerceAtMost(MAX_LSP_DIAGNOSTICS) ?: 0,
-                        onChooseServer = { showServerChooser = true },
-                        onRetry = { viewModel.retryLsp() },
-                        onPrepareContainer = { viewModel.prepareLspContainer() },
-                        onProblemsClick = { showProblems = true }
-                    )
                     HorizontalDivider()
                 }
             },
             bottomBar = {
                 if (document != null && !previewMode) {
-                    EditorSymbolBar(
-                        backgroundColor = editorBackground ?: MaterialTheme.colorScheme.background,
-                        onInsert = { editorRef.value?.commitText(it) },
-                        onIndent = { editorRef.value?.commitText("\t") },
-                        onMoveLeft = { editorRef.value?.let { moveCursorHorizontally(it, forward = false) } },
-                        onMoveRight = { editorRef.value?.let { moveCursorHorizontally(it, forward = true) } }
-                    )
+                    Column {
+                        HorizontalDivider(thickness = 0.5.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(horizontal = Spacing.sm, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LspStatusBar(
+                                state = lspState,
+                                diagnosticsCount = lspState?.diagnostics?.size
+                                    ?.coerceAtMost(MAX_LSP_DIAGNOSTICS) ?: 0,
+                                onChooseServer = { showServerChooser = true },
+                                onRetry = { viewModel.retryLsp() },
+                                onPrepareContainer = { viewModel.prepareLspContainer() },
+                                onProblemsClick = { showProblems = true },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "$cursorLine:$cursorColumn",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier.padding(start = Spacing.sm)
+                            )
+                            Text(
+                                text = FILE_ENCODING,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier.padding(start = Spacing.md)
+                            )
+                        }
+                        EditorSymbolBar(
+                            backgroundColor = editorBackground ?: MaterialTheme.colorScheme.background,
+                            onInsert = { editorRef.value?.commitText(it) },
+                            onIndent = { editorRef.value?.commitText("\t") },
+                            onMoveLeft = { editorRef.value?.let { moveCursorHorizontally(it, forward = false) } },
+                            onMoveRight = { editorRef.value?.let { moveCursorHorizontally(it, forward = true) } }
+                        )
+                    }
                 }
             }
         ) { padding ->
@@ -1180,6 +1208,9 @@ private fun moveCursorHorizontally(editor: CodeEditor, forward: Boolean) {
         }
     }
 }
+
+/** 状态条显示的文本编码；编辑与保存按 UTF-8 处理。 */
+private const val FILE_ENCODING = "UTF-8"
 
 private val EDITOR_SYMBOLS = listOf(
     "{", "}", "(", ")", "[", "]", "<", ">",

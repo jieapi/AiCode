@@ -1624,7 +1624,8 @@ fun AppNavigation(
             Box(modifier = Modifier.weight(1f)) {
                 EndModalDrawer(
                     state = rightDrawerState,
-                    gesturesEnabled = currentRoute == "chat",
+                    // 编辑态禁用手势：右半屏起手会抢编辑器的选区拖动。
+                    gesturesEnabled = currentRoute == "chat" && paneKind != WorkbenchPaneKind.EDITOR,
                     drawerWidth = drawerWidth(),
                     drawerContent = { rightDrawerSheet() }
                 ) {
@@ -1656,7 +1657,8 @@ fun AppNavigation(
         ) {
             EndModalDrawer(
                 state = rightDrawerState,
-                gesturesEnabled = currentRoute == "chat",
+                // 编辑态禁用手势：右半屏起手会抢编辑器的选区拖动。
+                gesturesEnabled = currentRoute == "chat" && paneKind != WorkbenchPaneKind.EDITOR,
                 drawerWidth = drawerWidth(),
                 drawerContent = { rightDrawerSheet() }
             ) {
