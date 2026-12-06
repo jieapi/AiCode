@@ -941,15 +941,21 @@
     <string name="common_overwrite">Overwrite</string>
     <string name="file_browser_clipboard_cut">Cut</string>
     <string name="file_browser_clipboard_copy">Copy</string>
+    <string name="editor_title">Editor</string>
+    <string name="editor_back_to_chat">Back to chat</string>
+    <string name="editor_close_tab">Close tab: %1$s</string>
+    <string name="editor_tab_unsaved">%1$s, unsaved</string>
     <string name="editor_undo">Undo</string>
     <string name="editor_redo">Redo</string>
     <string name="editor_save_success">Saved</string>
     <string name="editor_save_failed">Save failed</string>
     <string name="editor_unsaved_title">Unsaved changes</string>
-    <string name="editor_unsaved_message">This file has unsaved changes. Save them?</string>
-    <string name="editor_discard">Discard</string>
-    <string name="editor_save_and_exit">Save and exit</string>
-    <string name="editor_save_and_switch">Save and switch</string>
+    <string name="editor_unsaved_file_message">%1$s has unsaved changes. Save before closing?</string>
+    <string name="editor_unsaved_workspace_message">Save changes to these files before switching workspaces?\n\n%1$s</string>
+    <string name="editor_save_and_close">Save and close</string>
+    <string name="editor_save_all_and_switch">Save all and switch</string>
+    <string name="editor_file_unavailable">The original file is unavailable. Your changes are still in this tab.</string>
+    <string name="editor_edits_changed">The file changed again. Your newer edits were kept.</string>
     <string name="editor_dont_save">Don\'t save</string>
     <string name="editor_md_preview">Preview Markdown</string>
     <string name="editor_md_show_source">Show source</string>
@@ -1057,7 +1063,6 @@
     <string name="editor_save_conflict_overwrite">Overwrite disk</string>
     <string name="editor_save_conflict_discard">Discard my edits</string>
     <string name="editor_save_conflict_cancel">Cancel</string>
-    <string name="editor_save_conflict_discarded">Edits discarded; reloaded from disk</string>
 
     <!-- Chat Message Bubbles -->
     <string name="chat_copied">Copied</string>

@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -77,12 +78,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
 import com.aicode.core.theme.AIEditorTheme
 import com.aicode.core.theme.AppThemePreset
 import com.aicode.core.theme.ThemeIconSet
@@ -113,9 +112,9 @@ import com.aicode.feature.agent.presentation.component.chatImageLoader
 import com.aicode.feature.agent.presentation.component.openSentAttachment
 import com.aicode.feature.agreement.presentation.AgreementGate
 import com.aicode.feature.editor.presentation.CodeEditorScreen
+import com.aicode.feature.editor.presentation.CodeEditorViewModel
+import com.aicode.feature.editor.presentation.EditorDocumentDialogs
 import com.aicode.feature.editor.presentation.EditorEditSessionRegistry
-import com.aicode.feature.editor.presentation.EditorLeaveGuard
-import com.aicode.feature.editor.presentation.EditorNavigationHistory
 import com.aicode.feature.browser.presentation.BrowserScreen
 import com.aicode.feature.git.presentation.GitViewModel
 import com.aicode.feature.credentials.presentation.component.CredentialScreen
@@ -616,6 +615,8 @@ fun AppNavigation(
 ) {
     val navController = rememberNavController()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val expanded = isExpandedWidth()
+    val leftDrawerBlocking = !expanded && drawerState.targetValue == DrawerValue.Open
     val scope = rememberCoroutineScope()
 
     // 用于判断当前路由：仅在聊天页允许 Drawer 手势。
@@ -629,6 +630,9 @@ fun AppNavigation(
 
     // Activity 级别的 ViewModel——Drawer 和 AIChatPanel 共享同一个实例。
     val agentViewModel: AIAgentViewModel = hiltViewModel()
+    // 编辑器标签/文档状态也挂在 Activity 层：手机聊天区与宽屏工作台共用，切视图/旋屏都不丢。
+    val codeEditorViewModel: CodeEditorViewModel = hiltViewModel()
+    val editorTabs by codeEditorViewModel.tabs.collectAsStateWithLifecycle()
     SideEffect { agentViewModel.configureSavedSessionRestore(restoreSavedSession) }
     val settingsViewModel: SettingsViewModel = hiltViewModel()
     val workspaceViewModel: WorkspaceViewModel = hiltViewModel()
@@ -697,9 +701,14 @@ fun AppNavigation(
         if (agreementAccepted) settingsViewModel.checkUpdate(manual = false)
     }
 
-    // 侧边栏打开时，系统返回键先收起侧边栏。
-    BackHandler(enabled = drawerState.isOpen) {
+    // 侧边栏已打开或正在打开时，系统返回键先收起侧边栏；正在关闭的抽屉不再吞返回。
+    BackHandler(enabled = leftDrawerBlocking) {
         scope.launch { drawerState.close() }
+    }
+    LaunchedEffect(expanded) {
+        if (expanded && (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open)) {
+            drawerState.snapTo(DrawerValue.Closed)
+        }
     }
     BackHandler(enabled = rightDrawerState.isOpen) {
         scope.launch { rightDrawerState.close() }
@@ -760,18 +769,10 @@ fun AppNavigation(
         }
     }
 
-    // ── 大屏（平板横屏及以上）布局 ──
-    val expanded = isExpandedWidth()
-    // 大屏侧栏默认常驻，但允许用左上角按钮收起，把整幅宽度让给对话；收起状态跨旋转 / 重建保留。
-    // 只在聊天页生效：终端 / 编辑器 / 设置都是全屏页，被侧栏挤窄反而难用，它们本身也不渲染侧栏。
-    // 右栏工作台与内嵌页面仍按 expanded 判断，不随侧栏收起退回单栏。
+    val latestExpanded = rememberUpdatedState(expanded)
     var sidebarCollapsed by rememberSaveable { mutableStateOf(false) }
     val permanentDrawer = expanded && !sidebarCollapsed
-    // 用 modal 抽屉的只有两档：窄窗，以及大屏（平板横屏）把侧栏收起之后。
-    // 中等宽度（平板竖屏）本就没有常驻侧栏，之前 `!permanentDrawer` 在这种窗口下一律为真，
-    // 点侧栏项时会去 close 一个从未打开过的抽屉；这里只在实际开着时才关。
-    val modalDrawerInUse = !expanded || sidebarCollapsed
-    val modalDrawerOpen = modalDrawerInUse && drawerState.isOpen
+    val modalDrawerOpen = !expanded && drawerState.isOpen
 
     // 侧栏出现时刷一次文件列表：本地模式兼顾 inotify 漏事件，远程模式无 inotify 则完全靠它。
     // 不能直接盯 drawerState.isOpen：大屏常驻侧栏不走 ModalNavigationDrawer，drawerState 永远是 Closed；
@@ -787,13 +788,17 @@ fun AppNavigation(
         if (sidebarVisible) agentViewModel.refreshBrowse()
     }
 
-    // 右栏工作台：大屏下编辑器 / 终端 / Git 与聊天并排，窄窗仍走全屏路由。
+    // 右栏 / 手机内容区共用一个 paneKind：宽屏渲染完整工作台，窄屏只渲染 EDITOR，
+    // 其余 kind 仍走各自全屏路由。宽度只改布局，不另存一份编辑器可见性，旋屏不会互相抢状态。
     var paneKind by rememberSaveable { mutableStateOf(WorkbenchPaneKind.NONE) }
-    var paneEditorPath by rememberSaveable { mutableStateOf("") }
-    var paneEditorLine by rememberSaveable { mutableIntStateOf(0) }
-    var paneEditorColumn by rememberSaveable { mutableIntStateOf(0) }
     var panePluginKey by rememberSaveable { mutableStateOf("") }
     var panePluginContext by remember { mutableStateOf(PluginEntryContext()) }
+    // 聊天区与编辑器之间的切换用 SaveableStateHolder 接住列表/滚动等局部状态，
+    // 隐藏的一侧完全离开组合，不抢 IME、点击与返回键。
+    val homeStateHolder = rememberSaveableStateHolder()
+    // 编辑器左上角「文件」入口：只发一次性请求，ChatDrawer 消费后清空，不在重进时反复强制切 Tab。
+    var drawerFilesRequest by remember { mutableStateOf<Int?>(null) }
+    val drawerBlocksEditorBack = leftDrawerBlocking || rightDrawerState.isOpen
     // 右栏插件页只存 key，页面对象从插件快照重新解析；插件更新或卸载后不会继续用旧页面。
     val panePluginEntry = remember(pluginSlotEntries, panePluginKey) {
         pluginSlotEntries.firstOrNull { it.key == panePluginKey }
@@ -804,13 +809,28 @@ fun AppNavigation(
     // 需要确认的动作入口：确认后再交给插件 runtime。
     var pendingPluginAction by remember { mutableStateOf<Pair<PluginUiEntry, PluginEntryContext>?>(null) }
     var paneSplit by rememberSaveable { mutableFloatStateOf(DEFAULT_PANE_SPLIT) }
-    // 右栏编辑器有未保存修改时，换文件前先弹保存提示（窄窗全屏编辑器由返回键拦截，不经过这里）。
-    val editorLeaveGuard = remember { EditorLeaveGuard() }
-    // 定义跳转来源栈：只存路径/行列，不保存草稿文本；切工作区、关闭编辑器或手动打开文件时清空。
-    val editorNavigationHistory = remember { EditorNavigationHistory() }
-    LaunchedEffect(currentWorkspace?.ref) { editorNavigationHistory.clear() }
 
-    // 左侧工作区/会话跳转统一路由：切区前先闭合右栏编辑器的脏状态，切区后由 ViewModel 选中目标会话。
+    fun closeEditorSurface() {
+        if (paneKind == WorkbenchPaneKind.EDITOR) paneKind = WorkbenchPaneKind.NONE
+    }
+
+    fun openEditorSurface() {
+        if (editorTabs.isEmpty()) return
+        paneKind = WorkbenchPaneKind.EDITOR
+    }
+
+    // 手机手动回到某个会话/搜索结果时只隐藏编辑器，标签与文档继续保留。
+    fun revealChatOnPhone() {
+        if (!latestExpanded.value && paneKind == WorkbenchPaneKind.EDITOR) {
+            paneKind = WorkbenchPaneKind.NONE
+        }
+    }
+
+    LaunchedEffect(editorTabs.isEmpty()) {
+        if (editorTabs.isEmpty()) closeEditorSurface()
+    }
+
+    // 切工作区前统一确认打开的文件，再选中目标会话。
     var pendingWorkspaceNavigation by remember { mutableStateOf<WorkspaceNavigation?>(null) }
     var workspaceSidebarDialog by remember { mutableStateOf<WorkspaceSidebarDialog?>(null) }
 
@@ -829,19 +849,17 @@ fun AppNavigation(
         val switching = currentWorkspace?.ref != targetRef
         val apply = {
             if (stopBeforeSwitch) agentViewModel.stopForWorkspaceSwitchIfNeeded()
-            if (switching && paneKind == WorkbenchPaneKind.EDITOR) {
-                paneKind = WorkbenchPaneKind.NONE
-                editorNavigationHistory.clear()
-            }
             if (nav.sessionId != null) {
+                revealChatOnPhone()
                 agentViewModel.prepareFollowSession(targetRef, nav.path, nav.sessionId, nav.messageId)
             }
             if (nav.newSession) {
+                revealChatOnPhone()
                 agentViewModel.prepareNewSessionInWorkspace(targetRef, nav.path)
             }
             if (switching) workspaceViewModel.selectWorkspace(targetRef)
         }
-        if (switching) editorLeaveGuard.requestLeave(apply) else apply()
+        if (switching) codeEditorViewModel.requestWorkspaceChange(apply) else apply()
     }
 
     fun requestWorkspaceNavigation(nav: WorkspaceNavigation) {
@@ -882,65 +900,51 @@ fun AppNavigation(
         onDismiss = { workspaceSidebarDialog = null }
     )
 
+    // 编辑器的保存/工作区切换确认挂在根节点：即使聊天视图当前没有渲染编辑器，也能完成 guard。
+    EditorDocumentDialogs(viewModel = codeEditorViewModel)
+
     // 右栏打开时返回键先收起它。限定聊天页：其他页面右栏不渲染，不能在那里吞掉返回事件。
+    // 抽屉打开/打开中的优先级由各页面 BackHandler 的 enabled 条件保证（见 drawerBlocksEditorBack）。
     BackHandler(
         enabled = expanded && currentRoute == "chat" &&
-            paneKind != WorkbenchPaneKind.NONE && !drawerState.isOpen
+            paneKind != WorkbenchPaneKind.NONE && !drawerBlocksEditorBack
     ) {
-        editorNavigationHistory.clear()
-        paneKind = WorkbenchPaneKind.NONE
+        if (paneKind == WorkbenchPaneKind.EDITOR) closeEditorSurface() else paneKind = WorkbenchPaneKind.NONE
     }
 
     // 大屏常驻侧栏展开时，返回键先收起侧栏而不是直接退出应用（与窄窗抽屉的返回键行为对齐）。
-    BackHandler(enabled = permanentDrawer && currentRoute == "chat") {
+    // 右抽屉/左抽屉打开时让位给抽屉关闭，不能抢返回事件。
+    BackHandler(
+        enabled = permanentDrawer && currentRoute == "chat" &&
+            !rightDrawerState.isOpen && !drawerState.isOpen
+    ) {
         sidebarCollapsed = true
     }
 
-    // 打开文件：大屏进右栏，窄窗跳全屏编辑器页。
-    val openFile: (String, Int, Boolean) -> Unit = { filePath, line, fromDrawer ->
-        if (expanded) {
-            val apply = {
-                editorNavigationHistory.clear()
-                paneEditorPath = filePath
-                paneEditorLine = line
-                paneEditorColumn = 0
-                paneKind = WorkbenchPaneKind.EDITOR
+    // 打开文件：大屏进右栏，手机/竖屏在 chat 主页内容区切到编辑器。
+    // 用 remember 固定回调：NavHost 里独立 Git 页可能在旋转后仍持有旧组合，不能捕获旧 expanded。
+    val openFile: (String, Int) -> Unit = remember {
+        { filePath: String, line: Int ->
+            codeEditorViewModel.openFile(filePath, line)
+            // 从独立 Git 等路由打开差异时不堆叠新的 chat：无论当前宽度，都退回现有 chat 再显示编辑器。
+            if (navController.currentDestination?.route != "chat") {
+                if (!navController.popBackStack("chat", inclusive = false)) {
+                    navController.navigate("chat") { launchSingleTop = true }
+                }
             }
-            // 重复点同一个文件：内容不换，只是重新走到目标行（交给编辑器的行定位 effect），
-            // 不必问「要不要保存」——保存与否都不影响结果。
-            if (paneKind == WorkbenchPaneKind.EDITOR && paneEditorPath == filePath) {
-                apply()
-            } else {
-                // 编辑器里有未保存修改时，由编辑器先弹保存提示，确认后再换。
-                editorLeaveGuard.requestLeave(apply)
+            if (codeEditorViewModel.tabs.value.isNotEmpty()) paneKind = WorkbenchPaneKind.EDITOR
+            if (!latestExpanded.value && (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open)) {
+                scope.launch { drawerState.close() }
             }
-            // 常驻侧栏不需要关；平板竖屏等仍用 modal 抽屉的情况下选完文件要收起。
-            if (modalDrawerOpen) scope.launch { drawerState.close() }
-        } else {
-            scope.launch { drawerState.close() }
-            editorNavigationHistory.clear()
-            navController.navigate(
-                "editor?path=${android.net.Uri.encode(filePath)}&line=$line&column=0&drawer=$fromDrawer"
-            )
         }
     }
 
-    // LSP 定义跳转专用：来源栈由编辑器在确认保存/放弃后维护，这里不能再按“手动打开”清空。
-    val openDefinitionTarget: (String, Int, Int) -> Unit = { filePath, line, column ->
-        val apply = {
-            paneEditorPath = filePath
-            paneEditorLine = line
-            paneEditorColumn = column
-            paneKind = WorkbenchPaneKind.EDITOR
+    // 编辑器左上角文件入口：打开现有「文件」Tab；常驻侧栏仅展开，不重建内部状态。
+    val openFileDrawer: () -> Unit = remember {
+        {
+            drawerFilesRequest = (drawerFilesRequest ?: 0) + 1
+            if (latestExpanded.value) sidebarCollapsed = false else scope.launch { drawerState.open() }
         }
-        if (paneKind == WorkbenchPaneKind.EDITOR && paneEditorPath == filePath &&
-            paneEditorLine == line && paneEditorColumn == column
-        ) {
-            apply()
-        } else {
-            editorLeaveGuard.requestLeave(apply)
-        }
-        if (modalDrawerOpen) scope.launch { drawerState.close() }
     }
 
     // 文件树里点文件：图片进内置全屏查看器、APK 走系统安装器，其余仍进编辑器。
@@ -970,7 +974,7 @@ fun AppNavigation(
                     agentViewModel.fileAccess
                 )
             }
-            else -> openFile(path, 0, true)
+            else -> openFile(path, 0)
         }
     }
 
@@ -978,16 +982,8 @@ fun AppNavigation(
     val openWorkbench: (WorkbenchPaneKind) -> Unit = { target ->
         if (expanded) {
             val next = if (paneKind == target) WorkbenchPaneKind.NONE else target
-            // 从编辑器切走（含再点一次图标收起）同样会丢掉未保存的修改，走同一套确认。
-            if (paneKind == WorkbenchPaneKind.EDITOR && next != WorkbenchPaneKind.EDITOR) {
-                editorLeaveGuard.requestLeave {
-                    editorNavigationHistory.clear()
-                    paneKind = next
-                }
-            } else {
-                if (next != WorkbenchPaneKind.EDITOR) editorNavigationHistory.clear()
-                paneKind = next
-            }
+            // 切换工作台只改可见区域，不再因单文件脏状态弹离开确认，也不关闭编辑器标签。
+            paneKind = next
         } else {
             val route = when (target) {
                 WorkbenchPaneKind.TERMINAL -> "terminal"
@@ -1006,19 +1002,11 @@ fun AppNavigation(
             if (rightDrawerState.isOpen) scope.launch { rightDrawerState.close() }
             if (drawerState.isOpen) scope.launch { drawerState.close() }
             if (expanded && currentRoute == "chat") {
-                val openInPane = {
-                    activeSlotPage = null
-                    activeSlotContext = PluginEntryContext()
-                    panePluginKey = entry.key
-                    panePluginContext = context
-                    paneKind = WorkbenchPaneKind.PLUGIN
-                }
-                // 右栏编辑器可能还有未保存修改，和切换终端/Git 一样先走离开确认。
-                if (paneKind == WorkbenchPaneKind.EDITOR) {
-                    editorLeaveGuard.requestLeave(openInPane)
-                } else {
-                    openInPane()
-                }
+                activeSlotPage = null
+                activeSlotContext = PluginEntryContext()
+                panePluginKey = entry.key
+                panePluginContext = context
+                paneKind = WorkbenchPaneKind.PLUGIN
             } else {
                 activeSlotPage = page
                 activeSlotContext = context
@@ -1096,6 +1084,7 @@ fun AppNavigation(
             externalSessionGroups = externalSessionGroups,
             currentExternalSessionId = activeExternalSession?.id,
             onSelectExternalSession = { session ->
+                revealChatOnPhone()
                 agentViewModel.openExternalSession(session)
                 if (modalDrawerOpen) scope.launch { drawerState.close() }
             },
@@ -1232,7 +1221,9 @@ fun AppNavigation(
                     )
                 }
                 if (modalDrawerOpen) scope.launch { drawerState.close() }
-            }
+            },
+            openFilesRequest = drawerFilesRequest,
+            onOpenFilesRequestHandled = { drawerFilesRequest = null }
         )
         }
     }
@@ -1264,111 +1255,158 @@ fun AppNavigation(
                 // 聊天区内覆盖 LocalUriHandler：Markdown 链接点击默认经此 handler 派发。
                 // 文件路径类链接（无 scheme 或 file://）拦下来跳编辑器，其余（http/https 等）仍走系统浏览器。
                 val defaultUriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-                val fileUriHandler = remember(defaultUriHandler, expanded) {
+                val latestOpenFile = rememberUpdatedState(openFile)
+                val fileUriHandler = remember(defaultUriHandler) {
                     FileAwareUriHandler(defaultUriHandler) { filePath, line ->
-                        openFile(filePath, line, false)
+                        latestOpenFile.value(filePath, line)
                     }
                 }
                 val paneOpen = expanded && paneKind != WorkbenchPaneKind.NONE
                 // 拖动把手时要把位移像素换算成分栏比例，所以记下容器实测宽度与左栏宽度。
                 var rowWidthPx by remember { mutableIntStateOf(0) }
                 var leftPaneWidthPx by remember { mutableIntStateOf(0) }
+
+                val chatSurface: @Composable () -> Unit = {
+                    CompositionLocalProvider(
+                        androidx.compose.ui.platform.LocalUriHandler provides fileUriHandler
+                    ) {
+                        AIChatPanel(
+                            viewModel = agentViewModel,
+                            settingsViewModel = settingsViewModel,
+                            workspaceViewModel = workspaceViewModel,
+                            // 窄窗拉开 modal 抽屉；大屏则始终是常驻侧栏的开关：展开时收起，收起时展开。
+                            // 大屏收起侧栏时侧栏完全离开组合（见下方 sidebarWidth），不会与抽屉层抢同一个位置。
+                            onOpenDrawer = {
+                                if (expanded) sidebarCollapsed = !sidebarCollapsed
+                                else scope.launch { drawerState.open() }
+                            },
+                            showMenuButton = true,
+                            onNavigateToTerminal = { openWorkbench(WorkbenchPaneKind.TERMINAL) },
+                            onNavigateToGit = { openWorkbench(WorkbenchPaneKind.GIT) },
+                            onNavigateToEditor = { openEditorSurface() },
+                            editorActive = expanded && paneOpen && paneKind == WorkbenchPaneKind.EDITOR,
+                            editorAvailable = editorTabs.isNotEmpty(),
+                            onEnterTouchLock = onEnterTouchLock,
+                            pluginEntries = headerPluginEntries,
+                            pluginLanguageTag = pluginLanguageTag,
+                            onPluginEntry = { entry -> runPluginEntry(entry, PluginEntryContext()) },
+                            welcomePluginEntries = welcomePluginEntries,
+                            terminalActive = paneOpen && paneKind == WorkbenchPaneKind.TERMINAL,
+                            gitActive = paneOpen && paneKind == WorkbenchPaneKind.GIT,
+                            onboardingStep = if (onboardingUiState.active) onboardingUiState.step else null,
+                            onSelectModelInOnboarding = {
+                                if (onboardingUiState.active && onboardingUiState.step == OnboardingStep.SIMULATE_CHOOSE_MODEL) {
+                                    onboardingCoordinator.nextStep()
+                                }
+                            },
+                            onDismissModelSheetInOnboarding = {
+                                if (onboardingUiState.active && onboardingUiState.step == OnboardingStep.SIMULATE_CHOOSE_MODEL) {
+                                    onboardingCoordinator.goToStep(OnboardingStep.OPEN_MODEL_PICKER)
+                                }
+                            }
+                        )
+                    }
+                }
+                val editorSurface: @Composable () -> Unit = {
+                    CodeEditorScreen(
+                        viewModel = codeEditorViewModel,
+                        onBack = { closeEditorSurface() },
+                        onOpenDrawer = openFileDrawer,
+                        editSessions = editorEditSessions,
+                        pluginEntries = editorPluginEntries,
+                        pluginLanguageTag = pluginLanguageTag,
+                        onPluginEntry = { entry, entryContext -> runPluginEntry(entry, entryContext) },
+                        // 抽屉（含打开中）优先；其余返回交给编辑器内部 preview/settings/LSP，再回会话。
+                        backHandlerEnabled = !drawerBlocksEditorBack
+                    )
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                         .onSizeChanged { rowWidthPx = it.width }
                 ) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        Box(
-                            modifier = Modifier
-                                .weight(if (paneOpen) paneSplit else 1f)
-                                .onSizeChanged { leftPaneWidthPx = it.width }
-                        ) {
-                            CompositionLocalProvider(
-                                androidx.compose.ui.platform.LocalUriHandler provides fileUriHandler
+                    if (expanded) {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(if (paneOpen) paneSplit else 1f)
+                                    .onSizeChanged { leftPaneWidthPx = it.width }
                             ) {
-                                AIChatPanel(
-                                    viewModel = agentViewModel,
-                                    settingsViewModel = settingsViewModel,
-                                    workspaceViewModel = workspaceViewModel,
-                                    // 窄窗拉开 modal 抽屉；大屏则始终是常驻侧栏的开关：展开时收起，收起时展开。
-                                    // 大屏收起侧栏时侧栏完全离开组合（见下方 sidebarWidth），不会与抽屉层抢同一个位置。
-                                    onOpenDrawer = {
-                                        if (expanded) sidebarCollapsed = !sidebarCollapsed
-                                        else scope.launch { drawerState.open() }
-                                    },
-                                    showMenuButton = true,
-                                    onNavigateToTerminal = { openWorkbench(WorkbenchPaneKind.TERMINAL) },
-                                    onNavigateToGit = { openWorkbench(WorkbenchPaneKind.GIT) },
-                                    onEnterTouchLock = onEnterTouchLock,
-                                    pluginEntries = headerPluginEntries,
-                                    pluginLanguageTag = pluginLanguageTag,
-                                    onPluginEntry = { entry -> runPluginEntry(entry, PluginEntryContext()) },
-                                    welcomePluginEntries = welcomePluginEntries,
-                                    terminalActive = paneOpen && paneKind == WorkbenchPaneKind.TERMINAL,
-                                    gitActive = paneOpen && paneKind == WorkbenchPaneKind.GIT,
-                                    onboardingStep = if (onboardingUiState.active) onboardingUiState.step else null,
-                                    onSelectModelInOnboarding = {
-                                        if (onboardingUiState.active && onboardingUiState.step == OnboardingStep.SIMULATE_CHOOSE_MODEL) {
-                                            onboardingCoordinator.nextStep()
-                                        }
-                                    },
-                                    onDismissModelSheetInOnboarding = {
-                                        if (onboardingUiState.active && onboardingUiState.step == OnboardingStep.SIMULATE_CHOOSE_MODEL) {
-                                            onboardingCoordinator.goToStep(OnboardingStep.OPEN_MODEL_PICKER)
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                        if (paneOpen) {
-                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            WorkbenchPaneContent(
-                                kind = paneKind,
-                                editorPath = paneEditorPath,
-                                editorLine = paneEditorLine,
-                                editorColumn = paneEditorColumn,
-                                pluginPage = panePluginPage,
-                                pluginLanguageTag = pluginLanguageTag,
-                                pluginsViewModel = pluginsViewModel,
-                                pluginPageContext = {
-                                    if (panePluginContext.sessionId == null) {
-                                        panePluginContext.copy(sessionId = agentViewModel.currentSessionId.value)
-                                    } else {
-                                        panePluginContext
-                                    }
-                                },
-                                editorPluginEntries = editorPluginEntries,
-                                editorEditSessions = editorEditSessions,
-                                editorNavigationHistory = editorNavigationHistory,
-                                onEditorOpenLocation = openDefinitionTarget,
-                                onEditorPluginEntry = { entry, entryContext ->
-                                    runPluginEntry(entry, entryContext)
-                                },
-                                onClose = {
-                                    paneKind = WorkbenchPaneKind.NONE
-                                    editorNavigationHistory.clear()
-                                    panePluginContext = PluginEntryContext()
-                                },
-                                onOpenFile = { path -> openFile(path, 0, false) },
-                                // rc5 的平板右栏脏状态确认：主分支把调用重构进了 if (paneOpen)，
-                                // 故把该参数落在这里，而不是保留旧位置那份重复调用
-                                editorLeaveGuard = editorLeaveGuard,
-                                modifier = Modifier.weight(1f - paneSplit)
-                            )
-                        }
-                    }
-                    if (paneOpen && leftPaneWidthPx > 0) {
-                        VerticalSplitHandle(
-                            anchorX = leftPaneWidthPx,
-                            onDragDelta = { dx ->
-                                if (rowWidthPx > 0) {
-                                    paneSplit = (paneSplit + dx / rowWidthPx)
-                                        .coerceIn(MIN_PANE_SPLIT, MAX_PANE_SPLIT)
+                                homeStateHolder.SaveableStateProvider("home-chat") {
+                                    chatSurface()
                                 }
                             }
-                        )
+                            if (paneOpen) {
+                                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                val paneContent: @Composable (Modifier) -> Unit = { contentModifier ->
+                                    WorkbenchPaneContent(
+                                        kind = paneKind,
+                                        editorViewModel = codeEditorViewModel,
+                                        pluginPage = panePluginPage,
+                                        pluginLanguageTag = pluginLanguageTag,
+                                        pluginsViewModel = pluginsViewModel,
+                                        pluginPageContext = {
+                                            if (panePluginContext.sessionId == null) {
+                                                panePluginContext.copy(sessionId = agentViewModel.currentSessionId.value)
+                                            } else {
+                                                panePluginContext
+                                            }
+                                        },
+                                        editorPluginEntries = editorPluginEntries,
+                                        editorEditSessions = editorEditSessions,
+                                        onEditorOpenDrawer = openFileDrawer,
+                                        editorBackHandlerEnabled = !drawerBlocksEditorBack,
+                                        onEditorPluginEntry = { entry, entryContext ->
+                                            runPluginEntry(entry, entryContext)
+                                        },
+                                        onClose = {
+                                            if (paneKind == WorkbenchPaneKind.EDITOR) {
+                                                closeEditorSurface()
+                                            } else {
+                                                paneKind = WorkbenchPaneKind.NONE
+                                                panePluginContext = PluginEntryContext()
+                                            }
+                                        },
+                                        onOpenFile = { path -> openFile(path, 0) },
+                                        modifier = contentModifier
+                                    )
+                                }
+                                val paneModifier = Modifier.weight(1f - paneSplit)
+                                // 编辑器切到终端/Git/插件时也保存局部状态，切回同一编辑器标签不丢预览/滚动等。
+                                if (paneKind == WorkbenchPaneKind.EDITOR) {
+                                    homeStateHolder.SaveableStateProvider("home-editor") {
+                                        paneContent(paneModifier)
+                                    }
+                                } else {
+                                    paneContent(paneModifier)
+                                }
+                            }
+                        }
+                        if (paneOpen && leftPaneWidthPx > 0) {
+                            VerticalSplitHandle(
+                                anchorX = leftPaneWidthPx,
+                                onDragDelta = { dx ->
+                                    if (rowWidthPx > 0) {
+                                        paneSplit = (paneSplit + dx / rowWidthPx)
+                                            .coerceIn(MIN_PANE_SPLIT, MAX_PANE_SPLIT)
+                                    }
+                                }
+                            )
+                        }
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (paneKind == WorkbenchPaneKind.EDITOR) {
+                                homeStateHolder.SaveableStateProvider("home-editor") {
+                                    editorSurface()
+                                }
+                            } else {
+                                homeStateHolder.SaveableStateProvider("home-chat") {
+                                    chatSurface()
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1403,6 +1441,7 @@ fun AppNavigation(
                         scope.launch {
                             onboardingRepository.resetToInProgress()
                             onboardingCoordinator.resetAndStart()
+                            revealChatOnPhone()
                             navController.navigate("chat") {
                                 popUpTo("chat") { inclusive = false }
                             }
@@ -1448,7 +1487,7 @@ fun AppNavigation(
                     viewModel = gitViewModel,
                     onNavigateToCredentials = { navController.navigate("credentials") },
                     onNavigateBack = { navController.popBackStack() },
-                    onOpenFile = { path -> openFile(path, 0, false) }
+                    onOpenFile = { path -> openFile(path, 0) }
                 )
             }
             composable("credentials") {
@@ -1456,58 +1495,6 @@ fun AppNavigation(
                 CredentialScreen(
                     viewModel = credentialViewModel,
                     onNavigateBack = { navController.popBackStack() }
-                )
-            }
-            composable(
-                route = "editor?path={path}&line={line}&column={column}&drawer={drawer}",
-                arguments = listOf(
-                    navArgument("path") {
-                        type = NavType.StringType
-                        defaultValue = ""
-                    },
-                    navArgument("line") {
-                        type = NavType.IntType
-                        defaultValue = 0
-                    },
-                    navArgument("column") {
-                        type = NavType.IntType
-                        defaultValue = 0
-                    },
-                    navArgument("drawer") {
-                        type = NavType.BoolType
-                        defaultValue = false
-                    }
-                )
-            ) { entry ->
-                // 从侧边栏文件页进入时返回要重新弹出抽屉（否则看完一个文件就得重新拉开抽屉进目录）；
-                // 从聊天区链接进入时返回应回到聊天，不弹抽屉。
-                val openDrawerOnBack = entry.arguments?.getBoolean("drawer") ?: false
-                val editorEntry = entry
-                CodeEditorScreen(
-                    path = entry.arguments?.getString("path").orEmpty(),
-                    initialLine = entry.arguments?.getInt("line") ?: 0,
-                    initialColumn = entry.arguments?.getInt("column") ?: 0,
-                    pluginEntries = editorPluginEntries,
-                    pluginLanguageTag = pluginLanguageTag,
-                    onPluginEntry = { pluginEntry, entryContext ->
-                        runPluginEntry(pluginEntry, entryContext)
-                    },
-                    editSessions = editorEditSessions,
-                    navigationHistory = editorNavigationHistory,
-                    onOpenLocation = { targetPath, line, column ->
-                        // 替换当前编辑器路由而不是叠加：来源位置已由编辑器历史记录，
-                        // 返回来源时再 replace 回去，避免旧路由留着草稿却从磁盘重建。
-                        navController.navigate(
-                            "editor?path=${android.net.Uri.encode(targetPath)}&line=$line&column=$column&drawer=$openDrawerOnBack"
-                        ) {
-                            popUpTo(editorEntry.destination.id) { inclusive = true }
-                        }
-                    },
-                    onBack = {
-                        editorNavigationHistory.clear()
-                        navController.popBackStack()
-                        if (openDrawerOnBack && !expanded) scope.launch { drawerState.open() }
-                    }
                 )
             }
             composable("plugin_all_tools") {
@@ -1649,7 +1636,10 @@ fun AppNavigation(
         ModalNavigationDrawer(
             drawerState = drawerState,
             // 仅在聊天页启用手势滑出；其他页面禁止（但已打开时始终可关闭）。
-            gesturesEnabled = currentRoute == "chat" || drawerState.isOpen,
+            // 聊天页允许左缘滑出侧栏；编辑态只通过左上菜单打开，避免抢编辑器横向滑动。
+            // 抽屉已经打开时仍保留手势关闭。
+            gesturesEnabled = (currentRoute == "chat" && paneKind != WorkbenchPaneKind.EDITOR) ||
+                drawerState.isOpen,
             drawerContent = {
                 ModalDrawerSheet(
                     drawerShape = RectangleShape,

@@ -935,15 +935,21 @@
     <string name="common_overwrite">覆盖</string>
     <string name="file_browser_clipboard_cut">已剪切</string>
     <string name="file_browser_clipboard_copy">已复制</string>
+    <string name="editor_title">编辑器</string>
+    <string name="editor_back_to_chat">回会话</string>
+    <string name="editor_close_tab">关闭标签：%1$s</string>
+    <string name="editor_tab_unsaved">%1$s，未保存</string>
     <string name="editor_undo">撤销</string>
     <string name="editor_redo">重做</string>
     <string name="editor_save_success">已保存</string>
     <string name="editor_save_failed">保存失败</string>
     <string name="editor_unsaved_title">未保存的修改</string>
-    <string name="editor_unsaved_message">当前文件有未保存的修改，是否保存？</string>
-    <string name="editor_discard">放弃</string>
-    <string name="editor_save_and_exit">保存并退出</string>
-    <string name="editor_save_and_switch">保存并切换</string>
+    <string name="editor_unsaved_file_message">「%1$s」有未保存的修改，关闭前是否保存？</string>
+    <string name="editor_unsaved_workspace_message">切换工作区前，是否保存以下文件的修改？\n\n%1$s</string>
+    <string name="editor_save_and_close">保存并关闭</string>
+    <string name="editor_save_all_and_switch">全部保存并切换</string>
+    <string name="editor_file_unavailable">无法访问原文件，修改仍保留在标签中</string>
+    <string name="editor_edits_changed">文件又有修改，较新的内容已保留</string>
     <string name="editor_dont_save">不保存</string>
     <string name="editor_md_preview">预览 Markdown</string>
     <string name="editor_md_show_source">显示源码</string>
@@ -1056,7 +1062,6 @@
     <string name="editor_save_conflict_overwrite">覆盖磁盘</string>
     <string name="editor_save_conflict_discard">放弃我的修改</string>
     <string name="editor_save_conflict_cancel">取消</string>
-    <string name="editor_save_conflict_discarded">已放弃修改并重新载入磁盘内容</string>
 
     <!-- Chat Message Bubbles -->
     <string name="chat_copied">已复制</string>

@@ -60,6 +60,7 @@ import com.aicode.feature.plugin.presentation.pluginPageIcon
 import com.aicode.feature.settings.presentation.component.ModelLogoIcon
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
+import compose.icons.feathericons.Code
 import compose.icons.feathericons.GitBranch
 import compose.icons.feathericons.Lock
 import compose.icons.feathericons.Menu
@@ -77,6 +78,7 @@ internal fun ChatHeader(
     onNewChat: () -> Unit,
     onNavigateToTerminal: () -> Unit,
     onNavigateToGit: () -> Unit,
+    onNavigateToEditor: () -> Unit,
     onEnterTouchLock: () -> Unit = {},
     currentMode: AgentMode,
     onToggleMode: (AgentMode) -> Unit,
@@ -84,6 +86,8 @@ internal fun ChatHeader(
     showMenuButton: Boolean = true,
     terminalActive: Boolean = false,
     gitActive: Boolean = false,
+    editorActive: Boolean = false,
+    editorAvailable: Boolean = false,
     pluginEntries: List<PluginUiEntry> = emptyList(),
     pluginLanguageTag: String = "zh-CN",
     onPluginEntry: (PluginUiEntry) -> Unit = {}
@@ -157,8 +161,11 @@ internal fun ChatHeader(
                 WorkbenchMenuButton(
                     terminalActive = terminalActive,
                     gitActive = gitActive,
+                    editorActive = editorActive,
+                    editorAvailable = editorAvailable,
                     onNavigateToTerminal = onNavigateToTerminal,
                     onNavigateToGit = onNavigateToGit,
+                    onNavigateToEditor = onNavigateToEditor,
                     onEnterTouchLock = onEnterTouchLock,
                     pluginEntries = pluginEntries,
                     pluginLanguageTag = pluginLanguageTag,
@@ -185,13 +192,16 @@ internal fun ChatHeader(
     }
 }
 
-/** 顶栏工作台菜单：终端 / Git 与插件槽位共用同一个溢出入口，避免顶栏继续挤图标。 */
+/** 顶栏工作台菜单：编辑器 / 终端 / Git 与插件槽位共用同一个溢出入口，避免顶栏继续挤图标。 */
 @Composable
 private fun WorkbenchMenuButton(
     terminalActive: Boolean,
     gitActive: Boolean,
+    editorActive: Boolean,
+    editorAvailable: Boolean,
     onNavigateToTerminal: () -> Unit,
     onNavigateToGit: () -> Unit,
+    onNavigateToEditor: () -> Unit,
     onEnterTouchLock: () -> Unit,
     pluginEntries: List<PluginUiEntry>,
     pluginLanguageTag: String,
@@ -204,15 +214,30 @@ private fun WorkbenchMenuButton(
                 key = "chat.overflow",
                 imageVector = FeatherIcons.MoreVertical,
                 contentDescription = stringResource(R.string.common_more),
-                tint = if (terminalActive || gitActive) {
+                tint = if (terminalActive || gitActive || editorActive) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                role = if (terminalActive || gitActive) ThemeIconRole.SELECTED else ThemeIconRole.NORMAL
+                role = if (terminalActive || gitActive || editorActive) {
+                    ThemeIconRole.SELECTED
+                } else {
+                    ThemeIconRole.NORMAL
+                }
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            WorkbenchMenuItem(
+                iconKey = "navigation.editor",
+                icon = FeatherIcons.Code,
+                label = stringResource(R.string.editor_title),
+                active = editorActive,
+                enabled = editorAvailable,
+                onClick = {
+                    expanded = false
+                    onNavigateToEditor()
+                }
+            )
             WorkbenchMenuItem(
                 iconKey = "navigation.terminal",
                 icon = FeatherIcons.Terminal,
@@ -274,6 +299,7 @@ private fun WorkbenchMenuItem(
     icon: ImageVector,
     label: String,
     active: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     DropdownMenuItem(
@@ -299,6 +325,7 @@ private fun WorkbenchMenuItem(
         } else {
             null
         },
+        enabled = enabled,
         onClick = onClick
     )
 }

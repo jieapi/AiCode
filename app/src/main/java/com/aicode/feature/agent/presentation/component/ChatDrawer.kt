@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -268,6 +269,9 @@ fun ChatDrawerContent(
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onOpenSearchHit: (ChatSearchHit) -> Unit,
+    /** 编辑器左上角请求打开文件页；一次性递增/置空请求，不在重进时反复强制切 Tab。 */
+    openFilesRequest: Int? = null,
+    onOpenFilesRequestHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // tab 与展开状态进 saveable：大屏下侧栏收起后整棵子树会离开组合（见 MainActivity 的
@@ -284,6 +288,15 @@ fun ChatDrawerContent(
     // 插件分组默认折叠：数量不可控，展开只占固定高度、超出组内滚动，不挤压会话列表。
     var pluginsExpanded by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    // 文件树与横向滚动状态提升到 Tab 容器外：切去「会话」再回来不重置展开后的滚动位置。
+    val fileListState = rememberLazyListState()
+    val fileHScroll = rememberScrollState()
+    LaunchedEffect(openFilesRequest) {
+        if (openFilesRequest != null) {
+            selectedTab = 1
+            onOpenFilesRequestHandled()
+        }
+    }
 
     val allSessionIds: List<String> = remember(workspaceGroups, subSessionsByParent) {
         buildList {
@@ -385,6 +398,8 @@ fun ChatDrawerContent(
                 1 -> FileBrowserTab(
                     workspaceName = workspaceName,
                     state = browseState,
+                    listState = fileListState,
+                    hScroll = fileHScroll,
                     expandedPaths = expandedPaths,
                     expandingPath = expandingPath,
                     fileOpPaths = fileOpPaths,
@@ -1464,6 +1479,8 @@ private fun SubAgentExpandToggle(
 private fun FileBrowserTab(
     workspaceName: String,
     state: FileBrowseState,
+    listState: LazyListState,
+    hScroll: ScrollState,
     expandedPaths: Set<String>,
     expandingPath: String?,
     fileOpPaths: Set<String>,
@@ -1494,7 +1511,6 @@ private fun FileBrowserTab(
     // 上传时记住长按的目标目录；系统选择器回调时目标目录行可能已被刷新，不能用菜单节点。
     var uploadTarget by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
-    val hScroll = rememberScrollState()
 
     val localFolderLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -1604,7 +1620,6 @@ private fun FileBrowserTab(
                 }
 
                 is FileBrowseState.Success -> {
-                    val listState = rememberLazyListState()
                     val textMeasurer = rememberTextMeasurer()
                     val textStyle = MaterialTheme.typography.bodyMedium
                     val density = LocalDensity.current

@@ -11,9 +11,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.aicode.feature.credentials.presentation.CredentialViewModel
 import com.aicode.feature.credentials.presentation.component.CredentialScreen
 import com.aicode.feature.editor.presentation.CodeEditorScreen
+import com.aicode.feature.editor.presentation.CodeEditorViewModel
 import com.aicode.feature.editor.presentation.EditorEditSessionRegistry
-import com.aicode.feature.editor.presentation.EditorLeaveGuard
-import com.aicode.feature.editor.presentation.EditorNavigationHistory
 import com.aicode.feature.browser.presentation.BrowserScreen
 import com.aicode.feature.browser.presentation.BrowserViewModel
 import com.aicode.feature.git.presentation.GitViewModel
@@ -36,28 +35,24 @@ internal enum class WorkbenchPaneKind { NONE, EDITOR, TERMINAL, GIT, BROWSER, PL
  * 窄窗下这些页面仍走 NavHost 全屏路由，两条路径共用同一份 UI 代码。
  *
  * ViewModel 挂在聊天页的 NavBackStackEntry 上，右栏在几种内容间切换不会销毁它们——
- * 终端会话本身归单例 TerminalSessionManager 所有，与这里的作用域无关。
- *
- * [editorLeaveGuard] 供编辑器向宿主上报脏状态：右栏编辑器里有未保存修改时，换文件前先弹保存提示。
+ * 终端会话本身归单例 TerminalSessionManager 所有，与这里的作用域无关；
+ * 编辑器标签与文档由 Activity 级 [CodeEditorViewModel] 持有，切内容不丢。
  */
 @Composable
 internal fun WorkbenchPaneContent(
     kind: WorkbenchPaneKind,
-    editorPath: String,
-    editorLine: Int,
-    editorColumn: Int,
+    editorViewModel: CodeEditorViewModel,
     pluginPage: PluginPage?,
     pluginPageContext: () -> PluginEntryContext,
     editorPluginEntries: List<PluginUiEntry>,
     editorEditSessions: EditorEditSessionRegistry,
-    editorNavigationHistory: EditorNavigationHistory,
-    onEditorOpenLocation: (path: String, line: Int, column: Int) -> Unit,
+    onEditorOpenDrawer: () -> Unit,
     pluginLanguageTag: String,
     pluginsViewModel: PluginsViewModel,
     onEditorPluginEntry: (PluginUiEntry, PluginEntryContext) -> Unit,
     onClose: () -> Unit,
     onOpenFile: ((String) -> Unit)? = null,
-    editorLeaveGuard: EditorLeaveGuard? = null,
+    editorBackHandlerEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier) {
@@ -65,18 +60,14 @@ internal fun WorkbenchPaneContent(
             WorkbenchPaneKind.NONE -> Unit
 
             WorkbenchPaneKind.EDITOR -> CodeEditorScreen(
-                path = editorPath,
-                initialLine = editorLine,
-                initialColumn = editorColumn,
+                viewModel = editorViewModel,
                 onBack = onClose,
-                embedded = true,
-                leaveGuard = editorLeaveGuard,
+                onOpenDrawer = onEditorOpenDrawer,
+                editSessions = editorEditSessions,
                 pluginEntries = editorPluginEntries,
                 pluginLanguageTag = pluginLanguageTag,
                 onPluginEntry = onEditorPluginEntry,
-                editSessions = editorEditSessions,
-                navigationHistory = editorNavigationHistory,
-                onOpenLocation = onEditorOpenLocation
+                backHandlerEnabled = editorBackHandlerEnabled
             )
 
             WorkbenchPaneKind.TERMINAL -> {

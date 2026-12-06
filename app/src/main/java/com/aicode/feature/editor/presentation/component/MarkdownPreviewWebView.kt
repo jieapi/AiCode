@@ -42,6 +42,7 @@ internal fun MarkdownPreviewWebView(
     path: String,
     execution: CoroutineContext,
     onExitPreview: () -> Unit,
+    backHandlerEnabled: Boolean = true,
     modifier: Modifier = Modifier,
     viewModel: MarkdownPreviewViewModel = hiltViewModel()
 ) {
@@ -121,7 +122,7 @@ internal fun MarkdownPreviewWebView(
         webView.loadDataWithBaseURL(viewModel.baseUrl(path, execution), html, "text/html", "utf-8", null)
     }
 
-    BackHandler {
+    BackHandler(enabled = backHandlerEnabled) {
         if (webView.canGoBack()) webView.goBack() else exitPreview()
     }
 

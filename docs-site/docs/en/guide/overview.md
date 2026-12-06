@@ -14,7 +14,7 @@ Entries marked with a version (e.g. "since 1.11.0") were introduced in that vers
 | Modes (three modes) | Permission control and use cases for Build / Plan / Auto |
 | Checkpoints & undo | Automatic snapshot before AI edits, one-tap safe rollback |
 | Terminal | Multi-tab sessions, auxiliary key bar, color and font settings |
-| File browsing & code editing | Indented tree view, syntax highlighting, built-in code editor (since 1.11.0) |
+| File browsing & code editing | Open a file from the sidebar to edit it on the main screen. Use the editor menu button to browse more files or Back to chat to hide the editor without closing any tabs. Each tab keeps its unsaved edits, cursor, scroll position, and undo history while you switch. On wide screens, the editor sits beside chat. |
 | Git version management | Visual status management, branch switching, commit history, revert and delete (since 1.11.0) |
 | Tablet & large screen | Responsive split panes, persistent sidebar, side-by-side workbench (since 1.11.0) |
 
