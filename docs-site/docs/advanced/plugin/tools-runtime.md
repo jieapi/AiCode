@@ -37,7 +37,7 @@ plugin__<清洗后的插件ID>__<清洗后的工具id>
 | `javascript` | `node <entry>` | `.js`、`.mjs`、`.cjs` |
 | `python` | `python3 <entry>` | `.py` |
 
-可使用 `command` 覆盖启动命令；数组直接交给 `execve`，不经 shell。入口文件最大 512 KiB，工作目录为插件自身的安装目录。
+可使用 `command` 覆盖启动命令；数组直接交给 `execve`，不经 shell。入口文件最大 2 MiB，工作目录为插件自身的安装目录。
 
 `resident: true` 表示进程不参与 10 分钟空闲回收。插件停用、卸载、版本替换或 App 进程结束时仍会关闭。常驻进程会持续占用内存和容器资源，仅在确需常驻服务时启用。
 

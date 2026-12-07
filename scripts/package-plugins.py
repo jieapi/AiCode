@@ -25,11 +25,11 @@ ROOT = Path(__file__).resolve().parent.parent
 SAMPLES_DIR = ROOT / "plugins/samples"
 OUTPUT_DIR = ROOT / "plugin-packages"
 
-# 与宿主安装器保持同一量级的上限，避免打出必然被拒绝的包。
-MAX_ARCHIVE_BYTES = 16 * 1024 * 1024
-MAX_ENTRIES = 512
-MAX_ENTRY_BYTES = 4 * 1024 * 1024
-MAX_TOTAL_BYTES = 32 * 1024 * 1024
+# 与宿主安装器 PluginPackageReader.Limits 的默认值逐项对应，避免打出必然被拒绝的包。
+MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
+MAX_ENTRIES = 2000
+MAX_ENTRY_BYTES = 32 * 1024 * 1024
+MAX_TOTAL_BYTES = 128 * 1024 * 1024
 
 SKIPPED_DIRS = {".git", ".gradle", "node_modules", ".venv", "__pycache__", ".idea", "test"}
 SKIPPED_NAMES = {".DS_Store", "Thumbs.db"}
