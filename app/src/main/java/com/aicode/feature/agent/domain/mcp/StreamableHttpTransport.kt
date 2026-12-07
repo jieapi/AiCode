@@ -18,9 +18,9 @@ import java.util.concurrent.atomic.AtomicLong
  * MCP「Streamable HTTP」传输实现。
  *
  * 单一端点 POST JSON-RPC；server 可回 `application/json`（单条响应）或
- * `text/event-stream`（SSE，我们读取其中首条带 id 的 message 事件即可，因为本传输是
- * 一问一答、不维持服务端推送通道）。`initialize` 响应里的 `Mcp-Session-Id` 头会被记下，
- * 之后每条请求都带上（spec 要求）。
+ * `text/event-stream`（SSE）。SSE 逐个事件读取，跳过 `data` 为空的保活事件与 server 主动通知，
+ * 取第一条 JSON-RPC 响应（部分 server 会先发一条空 data 事件，直接取首条会拿到空串）。
+ * `initialize` 响应里的 `Mcp-Session-Id` 头会被记下，之后每条请求都带上（spec 要求）。
  *
  * SSE 的解析方式与 AnthropicAdapter 一致——手动读 `data:` 行，避免引入 okhttp-sse。
  */
@@ -69,7 +69,9 @@ class StreamableHttpTransport(
 
                 val contentType = resp.header("Content-Type").orEmpty()
                 val rawJson = if (contentType.contains("text/event-stream", ignoreCase = true)) {
-                    extractSseJson(resp.body?.charStream()?.buffered())
+                    val reader = resp.body?.charStream()?.buffered()
+                        ?: throw McpException(message = "$method 响应体为空")
+                    readJsonRpcSseResponse(reader, json)
                         ?: throw McpException(message = "SSE 响应中未找到 $method 的数据")
                 } else {
                     resp.body?.string()
@@ -115,22 +117,6 @@ class StreamableHttpTransport(
             .headers(headers)
             .post(bodyJson.toRequestBody(JSON_MEDIA))
             .build()
-    }
-
-    /** 从 SSE 流里取第一条 `data:` 负载（可能跨多行），拼成完整 JSON 文本。
-     * 多行 data 属于同一事件，按 SSE 规范以换行连接（JSON 允许空白，拼接后仍可解析）。 */
-    private fun extractSseJson(reader: java.io.BufferedReader?): String? {
-        reader ?: return null
-        val data = StringBuilder()
-        var line = reader.readLine()
-        while (line != null) {
-            when {
-                line.startsWith("data:") -> data.append(line.removePrefix("data:").trim()).append('\n')
-                line.isBlank() && data.isNotEmpty() -> return data.toString().trimEnd('\n')
-            }
-            line = reader.readLine()
-        }
-        return data.takeIf { it.isNotEmpty() }?.toString()?.trimEnd('\n')
     }
 
     private fun parseAndValidate(rawJson: String, expectedId: Long, method: String): JsonRpcResponse {
