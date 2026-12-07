@@ -58,6 +58,7 @@ import com.aicode.feature.agent.domain.mcp.McpAuthConfig
 import com.aicode.feature.agent.domain.mcp.McpScope
 import com.aicode.feature.agent.domain.mcp.McpServerConfig
 import com.aicode.feature.agent.domain.mcp.McpToolDescriptor
+import com.aicode.feature.agent.domain.mcp.McpTransportType
 import com.aicode.feature.settings.presentation.McpAuthUiState
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
@@ -97,6 +98,7 @@ fun McpServerEditDialog(
 
     // HTTP 形态字段
     var url by remember { mutableStateOf(initial?.url ?: "") }
+    var transportType by remember { mutableStateOf(initial?.type ?: McpTransportType.STREAMABLE_HTTP) }
     val headers = remember {
         mutableStateListOf<Pair<String, String>>().apply {
             addAll(initial?.headers?.toList() ?: emptyList())
@@ -148,6 +150,7 @@ fun McpServerEditDialog(
             McpServerConfig(
                 name = name.trim(),
                 url = url.trim(),
+                type = transportType,
                 headers = headers
                     .map { it.first.trim() to it.second }
                     .filter { it.first.isNotEmpty() }
@@ -348,6 +351,8 @@ fun McpServerEditDialog(
                                 McpHttpFields(
                                     url = url,
                                     onUrlChange = { url = it },
+                                    transportType = transportType,
+                                    onTransportTypeChange = { transportType = it },
                                     headers = headers
                                 )
 

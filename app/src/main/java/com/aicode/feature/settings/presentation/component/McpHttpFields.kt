@@ -19,6 +19,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.aicode.core.ui.AppTextField
+import com.aicode.core.ui.SegmentedTabs
+import com.aicode.feature.agent.domain.mcp.McpTransportType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
@@ -32,12 +34,14 @@ import compose.icons.feathericons.Trash2
 import androidx.compose.ui.res.stringResource
 import com.aicode.R
 
-/** HTTP 形态字段：URL + 请求头键值对（按照卡片排版规范）。 */
+/** HTTP 形态字段：URL + 传输方式 + 请求头键值对（按照卡片排版规范）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun McpHttpFields(
     url: String,
     onUrlChange: (String) -> Unit,
+    transportType: McpTransportType,
+    onTransportTypeChange: (McpTransportType) -> Unit,
     headers: SnapshotStateList<Pair<String, String>>
 ) {
     AppTextField(
@@ -48,6 +52,26 @@ internal fun McpHttpFields(
         singleLine = true,
         modifier = Modifier.fillMaxWidth()
     )
+
+    Spacer(modifier = Modifier.height(4.dp))
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = stringResource(R.string.mcp_http_mode),
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        SegmentedTabs(
+            selected = if (transportType == McpTransportType.SSE) 1 else 0,
+            labels = listOf(
+                stringResource(R.string.mcp_http_mode_streamable),
+                stringResource(R.string.mcp_http_mode_sse)
+            ),
+            onSelect = {
+                onTransportTypeChange(if (it == 1) McpTransportType.SSE else McpTransportType.STREAMABLE_HTTP)
+            }
+        )
+    }
 
     Spacer(modifier = Modifier.height(4.dp))
 

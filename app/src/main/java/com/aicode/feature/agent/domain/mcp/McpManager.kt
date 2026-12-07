@@ -185,30 +185,42 @@ class McpManager @Inject constructor(
     private suspend fun connectOne(cfg: McpServerConfig): McpServerStatus {
         val t0 = System.currentTimeMillis()
         return try {
-            FileLogger.i(TAG, "[${cfg.name}] 开始连接（${if (cfg.isStdio) "stdio" else "HTTP"}）")
+            val transportLabel = when {
+                cfg.isStdio -> "stdio"
+                cfg.isSse -> "SSE"
+                else -> "HTTP"
+            }
+            FileLogger.i(TAG, "[${cfg.name}] 开始连接（$transportLabel）")
             if (!cfg.isStdio && cfg.auth != null) {
                 oauthManager.prepare(cfg)
             }
             val projectPath = workspaceRepository.currentPath()
             val backendInstanceId = executionModeHolder.currentBackend().instanceId
-            val transport = if (cfg.isStdio) {
-                // stdio server 跑在「运行时容器」上：本地模式用当前容器，远程 SSH 模式用默认容器。
-                // 容器未就绪不自动初始化，直接失败并引导去终端页完成初始化。
-                val runtimeProfile = resolveMcpRuntimeProfile()
-                containerEngine.notReadyHintFor(runtimeProfile)?.let {
-                    throw IllegalStateException(it)
+            val transport = when {
+                cfg.isStdio -> {
+                    // stdio server 跑在「运行时容器」上：本地模式用当前容器，远程 SSH 模式用默认容器。
+                    // 容器未就绪不自动初始化，直接失败并引导去终端页完成初始化。
+                    val runtimeProfile = resolveMcpRuntimeProfile()
+                    containerEngine.notReadyHintFor(runtimeProfile)?.let {
+                        throw IllegalStateException(it)
+                    }
+                    StdioTransport(
+                        serverName = cfg.name,
+                        engine = containerEngine,
+                        program = cfg.command!!,
+                        programArgs = cfg.args,
+                        projectPath = projectPath,
+                        extraEnv = cfg.env,
+                        runtimeProfile = runtimeProfile
+                    )
                 }
-                StdioTransport(
-                    serverName = cfg.name,
-                    engine = containerEngine,
-                    program = cfg.command!!,
-                    programArgs = cfg.args,
-                    projectPath = projectPath,
-                    extraEnv = cfg.env,
-                    runtimeProfile = runtimeProfile
+                cfg.isSse -> HttpSseTransport(
+                    endpoint = cfg.url.orEmpty(),
+                    client = okHttpClient,
+                    extraHeaders = cfg.headers,
+                    authorizationProvider = { oauthManager.cachedToken(cfg.name) }
                 )
-            } else {
-                StreamableHttpTransport(
+                else -> StreamableHttpTransport(
                     endpoint = cfg.url.orEmpty(),
                     client = okHttpClient,
                     extraHeaders = cfg.headers,

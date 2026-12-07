@@ -243,6 +243,7 @@ class McpConfigRepository @Inject constructor(
                         }
                     } else {
                         put("url", server.url ?: "")
+                        if (server.type == McpTransportType.SSE) put("type", "sse")
                         if (server.headers.isNotEmpty()) {
                             putJsonObject("headers") {
                                 server.headers.forEach { (key, value) -> put(key, value) }

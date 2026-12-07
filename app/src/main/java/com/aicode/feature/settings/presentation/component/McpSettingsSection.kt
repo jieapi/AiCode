@@ -294,7 +294,11 @@ internal fun McpServerRow(
 
     val statusBgColor = statusColor.copy(alpha = 0.12f)
 
-    val typeText = if (server.isStdio) stringResource(R.string.mcp_type_stdio) else "HTTP"
+    val typeText = when {
+        server.isStdio -> stringResource(R.string.mcp_type_stdio)
+        server.isSse -> "SSE"
+        else -> "HTTP"
+    }
     // HTTP 未连接时不再展示完整地址：URL 很长，在列表里只能看到一截断的头，占位而无信息量。
     val infoText = when {
         isConnected -> stringResource(R.string.mcp_tools_count, status?.toolCount ?: 0)

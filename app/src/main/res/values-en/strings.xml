@@ -1537,6 +1537,9 @@
     <!-- MCP HTTP Fields -->
     <string name="mcp_server_url">Server URL</string>
     <string name="mcp_server_url_hint">e.g. https://api.example.com/sse</string>
+    <string name="mcp_http_mode">Transport</string>
+    <string name="mcp_http_mode_streamable">Streamable HTTP</string>
+    <string name="mcp_http_mode_sse">SSE (legacy)</string>
     <string name="mcp_custom_headers">Custom Headers</string>
     <string name="mcp_no_custom_headers">No custom headers configured</string>
     <string name="mcp_header_name">Header Name</string>
@@ -2489,6 +2492,7 @@
     <string name="plugins_content_settings_page">Settings page · %1$s</string>
     <string name="plugins_mcp_transport_http">HTTP</string>
     <string name="plugins_mcp_transport_stdio">stdio</string>
+    <string name="plugins_mcp_transport_sse">SSE</string>
     <string name="plugins_backend_cap_fs">Filesystem</string>
     <string name="plugins_backend_cap_command">Command execution</string>
     <string name="plugins_backend_cap_terminal">Terminal session</string>

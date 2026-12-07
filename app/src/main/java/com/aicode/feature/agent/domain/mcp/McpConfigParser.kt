@@ -52,6 +52,11 @@ object McpConfigParser {
                     )
                 }
                 !url.isNullOrBlank() -> {
+                    // 常见客户端配置用 "type": "sse" 标记旧版双端点传输；其余写法一律按 Streamable HTTP。
+                    val type = when ((obj["type"] as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase()) {
+                        "sse" -> McpTransportType.SSE
+                        else -> McpTransportType.STREAMABLE_HTTP
+                    }
                     val headers = (obj["headers"] as? JsonObject)?.mapNotNull { (k, v) ->
                         (v as? JsonPrimitive)?.contentOrNull?.let { k to it }
                     }?.toMap() ?: emptyMap()
@@ -68,6 +73,7 @@ object McpConfigParser {
                     McpServerConfig(
                         name = name,
                         url = url,
+                        type = type,
                         headers = headers,
                         enabled = enabled,
                         disabledTools = disabledTools,

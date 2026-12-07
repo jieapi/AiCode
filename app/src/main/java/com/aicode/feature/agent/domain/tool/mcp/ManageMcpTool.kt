@@ -7,6 +7,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.agent.domain.mcp.McpConfigRepository
 import com.aicode.feature.agent.domain.mcp.McpScope
 import com.aicode.feature.agent.domain.mcp.McpServerConfig
+import com.aicode.feature.agent.domain.mcp.McpTransportType
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ParameterType
 import com.aicode.feature.agent.domain.tool.PendingToolPermission
@@ -73,6 +74,13 @@ class ManageMcpTool @Inject constructor(
             name = "url",
             type = ParameterType.STRING,
             description = "HTTP 远程服务地址 (仅 add_http 必填)",
+            required = false
+        ),
+        "transport" to ToolParameter(
+            name = "transport",
+            type = ParameterType.STRING,
+            description = "远程传输方式 (仅 add_http 可选)：streamable=Streamable HTTP（默认），sse=旧版 HTTP+SSE",
+            enum = listOf("streamable", "sse"),
             required = false
         ),
         "scope" to ToolParameter(
@@ -164,10 +172,15 @@ class ManageMcpTool @Inject constructor(
                     val name = args["server_name"]?.jsonPrimitive?.contentOrNull ?: return ToolResult.Error("add_http 缺少必需参数：server_name")
                     if (!McpServerConfig.isValidName(name)) return ToolResult.Error(invalidNameMessage(name))
                     val url = args["url"]?.jsonPrimitive?.contentOrNull ?: return ToolResult.Error("add_http 缺少必需参数：url")
+                    val transport = when (args["transport"]?.jsonPrimitive?.contentOrNull?.lowercase()) {
+                        "sse" -> McpTransportType.SSE
+                        else -> McpTransportType.STREAMABLE_HTTP
+                    }
                     
                     val newServer = McpServerConfig(
                         name = name,
                         url = url,
+                        type = transport,
                         headers = emptyMap(),
                         enabled = true
                     )

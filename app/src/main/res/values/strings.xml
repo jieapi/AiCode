@@ -1536,6 +1536,9 @@
     <!-- MCP HTTP Fields -->
     <string name="mcp_server_url">服务器地址</string>
     <string name="mcp_server_url_hint">例如：https://api.example.com/sse</string>
+    <string name="mcp_http_mode">传输方式</string>
+    <string name="mcp_http_mode_streamable">Streamable HTTP</string>
+    <string name="mcp_http_mode_sse">SSE（旧版）</string>
     <string name="mcp_custom_headers">自定义请求头</string>
     <string name="mcp_no_custom_headers">暂无配置的自定义 Header</string>
     <string name="mcp_header_name">请求头名称</string>
@@ -2487,6 +2490,7 @@
     <string name="plugins_content_settings_page">设置页 · %1$s</string>
     <string name="plugins_mcp_transport_http">HTTP</string>
     <string name="plugins_mcp_transport_stdio">stdio</string>
+    <string name="plugins_mcp_transport_sse">SSE</string>
     <string name="plugins_backend_cap_fs">文件访问</string>
     <string name="plugins_backend_cap_command">命令执行</string>
     <string name="plugins_backend_cap_terminal">终端会话</string>

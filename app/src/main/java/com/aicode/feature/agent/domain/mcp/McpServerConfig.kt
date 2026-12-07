@@ -1,12 +1,27 @@
 package com.aicode.feature.agent.domain.mcp
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+
+/**
+ * 远程 MCP 的两种传输：新版 Streamable HTTP（单端点 POST）与旧版 HTTP+SSE
+ * （先 GET 事件流拿 endpoint，再 POST 消息、响应走事件流）。本地 stdio 不使用该字段。
+ */
+@Serializable
+enum class McpTransportType {
+    @SerialName("streamable-http")
+    STREAMABLE_HTTP,
+
+    @SerialName("sse")
+    SSE
+}
 
 // 远程 HTTP（含 url）或本地 stdio（含 command）两种形态，由 isStdio 推断。
 @Serializable
 data class McpServerConfig(
     val name: String,
     val url: String? = null,
+    val type: McpTransportType = McpTransportType.STREAMABLE_HTTP,
     val headers: Map<String, String> = emptyMap(),
     val command: String? = null,
     val args: List<String> = emptyList(),
@@ -16,6 +31,9 @@ data class McpServerConfig(
     val auth: McpAuthConfig? = null
 ) {
     val isStdio: Boolean get() = !command.isNullOrBlank()
+
+    /** 远程 server 是否走旧版 HTTP+SSE 传输。 */
+    val isSse: Boolean get() = !isStdio && type == McpTransportType.SSE
 
     companion object {
         /**

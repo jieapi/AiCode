@@ -116,7 +116,11 @@ internal fun InstalledPlugin.displayName(languageTag: String): String =
 @Composable
 internal fun mcpDescription(server: PluginMcpServer): String {
     val transport = stringResource(
-        if (server.config.isStdio) R.string.plugins_mcp_transport_stdio else R.string.plugins_mcp_transport_http
+        when {
+            server.config.isStdio -> R.string.plugins_mcp_transport_stdio
+            server.config.isSse -> R.string.plugins_mcp_transport_sse
+            else -> R.string.plugins_mcp_transport_http
+        }
     )
     val target = if (server.config.isStdio) {
         (listOfNotNull(server.config.command) + server.config.args).joinToString(" ")

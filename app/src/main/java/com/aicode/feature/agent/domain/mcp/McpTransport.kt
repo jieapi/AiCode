@@ -5,8 +5,8 @@ import kotlinx.serialization.json.JsonObject
 /**
  * MCP 传输层抽象：把一条 JSON-RPC 请求送达 server 并取回单条响应。
  *
- * 故意做成可插拔接口：远程走 [StreamableHttpTransport]、容器内子进程走 [StdioTransport]，
- * [McpClient] 不感知具体传输实现。
+ * 故意做成可插拔接口：远程走 [StreamableHttpTransport]（新）或 [HttpSseTransport]（旧版 SSE），
+ * 容器内子进程走 [StdioTransport]，[McpClient] 不感知具体传输实现。
  */
 interface McpTransport {
     /**
