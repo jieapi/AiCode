@@ -36,8 +36,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          # 复用 Gradle 构建缓存，加速后续构建。
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          # 复用 Gradle 构建缓存，加速后续构建。只对 PR 只读（避免 PR 污染共享缓存）；
+          # tag 发版与 main 一样可写回，否则每次发版都只能读旧缓存、接近全量重建。
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       # 打印当前 Tag，Tag 驱动直接生成 versionName。
       # 仅打 tag 触发时校验；workflow_dispatch（手动，无 tag）跳过。
@@ -105,15 +106,13 @@ jobs:
       - name: Check migration versions
         run: python3 scripts/check_migrations.py
 
-      # 发版质量门禁：跑单元测试，失败即中止，避免发出回归包。
-      # 只跑 universal debug 变体：单测逻辑与 flavor 无关，跑全 flavor 6 变体是重复编译。
-      - name: Run unit tests
-        run: ./gradlew :app:testUniversalDebugUnitTest
-
-      # 一次性构建全部 flavor 的 release APK（universal/armsolo/x86solo）
+      # 发版质量门禁 + 一次性构建全部 flavor 的 release APK（universal/armsolo/x86solo）。
+      # 合成一次调用：单测失败即中止，不会产出 APK；同时复用同一个 daemon 与配置缓存，
+      # 省掉第二次 task graph 计算（分开调用时两次都要重算，实测多花数分钟）。
+      # 只跑 universal debug 单测：单测逻辑与 flavor 无关，跑全 flavor 6 变体是重复编译。
       # --stacktrace：构建失败时输出完整调用栈，便于在 CI 定位 OOM/内存类根因。
-      - name: Build all flavor Release APKs
-        run: ./gradlew assembleRelease --stacktrace
+      - name: Run unit tests and build all flavor Release APKs
+        run: ./gradlew :app:testUniversalDebugUnitTest assembleRelease --stacktrace
 
       # 给三个 APK 重命名为「包名-架构-版本」格式，架构用真实 ABI 名便于用户识别：
       #   aicode-arm64-v1.0.0-rc1.apk      (armsolo)
