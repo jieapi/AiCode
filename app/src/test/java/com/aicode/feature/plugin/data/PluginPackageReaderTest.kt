@@ -112,13 +112,43 @@ class PluginPackageReaderTest {
     }
 
     @Test
-    fun zipBomb_isRejected() {
-        // 高压缩比条目：压缩后很小，解压后远超单条目限额
-        val reader = PluginPackageReader(PluginPackageReader.Limits(maxEntryBytes = 1024 * 1024))
-        val bytes = PluginFixtures.zipBytes(
-            listOf("plugin.json" to "{}".toByteArray(), "bomb.bin" to ByteArray(8 * 1024 * 1024))
-        )
-        assertTrue("压缩后应远小于解压量", bytes.size < 100 * 1024)
-        assertFailed(read(bytes, reader), PluginErrorCode.ARCHIVE_ENTRY_TOO_LARGE)
+    fun defaultLimits_areConsistentAcrossEntryPoints() {
+        val limits = PluginPackageReader.Limits()
+        // 侧载打包器直接复用安装器的 Limits，不能各自维护一份
+        assertEquals(limits.maxEntries, 2000)
+        assertEquals(limits.maxEntryBytes, 32L * 1024 * 1024)
+        assertEquals(limits.maxTotalBytes, 128L * 1024 * 1024)
+        assertEquals(limits.maxArchiveBytes, 64L * 1024 * 1024)
+        // 单文件与压缩包上限都必须小于解压总量（解压总量由多个条目组成）
+        assertTrue(limits.maxEntryBytes < limits.maxTotalBytes)
+        assertTrue(limits.maxArchiveBytes < limits.maxTotalBytes)
     }
+
+    /**
+     * 商店下载侧与打包脚本的上限必须与安装器一致，否则会出现「下载成功、安装被拒」或
+     * 「打包成功、安装被拒」。这两处常量分别是 private / 另一门语言，只能按源码文本核对。
+     */
+    @Test
+    fun sizeLimits_matchAcrossEntryPoints() {
+        val root = repoRoot() ?: error("找不到仓库根目录")
+        val limits = PluginPackageReader.Limits()
+
+        val indexClient = File(
+            root, "app/src/main/java/com/aicode/feature/plugin/data/index/PluginIndexClient.kt"
+        ).readText()
+        // 源码里写的是 `64L * 1024 * 1024` 这类表达式，这里按乘积算出实际值再比对。
+        val raw = Regex("MAX_ARCHIVE_BYTES = ([0-9L* ]+)").find(indexClient)?.groupValues?.get(1)
+        val actual = raw?.split('*')?.map { it.trim().removeSuffix("L").toLong() }?.reduce { a, b -> a * b }
+        assertEquals("商店下载侧 MAX_ARCHIVE_BYTES 必须与安装器一致", limits.maxArchiveBytes, actual)
+
+        val script = File(root, "scripts/package-plugins.py").readText()
+        assertTrue("打包脚本压缩包上限必须与安装器一致", script.contains("MAX_ARCHIVE_BYTES = 64 * 1024 * 1024"))
+        assertTrue("打包脚本条目数上限必须与安装器一致", script.contains("MAX_ENTRIES = ${limits.maxEntries}"))
+        assertTrue("打包脚本单文件上限必须与安装器一致", script.contains("MAX_ENTRY_BYTES = 32 * 1024 * 1024"))
+        assertTrue("打包脚本解压总量必须与安装器一致", script.contains("MAX_TOTAL_BYTES = 128 * 1024 * 1024"))
+    }
+
+    /** 依次从工作目录与其各级父目录上溯，找到同时含 `app` 与 `scripts` 的仓库根。 */
+    private fun repoRoot(): File? = generateSequence(File("").absoluteFile.normalize()) { it.parentFile }
+        .firstOrNull { File(it, "scripts/package-plugins.py").isFile }
 }

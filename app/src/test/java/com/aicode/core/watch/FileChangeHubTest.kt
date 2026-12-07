@@ -895,6 +895,12 @@ class FileChangeHubTest {
 
         @Implementation
         fun stopWatching() {
+            if (Thread.currentThread().name == "Finalizer") {
+                // 真实 FileObserver 被 GC 回收时由 finalizer 调 stopWatching 释放 native 句柄，
+                // 时机不定；只回收它自己的登记，不记进 stopped，否则会污染其他用例的断言。
+                active.remove(path, realObserver)
+                return
+            }
             stopped += path
             active.remove(path, realObserver)
         }

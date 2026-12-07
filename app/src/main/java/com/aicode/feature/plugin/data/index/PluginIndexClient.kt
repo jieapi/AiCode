@@ -539,7 +539,9 @@ class PluginIndexClient @Inject constructor(
         )
         const val TAG = "PluginIndexClient"
         const val MAX_INDEX_BYTES = 2L * 1024 * 1024
-        const val MAX_ARCHIVE_BYTES = 16L * 1024 * 1024
+
+        /** 与 [com.aicode.feature.plugin.data.PluginPackageReader.Limits.maxArchiveBytes] 保持一致。 */
+        const val MAX_ARCHIVE_BYTES = 64L * 1024 * 1024
         const val MAX_LOGO_BYTES = 5L * 1024 * 1024
         const val MAX_LOGO_URL_LENGTH = 1024
         const val MAX_RELEASE_PAGES = 3

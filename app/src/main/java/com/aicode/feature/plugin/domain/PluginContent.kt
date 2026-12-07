@@ -338,9 +338,13 @@ sealed interface ContentLoadResult {
 
 /** 加载清单引用的贡献；已安装主题由宿主私有代际提供数据。 */
 object PluginContentLoader {
+    /** 技能 / 子代理 Markdown 等纯文本贡献的单文件上限。 */
     const val MAX_CONTENT_BYTES = 512 * 1024
+
+    /** 页面 HTML 与运行时入口的单文件上限：允许单文件内联的构建产物（vite 等单文件输出）。 */
+    const val MAX_PAGE_BYTES = 2 * 1024 * 1024
     const val MAX_SCHEMA_BYTES = 256 * 1024
-    const val MAX_RUNTIME_BYTES = 512 * 1024
+    const val MAX_RUNTIME_BYTES = 2 * 1024 * 1024
     const val MAX_MCP_BYTES = 256 * 1024
     const val MAX_ICON_BYTES = 256 * 1024
     const val MAX_GRAMMAR_BYTES = 2 * 1024 * 1024
@@ -741,7 +745,7 @@ object PluginContentLoader {
             errors += PluginError(PluginErrorCode.CONTENT_INVALID, "${ref.pageFile}: workspace tool page must be html")
         } else if (!inside || !file.isFile) {
             errors += PluginError(PluginErrorCode.FILE_MISSING, ref.pageFile)
-        } else if (file.length() > MAX_CONTENT_BYTES) {
+        } else if (file.length() > MAX_PAGE_BYTES) {
             errors += PluginError(PluginErrorCode.CONTENT_INVALID, "${ref.pageFile}: too large")
         }
         return PluginWorkspaceTool(
@@ -772,7 +776,7 @@ object PluginContentLoader {
             errors += PluginError(PluginErrorCode.FILE_MISSING, ref.page)
             return null
         }
-        if (file.length() > MAX_CONTENT_BYTES) {
+        if (file.length() > MAX_PAGE_BYTES) {
             errors += PluginError(PluginErrorCode.CONTENT_INVALID, "${ref.page}: too large")
             return null
         }
@@ -830,7 +834,7 @@ object PluginContentLoader {
             errors += PluginError(PluginErrorCode.FILE_MISSING, page)
             return null
         }
-        if (file.length() > MAX_CONTENT_BYTES) {
+        if (file.length() > MAX_PAGE_BYTES) {
             errors += PluginError(PluginErrorCode.CONTENT_INVALID, "$page: too large")
             return null
         }
@@ -862,7 +866,7 @@ object PluginContentLoader {
             errors += PluginError(PluginErrorCode.FILE_MISSING, relativePath)
             return null
         }
-        if (file.length() > MAX_CONTENT_BYTES) {
+        if (file.length() > MAX_PAGE_BYTES) {
             errors += PluginError(PluginErrorCode.CONTENT_INVALID, "$relativePath: too large")
             return null
         }
