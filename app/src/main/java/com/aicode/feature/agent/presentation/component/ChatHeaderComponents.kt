@@ -60,7 +60,6 @@ import com.aicode.feature.plugin.presentation.pluginPageIcon
 import com.aicode.feature.settings.presentation.component.ModelLogoIcon
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
-import compose.icons.feathericons.Code
 import compose.icons.feathericons.GitBranch
 import compose.icons.feathericons.Lock
 import compose.icons.feathericons.Menu
@@ -78,7 +77,6 @@ internal fun ChatHeader(
     onNewChat: () -> Unit,
     onNavigateToTerminal: () -> Unit,
     onNavigateToGit: () -> Unit,
-    onNavigateToEditor: () -> Unit,
     onEnterTouchLock: () -> Unit = {},
     currentMode: AgentMode,
     onToggleMode: (AgentMode) -> Unit,
@@ -86,8 +84,6 @@ internal fun ChatHeader(
     showMenuButton: Boolean = true,
     terminalActive: Boolean = false,
     gitActive: Boolean = false,
-    editorActive: Boolean = false,
-    editorAvailable: Boolean = false,
     pluginEntries: List<PluginUiEntry> = emptyList(),
     pluginLanguageTag: String = "zh-CN",
     onPluginEntry: (PluginUiEntry) -> Unit = {}
@@ -161,11 +157,8 @@ internal fun ChatHeader(
                 WorkbenchMenuButton(
                     terminalActive = terminalActive,
                     gitActive = gitActive,
-                    editorActive = editorActive,
-                    editorAvailable = editorAvailable,
                     onNavigateToTerminal = onNavigateToTerminal,
                     onNavigateToGit = onNavigateToGit,
-                    onNavigateToEditor = onNavigateToEditor,
                     onEnterTouchLock = onEnterTouchLock,
                     pluginEntries = pluginEntries,
                     pluginLanguageTag = pluginLanguageTag,
@@ -197,11 +190,8 @@ internal fun ChatHeader(
 private fun WorkbenchMenuButton(
     terminalActive: Boolean,
     gitActive: Boolean,
-    editorActive: Boolean,
-    editorAvailable: Boolean,
     onNavigateToTerminal: () -> Unit,
     onNavigateToGit: () -> Unit,
-    onNavigateToEditor: () -> Unit,
     onEnterTouchLock: () -> Unit,
     pluginEntries: List<PluginUiEntry>,
     pluginLanguageTag: String,
@@ -214,12 +204,12 @@ private fun WorkbenchMenuButton(
                 key = "chat.overflow",
                 imageVector = FeatherIcons.MoreVertical,
                 contentDescription = stringResource(R.string.common_more),
-                tint = if (terminalActive || gitActive || editorActive) {
+                tint = if (terminalActive || gitActive) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                role = if (terminalActive || gitActive || editorActive) {
+                role = if (terminalActive || gitActive) {
                     ThemeIconRole.SELECTED
                 } else {
                     ThemeIconRole.NORMAL
@@ -227,17 +217,6 @@ private fun WorkbenchMenuButton(
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            WorkbenchMenuItem(
-                iconKey = "navigation.editor",
-                icon = FeatherIcons.Code,
-                label = stringResource(R.string.editor_title),
-                active = editorActive,
-                enabled = editorAvailable,
-                onClick = {
-                    expanded = false
-                    onNavigateToEditor()
-                }
-            )
             WorkbenchMenuItem(
                 iconKey = "navigation.terminal",
                 icon = FeatherIcons.Terminal,

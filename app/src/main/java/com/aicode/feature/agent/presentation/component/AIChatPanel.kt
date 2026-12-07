@@ -214,7 +214,6 @@ fun AIChatPanel(
     viewModel: AIAgentViewModel,
     onNavigateToTerminal: () -> Unit = {},
     onNavigateToGit: () -> Unit = {},
-    onNavigateToEditor: () -> Unit = {},
     onEnterTouchLock: () -> Unit = {},
     pluginEntries: List<PluginUiEntry> = emptyList(),
     pluginLanguageTag: String = "zh-CN",
@@ -224,11 +223,9 @@ fun AIChatPanel(
     workspaceViewModel: WorkspaceViewModel? = null,
     onOpenDrawer: () -> Unit,
     showMenuButton: Boolean = true,
-    /** 大屏右栏当前开的是终端 / Git / 编辑器时，顶栏对应入口高亮。 */
+    /** 大屏右栏当前开的是终端 / Git 时，顶栏对应入口高亮。 */
     terminalActive: Boolean = false,
     gitActive: Boolean = false,
-    editorActive: Boolean = false,
-    editorAvailable: Boolean = false,
     currentFile: String? = null,
     selectedCode: String? = null,
     onboardingStep: OnboardingStep? = null,
@@ -1252,10 +1249,6 @@ fun AIChatPanel(
                 onNewChat = { viewModel.newSession() },
                 onNavigateToTerminal = onNavigateToTerminal,
                 onNavigateToGit = onNavigateToGit,
-                onNavigateToEditor = {
-                    keyboardController?.hide()
-                    onNavigateToEditor()
-                },
                 onEnterTouchLock = onEnterTouchLock,
                 currentMode = currentMode,
                 onToggleMode = { viewModel.setSessionMode(it) },
@@ -1263,8 +1256,6 @@ fun AIChatPanel(
                 showMenuButton = showMenuButton,
                 terminalActive = terminalActive,
                 gitActive = gitActive,
-                editorActive = editorActive,
-                editorAvailable = editorAvailable,
                 pluginEntries = pluginEntries,
                 pluginLanguageTag = pluginLanguageTag,
                 onPluginEntry = onPluginEntry
