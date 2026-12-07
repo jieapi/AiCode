@@ -3,33 +3,32 @@ package com.aicode.feature.agent.domain.container
 import com.aicode.core.util.BoundedLineReader
 import com.aicode.core.util.FileLogger
 import com.aicode.core.util.LINE_TRUNCATED_NOTE
-import com.aicode.feature.agent.domain.container.CommandEngine
+import com.aicode.core.util.StreamLine
 import com.aicode.feature.agent.domain.tool.explorer.shellQuote
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import net.schmizz.sshj.connection.channel.direct.Session
+import net.schmizz.sshj.connection.channel.direct.Signal
+import java.io.InputStream
 import java.io.InputStreamReader
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 private const val TAG = "RemoteSshEngine"
+private const val EXEC_CLOSE_TIMEOUT_MS = 1_000L
 
 /**
  * [CommandEngine] 的远程 SSH 实现：用 sshj exec channel 在远程服务器上执行命令。
@@ -56,69 +55,40 @@ class RemoteSshEngine @Inject constructor(
         command: String,
         projectPath: String?,
         timeoutMs: Long
-    ): Flow<CommandEvent> = flow {
+    ): Flow<CommandEvent> = channelFlow {
         ensureInstalled()
-        emitAll(streamExec(command, projectPath, timeoutMs))
-    }.flowOn(Dispatchers.IO)
-
-    private fun streamExec(
-        command: String,
-        projectPath: String?,
-        timeoutMs: Long
-    ): Flow<CommandEvent> = flow {
         val effectiveTimeout = timeoutMs.coerceIn(1L, CommandEngine.MAX_TIMEOUT_MS)
         FileLogger.d(TAG, "执行命令(远程流式) cwd=$projectPath timeout=${effectiveTimeout}ms: ${sanitizeCommandForLog(command)}")
         val session = connection.startExecSession(buildCdCommand(command, projectPath))
-        val timedOut = AtomicBoolean(false)
-        val watchScope = CoroutineScope(Dispatchers.IO + Job())
-        val watchdog = watchScope.launch {
-            delay(effectiveTimeout)
-            if (session.isOpen) {
-                timedOut.set(true)
-                FileLogger.w(TAG, "命令超时(${effectiveTimeout}ms)已终止: ${sanitizeCommandForLog(command)}")
-                runCatching { session.close() }
-            }
-        }
-        val cancellationHook = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
-            if (cause is CancellationException && session.isOpen) {
-                FileLogger.i(TAG, "命令被取消，关闭 session: ${sanitizeCommandForLog(command)}")
-                runCatching { session.close() }
-            }
-        }
-        val reader = BoundedLineReader(InputStreamReader(session.inputStream))
+        var reachedEof = false
         try {
-            while (true) {
-                val line = reader.readLine() ?: break
-                emit(CommandEvent.Line(if (line.truncated) "${line.text}\n$LINE_TRUNCATED_NOTE" else line.text))
-            }
-            val exitCode = session.exitStatus
-            watchdog.cancel()
-            if (timedOut.get()) {
-                emit(CommandEvent.Line("[命令执行超时：超过 ${effectiveTimeout}ms 已被强制终止]"))
-                emit(CommandEvent.Exit(null))
-            } else {
-                if (exitCode != 0) FileLogger.w(TAG, "命令退出码=$exitCode: ${sanitizeCommandForLog(command)}")
-                else FileLogger.v(TAG, "命令完成(退出码 0): ${sanitizeCommandForLog(command)}")
-                emit(CommandEvent.Exit(exitCode))
-            }
+            val reader = BoundedLineReader(InputStreamReader(session.inputStream))
+            reachedEof = withTimeoutOrNull(effectiveTimeout) {
+                while (true) {
+                    val line = reader.readInterruptibly() ?: break
+                    send(CommandEvent.Line(if (line.truncated) "${line.text}\n$LINE_TRUNCATED_NOTE" else line.text))
+                }
+                true
+            } ?: false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            watchdog.cancel()
-            if (timedOut.get()) {
-                emit(CommandEvent.Line("[命令执行超时：超过 ${effectiveTimeout}ms 已被强制终止]"))
-                emit(CommandEvent.Exit(null))
-            } else {
-                FileLogger.e(TAG, "命令读输出异常(已保留此前输出): ${sanitizeCommandForLog(command)}", e)
-                emit(CommandEvent.Line("[命令执行异常：${e.message}]"))
-                emit(CommandEvent.Exit(null))
-            }
+            FileLogger.e(TAG, "命令读输出异常(已保留此前输出): ${sanitizeCommandForLog(command)}", e)
+            send(CommandEvent.Line("[命令执行异常：${e.message}]"))
+            send(CommandEvent.Exit(null))
+            return@channelFlow
         } finally {
-            cancellationHook?.dispose()
-            watchdog.cancel()
-            watchScope.cancel()
-            runCatching { reader.close() }
-            runCatching { session.close() }
+            closeExecSession(session, terminate = !reachedEof)
+        }
+        if (reachedEof) {
+            val exitCode = session.exitStatus
+            if (exitCode != 0) FileLogger.w(TAG, "命令退出码=$exitCode: ${sanitizeCommandForLog(command)}")
+            else FileLogger.v(TAG, "命令完成(退出码 0): ${sanitizeCommandForLog(command)}")
+            send(CommandEvent.Exit(exitCode))
+        } else {
+            FileLogger.w(TAG, "命令超时(${effectiveTimeout}ms): ${sanitizeCommandForLog(command)}")
+            send(CommandEvent.Line("[命令执行超时：超过 ${effectiveTimeout}ms]"))
+            send(CommandEvent.Exit(null))
         }
     }.flowOn(Dispatchers.IO)
 
@@ -148,6 +118,7 @@ class RemoteSshEngine @Inject constructor(
         if (!isContainerInstalled()) return null
         return runCatching { execCaptured(command, projectPath, timeoutMs) }
             .getOrElse {
+                if (it is CancellationException) throw it
                 FileLogger.w(TAG, "远程命令执行失败(连接可能已断): ${sanitizeCommandForLog(command)}", it)
                 null
             }
@@ -172,51 +143,48 @@ class RemoteSshEngine @Inject constructor(
         FileLogger.d(TAG, "执行命令(远程同步) cwd=$projectPath timeout=${effectiveTimeout}ms: ${sanitizeCommandForLog(command)}")
         val session = connection.startExecSession(buildCdCommand(command, projectPath))
         val output = if (unbounded) BoundedOutput.hardCapped(MAX_UNBOUNDED_CHARS) else BoundedOutput()
-        var exitCode: Int? = null
+        var reachedEof = false
         try {
-            coroutineScope {
-                val watchdog = launch {
-                    delay(effectiveTimeout)
-                    if (session.isOpen) {
-                        FileLogger.w(TAG, "命令超时(${effectiveTimeout}ms)已终止: ${sanitizeCommandForLog(command)}")
-                        runCatching { session.close() }
-                    }
-                }
-                val reader = BoundedLineReader(InputStreamReader(session.inputStream))
-                try {
+            reachedEof = withTimeoutOrNull(effectiveTimeout) {
+                suspend fun appendOutput(stream: InputStream) {
+                    val reader = BoundedLineReader(InputStreamReader(stream))
                     while (true) {
-                        val line = reader.readLine() ?: break
+                        val line = reader.readInterruptibly() ?: break
                         output.append(if (line.truncated) "${line.text}\n$LINE_TRUNCATED_NOTE" else line.text)
                         output.append("\n")
                     }
-                } finally {
-                    watchdog.cancel()
-                    runCatching { reader.close() }
                 }
-                // 并发读 stderr 合并进 output：本地引擎 redirectErrorStream(true) 是合并语义，
-                // 远程若不合并，命令报错（如 rg 未安装时的 command not found）只写 stderr 会被静默丢弃。
-                val stderrJob = launch {
-                    val errReader = BoundedLineReader(InputStreamReader(session.errorStream))
-                    try {
-                        while (true) {
-                            val errLine = errReader.readLine() ?: break
-                            output.append(if (errLine.truncated) "${errLine.text}\n$LINE_TRUNCATED_NOTE" else errLine.text)
-                            output.append("\n")
-                        }
-                    } finally {
-                        runCatching { errReader.close() }
-                    }
-                }
-                stderrJob.join()
-                // sshj 的 exitStatus 在流 EOF 后未必就绪，close 后才保证有值
-                runCatching { session.close() }
-                exitCode = session.exitStatus
-            }
+                appendOutput(session.inputStream)
+                appendOutput(session.errorStream)
+                true
+            } ?: false
         } finally {
-            runCatching { session.close() }
+            closeExecSession(session, terminate = !reachedEof)
         }
+        val exitCode = if (reachedEof) session.exitStatus else null
+        if (!reachedEof) FileLogger.w(TAG, "命令超时(${effectiveTimeout}ms): ${sanitizeCommandForLog(command)}")
         FileLogger.v(TAG, "命令完成(远程, 退出码 $exitCode，输出 ${output.totalChars} 字符): ${sanitizeCommandForLog(command)}")
         CommandResult(output.build(), exitCode, output.truncated)
+    }
+
+    private suspend fun BoundedLineReader.readInterruptibly(): StreamLine? = try {
+        runInterruptible { readLine() }
+    } catch (e: Exception) {
+        // sshj 把读等待的线程中断转换成 InterruptedIOException。
+        currentCoroutineContext().ensureActive()
+        throw e
+    }
+
+    private suspend fun closeExecSession(session: Session.Command, terminate: Boolean) {
+        withContext(NonCancellable) {
+            withTimeoutOrNull(EXEC_CLOSE_TIMEOUT_MS) {
+                runInterruptible {
+                    // 只关闭此命令的 channel；提前关闭输入流会让 sshj 拒收晚到的数据。
+                    if (terminate && session.isOpen) runCatching { session.signal(Signal.TERM) }
+                    runCatching { session.close() }
+                }
+            }
+        }
     }
 
     override fun isContainerInstalled(): Boolean = connection.isConnected()
