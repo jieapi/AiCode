@@ -7,6 +7,7 @@
 - **永远使用中文回复。**
 - 文件读写用已有的文件工具，不用 `cat` / `sed` / `echo >` 代替。
 - Android 应用：Kotlin + Compose + Hilt + Coroutines/Flow，模块 `:app` / `:terminal-emulator` / `:terminal-view`。
+- **按功能归属放代码**：页面入口负责导航、生命周期和状态接线；独立页面、弹层和渲染逻辑放在对应功能组件；业务状态和操作由对应功能持有，同一状态只保留一个所有者。修改超过 1,500 行的源码时，代码审查要确认新增逻辑确实属于该文件，否则优先放入对应功能文件。行数仅作审查提醒，不作 CI 门槛，不按行数机械拆分。
 - **优先使用项目自定义组件（硬规则）**：
   - **输入框**：优先使用 `core/ui/AppTextField.kt`（及其配套配色 `appTextFieldColors()`、弹窗专用 `dialogTextFieldColors()`），禁止在业务页面无故裸写带有长下划线的原生 `TextField`，禁止在各模块私自重复包装 OutlinedTextField。
   - **开关**：一律使用 `core/ui/AppSwitch.kt`，禁止使用原生 M3 `Switch`。

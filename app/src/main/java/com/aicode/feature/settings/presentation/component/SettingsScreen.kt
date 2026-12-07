@@ -9,7 +9,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -69,10 +68,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aicode.core.theme.AppThemePreset
 import com.aicode.core.theme.ThemePackSlot
 import com.aicode.core.theme.Spacing
-import com.aicode.core.theme.isDynamicColorSupported
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.ListSelectionState
 import com.aicode.core.ui.SelectionToggleAction
@@ -89,8 +86,6 @@ import com.aicode.feature.agent.domain.mcp.McpServerStatus
 import com.aicode.feature.agent.presentation.component.MarkdownContent
 import com.aicode.feature.agent.presentation.component.MarkdownRenderCache
 import com.aicode.feature.backup.presentation.BackupScreen
-import com.aicode.feature.settings.data.repository.AppThemeMode
-import com.aicode.feature.settings.data.repository.BackgroundSettingsRepository
 import com.aicode.feature.settings.domain.model.AIProviderConfig
 import com.aicode.feature.settings.domain.model.ModelMetadata
 import com.aicode.feature.settings.presentation.SettingsViewModel
@@ -116,7 +111,6 @@ import com.aicode.feature.plugin.presentation.PluginStoreItem
 import com.aicode.feature.plugin.presentation.PluginThemeTokens
 import com.aicode.feature.plugin.presentation.PluginPageHost
 import com.aicode.feature.plugin.presentation.PluginRuntimeStatusAction
-import com.aicode.feature.plugin.presentation.pluginPageIcon
 import com.aicode.feature.plugin.presentation.PluginWebBridgeInstaller
 import com.aicode.feature.plugin.presentation.PluginWebViewCache
 import com.aicode.feature.plugin.presentation.PluginWebViewFactory
@@ -128,43 +122,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
-import compose.icons.feathericons.BarChart2
-import compose.icons.feathericons.Book
-import compose.icons.feathericons.BookOpen
 import compose.icons.feathericons.Box
-import compose.icons.feathericons.Cloud
-import compose.icons.feathericons.Cpu
 import compose.icons.feathericons.Download
 import compose.icons.feathericons.FileText
 import compose.icons.feathericons.Globe
-import compose.icons.feathericons.HardDrive
-import compose.icons.feathericons.Heart
-import compose.icons.feathericons.Image
 import compose.icons.feathericons.Info
-import compose.icons.feathericons.Lock
-import compose.icons.feathericons.Moon
-import compose.icons.feathericons.MessageSquare
 import compose.icons.feathericons.MoreVertical
 import compose.icons.feathericons.Package
 import compose.icons.feathericons.Edit2
-import compose.icons.feathericons.PieChart
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.RefreshCw
 import compose.icons.feathericons.RotateCcw
-import compose.icons.feathericons.Save
-import compose.icons.feathericons.Server
 import compose.icons.feathericons.Settings
 import compose.icons.feathericons.Share2
-import compose.icons.feathericons.Shield
-import compose.icons.feathericons.Sliders
-import compose.icons.feathericons.Terminal
 import compose.icons.feathericons.Trash2
-import compose.icons.feathericons.Users
-import compose.icons.feathericons.Zap
 import com.aicode.feature.onboarding.domain.OnboardingStep
 import com.aicode.feature.onboarding.presentation.onboardingTarget
 import com.aicode.feature.settings.data.local.ProviderPreset
-import com.aicode.feature.terminal.data.repository.TerminalSettings
 import com.aicode.feature.terminal.presentation.component.TerminalSettingsSheet
 
 /** 使用手册在线文档站地址。 */
@@ -269,7 +243,8 @@ fun SettingsScreen(
 ) {
     val providers by viewModel.providers.collectAsStateWithLifecycle()
     val logLevel by viewModel.logLevel.collectAsStateWithLifecycle()
-    val logViewerState by viewModel.logViewerState.collectAsStateWithLifecycle()
+    val logViewer = viewModel.logViewer
+    val logViewerState by logViewer.state.collectAsStateWithLifecycle()
     val mcpAuthState by viewModel.mcpAuthState.collectAsStateWithLifecycle()
     val mcpImportState by viewModel.mcpImportState.collectAsStateWithLifecycle()
     val mcpEntries by viewModel.mcpEntries.collectAsStateWithLifecycle()
@@ -735,7 +710,7 @@ fun SettingsScreen(
                 if (appearanceBusy) return@open
                 if (it == SettingsSection.Log) {
                     logReturnSection = SettingsSection.Menu
-                    viewModel.refreshLogs(filterServerName = null)
+                    logViewer.refreshLogs(filterServerName = null)
                 }
                 section = it
             }
@@ -1183,7 +1158,7 @@ fun SettingsScreen(
                                         enabled = logViewerState.selectedFileName != null,
                                         onClick = {
                                             showLogShareMenu = false
-                                            viewModel.prepareShareCurrentLog(
+                                            logViewer.prepareShareCurrentLog(
                                                 onReady = { intent ->
                                                     context.startActivity(
                                                         Intent.createChooser(intent, context.getString(R.string.log_share_chooser))
@@ -1202,7 +1177,7 @@ fun SettingsScreen(
                                         },
                                         onClick = {
                                             showLogShareMenu = false
-                                            viewModel.prepareShareAllLogs(
+                                            logViewer.prepareShareAllLogs(
                                                 onReady = { intent ->
                                                     context.startActivity(
                                                         Intent.createChooser(intent, context.getString(R.string.log_share_chooser))
@@ -1216,7 +1191,7 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                            IconButton(onClick = { viewModel.refreshLogs() }) {
+                            IconButton(onClick = { logViewer.refreshLogs() }) {
                                 Icon(
                                     FeatherIcons.RefreshCw,
                                     contentDescription = stringResource(R.string.settings_refresh_logs),
@@ -1676,15 +1651,15 @@ fun SettingsScreen(
                     current = logLevel,
                     onOpenLevelSheet = { showLogLevelSheet = true },
                     state = logViewerState,
-                    onSelectSource = { viewModel.selectLogSource(it) },
-                    onSelectFile = { viewModel.selectLogFile(it) },
-                    onDeleteFile = { viewModel.deleteLogFile(it) },
-                    onSelectLevelFilter = { viewModel.setLogLevelFilter(it) },
-                    onSelectTagFilter = { viewModel.setLogTagFilter(it) },
-                    onClearMcpFilter = { viewModel.refreshLogs(filterServerName = null) },
-                    onLoadEarlier = { viewModel.loadEarlierLogs() },
-                    onLoadAiDetail = { viewModel.loadAiBlockDetail(it) },
-                    onRefresh = { viewModel.refreshLogs(silent = true) }
+                    onSelectSource = { logViewer.selectLogSource(it) },
+                    onSelectFile = { logViewer.selectLogFile(it) },
+                    onDeleteFile = { logViewer.deleteLogFile(it) },
+                    onSelectLevelFilter = { logViewer.setLogLevelFilter(it) },
+                    onSelectTagFilter = { logViewer.setLogTagFilter(it) },
+                    onClearMcpFilter = { logViewer.refreshLogs(filterServerName = null) },
+                    onLoadEarlier = { logViewer.loadEarlierLogs() },
+                    onLoadAiDetail = { logViewer.loadAiBlockDetail(it) },
+                    onRefresh = { logViewer.refreshLogs(silent = true) }
                 )
                 SettingsSection.Permissions -> PermissionsSection(
                     projectName = currentProjectName,
@@ -1914,7 +1889,7 @@ fun SettingsScreen(
                 {
                     showMcpDialog = false
                     logReturnSection = SettingsSection.Mcp
-                    viewModel.refreshLogs(filterServerName = existing.server.name)
+                    logViewer.refreshLogs(filterServerName = existing.server.name)
                     section = SettingsSection.Log
                 }
             },
@@ -2091,7 +2066,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.clearLogs(currentSourceOnly = currentOnly)
+                    logViewer.clearLogs(currentSourceOnly = currentOnly)
                     clearLogsConfirmCurrentOnly = null
                     Toast.makeText(context, R.string.log_cleared, Toast.LENGTH_SHORT).show()
                 }) {
@@ -2364,318 +2339,6 @@ private fun SettingsDetailPlaceholder() {
             text = stringResource(R.string.settings_select_section_hint),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.semanticColors.subtleText
-        )
-    }
-}
-
-/** 设置首页：每个分区一个可点击的二级菜单入口。 */
-@Composable
-internal fun SettingsMenu(
-    scrollState: ScrollState,
-    themeMode: AppThemeMode,
-    themePresetId: String?,
-    appThemePackName: String?,
-    dynamicColorEnabled: Boolean,
-    terminalSettings: TerminalSettings,
-    currentLanguageDisplayName: String,
-    backgroundImagePath: String?,
-    backgroundAlpha: Float,
-    onOpenTerminalSettingsSheet: () -> Unit,
-    onOpenBackgroundSheet: () -> Unit,
-    onOpenLanguageSheet: () -> Unit,
-    onOpenManual: () -> Unit,
-    onRerunOnboarding: () -> Unit,
-    pluginPages: List<PluginPage>,
-    onOpenPluginPage: (PluginPage) -> Unit,
-    onOpen: (SettingsSection) -> Unit
-) {
-    val pluginLanguageTag = currentLanguageTag()
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = Spacing.lg)
-            .padding(bottom = Spacing.xl),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-    ) {
-        // ── 通用设置 ──
-        SettingsGroupHeader(text = stringResource(R.string.settings_category_general))
-        SettingsGroup {
-            SettingsRow(
-                icon = FeatherIcons.Sliders,
-                iconKey = "settings.general",
-                title = stringResource(SettingsSection.General.titleRes),
-                onClick = { onOpen(SettingsSection.General) }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Moon,
-                iconKey = "settings.appearance",
-                title = stringResource(SettingsSection.Appearance.titleRes),
-                onClick = { onOpen(SettingsSection.Appearance) },
-                trailing = {
-                    val colorLabel = if (dynamicColorEnabled && isDynamicColorSupported) {
-                        stringResource(R.string.theme_dynamic_color)
-                    } else {
-                        appThemePackName ?: stringResource(AppThemePreset.findById(themePresetId).nameRes)
-                    }
-                    Text(
-                        text = "${stringResource(themeMode.labelRes)} · $colorLabel",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.semanticColors.subtleText
-                    )
-                }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Terminal,
-                iconKey = "settings.terminal",
-                title = stringResource(R.string.terminal_settings_title),
-                onClick = onOpenTerminalSettingsSheet,
-                trailing = {
-                    Text(
-                        text = terminalSettings.packThemeName ?: stringResource(terminalSettings.theme.nameRes),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.semanticColors.subtleText
-                    )
-                }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Image,
-                iconKey = "settings.background",
-                title = stringResource(R.string.settings_background_image),
-                onClick = onOpenBackgroundSheet,
-                trailing = {
-                    Text(
-                        text = if (backgroundImagePath != null) "${BackgroundSettingsRepository.alphaToSlider(backgroundAlpha).toInt()}%"
-                        else stringResource(R.string.settings_background_image_none),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.semanticColors.subtleText
-                    )
-                }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Globe,
-                iconKey = "settings.language",
-                title = stringResource(R.string.settings_language),
-                onClick = onOpenLanguageSheet,
-                trailing = {
-                    Text(
-                        text = currentLanguageDisplayName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.semanticColors.subtleText
-                    )
-                }
-            )
-            PluginSettingsRows(pluginPages, PluginUiSlots.SETTINGS_GENERAL, pluginLanguageTag, onOpenPluginPage)
-        }
-
-        // ── AI 配置 ──
-        SettingsGroupHeader(text = stringResource(R.string.settings_category_ai))
-        SettingsGroup {
-            SettingsRow(
-                icon = FeatherIcons.Cloud,
-                iconKey = "settings.providers",
-                title = stringResource(SettingsSection.Providers.titleRes),
-                onClick = { onOpen(SettingsSection.Providers) },
-                modifier = Modifier.onboardingTarget(OnboardingStep.CONFIG_PROVIDER)
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Cpu,
-                iconKey = "settings.defaultModels",
-                title = stringResource(SettingsSection.DefaultModels.titleRes),
-                onClick = { onOpen(SettingsSection.DefaultModels) }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Box,
-                iconKey = "settings.mcp",
-                title = stringResource(SettingsSection.Mcp.titleRes),
-                onClick = { onOpen(SettingsSection.Mcp) }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Book,
-                iconKey = "settings.skills",
-                title = stringResource(SettingsSection.Skills.titleRes),
-                onClick = { onOpen(SettingsSection.Skills) }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Users,
-                iconKey = "settings.subAgents",
-                title = stringResource(SettingsSection.SubAgents.titleRes),
-                onClick = { onOpen(SettingsSection.SubAgents) }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Package,
-                iconKey = "settings.plugins",
-                title = stringResource(SettingsSection.Plugins.titleRes),
-                onClick = { onOpen(SettingsSection.Plugins) },
-                trailing = {
-                    McpPill(
-                        text = stringResource(R.string.common_beta),
-                        textColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        backgroundColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
-                    )
-                }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.MessageSquare,
-                iconKey = "settings.prompts",
-                title = stringResource(SettingsSection.Prompts.titleRes),
-                onClick = { onOpen(SettingsSection.Prompts) }
-            )
-            PluginSettingsRows(pluginPages, PluginUiSlots.SETTINGS_AI, pluginLanguageTag, onOpenPluginPage)
-        }
-
-        // ── 运行环境 ──
-        SettingsGroupHeader(text = stringResource(R.string.settings_category_environment))
-        SettingsGroup {
-            SettingsRow(
-                icon = FeatherIcons.HardDrive,
-                iconKey = "settings.container",
-                title = stringResource(SettingsSection.Container.titleRes),
-                onClick = { onOpen(SettingsSection.Container) }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Globe,
-                iconKey = "settings.proxy",
-                title = stringResource(SettingsSection.Proxy.titleRes),
-                onClick = { onOpen(SettingsSection.Proxy) }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Server,
-                iconKey = "settings.remoteServers",
-                title = stringResource(SettingsSection.RemoteServers.titleRes),
-                onClick = { onOpen(SettingsSection.RemoteServers) }
-            )
-            PluginSettingsRows(pluginPages, PluginUiSlots.SETTINGS_ENVIRONMENT, pluginLanguageTag, onOpenPluginPage)
-        }
-
-        // ── 权限与后台 ──
-        SettingsGroupHeader(text = stringResource(R.string.settings_category_permissions))
-        SettingsGroup {
-            SettingsRow(
-                icon = FeatherIcons.Lock,
-                iconKey = "settings.permissions",
-                title = stringResource(SettingsSection.Permissions.titleRes),
-                onClick = { onOpen(SettingsSection.Permissions) }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Shield,
-                iconKey = "settings.appPermissions",
-                title = stringResource(SettingsSection.AppPermissions.titleRes),
-                onClick = { onOpen(SettingsSection.AppPermissions) }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.RefreshCw,
-                iconKey = "settings.backgroundRun",
-                title = stringResource(SettingsSection.BackgroundRun.titleRes),
-                onClick = { onOpen(SettingsSection.BackgroundRun) }
-            )
-            PluginSettingsRows(pluginPages, PluginUiSlots.SETTINGS_PERMISSIONS, pluginLanguageTag, onOpenPluginPage)
-        }
-
-        // ── 数据与诊断 ──
-        SettingsGroupHeader(text = stringResource(R.string.settings_category_data))
-        SettingsGroup {
-            SettingsRow(
-                icon = FeatherIcons.MessageSquare,
-                iconKey = "settings.sessionManagement",
-                title = stringResource(SettingsSection.SessionManagement.titleRes),
-                onClick = { onOpen(SettingsSection.SessionManagement) }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.BarChart2,
-                iconKey = "settings.tokenStats",
-                title = stringResource(SettingsSection.TokenStats.titleRes),
-                onClick = { onOpen(SettingsSection.TokenStats) }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.PieChart,
-                iconKey = "settings.storage",
-                title = stringResource(SettingsSection.Storage.titleRes),
-                onClick = { onOpen(SettingsSection.Storage) }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Save,
-                iconKey = "settings.backup",
-                title = stringResource(SettingsSection.Backup.titleRes),
-                onClick = { onOpen(SettingsSection.Backup) }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.FileText,
-                iconKey = "settings.log",
-                title = stringResource(SettingsSection.Log.titleRes),
-                onClick = { onOpen(SettingsSection.Log) }
-            )
-            PluginSettingsRows(pluginPages, PluginUiSlots.SETTINGS_DATA, pluginLanguageTag, onOpenPluginPage)
-        }
-
-        // ── 帮助与关于 ──
-        SettingsGroupHeader(text = stringResource(R.string.settings_category_help))
-        SettingsGroup {
-            SettingsRow(
-                icon = FeatherIcons.BookOpen,
-                iconKey = "settings.userGuide",
-                title = stringResource(R.string.settings_user_guide),
-                onClick = onOpenManual
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Zap,
-                iconKey = "settings.onboarding",
-                title = stringResource(R.string.settings_rerun_onboarding),
-                onClick = onRerunOnboarding
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Heart,
-                iconKey = "settings.sponsor",
-                title = stringResource(SettingsSection.Sponsor.titleRes),
-                onClick = { onOpen(SettingsSection.Sponsor) }
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = FeatherIcons.Info,
-                iconKey = "settings.about",
-                title = stringResource(SettingsSection.About.titleRes),
-                onClick = { onOpen(SettingsSection.About) }
-            )
-            PluginSettingsRows(pluginPages, PluginUiSlots.SETTINGS_HELP, pluginLanguageTag, onOpenPluginPage)
-        }
-    }
-
-}
-
-/** 插件槽位入口行：按槽位追加到对应分组末尾。 */
-@Composable
-private fun PluginSettingsRows(
-    pages: List<PluginPage>,
-    slot: String,
-    languageTag: String,
-    onOpen: (PluginPage) -> Unit
-) {
-    pages.filter { it.slot == slot }.forEach { page ->
-        SettingsDivider()
-        SettingsRow(
-            icon = pluginPageIcon(page.icon),
-            title = page.title.resolve(languageTag),
-            onClick = { onOpen(page) }
         )
     }
 }

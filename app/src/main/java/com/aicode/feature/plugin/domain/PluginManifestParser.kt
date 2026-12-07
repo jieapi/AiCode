@@ -55,12 +55,6 @@ object PluginManifestParser {
     private val HOOK_KEYS = setOf("id", "event", "handler", "mode")
     private val UI_ENTRY_KEYS = setOf("id", "slot", "title", "page", "handler", "confirm", "icon", "when")
     private val UI_ENTRY_WHEN_KEYS = setOf("extensions", "filenames")
-    private val LANGUAGE_KEYS = setOf("id", "name", "scopeName", "grammar", "extensions", "filenames")
-    private val COMPLETION_KEYS = setOf("id", "file", "extensions", "filenames")
-    private val LANGUAGE_SERVER_KEYS = setOf(
-        "id", "name", "languageId", "extensions", "filenames", "command",
-        "initializationOptions", "settings"
-    )
     private val WORKSPACE_TOOL_KEYS = setOf("id", "title", "description", "icon", "category", "pageFile")
     private val PROVIDER_KEYS = setOf("id", "name", "description", "format", "baseUrl")
     private val EXECUTION_BACKEND_KEYS = setOf("id", "title", "description", "capabilities", "handlers")
@@ -92,11 +86,8 @@ object PluginManifestParser {
     private val HANDLER_NAME = Regex("^[A-Za-z][A-Za-z0-9_.-]{0,63}$")
     private val BUILTIN_ICON = Regex("^[a-z][a-z0-9-]{0,31}$")
     private val LANGUAGE_TAG = Regex("^[a-z]{2,3}(-[a-z0-9]{2,8})*$")
-    private val SCOPE_NAME = Regex("^(source|text)\\.[A-Za-z0-9_+.-]{1,120}$")
     private val FILE_EXTENSION = Regex("^[a-z0-9_+-]{1,20}$")
     private val FILE_NAME = Regex("^[A-Za-z0-9_.+-]{1,64}$")
-    private val LANGUAGE_SERVER_LANGUAGE_ID = Regex("^[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}$")
-    private val LANGUAGE_SERVER_COMMAND = Regex("^[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}$")
 
     private const val MAX_NAME = 80
     private const val MAX_DESCRIPTION = 600
@@ -107,14 +98,8 @@ object PluginManifestParser {
     private const val MAX_LOCALES = 16
     private const val MAX_IDS_PER_TYPE = 64
     private const val MAX_THEMES = 8
-    private const val MAX_LANGUAGES = 16
-    private const val MAX_COMPLETIONS = 16
-    private const val MAX_LANGUAGE_SERVERS = 16
     private const val MAX_LANGUAGE_EXTENSIONS = 16
     private const val MAX_LANGUAGE_FILENAMES = 16
-    private const val MAX_LANGUAGE_SERVER_COMMAND_PARTS = 16
-    private const val MAX_LANGUAGE_SERVER_COMMAND_CHARS = 200
-    private const val MAX_LANGUAGE_SERVER_JSON_BYTES = 32 * 1024
     private const val MAX_EXECUTION_BACKENDS = 32
     private const val MAX_WORKFLOWS = 32
     private const val MAX_SESSIONS = 32
@@ -156,6 +141,21 @@ object PluginManifestParser {
         private fun err(code: PluginErrorCode, detail: String = "") {
             errors += PluginError(code, detail)
         }
+
+        private val languageContributions = PluginLanguageContributionReader(
+            localId = LOCAL_ID,
+            maxName = MAX_NAME,
+            onError = { code, detail -> err(code, detail) },
+            parseLocalized = { raw, path, maxLength, allowNewlines ->
+                parseLocalized(raw, path, maxLength, allowNewlines)
+            },
+            readExtensions = { raw, path, lowercase, trim ->
+                readLanguageList(raw, path, FILE_EXTENSION, MAX_LANGUAGE_EXTENSIONS, lowercase, trim)
+            },
+            readFilenames = { raw, path, lowercase, trim ->
+                readLanguageList(raw, path, FILE_NAME, MAX_LANGUAGE_FILENAMES, lowercase, trim)
+            }
+        )
 
         fun read(obj: JsonObject): ManifestParseResult {
             obj.keys.filter { it !in TOP_LEVEL_KEYS }.forEach { err(PluginErrorCode.UNSUPPORTED_FIELD, it) }
@@ -575,240 +575,23 @@ object PluginManifestParser {
             return value
         }
 
-        /** 缺省视为空列表；每项必须有合法局部 ID、标题、JSON Schema 文件与 handler 名。 */
         /** 缺省视为空列表；每项声明合法 scope 与包内 grammar，扩展名/文件名至少有一个。 */
-        private fun readLanguages(raw: JsonElement?, path: String): List<PluginLanguageRef>? {
-            if (raw == null) return emptyList()
-            val array = raw as? JsonArray ?: return null.also { invalid(path) }
-            if (array.size > MAX_LANGUAGES) return null.also { invalid(path) }
-            val result = mutableListOf<PluginLanguageRef>()
-            var ok = true
-            array.forEachIndexed { index, element ->
-                val itemPath = "$path[$index]"
-                val item = element as? JsonObject
-                if (item == null) {
-                    invalid(itemPath)
-                    ok = false
-                    return@forEachIndexed
-                }
-                item.keys.filter { it !in LANGUAGE_KEYS }.forEach {
-                    err(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                    ok = false
-                }
-                val id = item["id"]?.stringOrNull()?.takeIf { LOCAL_ID.matches(it) }
-                val nameRaw = item["name"]
-                val name = if (nameRaw != null) parseLocalized(nameRaw, "$itemPath.name", MAX_NAME) else null
-                val scopeName = item["scopeName"]?.stringOrNull()?.trim()?.takeIf { SCOPE_NAME.matches(it) }
-                val grammar = item["grammar"]?.stringOrNull()?.trim()?.takeIf {
-                    isSafeRelativePath(it) && it.endsWith(".json", ignoreCase = true)
-                }
-                val extensions = readLanguageList(
-                    item["extensions"], "$itemPath.extensions", FILE_EXTENSION, MAX_LANGUAGE_EXTENSIONS,
-                    lowercase = true
-                )
-                val filenames = readLanguageList(
-                    item["filenames"], "$itemPath.filenames", FILE_NAME, MAX_LANGUAGE_FILENAMES,
-                    lowercase = false
-                )
-                if (id == null) { invalid("$itemPath.id"); ok = false }
-                if (name == null) { invalid("$itemPath.name"); ok = false }
-                if (scopeName == null) { invalid("$itemPath.scopeName"); ok = false }
-                if (grammar == null) { invalid("$itemPath.grammar"); ok = false }
-                if (extensions == null) ok = false
-                if (filenames == null) ok = false
-                if (extensions != null && filenames != null && extensions.isEmpty() && filenames.isEmpty()) {
-                    invalid(itemPath)
-                    ok = false
-                }
-                if (id != null && name != null && scopeName != null && grammar != null &&
-                    extensions != null && filenames != null
-                ) {
-                    if (result.any { it.id == id }) {
-                        err(PluginErrorCode.DUPLICATE_ID, "$path.$id")
-                        ok = false
-                    } else if (result.any { it.scopeName == scopeName }) {
-                        err(PluginErrorCode.DUPLICATE_ID, "$path.$scopeName")
-                        ok = false
-                    } else {
-                        result += PluginLanguageRef(id, name, scopeName, grammar, extensions, filenames)
-                    }
-                }
-            }
-            return if (ok) result else null
-        }
+        private fun readLanguages(raw: JsonElement?, path: String): List<PluginLanguageRef>? =
+            languageContributions.readLanguages(raw, path)
 
         /**
          * `contributes.completions`：每项指定一份包内 JSON 词表，并按扩展名 / 文件名匹配文件。
          * 词表不绑定 grammar，插件也可以给内置语言补充候选。
          */
-        private fun readCompletions(raw: JsonElement?, path: String): List<PluginCompletionRef>? {
-            if (raw == null) return emptyList()
-            val array = raw as? JsonArray ?: return null.also { invalid(path) }
-            if (array.size > MAX_COMPLETIONS) return null.also { invalid(path) }
-            val result = mutableListOf<PluginCompletionRef>()
-            var ok = true
-            array.forEachIndexed { index, element ->
-                val itemPath = "$path[$index]"
-                val item = element as? JsonObject
-                if (item == null) {
-                    invalid(itemPath)
-                    ok = false
-                    return@forEachIndexed
-                }
-                item.keys.filter { it !in COMPLETION_KEYS }.forEach {
-                    err(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                    ok = false
-                }
-                val id = item["id"]?.stringOrNull()?.takeIf { LOCAL_ID.matches(it) }
-                val file = item["file"]?.stringOrNull()?.trim()?.takeIf {
-                    isSafeRelativePath(it) && it.endsWith(".json", ignoreCase = true)
-                }
-                val extensions = readLanguageList(
-                    item["extensions"], "$itemPath.extensions", FILE_EXTENSION, MAX_LANGUAGE_EXTENSIONS,
-                    lowercase = true
-                )
-                val filenames = readLanguageList(
-                    item["filenames"], "$itemPath.filenames", FILE_NAME, MAX_LANGUAGE_FILENAMES,
-                    lowercase = false
-                )
-                if (id == null) { invalid("$itemPath.id"); ok = false }
-                if (file == null) { invalid("$itemPath.file"); ok = false }
-                if (extensions == null) ok = false
-                if (filenames == null) ok = false
-                if (extensions != null && filenames != null && extensions.isEmpty() && filenames.isEmpty()) {
-                    invalid(itemPath)
-                    ok = false
-                }
-                if (id != null && file != null && extensions != null && filenames != null) {
-                    if (result.any { it.id == id }) {
-                        err(PluginErrorCode.DUPLICATE_ID, "$path.$id")
-                        ok = false
-                    } else {
-                        result += PluginCompletionRef(id, file, extensions, filenames)
-                    }
-                }
-            }
-            return if (ok) result else null
-        }
+        private fun readCompletions(raw: JsonElement?, path: String): List<PluginCompletionRef>? =
+            languageContributions.readCompletions(raw, path)
 
         /**
          * `contributes.languageServers`：纯声明式本地 LSP server，不需要 runtime。
          * 命令只接受容器 PATH 中的简单可执行名与不含路径的 argv，避免借清单启动包内文件。
          */
-        private fun readLanguageServers(raw: JsonElement?, path: String): List<PluginLanguageServerRef>? {
-            if (raw == null) return emptyList()
-            val array = raw as? JsonArray ?: return null.also { invalid(path) }
-            if (array.size > MAX_LANGUAGE_SERVERS) return null.also { invalid(path) }
-            val result = mutableListOf<PluginLanguageServerRef>()
-            var ok = true
-            array.forEachIndexed { index, element ->
-                val itemPath = "$path[$index]"
-                val item = element as? JsonObject
-                if (item == null) {
-                    invalid(itemPath)
-                    ok = false
-                    return@forEachIndexed
-                }
-                item.keys.filter { it !in LANGUAGE_SERVER_KEYS }.forEach {
-                    err(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                    ok = false
-                }
-                var valid = true
-                val id = item["id"]?.stringOrNull()?.takeIf { LOCAL_ID.matches(it) }
-                val nameRaw = item["name"]
-                val name = if (nameRaw != null) parseLocalized(nameRaw, "$itemPath.name", MAX_NAME) else null
-                val languageId = item["languageId"]?.stringOrNull()?.takeIf { LANGUAGE_SERVER_LANGUAGE_ID.matches(it) }
-                val extensions = readLanguageList(
-                    item["extensions"], "$itemPath.extensions", FILE_EXTENSION, MAX_LANGUAGE_EXTENSIONS,
-                    lowercase = false, trim = false
-                )
-                val filenames = readLanguageList(
-                    item["filenames"], "$itemPath.filenames", FILE_NAME, MAX_LANGUAGE_FILENAMES,
-                    lowercase = false, trim = false
-                )
-                val command = readLanguageServerCommand(item["command"], "$itemPath.command")
-                val initRaw = item["initializationOptions"]
-                val initializationOptions = if (initRaw != null) {
-                    readLanguageServerJsonObject(initRaw, "$itemPath.initializationOptions")
-                } else null
-                if (initRaw != null && initializationOptions == null) valid = false
-                val settingsRaw = item["settings"]
-                val settings = if (settingsRaw != null) {
-                    readLanguageServerJsonObject(settingsRaw, "$itemPath.settings")
-                } else JsonObject(emptyMap())
-                if (settingsRaw != null && settings == null) valid = false
-
-                if (id == null) { invalid("$itemPath.id"); valid = false }
-                if (name == null) { invalid("$itemPath.name"); valid = false }
-                if (languageId == null) { invalid("$itemPath.languageId"); valid = false }
-                if (extensions == null) valid = false
-                if (filenames == null) valid = false
-                if (extensions != null && filenames != null && extensions.isEmpty() && filenames.isEmpty()) {
-                    invalid(itemPath)
-                    valid = false
-                }
-                if (command == null) valid = false
-                if (valid && id != null && name != null && languageId != null &&
-                    extensions != null && filenames != null && command != null && settings != null
-                ) {
-                    if (result.any { it.id == id }) {
-                        err(PluginErrorCode.DUPLICATE_ID, "$path.$id")
-                        ok = false
-                    } else {
-                        result += PluginLanguageServerRef(
-                            id = id,
-                            name = name,
-                            languageId = languageId,
-                            extensions = extensions,
-                            filenames = filenames,
-                            command = command,
-                            initializationOptions = initializationOptions,
-                            settings = settings
-                        )
-                    }
-                } else {
-                    ok = false
-                }
-            }
-            return if (ok) result else null
-        }
-
-        /**
-         * 首个命令项必须是 PATH 中的简单命令名；其余 argv 不含控制符、路径分隔符或 `..`，
-         * 因此插件不能借命令参数引用包内或宿主文件。
-         */
-        private fun readLanguageServerCommand(raw: JsonElement?, path: String): List<String>? {
-            if (raw == null) {
-                missing(path)
-                return null
-            }
-            val array = raw as? JsonArray ?: return null.also { invalid(path) }
-            if (array.isEmpty() || array.size > MAX_LANGUAGE_SERVER_COMMAND_PARTS) {
-                return null.also { invalid(path) }
-            }
-            val parts = mutableListOf<String>()
-            array.forEachIndexed { index, element ->
-                val part = (element as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-                    ?: return null.also { invalid("$path[$index]") }
-                if (index == 0) {
-                    if (!LANGUAGE_SERVER_COMMAND.matches(part)) return null.also { invalid("$path[$index]") }
-                } else {
-                    val hasPath = part.isEmpty() || part.length > MAX_LANGUAGE_SERVER_COMMAND_CHARS ||
-                        part.any { it == '/' || it == '\\' || it.isISOControl() } || part.contains("..")
-                    if (hasPath) return null.also { invalid("$path[$index]") }
-                }
-                parts += part
-            }
-            return parts
-        }
-
-        /** 初始化参数与 settings 只接受 JSON 对象，并限制序列化后的 UTF-8 字节数。 */
-        private fun readLanguageServerJsonObject(raw: JsonElement, path: String): JsonObject? {
-            val obj = raw as? JsonObject ?: return null.also { invalid(path) }
-            val bytes = obj.toString().toByteArray(Charsets.UTF_8).size
-            if (bytes > MAX_LANGUAGE_SERVER_JSON_BYTES) return null.also { invalid(path) }
-            return obj
-        }
+        private fun readLanguageServers(raw: JsonElement?, path: String): List<PluginLanguageServerRef>? =
+            languageContributions.readLanguageServers(raw, path)
 
         /** extensions / filenames 的公共校验：小写扩展名或精确文件名，去重且有数量上限。 */
         private fun readLanguageList(
