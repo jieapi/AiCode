@@ -381,14 +381,13 @@ internal fun LspDefinitionDialog(
 }
 
 /**
- * 第三方 server 选择。选中候选前必须看到“进程可读取工作区、会接收未保存全文”的说明；
- * `choose(null)` 由调用方回到自动内置/取消选择。
+ * 插件 server 选择。选中候选前必须看到“进程可读取工作区、会接收未保存全文”的说明。
  */
 @Composable
 internal fun LspServerChooserDialog(
     candidates: List<LspServerSpec>,
     onDismiss: () -> Unit,
-    onChoose: (LspServerSpec?) -> Unit
+    onChoose: (LspServerSpec) -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -448,20 +447,6 @@ internal fun LspServerChooserDialog(
                         )
                     }
                 }
-                Text(
-                    text = stringResource(R.string.editor_lsp_server_auto),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = Spacing.md)
-                        .clip(RoundedCornerShape(Spacing.xs))
-                        .clickable {
-                            onDismiss()
-                            onChoose(null)
-                        }
-                        .padding(vertical = Spacing.sm, horizontal = Spacing.xs)
-                )
             }
         },
         confirmButton = {

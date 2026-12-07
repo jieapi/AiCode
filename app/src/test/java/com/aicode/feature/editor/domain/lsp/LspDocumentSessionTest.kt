@@ -74,21 +74,6 @@ class LspDocumentSessionTest {
         override val terminalSessionProvider: TerminalSessionProvider? get() = null
     }
 
-    private fun pythonSpec(
-        id: String = "builtin:ty",
-        revision: String? = null,
-        command: List<String> = listOf("/root/.aicode-lsp/ty", "server")
-    ) = LspServerSpec(
-        id = id,
-        name = id,
-        languageId = "python",
-        extensions = setOf("py"),
-        command = command,
-        initializationOptions = JsonObject(emptyMap()),
-        settings = JsonObject(emptyMap()),
-        pluginRevision = revision
-    )
-
     private fun pluginSpec(
         id: String = "demo.pyright",
         revision: String = "rev-2",
@@ -119,8 +104,7 @@ class LspDocumentSessionTest {
     private suspend fun TestScope.harness(
         fileName: String = "a.py",
         initialText: String = "x = 1",
-        pluginServers: List<LspServerSpec> = emptyList(),
-        builtinServer: LspServerSpec? = pythonSpec(),
+        pluginServers: List<LspServerSpec> = listOf(pluginSpec()),
         storedChoice: LspServerChoice? = null,
         foreground: Boolean = true,
         respondDefinition: List<LspLocation> = emptyList(),
@@ -152,19 +136,26 @@ class LspDocumentSessionTest {
         every { workspaces.current } returns workspaceFlow
 
         val runtime = mockk<LspLocalRuntime>(relaxed = true)
-        every { runtime.builtinServer() } returns builtinServer
         every { runtime.supports(any()) } returns true
         every { runtime.isReady(any()) } returns true
         every { runtime.canPrepare(any()) } returns false
         every { runtime.maintenanceGeneration } returns MutableStateFlow(0L)
-        coEvery { runtime.prepareBuiltinContainer(any()) } returns Unit
 
         val plugins = mockk<LspPluginRegistry>(relaxed = true)
         every { plugins.servers } returns flowOf(pluginServers)
         every { plugins.isCurrent(any()) } returns true
 
         val choices = mockk<LspChoiceRepository>(relaxed = true)
-        val choiceState = MutableStateFlow(storedChoice)
+        val effectiveChoice = storedChoice ?: pluginServers.firstOrNull()?.let { spec ->
+            LspServerChoice(
+                backendInstanceId = binding.instanceId,
+                workspaceId = workspace.id,
+                languageId = spec.languageId,
+                serverId = spec.id,
+                pluginRevision = spec.pluginRevision
+            )
+        }
+        val choiceState = MutableStateFlow(effectiveChoice)
         coEvery { choices.choiceFor(any(), any()) } answers { choiceState.value }
         coEvery { choices.saveChoice(any(), any(), any()) } coAnswers {
             val ref = arg<WorkspaceRef>(0)
@@ -178,7 +169,6 @@ class LspDocumentSessionTest {
                 pluginRevision = spec.pluginRevision
             )
         }
-        coEvery { choices.clearChoice(any(), any()) } coAnswers { choiceState.value = null }
 
         val editorSettings = mockk<EditorSettingsRepository>(relaxed = true)
         every { editorSettings.settingsFlow } returns flowOf(EditorSettings(lspEnabled = true, loaded = true))
@@ -283,7 +273,7 @@ class LspDocumentSessionTest {
         val harness = harness()
         ready(harness)
 
-        assertEquals(pythonSpec(), harness.session.state.value.server)
+        assertEquals(pluginSpec(), harness.session.state.value.server)
         assertEquals("file:///root/workspace/a.py", harness.document.serverUri)
         coVerify(exactly = 1) {
             harness.client.open("file:///root/workspace/a.py", "python", "x = 1")
@@ -477,12 +467,12 @@ class LspDocumentSessionTest {
         harness.session.choose(spec.id, null)
         advanceUntilIdle()
         coVerify(exactly = 0) { harness.choices.saveChoice(any(), any(), any()) }
-        assertEquals("builtin:ty", harness.session.state.value.server?.id)
+        assertEquals(spec.id, harness.session.state.value.server?.id)
 
         harness.session.choose(spec.id, "rev-1")
         advanceUntilIdle()
         coVerify(exactly = 0) { harness.choices.saveChoice(any(), any(), any()) }
-        assertEquals("builtin:ty", harness.session.state.value.server?.id)
+        assertEquals(spec.id, harness.session.state.value.server?.id)
 
         harness.session.choose(spec.id, "rev-2")
         advanceUntilIdle()
@@ -604,8 +594,6 @@ class LspDocumentSessionTest {
         val workspaces = mockk<WorkspaceRepository>(relaxed = true)
         every { workspaces.current } returns MutableStateFlow<Workspace?>(workspace)
         val runtime = mockk<LspLocalRuntime>(relaxed = true)
-        every { runtime.builtinServer() } returns pythonSpec()
-        every { runtime.supports(any()) } returns true
         every { runtime.isReady(any()) } returns true
         every { runtime.maintenanceGeneration } returns MutableStateFlow(0L)
         val plugins = mockk<LspPluginRegistry>(relaxed = true)

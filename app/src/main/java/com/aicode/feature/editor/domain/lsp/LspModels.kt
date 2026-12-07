@@ -5,8 +5,7 @@ import kotlinx.serialization.json.JsonObject
 /**
  * 一个本地 LSP server 的静态描述。
  *
- * 插件贡献的全局 id 为 `<pluginId>:<id>`，内置 server 为 `builtin:<id>`；
- * [extensions] 为不带点的小写扩展名，[filenames] 按文件名精确匹配。
+ * 全局 id 为 `<pluginId>:<id>`；[extensions] 为不带点的小写扩展名，[filenames] 按文件名精确匹配。
  */
 data class LspServerSpec(
     val id: String,

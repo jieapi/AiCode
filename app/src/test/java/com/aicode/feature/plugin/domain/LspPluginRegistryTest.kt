@@ -85,7 +85,7 @@ class LspPluginRegistryTest {
         assertTrue(registry.isCurrent(spec.copy(name = "Gopls (renamed)")))
         assertFalse(registry.isCurrent(spec.copy(command = listOf("gopls", "serve", "--debug"))))
         assertFalse(registry.isCurrent(spec.copy(pluginRevision = "stale")))
-        assertFalse(registry.isCurrent(spec.copy(id = "builtin:go")))
+        assertFalse(registry.isCurrent(spec.copy(id = "other.plugin:go")))
 
         assertTrue(manager.setEnabled(PluginFixtures.LSP_PLUGIN_ID, false))
         assertFalse(registry.isCurrent(spec))

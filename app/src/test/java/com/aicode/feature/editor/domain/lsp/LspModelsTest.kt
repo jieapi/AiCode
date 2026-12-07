@@ -9,7 +9,7 @@ class LspModelsTest {
     @Test
     fun serverSpecMatchesExtensionsCaseInsensitivelyAndFilenamesExactly() {
         val spec = LspServerSpec(
-            id = "builtin:ty",
+            id = "demo.python:ty",
             name = "Ty",
             languageId = "python",
             extensions = setOf("py", "pyi"),

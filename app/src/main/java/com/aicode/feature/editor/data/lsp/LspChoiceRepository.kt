@@ -21,7 +21,7 @@ private val Context.lspChoiceDataStore by preferencesDataStore(
 )
 
 /**
- * 用户明确选择的第三方 LSP server 记录。
+ * 用户明确选择的插件 LSP server 记录。
  *
  * 只按工作区 [WorkspaceRef] + 语言保存；[pluginRevision] 是插件安装修订号，
  * 修订号变化意味着插件代码已不同，必须让用户重新确认，绝不沿用旧的第三方授权。
@@ -48,7 +48,7 @@ data class LspServerChoice(
     val key: String get() = keyOf(WorkspaceRef(backendInstanceId, workspaceId), languageId)
 }
 
-/** 宿主私有选择持久化：只存第三方选择，自动内置不落盘。 */
+/** 宿主私有选择持久化：只存用户确认过的插件选择。 */
 @Singleton
 class LspChoiceRepository @Inject constructor(
     @param:ApplicationContext private val context: Context
@@ -65,6 +65,7 @@ class LspChoiceRepository @Inject constructor(
         return readChoices().firstOrNull { it.key == key }
     }
 
+    /** 用户选择一条插件服务器；同一工作区/语言只保留一个选择。 */
     suspend fun saveChoice(ref: WorkspaceRef, languageId: String, spec: LspServerSpec) {
         val choice = LspServerChoice(
             backendInstanceId = ref.backendInstanceId,
@@ -79,18 +80,6 @@ class LspChoiceRepository @Inject constructor(
                 .filterNot { it.key == choice.key }
                 .takeLast(MAX_CHOICES - 1)
             prefs[CHOICES_KEY] = json.encodeToString(serializer, kept + choice)
-        }
-    }
-
-    suspend fun clearChoice(ref: WorkspaceRef, languageId: String) {
-        val key = LspServerChoice.keyOf(ref, languageId)
-        context.lspChoiceDataStore.edit { prefs ->
-            val kept = readChoices(prefs[CHOICES_KEY]).filterNot { it.key == key }
-            if (kept.isEmpty()) {
-                prefs.remove(CHOICES_KEY)
-            } else {
-                prefs[CHOICES_KEY] = json.encodeToString(serializer, kept)
-            }
         }
     }
 

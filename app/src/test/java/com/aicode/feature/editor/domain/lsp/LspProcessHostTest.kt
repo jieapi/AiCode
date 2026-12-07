@@ -23,7 +23,7 @@ class LspProcessHostTest {
 
     private fun key(
         workspaceRef: String = "workspace-a",
-        serverId: String = "builtin:ty"
+        serverId: String = "demo.python:ty"
     ) = LspProcessKey(
         backendInstanceId = "backend",
         backendEnvironmentKey = "env",
@@ -33,7 +33,7 @@ class LspProcessHostTest {
         maintenanceGeneration = 0L,
         serverId = serverId,
         pluginRevision = null,
-        command = "/root/.aicode-lsp/ty\u0000server"
+        command = "ty\u0000server"
     )
 
     private fun client(): LspClient {

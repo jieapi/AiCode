@@ -20,8 +20,8 @@ import kotlinx.coroutines.withContext
  * 新快照。停用、卸载、版本替换与开发侧载重载都会通过该 StateFlow 触发更新；没有
  * `installRevision` 的旧记录无法确认当前内容，直接跳过（fail closed）。
  *
- * 插件 ID 由宿主生成的 `<pluginId>:<localId>` 组成，而内置 server 使用 `builtin:*`，
- * 插件无法占用该命名空间。这里只发布描述，不安装、不联网、不启动进程；命令交给
+ * 插件 ID 由宿主生成的 `<pluginId>:<localId>` 组成，插件无法跨插件占用同一 ID。
+ * 这里只发布描述，不安装、不联网、不启动进程；命令交给
  * execve 而不是 shell 拼接，但 PATH 中的本地进程仍属于使用者在选用时授权的范围。
  */
 @Singleton

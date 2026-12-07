@@ -662,8 +662,8 @@ class CodeEditorViewModel @Inject constructor(
         runCatching { session?.close() }
     }
 
-    fun chooseLspServer(server: LspServerSpec?) {
-        lspSession?.choose(server?.id, server?.pluginRevision)
+    fun chooseLspServer(server: LspServerSpec) {
+        lspSession?.choose(server.id, server.pluginRevision)
     }
 
     fun retryLsp() {

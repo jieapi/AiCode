@@ -986,8 +986,7 @@
     <string name="editor_lsp_missing_command">Language server has no launch command, tap to retry</string>
     <string name="editor_lsp_choose_server">Choose language server</string>
     <string name="editor_lsp_server_dialog_title">Choose language server</string>
-    <string name="editor_lsp_server_dialog_message">A third-party language server runs as a local process, can read the current workspace, and receives the full text of this file, including unsaved changes. Enable it only if you trust the server.</string>
-    <string name="editor_lsp_server_auto">Automatic (built-in, or cancel selection)</string>
+    <string name="editor_lsp_server_dialog_message">Language servers are provided by plugins. A server runs as a local process, can read the current workspace, and receives the full text of this file, including unsaved changes. Enable it only if you trust the server.</string>
     <string name="editor_lsp_server_cancel">Cancel</string>
     <string name="editor_lsp_problems_title">Problems in this file</string>
     <string name="editor_lsp_problems_count">%1$d problems</string>

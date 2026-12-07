@@ -83,7 +83,7 @@ class LspCoordinator @Inject constructor(
             pluginRegistry.servers.collect { servers ->
                 val current = servers.map { it.id to it.pluginRevision }.toSet()
                 processHost.requestStopIf { key ->
-                    !key.serverId.startsWith("builtin:") && (key.serverId to key.pluginRevision) !in current
+                    (key.serverId to key.pluginRevision) !in current
                 }
             }
         }

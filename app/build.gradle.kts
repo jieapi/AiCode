@@ -220,14 +220,6 @@ android {
         aidl = true
     }
 
-
-
-    // ty 1.2.0 ARM64 LSP 资产是已 gzip 的 tar 包（.tya 仅为避免 AGP 把 .tar.gz 当归档改名/解包）。
-    // 以 stored 方式打进 APK；默认再压一遍既无收益，也让安装时多一次无谓解压。
-    androidResources {
-        noCompress += "tya"
-    }
-
     packaging {
         jniLibs {
             // 必须 true：默认（false）下 .so 不解压、直接从 APK 映射，nativeLibraryDir 会是空目录，

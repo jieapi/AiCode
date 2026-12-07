@@ -4,6 +4,7 @@ import android.content.Context
 import com.aicode.feature.agent.domain.container.ContainerInstaller
 import com.aicode.feature.agent.domain.container.ContainerProfile
 import com.aicode.feature.agent.domain.container.LinuxContainerEngine
+import com.aicode.feature.editor.domain.lsp.LspServerSpec
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -34,7 +35,13 @@ class LspLocalRuntimeMaintenanceTest {
                 runtime.start(
                     profile = ContainerProfile.BUILTIN_ALPINE,
                     projectPath = temp.newFolder("workspace").absolutePath,
-                    spec = buildBuiltinTySpec()
+                    spec = LspServerSpec(
+                        id = "demo.python:ty",
+                        name = "ty",
+                        languageId = "python",
+                        extensions = setOf("py"),
+                        command = listOf("ty", "server")
+                    )
                 )
             }.exceptionOrNull()
             assertTrue(error is LspRuntimeException)

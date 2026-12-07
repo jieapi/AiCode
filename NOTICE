@@ -121,47 +121,7 @@ accordance with the respective license terms.
    APK at assets/licenses/JetBrainsMono-OFL-1.1.txt.
 
 ========================================================================
-10. ty language server (bundled ARM64 LSP asset)
-------------------------------------------------------------------------
-   Project:  https://github.com/astral-sh/ty
-   Version:  1.2.0
-   Source:   https://releases.astral.sh/github/ty/releases/download/1.2.0/
-             ty-aarch64-unknown-linux-musl.tar.gz
-   Archive SHA256:
-             54ff3bf523f798b4204606bd43ca31dccec21eddfa4b36a7da0c7caa8eb36c5f
-   Copyright (c) 2025 Astral Software Inc.
-   License:  MIT License
-
-   ty is bundled unmodified as a fixed-member tar.gz asset at
-   app/src/_armAssets/lsp/ty-1.2.0-aarch64-unknown-linux-musl.tgz.tya.
-   The archive contains only the directory prefix and
-   ty-aarch64-unknown-linux-musl/ty, an AArch64 static executable. The full license text is bundled at
-   app/src/_armAssets/lsp/ty-1.2.0-LICENSE.txt.
-
-   MIT License
-
-   Copyright (c) 2025 Astral Software Inc.
-
-   Permission is hereby granted, free of charge, to any person obtaining a copy
-   of this software and associated documentation files (the "Software"), to deal
-   in the Software without restriction, including without limitation the rights
-   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-   copies of the Software, and to permit persons to whom the Software is
-   furnished to do so, subject to the following conditions:
-
-   The above copyright notice and this permission notice shall be included in all
-   copies or substantial portions of the Software.
-
-   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-   SOFTWARE.
-
-========================================================================
-11. Test-only components
+10. Test-only components
 ------------------------------------------------------------------------
    These are used solely for testing and are not distributed in the
    released APK:
