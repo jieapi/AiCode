@@ -71,6 +71,9 @@ class SshHostKeyVerifier @Inject constructor(
         return p
     }
 
+    /** 查看待确认的主机密钥但不清空；自动连接失败时据此弹窗，不影响测试连接的 consume。 */
+    fun peekPending(): SshHostKeyPendingException? = pending
+
     override fun findExistingAlgorithms(hostname: String, port: Int): MutableList<String> = mutableListOf()
 
     override fun verify(hostname: String, port: Int, key: PublicKey): Boolean {

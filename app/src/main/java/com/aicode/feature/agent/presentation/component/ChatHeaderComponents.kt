@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +83,7 @@ internal fun ChatHeader(
     currentMode: AgentMode,
     onToggleMode: (AgentMode) -> Unit,
     connectionState: com.aicode.feature.agent.domain.container.ConnectionState? = null,
+    onReconnect: (() -> Unit)? = null,
     showMenuButton: Boolean = true,
     terminalActive: Boolean = false,
     gitActive: Boolean = false,
@@ -174,7 +177,7 @@ internal fun ChatHeader(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    ConnectionIndicator(state = connectionState)
+                    ConnectionIndicator(state = connectionState, onReconnect = onReconnect)
                     TokenStats(
                         inputTokens = inputTokens,
                         outputTokens = outputTokens
@@ -311,7 +314,8 @@ private fun WorkbenchMenuItem(
 
 @Composable
 private fun ConnectionIndicator(
-    state: com.aicode.feature.agent.domain.container.ConnectionState
+    state: com.aicode.feature.agent.domain.container.ConnectionState,
+    onReconnect: (() -> Unit)?
 ) {
     val (dotColor, text) = when (state) {
         com.aicode.feature.agent.domain.container.ConnectionState.CONNECTED ->
@@ -340,6 +344,19 @@ private fun ConnectionIndicator(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (state == com.aicode.feature.agent.domain.container.ConnectionState.FAILED && onReconnect != null) {
+            TextButton(
+                onClick = onReconnect,
+                modifier = Modifier.height(24.dp),
+                contentPadding = PaddingValues(horizontal = Spacing.xs)
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_ssh_reconnect),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
     }
 }
 

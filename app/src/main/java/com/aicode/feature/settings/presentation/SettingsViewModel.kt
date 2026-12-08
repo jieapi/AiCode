@@ -834,6 +834,20 @@ class SettingsViewModel @Inject constructor(
     /** 远程 SSH 连接状态，供 UI 显示指示器。 */
     val connectionState: StateFlow<ConnectionState> = remoteSshConnection.connectionState
 
+    /** 顶栏连接失败时的「重连」：立即尝试一次，失败后保持 FAILED 供再次点击。 */
+    fun reconnectSsh() {
+        remoteSshConnection.clearHostKeyDismissal()
+        viewModelScope.launch {
+            try {
+                remoteSshConnection.tryReconnectIfDisconnected()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                FileLogger.w("SettingsViewModel", "手动重连 SSH 失败", e)
+            }
+        }
+    }
+
     /** Token 统计：当前选中的统计周期。 */
     private val _tokenStatsPeriod = MutableStateFlow(TokenStatsPeriod.LAST_7_DAYS)
     val tokenStatsPeriod: StateFlow<TokenStatsPeriod> = _tokenStatsPeriod.asStateFlow()

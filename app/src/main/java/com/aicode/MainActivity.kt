@@ -315,6 +315,10 @@ class MainActivity : ComponentActivity() {
                                 com.aicode.feature.credentials.presentation.component.GlobalCredentialDialogHost(
                                     bridge = credentialRequestBridge
                                 )
+                                // 自动连接遇到未确认的主机指纹时，全局弹窗让用户确认后重连。
+                                com.aicode.feature.workspace.presentation.remote.SshHostKeyDialogHost(
+                                    connection = remoteSshConnection
+                                )
                             }
                         }
                         BackgroundImageOverlay(

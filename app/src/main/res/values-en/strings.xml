@@ -638,6 +638,7 @@
     <string name="chat_ssh_connected">SSH: Connected</string>
     <string name="chat_ssh_connecting">SSH: Connecting…</string>
     <string name="chat_ssh_failed">SSH: Connection failed</string>
+    <string name="chat_ssh_reconnect">Reconnect</string>
     <string name="chat_ssh_disconnected">SSH: Not connected</string>
     <string name="chat_connecting_remote">Connecting to remote server…</string>
     <string name="chat_remote_connect_failed">Remote server connection failed, please check settings</string>

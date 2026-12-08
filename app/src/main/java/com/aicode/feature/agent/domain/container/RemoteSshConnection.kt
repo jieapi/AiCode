@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -57,6 +58,15 @@ private const val SFTP_IDLE_TIMEOUT_MS = 30_000L
 
 /** 空闲通道巡检间隔。 */
 private const val SFTP_SWEEP_INTERVAL_MS = 5_000L
+
+/**
+ * SSH 建连超时。断网/换网后目标不可达时，没有上限的 TCP 握手会让重连长期挂起并占住连接锁；
+ * 30 秒为移动网络切换、DNS 冷解析和弱网留出余量，同时保证失败能及时反馈。
+ */
+private const val SSH_CONNECT_TIMEOUT_MS = 30_000
+
+/** 停止监督协程时等待其退出的上限，避免旧重连阻塞后续切换。 */
+private const val SSH_SUPERVISOR_STOP_TIMEOUT_MS = 5_000L
 
 /**
  * 共享的 SSH 连接管理器：exec 用一条独立 sshj [SSHClient]（供 [RemoteSshEngine] 执行命令），
@@ -95,6 +105,7 @@ class RemoteSshConnection @Inject constructor(
     }
 
     private val mutex = Mutex()
+    private val reconnectMutex = Mutex()
     private val sftpLock = Mutex()
     private val credentialSyncMutex = Mutex()
     private val docsSyncMutex = Mutex()
@@ -121,6 +132,14 @@ class RemoteSshConnection @Inject constructor(
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     /** 连接状态流，供 UI 显示指示器、工作区初始化等待连接就绪。 */
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
+
+    private val _pendingHostKey = MutableStateFlow<SshHostKeyPendingException?>(null)
+    /** 待用户确认的主机指纹（首次连接或指纹变化）；确认或拒绝后清空。 */
+    val pendingHostKey: StateFlow<SshHostKeyPendingException?> = _pendingHostKey.asStateFlow()
+
+    /** 用户拒绝过的指纹；同配置的自动重连不再重复弹窗，手动重连时清除。 */
+    @Volatile
+    private var dismissedHostKey: String? = null
 
     /** 重连成功后回调，供工作区重新加载。由 [startSupervisor] 注册。 */
     private var onReconnected: (suspend () -> Unit)? = null
@@ -150,6 +169,10 @@ class RemoteSshConnection @Inject constructor(
     suspend fun connect(config: RemoteConnectionConfig) = mutex.withLock {
         if (isConnected() && this.config == config) return@withLock
         val reconnecting = this.config != null
+        if (this.config != config) {
+            dismissedHostKey = null
+            _pendingHostKey.value = null
+        }
         disconnectInternal()
         this.config = config
         _connectionState.value = ConnectionState.CONNECTING
@@ -173,12 +196,18 @@ class RemoteSshConnection @Inject constructor(
                 FileLogger.i(TAG, "SSH 已连接 ${config.host}:${config.port} as ${config.username}")
             }
             _connectionState.value = ConnectionState.CONNECTED
+            _pendingHostKey.value = null
+            dismissedHostKey = null
             if (reconnecting) {
                 runCatching { onReconnected?.invoke() }
                     .onFailure { FileLogger.w(TAG, "连接恢复后同步工作区状态失败", it) }
             }
+        } catch (e: CancellationException) {
+            _connectionState.value = ConnectionState.FAILED
+            throw e
         } catch (e: Exception) {
             _connectionState.value = ConnectionState.FAILED
+            publishPendingHostKey()
             throw e
         }
     }
@@ -196,6 +225,8 @@ class RemoteSshConnection @Inject constructor(
 
     suspend fun disconnect() = mutex.withLock {
         disconnectInternal()
+        dismissedHostKey = null
+        _pendingHostKey.value = null
     }
 
     private suspend fun disconnectInternal() {
@@ -209,11 +240,49 @@ class RemoteSshConnection @Inject constructor(
         _connectionState.value = ConnectionState.DISCONNECTED
     }
 
+    private fun publishPendingHostKey() {
+        val pending = hostKeyVerifier.peekPending() ?: return
+        val identity = hostKeyIdentity(pending)
+        if (identity == dismissedHostKey) return
+        val current = _pendingHostKey.value
+        if (current != null && current.host == pending.host && current.port == pending.port &&
+            current.fingerprint == pending.fingerprint
+        ) {
+            return
+        }
+        _pendingHostKey.value = pending
+    }
+
+    private fun hostKeyIdentity(pending: SshHostKeyPendingException): String =
+        "${pending.host}:${pending.port}:${pending.fingerprint}"
+
+    /** 保存用户确认的主机指纹；调用方随后触发重连。 */
+    fun confirmPendingHostKey() {
+        val pending = _pendingHostKey.value ?: return
+        hostKeyStore.save(pending.host, pending.port, pending.fingerprint)
+        _pendingHostKey.value = null
+        dismissedHostKey = null
+        FileLogger.i(TAG, "已确认 SSH 主机指纹: ${pending.host}:${pending.port}")
+    }
+
+    /** 用户关闭弹窗：同一指纹不再自动弹出，点「重连」会重新询问。 */
+    fun rejectPendingHostKey() {
+        val pending = _pendingHostKey.value ?: return
+        dismissedHostKey = hostKeyIdentity(pending)
+        _pendingHostKey.value = null
+    }
+
+    /** 手动重连时清除拒绝记录，让指纹确认弹窗可以再次出现。 */
+    fun clearHostKeyDismissal() {
+        dismissedHostKey = null
+    }
+
     /** 建立一条 SSH transport 并完成认证与保活（exec、SFTP、端口转发各建一条）。 */
     internal fun newSshClient(
         config: RemoteConnectionConfig,
         onCreated: (SSHClient) -> Unit = {}
     ): SSHClient = SSHClient().apply {
+        connectTimeout = SSH_CONNECT_TIMEOUT_MS
         try {
             onCreated(this)
             addHostKeyVerifier(hostKeyVerifier)
@@ -474,18 +543,31 @@ class RemoteSshConnection @Inject constructor(
         runCatching { victim.client.close() }
     }
 
-    /** 若已配置但未连接，立即尝试重连一次。返回是否最终连通。供 App 回到前台时主动触发。 */
+    /**
+     * 若已配置但未连接，立即尝试重连一次。返回是否最终连通。供 App 回到前台时主动触发。
+     *
+     * 网络恢复、回前台与 supervisor 可能同时触发：用 [reconnectMutex] 合并，等待期间若已被
+     * 其它入口连上就直接成功，不再重复建链、也不把状态反复推回 CONNECTING。
+     */
     suspend fun tryReconnectIfDisconnected(): Boolean {
         val cfg = config ?: return false
         if (isConnected()) return true
-        _connectionState.value = ConnectionState.CONNECTING
-        return runCatching { connect(cfg) }
-            .onSuccess { FileLogger.i(TAG, "SSH 重连成功（前台触发）") }
-            .onFailure {
-                FileLogger.w(TAG, "SSH 重连失败（前台触发）", it)
+        return reconnectMutex.withLock {
+            if (isConnected()) return@withLock true
+            _connectionState.value = ConnectionState.CONNECTING
+            try {
+                connect(cfg)
+                FileLogger.i(TAG, "SSH 重连成功（前台触发）")
+                true
+            } catch (e: CancellationException) {
                 _connectionState.value = ConnectionState.FAILED
+                throw e
+            } catch (e: Exception) {
+                FileLogger.w(TAG, "SSH 重连失败（前台触发）", e)
+                _connectionState.value = ConnectionState.FAILED
+                false
             }
-            .isSuccess
+        }
     }
 
     /**
@@ -519,7 +601,11 @@ class RemoteSshConnection @Inject constructor(
     }
 
     suspend fun stopSupervisor() {
-        supervisorJob?.cancelAndJoin()
+        supervisorJob?.let { job ->
+            if (withTimeoutOrNull(SSH_SUPERVISOR_STOP_TIMEOUT_MS) { job.cancelAndJoin() } == null) {
+                FileLogger.w(TAG, "等待旧 SSH 监督协程退出超时，可能有重连仍在进行")
+            }
+        }
         supervisorJob = null
         onReconnected = null
     }

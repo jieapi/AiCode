@@ -637,6 +637,7 @@
     <string name="chat_ssh_connected">SSH：已连接</string>
     <string name="chat_ssh_connecting">SSH：连接中…</string>
     <string name="chat_ssh_failed">SSH：连接失败</string>
+    <string name="chat_ssh_reconnect">重连</string>
     <string name="chat_ssh_disconnected">SSH：未连接</string>
     <string name="chat_connecting_remote">正在连接远程服务器…</string>
     <string name="chat_remote_connect_failed">远程服务器连接失败，请检查设置</string>

@@ -42,11 +42,13 @@ import com.aicode.feature.workspace.domain.UriPathResolver
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.aicode.core.ui.AppTextField
+import com.aicode.feature.agent.domain.container.RemoteSshConnection
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -60,6 +62,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.sp
 import com.aicode.feature.settings.presentation.component.rememberSheetFlingFix
 import com.aicode.feature.agent.domain.container.SshLoginKey
@@ -406,42 +410,24 @@ fun AddRemoteConnectionDialog(
 
             // 主机密钥确认：独立弹窗，覆盖在编辑弹窗之上（首次连接/指纹变化时由测试连通性触发）
             pendingHostKey?.let { pending ->
-                AlertDialog(
-                    onDismissRequest = onRejectHostKey,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    title = {
-                        Text(
-                            stringResource(
-                                if (pending.changed) R.string.ssh_host_key_changed_title
-                                else R.string.ssh_host_key_confirm_title
-                            )
-                        )
-                    },
-                    text = {
-                        Text(
-                            "${pending.host}:${pending.port}\n${pending.keyType}\n" +
-                                stringResource(R.string.ssh_host_key_fingerprint_value, pending.fingerprint)
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                onConfirmHostKey()
-                                // 确认后立即重测：指纹已保存，此次应直接连通
-                                isTesting = true
-                                onTestConnection(host, port, username, currentAuth, protocol) { success, msg ->
-                                    isTesting = false
-                                    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        ) {
-                            Text(stringResource(R.string.ssh_host_key_trust))
+                SshHostKeyConfirmDialog(
+                    host = pending.host,
+                    port = pending.port,
+                    keyType = pending.keyType,
+                    fingerprint = pending.fingerprint,
+                    changed = pending.changed,
+                    onConfirm = {
+                        onConfirmHostKey()
+                        // 确认后立即重测：指纹已保存，此次应直接连通
+                        isTesting = true
+                        onTestConnection(host, port, username, currentAuth, protocol) { success, msg ->
+                            isTesting = false
+                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
                         }
                     },
-                    dismissButton = {
-                        TextButton(onClick = onRejectHostKey) {
-                            Text(stringResource(R.string.ssh_host_key_reject))
-                        }
+                    onReject = {
+                        onRejectHostKey()
+                        isTesting = false
                     }
                 )
             }
@@ -717,4 +703,69 @@ fun RemoteDirectoryBrowserDialog(
             }
         }
     )
+}
+
+/** 主机密钥确认弹窗：首次连接或已保存指纹变化时展示。 */
+@Composable
+internal fun SshHostKeyConfirmDialog(
+    host: String,
+    port: Int,
+    keyType: String,
+    fingerprint: String,
+    changed: Boolean,
+    onConfirm: () -> Unit,
+    onReject: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onReject,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                stringResource(
+                    if (changed) R.string.ssh_host_key_changed_title
+                    else R.string.ssh_host_key_confirm_title
+                )
+            )
+        },
+        text = {
+            Text(
+                "$host:$port\n$keyType\n" +
+                    stringResource(R.string.ssh_host_key_fingerprint_value, fingerprint)
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.ssh_host_key_trust))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onReject) {
+                Text(stringResource(R.string.ssh_host_key_reject))
+            }
+        }
+    )
+}
+
+/**
+ * 自动连接因主机指纹未确认而失败时，在全局弹出确认框；确认后保存指纹并立即重连。
+ * 拒绝后不再自动重复弹窗，顶部「重连」会重新触发。
+ */
+@Composable
+fun SshHostKeyDialogHost(connection: RemoteSshConnection) {
+    val pending by connection.pendingHostKey.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    pending?.let { hostKey ->
+        SshHostKeyConfirmDialog(
+            host = hostKey.host,
+            port = hostKey.port,
+            keyType = hostKey.keyType,
+            fingerprint = hostKey.fingerprint,
+            changed = hostKey.changed,
+            onConfirm = {
+                connection.confirmPendingHostKey()
+                scope.launch { connection.tryReconnectIfDisconnected() }
+            },
+            onReject = { connection.rejectPendingHostKey() }
+        )
+    }
 }
