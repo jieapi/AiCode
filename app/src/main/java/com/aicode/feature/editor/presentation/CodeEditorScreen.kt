@@ -85,6 +85,7 @@ import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Menu
 import compose.icons.feathericons.MoreVertical
 import compose.icons.feathericons.Save
+import compose.icons.feathericons.X
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.event.ScrollEvent
 import io.github.rosemoe.sora.event.SelectionChangeEvent
@@ -116,6 +117,7 @@ fun CodeEditorScreen(
     onBack: () -> Unit,
     onOpenDrawer: () -> Unit,
     editSessions: EditorEditSessionRegistry,
+    embedded: Boolean = false,
     pluginEntries: List<PluginUiEntry> = emptyList(),
     pluginLanguageTag: String = "zh-CN",
     onPluginEntry: (PluginUiEntry, PluginEntryContext) -> Unit = { _, _ -> },
@@ -427,10 +429,12 @@ fun CodeEditorScreen(
                             titleContentColor = MaterialTheme.colorScheme.onBackground
                         ),
                         navigationIcon = {
-                            IconButton(onClick = onOpenDrawer) {
+                            IconButton(onClick = if (embedded) onBack else onOpenDrawer) {
                                 Icon(
-                                    FeatherIcons.Menu,
-                                    contentDescription = stringResource(R.string.drawer_tab_files)
+                                    if (embedded) FeatherIcons.X else FeatherIcons.Menu,
+                                    contentDescription = stringResource(
+                                        if (embedded) R.string.common_close else R.string.drawer_tab_files
+                                    )
                                 )
                             }
                         },

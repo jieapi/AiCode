@@ -64,6 +64,7 @@ internal fun WorkbenchPaneContent(
                 onBack = onClose,
                 onOpenDrawer = onEditorOpenDrawer,
                 editSessions = editorEditSessions,
+                embedded = true,
                 pluginEntries = editorPluginEntries,
                 pluginLanguageTag = pluginLanguageTag,
                 onPluginEntry = onEditorPluginEntry,
