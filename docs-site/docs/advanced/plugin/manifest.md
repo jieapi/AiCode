@@ -549,6 +549,7 @@ if (result.decision === 'allow') {
       "extensions": ["go"],
       "filenames": ["go.work"],
       "command": ["gopls", "serve"],
+      "install": ["go", "install", "golang.org/x/tools/gopls@latest"],
       "initializationOptions": {"usePlaceholders": true},
       "settings": {"gopls": {"staticcheck": false}}
     }
@@ -564,12 +565,17 @@ if (result.decision === 'allow') {
 | `extensions` | 至少一个 | 不带点的小写扩展名，最多 16 个 |
 | `filenames` | 至少一个 | 精确匹配的文件名，最多 16 个 |
 | `command` | 是 | 非空 argv，直接交给 execve，不经 shell |
+| `install` | 否 | 用户点按安装按钮时在本地容器执行的 argv；首项限包管理器 |
 | `initializationOptions` | 否 | 透传给 LSP `initialize` 的 JSON 对象，序列化后不超过 32 KiB |
 | `settings` | 否 | 透传给 `workspace/configuration` 的 JSON 对象，序列化后不超过 32 KiB |
 
 上面的 `initializationOptions` 与 `settings` 只是结构示意，实际键值按所用 server 的文档填写；`staticcheck: false` 表示不额外开启高开销检查。
 
 `command` 最多 16 项。首项必须是容器 `PATH` 中的简单命令名（字母或数字开头，仅含字母、数字、`_`、`.`、`+`、`-`，最多 64 字符），如 `gopls`、`clangd`；后续参数每项最多 200 字符，不能包含 `/`、`\`、`..` 或控制字符。不允许绝对路径、相对路径或包内路径，插件包也不能携带要执行的二进制；请让使用者先把 server 安装到容器 `PATH`。server 通过标准输入输出说 LSP，不需要宿主桥或页面接口。
+
+`install` 最多 16 项，首项必须是受支持的包管理器：`npm`、`pnpm`、`yarn`、`bun`、`pip`、`pip3`、`pipx`、`uv`、`go`、`cargo`、`rustup`、`gem`、`composer`、`dotnet`、`opam`、`apk`、`apt`、`apt-get`、`dnf`、`yum`、`pacman`、`zypper`。参数每项最多 200 字符，不能包含控制字符或 `..`；宿主会逐项加单引号后执行，不接受 shell 脚本、解释器或下载器。声明本身不会安装：插件详情的「安装」按钮，或编辑器里 server 缺少启动命令时的安装入口，点按后才会在本地容器执行，可能需要联网并写入容器 `PATH`；失败时展示截断后的输出。插件详情的安装作为插件自己的终端任务执行，终端默认不显示这类标签，可以离开页面继续等待。安装只支持本机 PRoot 容器。
+
+`install` 是新增字段，开发期 `pluginApi` 仍为 `1.1.0`；旧版宿主会把含该字段的清单当作未知字段拒绝安装，发布后需要按实际兼容范围调整 `engines.pluginApi`。
 
 声明只登记候选，不会自动选择或启动 server。使用者在编辑器中选择并确认后，宿主才按工作区启动进程，并把当前文件全文（包括未保存内容）发送给 server；插件停用、卸载或版本替换后，旧描述与正在使用的进程会失效。完整示例见 `plugins/samples/lsp-gopls/`。
 
