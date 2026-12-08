@@ -567,10 +567,20 @@ class AIEditorApp : Application(), Configuration.Provider {
             }
         }
         // 网络恢复或切换链路时立即重连 SSH，不等 supervisor 轮询（并带动远端工作区刷新）。
+        // 网络切换的瞬间先中断旧网络上的在途建连；SharedFlow 事件只负责随后重连。
+        networkConnectivityObserver.onNetworkChanged = {
+            remoteSshConnection.cancelInFlightConnect()
+        }
         appScope.launch {
-            networkConnectivityObserver.recovered.collect {
+            // 用 collectLatest：网络再次变化时立即取消上一次重连块，先中断卡在旧网络上的建连。
+            networkConnectivityObserver.recovered.collectLatest {
+                remoteSshConnection.cancelInFlightConnect()
                 runCatching { remoteSshConnection.tryReconnectIfDisconnected() }
-                    .onFailure { FileLogger.w(TAG, "网络恢复后重连 SSH 失败", it) }
+                    .onFailure { error ->
+                        if (error !is CancellationException) {
+                            FileLogger.w(TAG, "网络恢复后重连 SSH 失败", error)
+                        }
+                    }
             }
         }
         // 远程 SSH 连接期间维持前台服务：否则远程模式下的空闲会话切后台会被冻结、连接被切断。

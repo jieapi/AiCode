@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import com.aicode.core.util.FileLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -34,12 +35,19 @@ class NetworkConnectivityObserver @Inject constructor(
     /** 当前默认网络是否具备互联网能力。 */
     val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
 
-    private val _recovered = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val _recovered = MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
     /** 网络可用性发生变化（恢复 / 切换链路）时发射，消费方据此立即重建连接。 */
     val recovered: SharedFlow<Unit> = _recovered.asSharedFlow()
 
+    /** 网络切换时的同步回调；用于先中断在途连接，再走 [recovered] 重建，避免事件缓冲错过取消时机。 */
+    @Volatile
+    var onNetworkChanged: (() -> Unit)? = null
+
     /** 上一次已知的默认网络，用于区分「同一网络重复回调」与「真的换网/恢复」。 */
-    private var lastNetwork: Network? = null
+    private var lastNetwork: Network? = connectivityManager.activeNetwork
 
     init {
         runCatching {
@@ -50,12 +58,14 @@ class NetworkConnectivityObserver @Inject constructor(
                     _isOnline.value = true
                     NetworkStatus.update(true)
                     if (changed) {
-                        FileLogger.i(TAG, "默认网络可用，触发重连")
-                        _recovered.tryEmit(Unit)
+                        runCatching { onNetworkChanged?.invoke() }
+                        val emitted = _recovered.tryEmit(Unit)
+                        FileLogger.i(TAG, "默认网络可用，触发重连（event=$emitted）")
                     }
                 }
 
                 override fun onLost(network: Network) {
+                    if (lastNetwork == network) lastNetwork = null
                     _isOnline.value = currentlyOnline()
                     NetworkStatus.update(_isOnline.value)
                     FileLogger.w(TAG, "默认网络断开，isOnline=${_isOnline.value}")
