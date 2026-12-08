@@ -570,6 +570,28 @@
           },
           "description": "非空 argv，直接交给 execve，不经 shell。首项是容器 PATH 中的简单命令名；禁止绝对路径、相对路径、包内路径、控制符与 `..`。"
         },
+        "install": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "prefixItems": [
+            {
+              "type": "string",
+              "enum": [
+                "npm", "pnpm", "yarn", "bun",
+                "pip", "pip3", "pipx", "uv",
+                "go", "cargo", "rustup", "gem", "composer", "dotnet", "opam",
+                "apk", "apt", "apt-get", "dnf", "yum", "pacman", "zypper"
+              ]
+            }
+          ],
+          "items": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^(?!.*\\.\\.)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+          },
+          "description": "用户点按安装按钮时在本地容器执行的 argv。首项必须是包管理器；参数逐项加引号，不经过 shell。"
+        },
         "initializationOptions": {
           "type": "object",
           "x-maxBytes": 32768,

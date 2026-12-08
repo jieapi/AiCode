@@ -2,11 +2,13 @@ package com.aicode.feature.plugin.runtime
 
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.container.ContainerInstaller
+import com.aicode.feature.agent.domain.container.ContainerNotInitializedException
 import com.aicode.feature.agent.domain.container.LinuxContainerEngine
 import com.aicode.feature.plugin.data.PluginPackageReader
 import com.aicode.feature.plugin.domain.PluginRuntime
 import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
 import com.aicode.feature.settings.data.repository.ExecutionModeHolder
+import com.aicode.feature.terminal.domain.TerminalSessionProvider
 import java.io.File
 import java.io.IOException
 import java.nio.file.FileVisitResult
@@ -18,6 +20,7 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -46,6 +49,7 @@ sealed interface PluginDependencyResult {
 class PluginDependencyPreparer @Inject constructor(
     private val installer: ContainerInstaller,
     private val engine: LinuxContainerEngine,
+    private val terminalProvider: TerminalSessionProvider,
     private val containerSettingsRepository: ContainerSettingsRepository,
     private val executionModeHolder: ExecutionModeHolder
 ) {
@@ -86,7 +90,7 @@ class PluginDependencyPreparer @Inject constructor(
             val tempPath = shellQuote(installer.containerPathFor(tempDir))
             val command = "cd $tempPath && npm install --no-save --package-lock=false --no-audit --no-fund"
             FileLogger.i(TAG, "[${runtime.pluginId}] 准备依赖: npm ${dependencyFile.name}")
-            val result = runCommand(command)
+            val result = runCommand(runtime.pluginId, command, "准备依赖 ${runtime.pluginId}")
             if (result.exitCode != 0) {
                 FileLogger.w(TAG, "[${runtime.pluginId}] 依赖安装失败 exitCode=${result.exitCode}")
                 return PluginDependencyResult.Failed(tail(result.output))
@@ -108,7 +112,7 @@ class PluginDependencyPreparer @Inject constructor(
         val file = shellQuote(installer.containerPathFor(dependencyFile))
         val command = "cd $dir && python3 -m venv .venv && .venv/bin/pip install --disable-pip-version-check -r $file"
         FileLogger.i(TAG, "[${runtime.pluginId}] 准备依赖: pip ${dependencyFile.name}")
-        val result = runCommand(command)
+        val result = runCommand(runtime.pluginId, command, "准备依赖 ${runtime.pluginId}")
         if (result.exitCode != 0) {
             FileLogger.w(TAG, "[${runtime.pluginId}] 依赖安装失败 exitCode=${result.exitCode}")
             return PluginDependencyResult.Failed(tail(result.output))
@@ -127,16 +131,34 @@ class PluginDependencyPreparer @Inject constructor(
         return Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), production)
     }
 
-    private suspend fun runCommand(command: String): CommandResult {
+    private suspend fun runCommand(pluginId: String, command: String, title: String): CommandResult {
+        val tabId = try {
+            terminalProvider.startPluginCommand(command, title, pluginId)
+        } catch (e: ContainerNotInitializedException) {
+            return CommandResult(1, e.message.orEmpty())
+        } catch (e: Exception) {
+            return CommandResult(1, e.message ?: e.javaClass.simpleName)
+        }
+        var output = ""
+        var status: com.aicode.feature.terminal.domain.TerminalTabStatus? = null
         return try {
-            val result = engine.runCommandSyncWithExit(
-                command,
-                projectPath = null,
-                timeoutMs = PREPARE_TIMEOUT_MS
-            )
-            CommandResult(result.exitCode ?: 1, result.output)
-        } catch (error: Exception) {
-            CommandResult(1, error.message ?: error.javaClass.simpleName)
+            val completed = withTimeoutOrNull(PREPARE_TIMEOUT_MS) {
+                while (true) {
+                    terminalProvider.getTabOutput(tabId)?.let { output = it.takeLast(MAX_OUTPUT_CHARS) }
+                    status = terminalProvider.tabStatus(tabId)
+                    val current = status
+                    if (current == null || !current.running) return@withTimeoutOrNull true
+                    kotlinx.coroutines.delay(POLL_INTERVAL_MS)
+                }
+                false
+            } ?: false
+            when {
+                !completed -> CommandResult(1, "依赖安装超时")
+                status == null -> CommandResult(1, output.ifBlank { "依赖安装终端已关闭" })
+                else -> CommandResult(status?.exitCode ?: 1, output)
+            }
+        } finally {
+            runCatching { terminalProvider.closeTab(tabId) }
         }
     }
 
@@ -194,5 +216,7 @@ class PluginDependencyPreparer @Inject constructor(
         const val CHECK_TIMEOUT_MS = 30_000L
         const val MAX_TAIL_LINES = 20
         const val MAX_TAIL_CHARS = 2_000
+        const val MAX_OUTPUT_CHARS = 16_000
+        const val POLL_INTERVAL_MS = 300L
     }
 }

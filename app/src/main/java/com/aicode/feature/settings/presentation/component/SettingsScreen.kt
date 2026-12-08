@@ -444,6 +444,8 @@ fun SettingsScreen(
     val pluginsLoaded by pluginsViewModel.loaded.collectAsStateWithLifecycle()
     val pluginsRefreshing by pluginsViewModel.refreshing.collectAsStateWithLifecycle()
     val pluginDependencyStates by pluginsViewModel.dependencyStates.collectAsStateWithLifecycle()
+    val pluginLanguageServerInstallStates by
+        pluginsViewModel.languageServerInstallStates.collectAsStateWithLifecycle()
     val shizukuGrantedPluginIds by pluginsViewModel.shizukuGrantedPluginIds.collectAsStateWithLifecycle()
     val overlayGrantedPluginIds by pluginsViewModel.overlayGrantedPluginIds.collectAsStateWithLifecycle()
     val backupGrantedPluginIds by pluginsViewModel.backupGrantedPluginIds.collectAsStateWithLifecycle()
@@ -1791,6 +1793,10 @@ fun SettingsScreen(
                         },
                         dependencyState = pluginDependencyStates[plugin.id],
                         onPrepareDependencies = { pluginsViewModel.prepareDependencies(plugin.id) },
+                        languageServerInstallStates = pluginLanguageServerInstallStates,
+                        onInstallLanguageServer = { localId ->
+                            pluginsViewModel.installLanguageServer(plugin.id, localId)
+                        },
                         shizukuGranted = plugin.id in shizukuGrantedPluginIds,
                         shizukuState = shizukuState,
                         onSetShizukuGranted = { pluginsViewModel.setShizukuGranted(plugin, it) },

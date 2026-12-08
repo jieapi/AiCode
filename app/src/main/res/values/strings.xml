@@ -978,6 +978,12 @@
     <string name="editor_lsp_paused_retry">语言服务已暂停，点按重试</string>
     <string name="editor_lsp_too_large">文件过大，语言服务已停用</string>
     <string name="editor_lsp_missing_command">语言服务器缺少启动命令，点按重试</string>
+    <string name="editor_lsp_install_server">安装语言服务器</string>
+    <string name="editor_lsp_installing_server">正在安装语言服务器…</string>
+    <string name="editor_lsp_install_failed_retry">安装失败，点按重试</string>
+    <string name="editor_lsp_install_dialog_title">安装语言服务器</string>
+    <string name="editor_lsp_install_dialog_message">将在本机容器中执行 %1$s 的安装命令，可能需要联网并写入容器环境。</string>
+    <string name="editor_lsp_install_confirm">安装</string>
     <string name="editor_lsp_choose_server">选择语言服务器</string>
     <string name="editor_lsp_server_dialog_title">选择语言服务器</string>
     <string name="editor_lsp_server_dialog_message">语言服务器由插件提供，会作为本地进程运行，可读取当前工作区，并接收当前文件（包括未保存内容）的全文。只在你信任该服务器时启用。</string>
@@ -2544,6 +2550,10 @@
     <string name="plugins_dependencies_prepare">准备依赖</string>
     <string name="plugins_dependencies_preparing">准备中…</string>
     <string name="plugins_dependencies_state_not_saved">插件已变更或依赖状态保存失败，请重新准备依赖。</string>
+    <string name="plugins_section_language_servers">语言服务器</string>
+    <string name="plugins_language_server_install">安装</string>
+    <string name="plugins_language_server_installing">安装中…</string>
+    <string name="plugins_language_server_reinstall">重新安装</string>
     <string name="plugins_section_contents">提供的内容</string>
     <string name="plugins_section_capabilities">插件能力</string>
     <plurals name="plugins_capability_count">
@@ -2559,6 +2569,9 @@
     <string name="plugins_capability_workspace_tools_desc">项目工具抽屉里的命令入口</string>
     <string name="plugins_capability_ui_entries">界面组件</string>
     <string name="plugins_capability_ui_entries_desc">设置页、侧栏等槽位页面</string>
+    <string name="plugins_capability_language_servers">语言服务器</string>
+    <string name="plugins_capability_language_servers_desc">为编辑器提供本地语言服务</string>
+    <string name="plugins_capability_language_server_installable">安装命令：%1$s</string>
     <string name="plugins_capability_tools">AI 工具</string>
     <string name="plugins_capability_tools_desc">AI 可直接调用的工具</string>
     <string name="plugins_capability_hooks">事件钩子</string>

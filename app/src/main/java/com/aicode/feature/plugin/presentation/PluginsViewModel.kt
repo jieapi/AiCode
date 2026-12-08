@@ -12,6 +12,7 @@ import com.aicode.feature.agent.domain.container.CommandEngine
 import com.aicode.feature.agent.domain.shizuku.ShizukuManager
 import com.aicode.feature.agent.domain.shizuku.ShizukuState
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
+import com.aicode.feature.editor.data.lsp.LanguageServerInstaller
 import com.aicode.feature.plugin.data.PluginBackupPermissionRepository
 import com.aicode.feature.plugin.data.PluginChatDisplayGrant
 import com.aicode.feature.plugin.data.PluginChatDisplayPermissionRepository
@@ -36,7 +37,8 @@ import com.aicode.feature.plugin.domain.PluginPage
 import com.aicode.feature.plugin.domain.PluginUiEntry
 import com.aicode.feature.plugin.domain.declaresChatDisplayTransform
 import com.aicode.feature.plugin.overlay.PluginOverlayManager
-import com.aicode.feature.plugin.runtime.PluginDependencyResult
+import com.aicode.feature.plugin.runtime.PluginDependencyCoordinator
+import com.aicode.feature.plugin.runtime.PluginDependencyUiState
 import com.aicode.feature.plugin.runtime.PluginChatService
 import com.aicode.feature.plugin.runtime.PluginHttpService
 import com.aicode.feature.plugin.runtime.PluginIntrospectionService
@@ -57,6 +59,7 @@ import com.aicode.feature.plugin.runtime.PluginToolService
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.feature.workspace.domain.FileAccessProvider
 import com.aicode.feature.workspace.domain.PathHomeResolver
+import java.util.Locale
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -118,12 +121,6 @@ sealed interface PluginImportState {
     data class Failed(val errors: List<PluginError>) : PluginImportState
 }
 
-/** 依赖准备的界面状态；按插件 ID 隔离。 */
-data class PluginDependencyUiState(
-    val running: Boolean = false,
-    val ready: Boolean? = null,
-    val message: String? = null
-)
 
 /** 开发者目录里的一个插件项目；安装/重载按目录重新打包。 */
 data class PluginDevProject(
@@ -190,7 +187,9 @@ class PluginsViewModel @Inject constructor(
     private val toolService: PluginToolService,
     private val permissionService: com.aicode.feature.plugin.runtime.PluginPermissionService,
     private val httpService: PluginHttpService,
-    private val hostApiDispatcher: com.aicode.feature.plugin.runtime.PluginHostApiDispatcher
+    private val hostApiDispatcher: com.aicode.feature.plugin.runtime.PluginHostApiDispatcher,
+    private val languageServerInstaller: LanguageServerInstaller,
+    private val dependencyCoordinator: PluginDependencyCoordinator
 ) : ViewModel() {
 
     val plugins: StateFlow<List<InstalledPlugin>> = manager.plugins
@@ -230,8 +229,11 @@ class PluginsViewModel @Inject constructor(
     private val _importState = MutableStateFlow<PluginImportState>(PluginImportState.Idle)
     val importState: StateFlow<PluginImportState> = _importState.asStateFlow()
 
-    private val _dependencyStates = MutableStateFlow<Map<String, PluginDependencyUiState>>(emptyMap())
-    val dependencyStates: StateFlow<Map<String, PluginDependencyUiState>> = _dependencyStates.asStateFlow()
+    /** 依赖准备由应用级单例执行，离开插件页/设置页后状态仍然存在。 */
+    val dependencyStates: StateFlow<Map<String, PluginDependencyUiState>> = dependencyCoordinator.states
+
+    /** 安装由应用级单例执行，离开插件页/设置页后状态仍然存在。 */
+    val languageServerInstallStates = languageServerInstaller.states
 
     private val _devMode = MutableStateFlow(false)
     val devMode: StateFlow<Boolean> = _devMode.asStateFlow()
@@ -709,22 +711,16 @@ class PluginsViewModel @Inject constructor(
 
     /** 准备依赖：在本地容器、插件安装目录执行；同一插件不并发启动两次。 */
     fun prepareDependencies(id: String) {
-        if (_dependencyStates.value[id]?.running == true) return
-        _dependencyStates.update { it + (id to PluginDependencyUiState(running = true)) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val state = when (val result = manager.prepareDependencies(id)) {
-                is PluginDependencyResult.Ready -> PluginDependencyUiState(ready = true)
-                is PluginDependencyResult.MissingRuntime ->
-                    PluginDependencyUiState(ready = false, message = result.message)
-                is PluginDependencyResult.Failed -> PluginDependencyUiState(
-                    ready = false,
-                    message = if (result.code == "STATE_NOT_SAVED") {
-                        context.getString(R.string.plugins_dependencies_state_not_saved)
-                    } else result.message
-                )
-            }
-            _dependencyStates.update { it + (id to state) }
-        }
+        dependencyCoordinator.start(id)
+    }
+
+    /** 语言服务器安装：命令来自清单，执行前由详情页展示；同一 server 不并发执行。 */
+    fun installLanguageServer(pluginId: String, localId: String) {
+        val server = manager.plugins.value.firstOrNull { it.id == pluginId }
+            ?.content?.languageServers?.firstOrNull { it.localId == localId }
+            ?: return
+        val title = server.name.resolve(Locale.getDefault().toLanguageTag())
+        languageServerInstaller.start("$pluginId:$localId", pluginId, server.install, title)
     }
 
     /** 插件专属数据目录；槽位入口与桥必须使用同一落点。 */

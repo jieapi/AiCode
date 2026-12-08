@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,12 +56,14 @@ import com.aicode.core.ui.ChevronRotationStyle
 import com.aicode.core.ui.ExpandableChevronIcon
 import com.aicode.core.ui.SegmentedTabs
 import com.aicode.feature.agent.domain.shizuku.ShizukuState
+import com.aicode.feature.editor.data.lsp.LanguageServerInstallState
 import com.aicode.feature.plugin.data.PluginChatDisplayGrant
 import com.aicode.feature.plugin.data.SOURCE_DEVELOPMENT
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginInstallOrigin
 import com.aicode.feature.plugin.domain.PluginPage
 import com.aicode.feature.plugin.domain.PluginStatus
+import com.aicode.feature.plugin.runtime.PluginDependencyUiState
 import com.aicode.feature.settings.presentation.component.McpPill
 import com.aicode.feature.settings.presentation.component.SettingsDivider
 import com.aicode.feature.settings.presentation.component.SettingsGroup
@@ -88,6 +91,8 @@ internal fun PluginDetailSection(
     onClosePage: () -> Unit = {},
     dependencyState: PluginDependencyUiState? = null,
     onPrepareDependencies: () -> Unit = {},
+    languageServerInstallStates: Map<String, LanguageServerInstallState> = emptyMap(),
+    onInstallLanguageServer: (String) -> Unit = {},
     shizukuGranted: Boolean = false,
     shizukuState: ShizukuState = ShizukuState.NOT_INSTALLED,
     onSetShizukuGranted: (Boolean) -> Unit = {},
@@ -126,6 +131,8 @@ internal fun PluginDetailSection(
                 onToggleEnabled = onToggleEnabled,
                 dependencyState = dependencyState,
                 onPrepareDependencies = onPrepareDependencies,
+                languageServerInstallStates = languageServerInstallStates,
+                onInstallLanguageServer = onInstallLanguageServer,
                 shizukuGranted = shizukuGranted,
                 shizukuState = shizukuState,
                 onSetShizukuGranted = onSetShizukuGranted,
@@ -159,6 +166,8 @@ private fun PluginNativeConfigContent(
     onToggleEnabled: (Boolean) -> Unit,
     dependencyState: PluginDependencyUiState? = null,
     onPrepareDependencies: () -> Unit = {},
+    languageServerInstallStates: Map<String, LanguageServerInstallState> = emptyMap(),
+    onInstallLanguageServer: (String) -> Unit = {},
     shizukuGranted: Boolean = false,
     shizukuState: ShizukuState = ShizukuState.NOT_INSTALLED,
     onSetShizukuGranted: (Boolean) -> Unit = {},
@@ -407,6 +416,64 @@ private fun PluginNativeConfigContent(
                 capabilityGroups.forEachIndexed { index, group ->
                     if (index > 0) SettingsDivider()
                     CapabilityGroupRow(group = group, active = plugin.isActive)
+                }
+            }
+        }
+
+        val languageServers = plugin.content.languageServers.filter { !it.install.isNullOrEmpty() }
+        if (languageServers.isNotEmpty()) {
+            SettingsGroupHeader(text = stringResource(R.string.plugins_section_language_servers))
+            SettingsGroup {
+                languageServers.forEachIndexed { index, server ->
+                    if (index > 0) SettingsDivider()
+                    val installState = languageServerInstallStates["${plugin.id}:${server.localId}"]
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.lg, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = server.name.resolve(languageTag),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = server.install.orEmpty().joinToString(" "),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            installState?.message?.let { message ->
+                                Text(
+                                    text = message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = { onInstallLanguageServer(server.localId) },
+                            enabled = plugin.isActive && installState?.running != true
+                        ) {
+                            Text(
+                                stringResource(
+                                    when {
+                                        installState?.running == true ->
+                                            R.string.plugins_language_server_installing
+                                        installState?.ready == true ->
+                                            R.string.plugins_language_server_reinstall
+                                        else -> R.string.plugins_language_server_install
+                                    }
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -78,7 +78,8 @@ class LspPluginRegistry @Inject constructor(
                     command = server.command,
                     initializationOptions = server.initializationOptions,
                     settings = server.settings,
-                    pluginRevision = revision
+                    pluginRevision = revision,
+                    install = server.install
                 )
             }
         }

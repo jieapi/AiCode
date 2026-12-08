@@ -72,7 +72,8 @@ class LspRuntimeException(
 class LspLocalRuntime @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val containerInstaller: ContainerInstaller,
-    private val engine: LinuxContainerEngine
+    private val engine: LinuxContainerEngine,
+    private val serverInstaller: LanguageServerInstaller
 ) {
     private companion object {
         const val TAG = "LspLocalRuntime"
@@ -168,6 +169,28 @@ class LspLocalRuntime @Inject constructor(
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * 用户点按安装时执行插件声明的安装命令。安装期间持有生命周期门控，避免 rootfs 被并发
+     * 重置/删除；维护窗口内直接拒绝，不排队等十分钟。
+     */
+    suspend fun installServer(
+        profile: ContainerProfile,
+        spec: LspServerSpec
+    ): LanguageServerInstallResult {
+        if (maintenanceDepth > 0) {
+            return LanguageServerInstallResult(false, "容器正在维护，请稍后重试")
+        }
+        if (!supports(profile)) {
+            return LanguageServerInstallResult(false, "当前执行环境不支持本地语言服务器")
+        }
+        return lifecycleMutex.withLock {
+            if (maintenanceDepth > 0) {
+                return@withLock LanguageServerInstallResult(false, "容器正在维护，请稍后重试")
+            }
+            serverInstaller.install(spec.install, profile)
         }
     }
 

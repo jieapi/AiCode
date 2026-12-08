@@ -16,7 +16,9 @@ data class LspServerSpec(
     val command: List<String>,
     val initializationOptions: JsonObject? = null,
     val settings: JsonObject = JsonObject(emptyMap()),
-    val pluginRevision: String? = null
+    val pluginRevision: String? = null,
+    /** 用户点按安装按钮时才执行的容器内命令；null 表示插件未声明。 */
+    val install: List<String>? = null
 ) {
 
     fun matches(path: String): Boolean {

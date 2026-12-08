@@ -81,7 +81,8 @@ data class PluginLanguageServer(
     val filenames: List<String>,
     val command: List<String>,
     val initializationOptions: JsonObject?,
-    val settings: JsonObject
+    val settings: JsonObject,
+    val install: List<String>?
 ) {
     val key: String get() = pluginContributionName(pluginId, localId)
 }
@@ -391,7 +392,8 @@ object PluginContentLoader {
                 filenames = server.filenames,
                 command = server.command,
                 initializationOptions = server.initializationOptions,
-                settings = server.settings
+                settings = server.settings,
+                install = server.install
             )
         }
         val workspaceTools = manifest.workspaceTools.map {

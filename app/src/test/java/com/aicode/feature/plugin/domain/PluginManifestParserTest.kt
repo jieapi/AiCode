@@ -1831,6 +1831,50 @@ class PluginManifestParserTest {
     }
 
     @Test
+    fun languageServerInstall_isParsedOnlyWithAllowedManager() {
+        val m = success(
+            languageServerManifest(
+                languageServerEntry(
+                    extra = ", \"install\": [\"go\", \"install\", \"golang.org/x/tools/gopls@latest\"]"
+                )
+            )
+        )
+        assertEquals(
+            listOf("go", "install", "golang.org/x/tools/gopls@latest"),
+            m.languageServers.single().install
+        )
+
+        val absent = success(languageServerManifest(languageServerEntry()))
+        assertNull(absent.languageServers.single().install)
+    }
+
+    @Test
+    fun languageServerInstallMustUsePackageManager() {
+        val installs = listOf(
+            "[]",
+            "null",
+            "[\"sh\", \"-c\", \"gopls\"]",
+            "[\"/usr/bin/go\", \"install\", \"x\"]",
+            "[\"curl\", \"-fsSL\", \"https://example.com\"]",
+            "[\"go\", \"../escape\"]",
+            "[\"go\", \"bad\\narg\"]",
+            (0..16).joinToString(",", "[\"go\",", "]") { "\"a$it\"" }
+        )
+        for (install in installs) {
+            val found = errors(
+                languageServerManifest(languageServerEntry(extra = ", \"install\": $install"))
+            )
+            assertTrue(
+                "install=$install: $found",
+                found.any {
+                    it.code == PluginErrorCode.FIELD_INVALID &&
+                        it.detail.startsWith("contributes.languageServers[0].install")
+                }
+            )
+        }
+    }
+
+    @Test
     fun languageServerWithoutMatchRule_isRejected() {
         assertRejected(
             languageServerManifest(languageServerEntry(extensions = null, filenames = null)),

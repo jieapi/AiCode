@@ -670,6 +670,10 @@ class CodeEditorViewModel @Inject constructor(
         lspSession?.retry()
     }
 
+    fun installLspServer() {
+        lspSession?.install()
+    }
+
     fun prepareLspContainer() {
         lspSession?.prepareContainer()
     }

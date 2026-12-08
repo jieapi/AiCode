@@ -25,7 +25,8 @@ class LspLocalRuntimeMaintenanceTest {
         val runtime = LspLocalRuntime(
             context = context,
             containerInstaller = mockk<ContainerInstaller>(relaxed = true),
-            engine = mockk<LinuxContainerEngine>(relaxed = true)
+            engine = mockk<LinuxContainerEngine>(relaxed = true),
+            serverInstaller = mockk(relaxed = true)
         )
         val before = runtime.maintenanceGeneration.value
 

@@ -732,6 +732,10 @@ internal enum class PluginContentCategory(val titleRes: Int, val descriptionRes:
         R.string.plugins_capability_workspace_tools_desc
     ),
     UI_ENTRIES(R.string.plugins_capability_ui_entries, R.string.plugins_capability_ui_entries_desc),
+    LANGUAGE_SERVERS(
+        R.string.plugins_capability_language_servers,
+        R.string.plugins_capability_language_servers_desc
+    ),
     TOOLS(R.string.plugins_capability_tools, R.string.plugins_capability_tools_desc),
     HOOKS(R.string.plugins_capability_hooks, R.string.plugins_capability_hooks_desc),
     MCP(R.string.plugins_capability_mcp, R.string.plugins_capability_mcp_desc),
@@ -812,6 +816,19 @@ internal fun pluginContentItems(content: PluginContent, languageTag: String): Li
             entry.title.resolve(languageTag),
             entry.description.resolve(languageTag),
             PluginContentCategory.WORKSPACE_TOOLS
+        )
+    }
+    content.languageServers.forEach { entry ->
+        val install = entry.install
+        items += PluginContentItem(
+            FeatherIcons.Server,
+            entry.name.resolve(languageTag),
+            if (!install.isNullOrEmpty()) {
+                stringResource(R.string.plugins_capability_language_server_installable, install.joinToString(" "))
+            } else {
+                entry.command.joinToString(" ")
+            },
+            PluginContentCategory.LANGUAGE_SERVERS
         )
     }
     content.uiEntries.forEach { entry ->

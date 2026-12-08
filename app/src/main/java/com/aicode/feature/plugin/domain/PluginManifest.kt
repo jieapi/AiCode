@@ -117,6 +117,8 @@ data class PluginCompletionRef(
 /**
  * `contributes.languageServers` 声明一个本地 LSP server。命令必须是容器 PATH 中已存在的
  * 可执行文件，不接受包内或文件系统路径；声明本身不会安装或启动任何进程。
+ *
+ * [install] 是用户点按安装按钮时才执行的容器内命令；首项限定为包管理器，参数按 argv 逐项引用。
  */
 data class PluginLanguageServerRef(
     val id: String,
@@ -126,7 +128,8 @@ data class PluginLanguageServerRef(
     val filenames: List<String> = emptyList(),
     val command: List<String>,
     val initializationOptions: JsonObject? = null,
-    val settings: JsonObject = JsonObject(emptyMap())
+    val settings: JsonObject = JsonObject(emptyMap()),
+    val install: List<String>? = null
 )
 
 /** `contributes.workspaceTools` 声明的工作区工具项，包含入口元数据与页面定义文件引用。 */

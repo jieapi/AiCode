@@ -28,6 +28,11 @@ export interface PluginLanguageServerRef {
   initializationOptions?: Record<string, unknown>;
   /** 透传给 workspace/configuration，序列化后不超过 32 KiB。 */
   settings?: Record<string, unknown>;
+  /**
+   * 用户点按安装按钮时在本地容器执行的 argv；首项限包管理器，参数逐项加引号，不经过 shell。
+   * 声明本身不会安装；缺少启动命令时编辑器会提供安装入口。
+   */
+  install?: readonly [string, ...string[]];
 }
 
 /** `contributes.themes` 中的包内主题文件引用。 */

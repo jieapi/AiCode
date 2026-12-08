@@ -78,6 +78,9 @@ interface LspDocumentSession {
 
     fun retry()
 
+    /** 执行插件声明的安装命令；仅当当前状态提供安装入口时生效。 */
+    fun install()
+
     fun prepareContainer()
 
     fun close()
@@ -92,7 +95,13 @@ data class LspDocumentState(
     val candidates: List<LspServerSpec> = emptyList(),
     val capabilities: LspCapabilities? = null,
     val diagnostics: List<LspDiagnostic> = emptyList(),
-    val canPrepareContainer: Boolean = false
+    val canPrepareContainer: Boolean = false,
+    /** 当前 server 声明了安装命令，且缺少启动命令时可在状态条直接安装。 */
+    val canInstallServer: Boolean = false,
+    val installingServer: Boolean = false,
+    val installServerFailed: Boolean = false,
+    /** 最近一次安装失败的详情（退出码与截断输出）。 */
+    val installServerMessage: String? = null
 )
 
 enum class LspStatus {
@@ -379,6 +388,10 @@ internal class LspDocumentSessionImpl(
     @Volatile private var selected: LspServerSpec? = null
     @Volatile private var cachedCandidates: List<LspServerSpec> = emptyList()
     @Volatile private var activeProfile: ContainerProfile? = null
+    @Volatile private var installingServer = false
+    @Volatile private var installServerFailed = false
+    @Volatile private var installServerMessage: String? = null
+    private val installGuard = AtomicBoolean(false)
     @Volatile private var pauseReason: LspPauseReason? = null
     @Volatile private var pluginServers: List<LspServerSpec> = emptyList()
     @Volatile private var clientJobs: List<Job> = emptyList()
@@ -606,6 +619,60 @@ internal class LspDocumentSessionImpl(
                 if (closed) return@withLock
                 pauseReason = null
                 evaluateLocked()
+            }
+        }
+    }
+
+    override fun install() {
+        if (closed) return
+        val current = _state.value
+        if (current.status != LspStatus.MISSING_COMMAND || !current.canInstallServer) return
+        val profile = activeProfile ?: return
+        val spec = selected ?: return
+        val doc = document ?: return
+        if (spec.install.isNullOrEmpty()) return
+        if (!selectionStillValidLocked(spec, doc)) return
+        if (!installGuard.compareAndSet(false, true)) return
+        installingServer = true
+        installServerFailed = false
+        installServerMessage = null
+        emit(
+            LspStatus.MISSING_COMMAND,
+            server = spec,
+            candidates = cachedCandidates,
+            capabilities = null,
+            diagnostics = emptyList(),
+            canPrepare = false,
+            canInstall = true
+        )
+        scope.launch {
+            val result = try {
+                context.runtime.installServer(profile, spec)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                FileLogger.w(TAG, "安装 LSP server 异常: ${spec.id} (${e.javaClass.simpleName})")
+                null
+            }
+            installGuard.set(false)
+            lifecycle.withLock {
+                installingServer = false
+                if (closed) return@withLock
+                if (result?.success == true) {
+                    evaluateLocked()
+                } else {
+                    installServerFailed = true
+                    installServerMessage = result?.message
+                    emit(
+                        LspStatus.MISSING_COMMAND,
+                        server = spec,
+                        candidates = cachedCandidates,
+                        capabilities = null,
+                        diagnostics = emptyList(),
+                        canPrepare = false,
+                        canInstall = true
+                    )
+                }
             }
         }
     }
@@ -875,6 +942,8 @@ internal class LspDocumentSessionImpl(
 
     private suspend fun evaluateLocked() {
         if (closed) return
+        installServerFailed = false
+        installServerMessage = null
         val doc = document
         if (doc == null) {
             stopClientLocked(immediate = true)
@@ -1015,7 +1084,8 @@ internal class LspDocumentSessionImpl(
                 candidates = pluginCandidates,
                 capabilities = null,
                 diagnostics = emptyList(),
-                canPrepare = canPrepare(profile)
+                canPrepare = canPrepare(profile),
+                canInstall = spec.install != null
             )
             return
         }
@@ -1133,7 +1203,8 @@ internal class LspDocumentSessionImpl(
                 candidates = pluginCandidates,
                 capabilities = null,
                 diagnostics = emptyList(),
-                canPrepare = !ready
+                canPrepare = !ready,
+                canInstall = failure == LspStatus.MISSING_COMMAND && spec.install != null
             )
             return
         }
@@ -1675,15 +1746,25 @@ internal class LspDocumentSessionImpl(
         candidates: List<LspServerSpec> = cachedCandidates,
         capabilities: LspCapabilities? = null,
         diagnostics: List<LspDiagnostic> = emptyList(),
-        canPrepare: Boolean = false
+        canPrepare: Boolean = false,
+        canInstall: Boolean = false
     ) {
+        if (status != LspStatus.MISSING_COMMAND) {
+            installingServer = false
+            installServerFailed = false
+            installServerMessage = null
+        }
         _state.value = LspDocumentState(
             status = status,
             server = server,
             candidates = candidates,
             capabilities = capabilities,
             diagnostics = diagnostics,
-            canPrepareContainer = canPrepare
+            canPrepareContainer = canPrepare,
+            canInstallServer = canInstall,
+            installingServer = installingServer,
+            installServerFailed = installServerFailed,
+            installServerMessage = installServerMessage
         )
     }
 }

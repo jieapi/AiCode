@@ -10,8 +10,8 @@
   "publisher": "community",
   "repository": "https://github.com/jieapi/AiCode",
   "description": {
-    "default": "Registers gopls as a local Go language server. Install gopls in the container PATH first; this package contains no binary.",
-    "zh-CN": "把 gopls 注册为本地 Go 语言服务器。请先把 gopls 安装到容器 PATH；本示例包不含二进制。"
+    "default": "Registers gopls as a local Go language server. Install gopls with one tap from the plugin detail or the editor status bar (requires the Go toolchain in the container); this package contains no binary.",
+    "zh-CN": "把 gopls 注册为本地 Go 语言服务器。可在插件详情或编辑器状态条一键安装 gopls（需要容器内已有 Go 工具链）；本示例包不含二进制。"
   },
   "license": "MIT",
   "engines": {
@@ -27,7 +27,8 @@
         },
         "languageId": "go",
         "extensions": ["go"],
-        "command": ["gopls", "serve"]
+        "command": ["gopls", "serve"],
+        "install": ["go", "install", "golang.org/x/tools/gopls@latest"]
       }
     ]
   }

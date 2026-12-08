@@ -184,6 +184,11 @@ internal class PluginLanguageContributionReader(
                 readLanguageServerJsonObject(settingsRaw, "$itemPath.settings")
             } else JsonObject(emptyMap())
             if (settingsRaw != null && settings == null) valid = false
+            val installRaw = item["install"]
+            val install = if (installRaw != null) {
+                readLanguageServerInstallCommand(installRaw, "$itemPath.install")
+            } else null
+            if (installRaw != null && install == null) valid = false
 
             if (id == null) { invalid("$itemPath.id"); valid = false }
             if (name == null) { invalid("$itemPath.name"); valid = false }
@@ -210,7 +215,8 @@ internal class PluginLanguageContributionReader(
                         filenames = filenames,
                         command = command,
                         initializationOptions = initializationOptions,
-                        settings = settings
+                        settings = settings,
+                        install = install
                     )
                 }
             } else {
@@ -249,6 +255,33 @@ internal class PluginLanguageContributionReader(
         return parts
     }
 
+    /**
+     * 可选安装命令：首项必须是受限的包管理器，参数按 argv 保存、由宿主逐项引用后执行。
+     * 不允许 shell、解释器或下载器，避免在用户点按后执行任意脚本。
+     */
+    private fun readLanguageServerInstallCommand(raw: JsonElement?, path: String): List<String>? {
+        val array = raw as? JsonArray ?: return null.also { invalid(path) }
+        if (array.isEmpty() || array.size > MAX_LANGUAGE_SERVER_INSTALL_PARTS) {
+            return null.also { invalid(path) }
+        }
+        val parts = mutableListOf<String>()
+        array.forEachIndexed { index, element ->
+            val part = (element as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                ?: return null.also { invalid("$path[$index]") }
+            if (index == 0) {
+                if (part !in LANGUAGE_SERVER_INSTALLERS) return null.also { invalid("$path[$index]") }
+            } else {
+                val invalidArg = part.isEmpty() ||
+                    part.length > MAX_LANGUAGE_SERVER_COMMAND_CHARS ||
+                    part.any { it.isISOControl() } ||
+                    part.contains("..")
+                if (invalidArg) return null.also { invalid("$path[$index]") }
+            }
+            parts += part
+        }
+        return parts
+    }
+
     /** 初始化参数与 settings 只接受 JSON 对象，并限制序列化后的 UTF-8 字节数。 */
     private fun readLanguageServerJsonObject(raw: JsonElement, path: String): JsonObject? {
         val obj = raw as? JsonObject ?: return null.also { invalid(path) }
@@ -262,16 +295,25 @@ internal class PluginLanguageContributionReader(
         val COMPLETION_KEYS = setOf("id", "file", "extensions", "filenames")
         val LANGUAGE_SERVER_KEYS = setOf(
             "id", "name", "languageId", "extensions", "filenames", "command",
-            "initializationOptions", "settings"
+            "initializationOptions", "settings", "install"
         )
         val SCOPE_NAME = Regex("^(source|text)\\.[A-Za-z0-9_+.-]{1,120}$")
         val LANGUAGE_SERVER_LANGUAGE_ID = Regex("^[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}$")
         val LANGUAGE_SERVER_COMMAND = Regex("^[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}$")
 
+        /** 允许作为安装命令首项的包管理器；不含 shell、解释器与下载器。 */
+        val LANGUAGE_SERVER_INSTALLERS = setOf(
+            "npm", "pnpm", "yarn", "bun",
+            "pip", "pip3", "pipx", "uv",
+            "go", "cargo", "rustup", "gem", "composer", "dotnet", "opam",
+            "apk", "apt", "apt-get", "dnf", "yum", "pacman", "zypper"
+        )
+
         const val MAX_LANGUAGES = 16
         const val MAX_COMPLETIONS = 16
         const val MAX_LANGUAGE_SERVERS = 16
         const val MAX_LANGUAGE_SERVER_COMMAND_PARTS = 16
+        const val MAX_LANGUAGE_SERVER_INSTALL_PARTS = 16
         const val MAX_LANGUAGE_SERVER_COMMAND_CHARS = 200
         const val MAX_LANGUAGE_SERVER_JSON_BYTES = 32 * 1024
     }
