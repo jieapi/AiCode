@@ -14,9 +14,9 @@ enum class UpdateChannel {
 }
 
 /**
- * 「自动检查更新」偏好存储：开关、更新通道、上次检测日期统一存 SharedPreferences
- * （键值文件，非数据库）。上次检测日期不写数据库，但也不放 cacheDir——缓存目录可能被
- * 系统清理导致「每天一次」失效，持久化到 SharedPreferences 更可靠。
+ * 「自动检查更新」偏好存储：开关、更新通道、上次检测时间统一存 SharedPreferences
+ * （键值文件，非数据库）。上次检测时间不写数据库，但也不放 cacheDir——缓存目录可能被
+ * 系统清理导致间隔限制失效，持久化到 SharedPreferences 更可靠。
  */
 @Singleton
 class UpdateCheckSettingsRepository @Inject constructor(
@@ -50,12 +50,17 @@ class UpdateCheckSettingsRepository @Inject constructor(
             prefs.edit().putString(KEY_DOWNLOAD_MIRROR, value.trim()).apply()
         }
 
-    /** 今天是否已检测过（按记录日期判断）。 */
-    fun hasCheckedToday(): Boolean = prefs.getString(KEY_LAST_CHECKED, null) == today()
+    /** 距上次自动检测是否不足 [AUTO_CHECK_INTERVAL_MILLIS]。 */
+    fun hasCheckedRecently(): Boolean {
+        val last = prefs.getLong(KEY_LAST_CHECKED_AT, 0L)
+        if (last <= 0L) return false
+        // 系统时间被调回时 now - last 为负，按「刚检测过」处理，避免立即重复请求
+        return System.currentTimeMillis() - last < AUTO_CHECK_INTERVAL_MILLIS
+    }
 
-    /** 记录今天已检测。 */
-    fun markCheckedToday() {
-        prefs.edit().putString(KEY_LAST_CHECKED, today()).apply()
+    /** 记录本次自动检测时间。 */
+    fun markCheckedNow() {
+        prefs.edit().putLong(KEY_LAST_CHECKED_AT, System.currentTimeMillis()).apply()
     }
 
     /**
@@ -95,13 +100,13 @@ class UpdateCheckSettingsRepository @Inject constructor(
         }
     }
 
-    private fun today(): String = java.time.LocalDate.now().toString()
-
     private companion object {
         const val KEY_ENABLED = "auto_check_enabled"
         const val KEY_CHANNEL = "update_channel"
-        const val KEY_LAST_CHECKED = "last_checked_date"
+        const val KEY_LAST_CHECKED_AT = "last_checked_at"
         const val KEY_DOWNLOAD_MIRROR = "download_mirror"
+
+        const val AUTO_CHECK_INTERVAL_MILLIS = 12L * 60 * 60 * 1000
     }
 }
 

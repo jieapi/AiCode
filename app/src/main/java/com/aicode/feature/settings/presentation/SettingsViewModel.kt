@@ -1925,8 +1925,8 @@ class SettingsViewModel @Inject constructor(
     // ── 检查更新 ──
 
     /**
-     * 检查更新。手动模式（关于页点击）不受开关与每日限制；自动模式（主页启动）
-     * 需开关开启且当天未检测过，失败时静默（不弹错误窗），无论结果都记录当天已检。
+     * 检查更新。手动模式（关于页点击）不受开关与间隔限制；自动模式（主页启动）
+     * 需开关开启且距上次自动检测已满 12 小时，失败时静默（不弹错误窗），无论结果都记录检测时间。
      */
     fun checkUpdate(manual: Boolean) {
         val current = _updateCheckState.value
@@ -1942,7 +1942,7 @@ class SettingsViewModel @Inject constructor(
         }
         if (!manual) {
             if (!updateCheckSettingsRepository.autoCheckEnabled) return
-            if (updateCheckSettingsRepository.hasCheckedToday()) return
+            if (updateCheckSettingsRepository.hasCheckedRecently()) return
         }
         viewModelScope.launch {
             // 手动检查显示「检测中」反馈；自动检查全程无感，仅检测到新版本才弹窗
@@ -1977,7 +1977,7 @@ class SettingsViewModel @Inject constructor(
                 result = result
             )
             if (!manual) {
-                updateCheckSettingsRepository.markCheckedToday()
+                updateCheckSettingsRepository.markCheckedNow()
             }
         }
     }
