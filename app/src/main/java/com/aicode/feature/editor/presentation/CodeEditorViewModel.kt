@@ -234,6 +234,10 @@ class CodeEditorViewModel @Inject constructor(
     val settings: StateFlow<EditorSettings> = editorSettings.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EditorSettings())
 
+    fun selectShortcutBarGroup(groupId: String) {
+        viewModelScope.launch { editorSettings.setActiveShortcutGroup(groupId) }
+    }
+
     private val documents = LinkedHashMap<String, Document>()
     private var nextTabOrdinal = 0L
     private var nextContentGeneration = 0L

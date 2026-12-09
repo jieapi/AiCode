@@ -5,10 +5,13 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aicode.core.datastore.preferencesCorruptionHandler
 import com.aicode.core.theme.ThemePackEditor
 import com.aicode.core.theme.ThemePackSlot
+import com.aicode.feature.editor.domain.model.EditorShortcutBarConfig
+import com.aicode.feature.editor.domain.model.EditorShortcutBarGroup
 import com.aicode.feature.editor.domain.model.EditorThemePreset
 import com.aicode.feature.settings.data.repository.ThemePackRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -40,11 +43,21 @@ data class EditorSettings(
     /** 当前主题包对编辑器配色的覆盖；选择内置预设后清空。 */
     val packThemeName: String? = null,
     val packEditorTheme: ThemePackEditor? = null,
+    /** 快捷功能栏的多分组配置；读取失败或首次使用时为默认配置。 */
+    val shortcutBarConfig: EditorShortcutBarConfig = EditorShortcutBarConfig.default(),
+    /** 当前展示的分组 id；指向不存在的分组时回落到第一组。 */
+    val activeShortcutGroupId: String? = null,
     /** 已读到真实持久化值；false 表示仍是内存默认值，UI 不应据此启动 LSP。 */
     val loaded: Boolean = false
 ) {
     val theme: EditorThemePreset
         get() = EditorThemePreset.findById(themeId)
+
+    val activeShortcutGroup: EditorShortcutBarGroup
+        get() = shortcutBarConfig.groupById(activeShortcutGroupId) ?: shortcutBarConfig.groups.first()
+
+    val shortcutBarItemCount: Int
+        get() = shortcutBarConfig.groups.sumOf { it.items.size }
 }
 
 /** 持久化编辑器的显示、补全与配色偏好，跨会话保留。 */
@@ -62,11 +75,25 @@ class EditorSettingsRepository @Inject constructor(
         val COMPLETION_ENABLED_KEY = booleanPreferencesKey("completion_enabled")
         val LSP_ENABLED_KEY = booleanPreferencesKey("lsp_enabled")
         val THEME_ID_KEY = stringPreferencesKey("theme_id")
+        val SHORTCUT_BAR_CONFIG_KEY = stringPreferencesKey("shortcut_bar_config")
+        val SHORTCUT_BAR_ACTIVE_GROUP_KEY = stringPreferencesKey("shortcut_bar_active_group")
+        // 上一版单分组快捷栏的键，只读用于迁移。
+        val LEGACY_SYMBOL_BAR_ORDER_KEY = stringPreferencesKey("symbol_bar_order")
+        val LEGACY_SYMBOL_BAR_HIDDEN_IDS_KEY = stringSetPreferencesKey("symbol_bar_hidden_ids")
     }
 
     val settingsFlow: Flow<EditorSettings> =
         combine(context.editorSettingsDataStore.data, themePacks.preferences) { prefs, appearance ->
             val pack = themePacks.editorPack(appearance)
+            val shortcutBarConfig = EditorShortcutBarConfig.decode(prefs[SHORTCUT_BAR_CONFIG_KEY])
+                ?: EditorShortcutBarConfig.fromLegacyOrder(
+                    raw = prefs[LEGACY_SYMBOL_BAR_ORDER_KEY],
+                    hiddenIds = prefs[LEGACY_SYMBOL_BAR_HIDDEN_IDS_KEY].orEmpty()
+                )
+                ?: EditorShortcutBarConfig.default()
+            val activeGroupId = prefs[SHORTCUT_BAR_ACTIVE_GROUP_KEY]
+                ?.takeIf { id -> shortcutBarConfig.groups.any { it.id == id } }
+                ?: shortcutBarConfig.groups.first().id
             EditorSettings(
                 fontSizeSp = prefs[FONT_SIZE_KEY] ?: DEFAULT_EDITOR_FONT_SIZE_SP,
                 wordWrap = prefs[WORD_WRAP_KEY] ?: false,
@@ -78,6 +105,8 @@ class EditorSettingsRepository @Inject constructor(
                 themeId = prefs[THEME_ID_KEY] ?: EditorThemePreset.FOLLOW_APP.id,
                 packThemeName = pack?.spec?.name,
                 packEditorTheme = pack?.spec?.editor,
+                shortcutBarConfig = shortcutBarConfig,
+                activeShortcutGroupId = activeGroupId,
                 loaded = true
             )
         }
@@ -115,5 +144,17 @@ class EditorSettingsRepository @Inject constructor(
         val resolved = EditorThemePreset.findById(themeId).id
         themePacks.editAppearance { themePacks.resetSelection(it, ThemePackSlot.EDITOR) }
         context.editorSettingsDataStore.edit { it[THEME_ID_KEY] = resolved }
+    }
+
+    suspend fun setShortcutBarConfig(config: EditorShortcutBarConfig) {
+        context.editorSettingsDataStore.edit {
+            it[SHORTCUT_BAR_CONFIG_KEY] = EditorShortcutBarConfig.encode(config)
+        }
+    }
+
+    suspend fun setActiveShortcutGroup(groupId: String) {
+        context.editorSettingsDataStore.edit {
+            it[SHORTCUT_BAR_ACTIVE_GROUP_KEY] = groupId
+        }
     }
 }

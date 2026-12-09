@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aicode.feature.editor.data.EditorSettings
 import com.aicode.feature.editor.data.EditorSettingsRepository
+import com.aicode.feature.editor.domain.model.EditorShortcutBarConfig
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -50,5 +51,13 @@ class EditorSettingsViewModel @Inject constructor(
 
     fun setThemeId(themeId: String) {
         viewModelScope.launch { editorSettings.setThemeId(themeId) }
+    }
+
+    fun saveShortcutBarConfig(config: EditorShortcutBarConfig) {
+        viewModelScope.launch { editorSettings.setShortcutBarConfig(config) }
+    }
+
+    fun selectShortcutBarGroup(groupId: String) {
+        viewModelScope.launch { editorSettings.setActiveShortcutGroup(groupId) }
     }
 }
