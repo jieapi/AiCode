@@ -2627,8 +2627,6 @@
     <string name="plugins_capability_hooks_desc">监听应用与 Agent 的运行事件</string>
     <string name="plugins_capability_mcp">MCP 服务器</string>
     <string name="plugins_capability_mcp_desc">启用后自动连接的 MCP 服务</string>
-    <string name="plugins_capability_providers">提供商</string>
-    <string name="plugins_capability_providers_desc">OpenAI 兼容的模型渠道</string>
     <string name="plugins_capability_backends">执行后端</string>
     <string name="plugins_capability_backends_desc">接管文件与命令执行</string>
     <string name="plugins_capability_workflows">工作流</string>

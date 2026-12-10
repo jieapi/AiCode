@@ -98,7 +98,6 @@
 | `hooks` | 数组 | 生命周期 hook |
 | `modelAccess` | 对象 | 声明调用使用者已配置的 AI 供应商 |
 | `mcp` | 数组 | MCP 服务器配置 |
-| `providers` | 数组 | OpenAI 兼容提供商 |
 | `executionBackends` | 数组 | 自定义执行后端（文件、命令、终端与工作区），最多 32 项 |
 | `workflows` | 数组 | 自定义 Agent 工作流，最多 32 项 |
 | `sessions` | 数组 | 外部会话源（增量同步与历史分页），最多 32 项 |
@@ -109,6 +108,8 @@
 | `backup` | 对象 | 声明接收备份与还原事件 |
 | `configPage` | 字符串 | 插件详情中的配置页 |
 | `themes` | 数组 | 独立的静态主题包，1 至 8 项，不可与其他贡献组合 |
+
+宿主对未知字段与未知 `contributes` 键采取前向兼容：忽略并继续安装，便于插件提前支持新版本。已知字段仍严格校验类型与必填项。如果插件必须依赖某个新版本 API，用 `engines.pluginApi` 声明范围，让不满足的旧版宿主明确拒绝安装，而不是只加载一部分能力。删除旧版宿主依赖的必填字段仍会导致旧版安装失败，过渡期应保留废弃字段。
 
 ### completions
 
@@ -270,32 +271,6 @@
 | --- | --- | --- |
 | `id` | 是 | 局部 ID |
 | `file` | 是 | 包内 `.json` 文件，最大 256 KiB，内容为现有 MCP 配置格式 |
-
-### providers
-
-```json
-{
-  "providers": [
-    {
-      "id": "gateway",
-      "name": {"zh-CN": "本地网关", "en": "Local Gateway"},
-      "description": {"zh-CN": "本机 OpenAI 兼容服务"},
-      "format": "openai",
-      "baseUrl": "http://127.0.0.1:18080/v1"
-    }
-  ]
-}
-```
-
-| 字段 | 必填 | 说明 |
-| --- | --- | --- |
-| `id` | 是 | 局部 ID |
-| `name` | 是 | 本地化名称，最多 80 字符 |
-| `description` | 否 | 本地化说明，最多 600 字符 |
-| `format` | 是 | 目前仅支持 `openai` |
-| `baseUrl` | 是 | `http`/`https` 绝对地址，不能包含账号、查询参数或片段，最长 2048 字符 |
-
-宿主按此声明注册提供商；服务启动、模型与凭据维护见[插件提供商](/advanced/plugin/shizuku-providers#插件提供商)。插件 provider 的请求会自动携带 `X-AiCode-Session-Id` 请求头，值为当前 App 会话 ID，插件网关可用它把请求路由到对应会话。
 
 ### executionBackends
 
@@ -575,7 +550,7 @@ if (result.decision === 'allow') {
 
 `install` 最多 16 项，首项必须是受支持的包管理器：`npm`、`pnpm`、`yarn`、`bun`、`pip`、`pip3`、`pipx`、`uv`、`go`、`cargo`、`rustup`、`gem`、`composer`、`dotnet`、`opam`、`apk`、`apt`、`apt-get`、`dnf`、`yum`、`pacman`、`zypper`。参数每项最多 200 字符，不能包含控制字符或 `..`；宿主会逐项加单引号后执行，不接受 shell 脚本、解释器或下载器。声明本身不会安装：插件详情的「安装」按钮，或编辑器里 server 缺少启动命令时的安装入口，点按后才会在本地容器执行，可能需要联网并写入容器 `PATH`；失败时展示截断后的输出。插件详情的安装作为插件自己的终端任务执行，终端默认不显示这类标签，可以离开页面继续等待。安装只支持本机 PRoot 容器。
 
-`install` 是新增字段，开发期 `pluginApi` 仍为 `1.1.0`；旧版宿主会把含该字段的清单当作未知字段拒绝安装，发布后需要按实际兼容范围调整 `engines.pluginApi`。
+`install` 是新增字段，开发期 `pluginApi` 仍为 `1.1.0`；尚未升级到前向兼容解析的旧版宿主会把含该字段的清单当作未知字段拒绝安装，发布后需要按实际兼容范围调整 `engines.pluginApi`。
 
 声明只登记候选，不会自动选择或启动 server。使用者在编辑器中选择并确认后，宿主才按工作区启动进程，并把当前文件全文（包括未保存内容）发送给 server；插件停用、卸载或版本替换后，旧描述与正在使用的进程会失效。完整示例见 `plugins/samples/lsp-gopls/`。
 

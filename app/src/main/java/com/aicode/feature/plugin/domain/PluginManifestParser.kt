@@ -51,12 +51,16 @@ object PluginManifestParser {
     private val RUNTIME_KEYS = setOf("type", "entry", "command", "dependencies", "resident")
     private val RUNTIME_DEPENDENCY_KEYS = setOf("tool", "file")
     private val CONTRIBUTION_KEYS = setOf("id", "file")
+    private val CONTRIBUTES_KEYS = setOf(
+        "themes", "skills", "agents", "languages", "completions", "languageServers",
+        "workspaceTools", "uiEntries", "tools", "hooks", "mcp", "executionBackends",
+        "workflows", "sessions", "shizuku", "overlay", "backup", "modelAccess", "configPage"
+    )
     private val TOOL_KEYS = setOf("id", "title", "description", "inputSchema", "handler")
     private val HOOK_KEYS = setOf("id", "event", "handler", "mode")
     private val UI_ENTRY_KEYS = setOf("id", "slot", "title", "page", "handler", "confirm", "icon", "when")
     private val UI_ENTRY_WHEN_KEYS = setOf("extensions", "filenames")
     private val WORKSPACE_TOOL_KEYS = setOf("id", "title", "description", "icon", "category", "pageFile")
-    private val PROVIDER_KEYS = setOf("id", "name", "description", "format", "baseUrl")
     private val EXECUTION_BACKEND_KEYS = setOf("id", "title", "description", "capabilities", "handlers")
     private val EXECUTION_BACKEND_CAPABILITY_KEYS = setOf(
         "filesystem", "command", "terminal", "fileWatch", "portForward",
@@ -103,7 +107,6 @@ object PluginManifestParser {
     private const val MAX_EXECUTION_BACKENDS = 32
     private const val MAX_WORKFLOWS = 32
     private const val MAX_SESSIONS = 32
-    private const val MAX_PROVIDER_URL = 2048
     private const val MAX_SHIZUKU_PURPOSE = 200
     private const val MAX_BACKUP_PURPOSE = 200
     private const val MAX_MODEL_ACCESS_PURPOSE = 200
@@ -158,8 +161,6 @@ object PluginManifestParser {
         )
 
         fun read(obj: JsonObject): ManifestParseResult {
-            obj.keys.filter { it !in TOP_LEVEL_KEYS }.forEach { err(PluginErrorCode.UNSUPPORTED_FIELD, it) }
-
             val manifestVersion = readManifestVersion(obj)
             val id = readPluginId(obj)
             val name = readLocalized(obj, "name", MAX_NAME)
@@ -205,7 +206,6 @@ object PluginManifestParser {
                     tools = contributes.tools,
                     hooks = contributes.hooks,
                     mcp = contributes.mcp,
-                    providers = contributes.providers,
                     executionBackends = contributes.executionBackends,
                     workflows = contributes.workflows,
                     sessions = contributes.sessions,
@@ -337,7 +337,6 @@ object PluginManifestParser {
         private fun readEngines(obj: JsonObject): String? {
             val raw = obj["engines"] ?: return null.also { missing("engines") }
             val engines = raw as? JsonObject ?: return null.also { invalid("engines") }
-            engines.keys.filter { it !in ENGINE_KEYS }.forEach { err(PluginErrorCode.UNSUPPORTED_FIELD, "engines.$it") }
 
             val apiText = engines["pluginApi"]?.stringOrNull()?.trim()
             if (apiText == null) {
@@ -356,9 +355,6 @@ object PluginManifestParser {
         private fun readRuntime(obj: JsonObject): PluginRuntimeRef? {
             val raw = obj["runtime"] ?: return null
             val runtime = raw as? JsonObject ?: return null.also { invalid("runtime") }
-            runtime.keys.filter { it !in RUNTIME_KEYS }.forEach {
-                err(PluginErrorCode.UNSUPPORTED_FIELD, "runtime.$it")
-            }
             val type = runtime["type"]?.stringOrNull()?.trim()
             if (type == null) {
                 if (runtime["type"] == null) missing("runtime.type") else invalid("runtime.type")
@@ -420,9 +416,6 @@ object PluginManifestParser {
         private fun readDependencies(raw: JsonElement?): PluginDependencyRef? {
             if (raw == null) return null
             val obj = raw as? JsonObject ?: return null.also { invalid("runtime.dependencies") }
-            obj.keys.filter { it !in RUNTIME_DEPENDENCY_KEYS }.forEach {
-                err(PluginErrorCode.UNSUPPORTED_FIELD, "runtime.dependencies.$it")
-            }
             val tool = obj["tool"]?.stringOrNull()?.trim()
             val file = obj["file"]?.stringOrNull()?.trim()
             if (tool != "npm" && tool != "pip") {
@@ -451,7 +444,6 @@ object PluginManifestParser {
             val tools: List<PluginToolRef>,
             val hooks: List<PluginHookRef>,
             val mcp: List<PluginMcpRef>,
-            val providers: List<PluginProviderRef>,
             val executionBackends: List<PluginExecutionBackendRef>,
             val workflows: List<PluginWorkflowRef>,
             val sessions: List<PluginExternalSessionRef>,
@@ -467,28 +459,19 @@ object PluginManifestParser {
             val raw = obj["contributes"] ?: return null.also { missing("contributes") }
             val contributes = raw as? JsonObject ?: return null.also { invalid("contributes") }
             var ok = true
+            var hasUnknownContribution = false
             if ("themes" in contributes) {
                 listOf("runtime", "configPage").filter { it in obj }.forEach {
                     invalid(it)
                     ok = false
                 }
-                contributes.keys.filter { it != "themes" }.forEach {
+                contributes.keys.filter { it != "themes" && it in CONTRIBUTES_KEYS }.forEach {
                     err(PluginErrorCode.UNSUPPORTED_CONTRIBUTION, "contributes.$it")
                     ok = false
                 }
                 if (!ok) return null
             }
-            contributes.keys.filter {
-                it != "themes" && it != "skills" && it != "agents" && it != "languages" && it != "completions" &&
-                    it != "languageServers" && it != "workspaceTools" && it != "uiEntries" &&
-                    it != "tools" && it != "hooks" && it != "mcp" && it != "providers" &&
-                    it != "executionBackends" && it != "workflows" && it != "sessions" &&
-                    it != "shizuku" && it != "overlay" &&
-                    it != "backup" && it != "modelAccess" && it != "configPage"
-            }.forEach {
-                err(PluginErrorCode.UNSUPPORTED_CONTRIBUTION, it)
-                ok = false
-            }
+            contributes.keys.filter { it !in CONTRIBUTES_KEYS }.forEach { hasUnknownContribution = true }
             val skills = readContributionList(contributes["skills"], "contributes.skills") ?: run { ok = false; emptyList() }
             val agents = readContributionList(contributes["agents"], "contributes.agents") ?: run { ok = false; emptyList() }
             val languages = readLanguages(contributes["languages"], "contributes.languages")
@@ -505,8 +488,6 @@ object PluginManifestParser {
             val mcpRefs = readContributionList(contributes["mcp"], "contributes.mcp", extension = ".json")
                 ?: run { ok = false; emptyList() }
             val mcp = mcpRefs.map { PluginMcpRef(it.id, it.file) }
-            val providers = readProviders(contributes["providers"], "contributes.providers")
-                ?: run { ok = false; emptyList() }
             val executionBackends = readExecutionBackends(contributes["executionBackends"], "contributes.executionBackends")
                 ?: run { ok = false; emptyList() }
             val workflows = readWorkflows(contributes["workflows"], "contributes.workflows")
@@ -550,9 +531,9 @@ object PluginManifestParser {
             val configPage = readConfigPage(contributes["configPage"], "contributes.configPage")
             val themes = readContributionList(contributes["themes"], "contributes.themes", ".json", 1..MAX_THEMES)
                 ?: run { ok = false; emptyList() }
-            if (ok && themes.isEmpty() && skills.isEmpty() && agents.isEmpty() && languages.isEmpty() && completions.isEmpty() &&
+            if (ok && !hasUnknownContribution && themes.isEmpty() && skills.isEmpty() && agents.isEmpty() && languages.isEmpty() && completions.isEmpty() &&
                 languageServers.isEmpty() && workspaceTools.isEmpty() && uiEntries.isEmpty() &&
-                tools.isEmpty() && hooks.isEmpty() && mcp.isEmpty() && providers.isEmpty() &&
+                tools.isEmpty() && hooks.isEmpty() && mcp.isEmpty() &&
                 executionBackends.isEmpty() && workflows.isEmpty() && sessions.isEmpty() &&
                 shizuku == null && overlay == null &&
                 backup == null && modelAccess == null && configPage == null
@@ -562,7 +543,7 @@ object PluginManifestParser {
             }
             return if (ok) Contributes(
                 skills, agents, languages, completions, languageServers, workspaceTools, uiEntries, tools, hooks, mcp,
-                providers, executionBackends, workflows, sessions, shizuku, overlay, backup, modelAccess, themes, configPage
+                executionBackends, workflows, sessions, shizuku, overlay, backup, modelAccess, themes, configPage
             ) else null
         }
 
@@ -632,9 +613,6 @@ object PluginManifestParser {
                     invalid(itemPath)
                     return@forEachIndexed
                 }
-                item.keys.filter { it !in TOOL_KEYS }.forEach {
-                    err(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                }
                 val id = item["id"]?.stringOrNull()?.takeIf { LOCAL_ID.matches(it) }
                 val titleRaw = item["title"]
                 val title = if (titleRaw != null) parseLocalized(titleRaw, "$itemPath.title", MAX_NAME) else null
@@ -693,10 +671,6 @@ object PluginManifestParser {
                     ok = false
                     return@forEachIndexed
                 }
-                item.keys.filter { it !in EXECUTION_BACKEND_KEYS }.forEach {
-                    err(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                    ok = false
-                }
                 val id = item["id"]?.stringOrNull()?.takeIf { LOCAL_ID.matches(it) }
                 val title = item["title"]?.let { parseLocalized(it, "$itemPath.title", MAX_NAME) }
                 val descRaw = item["description"]
@@ -754,10 +728,6 @@ object PluginManifestParser {
             if (raw == null) return PluginExecutionBackendCapabilitiesRef()
             val obj = raw as? JsonObject ?: return null.also { invalid(path) }
             var ok = true
-            obj.keys.filter { it !in EXECUTION_BACKEND_CAPABILITY_KEYS }.forEach {
-                err(PluginErrorCode.UNSUPPORTED_FIELD, "$path.$it")
-                ok = false
-            }
 
             fun readBool(key: String, default: Boolean = false): Boolean {
                 val elem = obj[key] ?: return default
@@ -827,10 +797,6 @@ object PluginManifestParser {
             }
             val obj = raw as? JsonObject ?: return null.also { invalid(path) }
             var ok = true
-            obj.keys.filter { it !in EXECUTION_BACKEND_HANDLER_KEYS }.forEach {
-                err(PluginErrorCode.UNSUPPORTED_FIELD, "$path.$it")
-                ok = false
-            }
 
             fun readHandler(key: String): String? {
                 val elem = obj[key] ?: return null
@@ -881,10 +847,6 @@ object PluginManifestParser {
                     invalid(itemPath)
                     ok = false
                     return@forEachIndexed
-                }
-                item.keys.filter { it !in WORKFLOW_KEYS }.forEach {
-                    err(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                    ok = false
                 }
                 val idRaw = item["id"]
                 val id = if (idRaw == null) {
@@ -948,10 +910,6 @@ object PluginManifestParser {
             if (raw == null) return PluginWorkflowCapabilitiesRef()
             val obj = raw as? JsonObject ?: return null.also { invalid(path) }
             var ok = true
-            obj.keys.filter { it !in WORKFLOW_CAPABILITY_KEYS }.forEach {
-                err(PluginErrorCode.UNSUPPORTED_FIELD, "$path.$it")
-                ok = false
-            }
 
             fun readBool(key: String, defaultValue: Boolean): Boolean {
                 val elem = obj[key] ?: return defaultValue
@@ -991,10 +949,6 @@ object PluginManifestParser {
             }
             val obj = raw as? JsonObject ?: return null.also { invalid(path) }
             var ok = true
-            obj.keys.filter { it !in WORKFLOW_HANDLER_KEYS }.forEach {
-                err(PluginErrorCode.UNSUPPORTED_FIELD, "$path.$it")
-                ok = false
-            }
 
             fun readRequiredHandler(key: String): String? {
                 val elem = obj[key]
@@ -1050,10 +1004,6 @@ object PluginManifestParser {
                     invalid(itemPath)
                     ok = false
                     return@forEachIndexed
-                }
-                item.keys.filter { it !in SESSION_KEYS }.forEach {
-                    err(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                    ok = false
                 }
                 val idRaw = item["id"]
                 val id = if (idRaw == null) {
@@ -1117,10 +1067,6 @@ object PluginManifestParser {
             }
             val obj = raw as? JsonObject ?: return null.also { invalid(path) }
             var ok = true
-            obj.keys.filter { it !in SESSION_HANDLER_KEYS }.forEach {
-                err(PluginErrorCode.UNSUPPORTED_FIELD, "$path.$it")
-                ok = false
-            }
 
             fun readRequiredHandler(key: String): String? {
                 val elem = obj[key]
@@ -1170,68 +1116,6 @@ object PluginManifestParser {
             } else null
         }
 
-        /** 缺省视为空列表；每项声明 OpenAI 兼容服务地址与模型。 */
-        private fun readProviders(raw: JsonElement?, path: String): List<PluginProviderRef>? {
-            if (raw == null) return emptyList()
-            val array = raw as? JsonArray ?: return null.also { invalid(path) }
-            if (array.size > MAX_IDS_PER_TYPE) return null.also { invalid(path) }
-            val result = mutableListOf<PluginProviderRef>()
-            var ok = true
-            array.forEachIndexed { index, element ->
-                val itemPath = "$path[$index]"
-                val item = element as? JsonObject
-                if (item == null) {
-                    invalid(itemPath)
-                    ok = false
-                    return@forEachIndexed
-                }
-                item.keys.filter { it !in PROVIDER_KEYS }.forEach {
-                    err(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                    ok = false
-                }
-                val id = item["id"]?.stringOrNull()?.takeIf { LOCAL_ID.matches(it) }
-                val nameRaw = item["name"]
-                val name = if (nameRaw != null) parseLocalized(nameRaw, "$itemPath.name", MAX_NAME) else null
-                val descRaw = item["description"]
-                val description = if (descRaw != null) {
-                    parseLocalized(descRaw, "$itemPath.description", MAX_DESCRIPTION)
-                } else {
-                    LocalizedText.single("")
-                }
-                val format = item["format"]?.stringOrNull()?.takeIf { it in PluginProviderFormats.ALL }
-                val baseUrl = readProviderBaseUrl(item["baseUrl"])
-                if (id == null) { invalid("$itemPath.id"); ok = false }
-                if (name == null) { invalid("$itemPath.name"); ok = false }
-                if (description == null) { invalid("$itemPath.description"); ok = false }
-                if (format == null) { invalid("$itemPath.format"); ok = false }
-                if (baseUrl == null) { invalid("$itemPath.baseUrl"); ok = false }
-                if (id != null && name != null && description != null && format != null && baseUrl != null) {
-                    if (result.any { it.id == id }) {
-                        err(PluginErrorCode.DUPLICATE_ID, "$path.$id")
-                        ok = false
-                    } else {
-                        result += PluginProviderRef(id, name, description, format, baseUrl)
-                    }
-                }
-            }
-            return if (ok) result else null
-        }
-
-        /** 只接受 http/https 的绝对地址；拒绝账号、查询、片段与超长值。 */
-        private fun readProviderBaseUrl(raw: JsonElement?): String? {
-            val text = raw?.stringOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            if (text.length > MAX_PROVIDER_URL) return null
-            val uri = try {
-                URI(text)
-            } catch (e: URISyntaxException) {
-                return null
-            }
-            val valid = (uri.scheme == "http" || uri.scheme == "https") &&
-                !uri.host.isNullOrBlank() && uri.userInfo == null &&
-                uri.rawQuery == null && uri.rawFragment == null
-            return if (valid) text.trimEnd('/') else null
-        }
-
         /** 缺省视为空列表；每项只允许 id/event/handler，event 必须在宿主支持的事件表内。 */
         private fun readHooks(raw: JsonElement?, path: String): List<PluginHookRef>? {
             if (raw == null) return emptyList()
@@ -1246,10 +1130,6 @@ object PluginManifestParser {
                     invalid(itemPath)
                     ok = false
                     return@forEachIndexed
-                }
-                item.keys.filter { it !in HOOK_KEYS }.forEach {
-                    err(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                    ok = false
                 }
                 val id = item["id"]?.stringOrNull()?.takeIf { LOCAL_ID.matches(it) }
                 val event = item["event"]?.stringOrNull()?.takeIf { it in PluginHookEvents.ALL }
@@ -1292,9 +1172,6 @@ object PluginManifestParser {
         private fun readShizuku(raw: JsonElement?, path: String): PluginShizukuRef? {
             if (raw == null) return null
             val obj = raw as? JsonObject ?: return null.also { invalid(path) }
-            obj.keys.filter { it !in SHIZUKU_KEYS }.forEach {
-                err(PluginErrorCode.UNSUPPORTED_FIELD, "$path.$it")
-            }
             val purpose = obj["purpose"]?.stringOrNull()?.trim()
             if (purpose.isNullOrEmpty() || purpose.length > MAX_SHIZUKU_PURPOSE) {
                 invalid("$path.purpose")
@@ -1307,9 +1184,6 @@ object PluginManifestParser {
         private fun readBackup(raw: JsonElement?, path: String): PluginBackupRef? {
             if (raw == null) return null
             val obj = raw as? JsonObject ?: return null.also { invalid(path) }
-            obj.keys.filter { it !in BACKUP_KEYS }.forEach {
-                err(PluginErrorCode.UNSUPPORTED_FIELD, "$path.$it")
-            }
             val purpose = obj["purpose"]?.stringOrNull()?.trim()
             if (purpose.isNullOrEmpty() || purpose.length > MAX_BACKUP_PURPOSE) {
                 invalid("$path.purpose")
@@ -1322,9 +1196,6 @@ object PluginManifestParser {
         private fun readModelAccess(raw: JsonElement?, path: String): PluginModelAccessRef? {
             if (raw == null) return null
             val obj = raw as? JsonObject ?: return null.also { invalid(path) }
-            obj.keys.filter { it !in MODEL_ACCESS_KEYS }.forEach {
-                err(PluginErrorCode.UNSUPPORTED_FIELD, "$path.$it")
-            }
             val purpose = obj["purpose"]?.stringOrNull()?.trim()
             if (purpose.isNullOrEmpty() || purpose.length > MAX_MODEL_ACCESS_PURPOSE) {
                 invalid("$path.purpose")
@@ -1337,10 +1208,6 @@ object PluginManifestParser {
             if (raw == null) return null
             val obj = raw as? JsonObject ?: return null.also { invalid(path) }
             var ok = true
-            obj.keys.filter { it !in OVERLAY_KEYS }.forEach {
-                err(PluginErrorCode.UNSUPPORTED_FIELD, "$path.$it")
-                ok = false
-            }
             val purpose = obj["purpose"]?.stringOrNull()?.trim()
             if (purpose.isNullOrEmpty() || purpose.length > MAX_OVERLAY_PURPOSE) {
                 invalid("$path.purpose")
@@ -1365,10 +1232,6 @@ object PluginManifestParser {
                             invalid(itemPath)
                             ok = false
                             return@forEachIndexed
-                        }
-                        item.keys.filter { it !in OVERLAY_SURFACE_KEYS }.forEach {
-                            err(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                            ok = false
                         }
                         val id = item["id"]?.stringOrNull()?.takeIf { LOCAL_ID.matches(it) }
                         if (id == null || !seen.add(id)) {
@@ -1444,10 +1307,6 @@ object PluginManifestParser {
                     invalid(itemPath)
                     ok = false
                     return@forEachIndexed
-                }
-                item.keys.filter { it !in WORKSPACE_TOOL_KEYS }.forEach {
-                    err(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                    ok = false
                 }
                 val id = item["id"]?.stringOrNull()?.takeIf { LOCAL_ID.matches(it) }
                 val titleRaw = item["title"]
@@ -1528,10 +1387,6 @@ object PluginManifestParser {
                     invalid(itemPath)
                     ok = false
                     return@forEachIndexed
-                }
-                item.keys.filter { it !in UI_ENTRY_KEYS }.forEach {
-                    err(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                    ok = false
                 }
                 val id = item["id"]?.stringOrNull()?.takeIf { LOCAL_ID.matches(it) }
                 val titleRaw = item["title"]
@@ -1615,9 +1470,6 @@ object PluginManifestParser {
         private fun readUiEntryWhen(raw: JsonElement?, path: String): PluginUiEntryWhenRef? {
             if (raw == null) return null
             val obj = raw as? JsonObject ?: return null.also { invalid(path) }
-            obj.keys.filter { it !in UI_ENTRY_WHEN_KEYS }.forEach {
-                err(PluginErrorCode.UNSUPPORTED_FIELD, "$path.$it")
-            }
             val extensions = readLanguageList(
                 obj["extensions"], "$path.extensions", FILE_EXTENSION, MAX_LANGUAGE_EXTENSIONS, lowercase = true
             )
@@ -1648,10 +1500,6 @@ object PluginManifestParser {
                     invalid(itemPath)
                     ok = false
                     return@forEachIndexed
-                }
-                item.keys.filter { it !in CONTRIBUTION_KEYS }.forEach {
-                    err(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                    ok = false
                 }
                 val id = item["id"]?.stringOrNull()?.takeIf { LOCAL_ID.matches(it) }
                 val file = item["file"]?.stringOrNull()

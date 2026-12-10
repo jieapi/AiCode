@@ -336,7 +336,6 @@ class PluginsViewModel @Inject constructor(
                         shizukuPermissionRepository.revoke(result.pluginId)
                         overlayManager.revokePermissionAndClosePlugin(result.pluginId)
                     }
-                    syncProviders(result.pluginId)
                     pluginHookDispatcher.dispatchPluginInstalled(
                         result.pluginId,
                         state.preview.installedVersion
@@ -499,7 +498,6 @@ class PluginsViewModel @Inject constructor(
             if (!enabled) pluginHookDispatcher.dispatchPluginDisabled(id)
             if (manager.setEnabled(id, enabled)) {
                 if (enabled) {
-                    syncProviders(id)
                     pluginHookDispatcher.dispatchPluginEnabled(id)
                 } else {
                     removeProviders(id)
@@ -579,15 +577,7 @@ class PluginsViewModel @Inject constructor(
         }
     }
 
-    /** 提供商注册失败不影响安装/启停本身；插件页重新切换一次即可重试。 */
-    private suspend fun syncProviders(pluginId: String) {
-        try {
-            pluginProviderRegistrar.sync(pluginId)
-        } catch (e: Exception) {
-            FileLogger.e(TAG, "同步插件提供商失败: $pluginId", e)
-        }
-    }
-
+    /** 插件停用或卸载时移除它运行时注册的提供商。 */
     private suspend fun removeProviders(pluginId: String) {
         try {
             pluginProviderRegistrar.removeAll(pluginId)
@@ -696,7 +686,6 @@ class PluginsViewModel @Inject constructor(
         return try {
             if (!manager.reloadDevelopment(project.dirName)) return false
             pluginRuntimeManager.closePlugin(project.pluginId)
-            syncProviders(project.pluginId)
             pluginHookDispatcher.dispatchPluginInstalled(project.pluginId, project.installedVersion)
             true
         } catch (e: Exception) {

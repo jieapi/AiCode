@@ -432,13 +432,60 @@ export interface UserQuestionAnswer {
 // 模型句柄
 // ---------------------------------------------------------------------------
 
-/** 插件自己声明的提供商当前配置的模型列表。 */
+/** 插件自己注册的提供商当前配置的模型列表。 */
 export interface ProviderModelsResult {
   providerId: string;
   /** 本次操作的模型；仅 addModel / deleteModel 返回。 */
   model?: string;
   models: string[];
   selectedModel: string;
+}
+
+/** `providers.register` 的参数；同一 ID 再次注册会刷新路由字段。 */
+export interface ProviderRegisterOptions {
+  /** 本插件内的局部 ID。 */
+  providerId: string;
+  name: string;
+  /** 上游格式；分别复用宿主现有的 OpenAI / Anthropic / Gemini 适配器。 */
+  format: 'openai' | 'anthropic' | 'gemini';
+  /** `http` / `https` 绝对地址。 */
+  baseUrl: string;
+  /** 新版统一端点：OpenAI 为 Responses API，Gemini 为 Interactions API。 */
+  useResponseApi?: boolean;
+  /** OpenAI Responses 的持久 WebSocket 续传，仅在 `useResponseApi` 开启时可用。 */
+  useResponseWebSocket?: boolean;
+}
+
+export interface ProviderRegisterResult {
+  providerId: string;
+  format: 'openai' | 'anthropic' | 'gemini';
+  baseUrl: string;
+  useResponseApi: boolean;
+  useResponseWebSocket: boolean;
+  created: boolean;
+}
+
+/** `providers.addModel` 可一并写入的模型元数据；未提供的字段保留自动解析值。 */
+export interface ProviderModelMetadata {
+  contextTokens?: number;
+  displayName?: string;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  supportsTools?: boolean;
+  supportsVision?: boolean;
+  supportsReasoning?: boolean;
+  supportsCustomTemperature?: boolean;
+  supportsImageOutput?: boolean;
+  modelType?: 'chat' | 'embedding';
+  reasoningLevels?: string[] | null;
+  reasoningCanDisable?: boolean;
+  reasoningBudgetMin?: number | null;
+  reasoningBudgetMax?: number | null;
+  reasoningDefaultLevel?: string | null;
+  inputCostUsdPerM?: number | null;
+  outputCostUsdPerM?: number | null;
+  cacheReadCostUsdPerM?: number | null;
+  cacheWriteCostUsdPerM?: number | null;
 }
 
 export interface ModelProviderInfo {
@@ -866,17 +913,26 @@ export interface AicodeBridge {
   };
 
   /**
-   * 维护本插件在 `contributes.providers` 中声明的提供商。
-   * 只能访问本插件声明的条目；其它插件或用户自建的提供商一律按不存在处理。
+   * 在运行时注册与维护本插件自己的提供商。
+   * 其它插件或用户自建的条目一律按不存在处理。
    */
   providers: {
+    /** 注册或更新一个提供商；同一局部 ID 再次注册会刷新格式、地址与新端点开关。 */
+    register(
+      providerId: string,
+      options: Omit<ProviderRegisterOptions, 'providerId'>
+    ): Promise<ProviderRegisterResult>;
+    /** 注销本插件注册过的一个提供商。 */
+    unregister(providerId: string): Promise<{ providerId: string; removed: boolean }>;
+    /** 更新服务地址；本机服务端口变化时不必重传完整注册信息。 */
+    setBaseUrl(providerId: string, baseUrl: string): Promise<{ providerId: string; baseUrl: string }>;
     /** 读取当前配置的模型列表；不访问上游服务。 */
     listModels(providerId: string): Promise<ProviderModelsResult>;
     /** 追加模型；重复添加视为成功，尚无选中模型时自动选中该模型。 */
     addModel(
       providerId: string,
       model: string,
-      options?: { contextTokens?: number }
+      options?: ProviderModelMetadata
     ): Promise<ProviderModelsResult>;
     /** 删除模型；不存在视为成功，删除的是选中模型时回退到剩余模型。 */
     deleteModel(providerId: string, model: string): Promise<ProviderModelsResult & {

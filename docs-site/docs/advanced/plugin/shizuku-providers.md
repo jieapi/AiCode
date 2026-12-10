@@ -37,29 +37,51 @@ const result = await hostCall('host.shizuku.exec', {
 
 ## 插件提供商
 
-在 `contributes.providers` 中登记 OpenAI 兼容服务，字段与地址限制见[清单参考](/advanced/plugin/manifest#providers)。宿主复用现有 OpenAI 适配器，插件负责保证服务可访问。
+提供商由插件在运行时动态注册，不需要写进 `plugin.json`。插件启动本机服务或拿到上游地址后，调用 `host.providers.register`（页面用 `aicode.providers.register`）登记格式、地址与新端点选项；宿主据此创建「设置 → 提供商」中的普通条目，并复用现有上游适配器。
 
-`baseUrl` 可指向固定外部服务，也可指向容器内 `http://127.0.0.1:<port>`。
+```ts
+await hostCall('host.providers.register', {
+  providerId: 'gateway',          // 本插件内的局部 ID
+  name: 'Local Gateway',
+  format: 'openai',
+  baseUrl: 'http://127.0.0.1:18080/v1'
+});
+```
+
+`baseUrl` 必须是 `http` / `https` 绝对地址，不能包含账号、查询参数或片段，最长 2048 字符。
+
+| `format` | 默认上游 | 可选新版端点 |
+| --- | --- | --- |
+| `openai` | Chat Completions | `options.useResponseApi` 走 Responses API；同时开 `options.useResponseWebSocket` 走持久 WebSocket 续传 |
+| `anthropic` | Messages API | 无 |
+| `gemini` | `generateContent` | `options.useResponseApi` 走 Interactions API（`v1beta/interactions`） |
+
+`options` 仅接受 `useResponseApi` 与 `useResponseWebSocket` 两个布尔值；WebSocket 依赖 Responses API，且只对 `openai` 生效。
 
 ### 生效方式
 
-插件启用后，宿主在「设置 → 提供商」中创建带「插件」标记的普通条目：
+注册后宿主在「设置 → 提供商」中创建带「插件」标记的普通条目：
 
 - 使用者可改名、修改地址和凭据、启用或停用。
 - 可从兼容服务的 `/v1/models` 拉取并选择模型。
 - 服务未就绪时请求直接失败，不会回退到其他渠道。
 - 插件停用或卸载时，其注册的条目一并删除。
 
-清单中不要内嵌上游密钥。凭据可由使用者在提供商条目中填写，或由插件通过加密存储维护。
+清单中不要内嵌上游密钥。凭据可由使用者在提供商条目中填写，或由插件通过加密存储维护。插件 provider 的请求会自动携带 `X-AiCode-Session-Id` 请求头，值为当前 App 会话 ID，插件网关可用它把请求路由到对应会话。
+
+同一局部 ID 再次注册只刷新路由字段（格式、地址、新端点开关），保留使用者改过的名称、模型、Key 与代理配置；本机服务端口变化时也可调用 `setBaseUrl` 单独更新地址。
 
 ### 由插件维护模型与凭据
 
-页面与进程只能维护本插件声明、且已注册的提供商，无需声明 `contributes.modelAccess`。
+页面与进程只能维护本插件注册的提供商，无需声明 `contributes.modelAccess`。
 
 | 页面调用 | 进程调用 | 作用 |
 | --- | --- | --- |
+| `aicode.providers.register(providerId, options)` | `host.providers.register({providerId, name, format, baseUrl, options?})` | 注册或更新提供商；返回 `{providerId, format, baseUrl, useResponseApi, useResponseWebSocket, created}` |
+| `aicode.providers.unregister(providerId)` | `host.providers.unregister({providerId})` | 注销提供商；不存在时 `removed: false` |
+| `aicode.providers.setBaseUrl(providerId, baseUrl)` | `host.providers.setBaseUrl({providerId, baseUrl})` | 单独更新服务地址 |
 | `aicode.providers.listModels(providerId)` | `host.providers.listModels({providerId})` | 读取配置，返回 `{providerId, models, selectedModel}`，不访问上游 |
-| `aicode.providers.addModel(providerId, model, options?)` | `host.providers.addModel({providerId, model, contextTokens?})` | 追加模型；重复添加视为成功，尚无选中模型时自动选中它 |
+| `aicode.providers.addModel(providerId, model, options?)` | `host.providers.addModel({providerId, model, ...options})` | 追加模型；重复添加视为成功，尚无选中模型时自动选中它 |
 | `aicode.providers.deleteModel(providerId, model)` | `host.providers.deleteModel({providerId, model})` | 返回 `{providerId, model, models, selectedModel, removed}`；不存在时 `removed: false`，删除选中模型时回退到剩余模型 |
 | `aicode.providers.setModelContext(providerId, model, contextTokens)` | `host.providers.setModelContext({providerId, model, contextTokens})` | 写入模型上下文窗口 |
 | `aicode.providers.setApiKey(providerId, apiKey)` | `host.providers.setApiKey({providerId, apiKey})` | 设置单 Key；空串清除，值不回显 |
@@ -67,7 +89,18 @@ const result = await hostCall('host.shizuku.exec', {
 服务启动后可在页面同步配置：
 
 ```ts
-await aicode.providers.addModel('gateway', 'local-model', {contextTokens: 32768});
+await aicode.providers.register('gateway', {
+  name: 'Local Gateway',
+  format: 'openai',
+  baseUrl: 'http://127.0.0.1:18080/v1'
+});
+await aicode.providers.addModel('gateway', 'local-model', {
+  contextTokens: 32768,
+  supportsTools: true,
+  supportsVision: true,
+  inputCostUsdPerM: 0,
+  outputCostUsdPerM: 0
+});
 const token = (await aicode.secrets.get('gateway-token')).value;
 await aicode.providers.setApiKey('gateway', token);
 const {models, selectedModel} = await aicode.providers.listModels('gateway');
@@ -79,19 +112,23 @@ const {models, selectedModel} = await aicode.providers.listModels('gateway');
 await hostCall('host.providers.addModel', {
   providerId: 'gateway',
   model: 'local-model',
-  contextTokens: 32768
+  contextTokens: 32768,
+  supportsReasoning: true,
+  reasoningLevels: ['low', 'high']
 });
 ```
 
+`addModel` 可同时写入：`contextTokens`、`displayName`、`inputTokens`、`outputTokens`、`supportsTools`、`supportsVision`、`supportsReasoning`、`supportsCustomTemperature`、`supportsImageOutput`、`modelType`（`chat` / `embedding`）、`reasoningLevels`、`reasoningCanDisable`、`reasoningBudgetMin`、`reasoningBudgetMax`、`reasoningDefaultLevel` 与四个单价字段（`inputCostUsdPerM`、`outputCostUsdPerM`、`cacheReadCostUsdPerM`、`cacheWriteCostUsdPerM`）。未提供的字段保留自动解析值。
+
 限制与行为：
 
-- `providerId` 可用清单局部 ID 或 `model.listProviders()` 返回的完整 ID；其他插件或使用者自建条目返回 `PROVIDER_NOT_FOUND`。
-- `contextTokens` 为 1–10000000 的正整数，设置后立即影响上下文预算；自动识别不到窗口时应给出准确值。
-- 每个提供商最多 500 个模型，模型名最长 200 字符。
+- `providerId` 可用局部 ID 或 `model.listProviders()` 返回的完整 ID；其他插件或使用者自建条目返回 `PROVIDER_NOT_FOUND`。
+- `contextTokens` 为 1–10000000 的正整数；其余 token 字段上限 100000000，单价为非负数。
+- 每个插件最多 64 个提供商，每个提供商最多 500 个模型，模型名最长 200 字符。
 - `setApiKey` 由宿主加密落盘；若使用者启用了多 Key 模式，多 Key 列表仍优先于单 Key，应由使用者选择关闭多 Key 或自行维护列表。
 
 ### 启动服务
 
-本地兼容服务由插件自行启动，宿主不代为拉起。需要随 App 启动时，使用 `runtime.resident: true` 配合 `app.started` Hook，声明方式见[常驻与自启动](/advanced/plugin/tools-runtime#常驻与自启动)。
+本地兼容服务由插件自行启动，宿主不代为拉起。需要随 App 启动时，使用 `runtime.resident: true` 配合 `app.started` Hook，服务启动后即可注册提供商并同步模型。声明方式见[常驻与自启动](/advanced/plugin/tools-runtime#常驻与自启动)。
 
-Hook 在初始化完成后应尽快返回，服务在进程内继续运行。安装后需要立即使用时，也可提供手动启动动作；服务地址须与 `baseUrl` 一致，并可从 App 访问。
+Hook 在初始化完成后应尽快返回，服务在进程内继续运行。安装后需要立即使用时，也可提供手动启动动作；服务地址须与注册的 `baseUrl` 一致，并可从 App 访问。

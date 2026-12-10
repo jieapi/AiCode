@@ -44,14 +44,14 @@ class PluginOverlayManifestTest {
     }
 
     @Test
-    fun overlayRejectsUnknownField() {
+    fun overlayIgnoresUnknownField() {
         val result = PluginManifestParser.parse(
-            manifest("""{"purpose": "x", "windowType": "fullscreen"}""")
+            manifest(
+                """{"purpose": "x", "windowType": "fullscreen", "surfaces": [{"id": "pet", "page": "pages/pet.html"}]}"""
+            )
         )
-        assertTrue(result is ManifestParseResult.Failure)
-        assertTrue(
-            (result as ManifestParseResult.Failure).errors.any { it.code == PluginErrorCode.UNSUPPORTED_FIELD }
-        )
+        assertTrue(result is ManifestParseResult.Success)
+        assertEquals("x", (result as ManifestParseResult.Success).manifest.overlay?.purpose)
     }
 
     @Test

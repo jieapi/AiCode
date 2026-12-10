@@ -31,14 +31,12 @@ class PluginShizukuManifestTest {
     }
 
     @Test
-    fun shizukuRejectsUnknownField() {
+    fun shizukuIgnoresUnknownField() {
         val result = PluginManifestParser.parse(
             manifest("""{"purpose": "x", "commands": ["pm"]}""")
         )
-        assertTrue(result is ManifestParseResult.Failure)
-        assertTrue(
-            (result as ManifestParseResult.Failure).errors.any { it.code == PluginErrorCode.UNSUPPORTED_FIELD }
-        )
+        assertTrue(result is ManifestParseResult.Success)
+        assertEquals("x", (result as ManifestParseResult.Success).manifest.shizuku?.purpose)
     }
 
     @Test

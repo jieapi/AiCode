@@ -23,21 +23,6 @@
     "resident": true
   },
   "contributes": {
-    "providers": [
-      {
-        "id": "echo",
-        "name": {
-          "zh-CN": "演示回显服务",
-          "en": "Demo Echo Service"
-        },
-        "description": {
-          "zh-CN": "本机 127.0.0.1:18080 的 OpenAI 兼容回声服务，只返回收到的最后一条用户消息。",
-          "en": "OpenAI-compatible echo service on 127.0.0.1:18080 that repeats the last user message."
-        },
-        "format": "openai",
-        "baseUrl": "http://127.0.0.1:18080/v1"
-      }
-    ],
     "hooks": [
       {
         "id": "app-start",

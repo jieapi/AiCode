@@ -2630,8 +2630,6 @@
     <string name="plugins_capability_hooks_desc">Observe app and agent runtime events</string>
     <string name="plugins_capability_mcp">MCP servers</string>
     <string name="plugins_capability_mcp_desc">MCP servers connected automatically when enabled</string>
-    <string name="plugins_capability_providers">Providers</string>
-    <string name="plugins_capability_providers_desc">OpenAI-compatible model channels</string>
     <string name="plugins_capability_backends">Execution backends</string>
     <string name="plugins_capability_backends_desc">Take over file and command execution</string>
     <string name="plugins_capability_workflows">Workflows</string>

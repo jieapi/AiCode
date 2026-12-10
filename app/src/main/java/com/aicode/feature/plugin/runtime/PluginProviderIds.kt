@@ -11,6 +11,10 @@ object PluginProviderIds {
 
     const val ID_PREFIX = "plugin:"
 
+    private val LOCAL_ID = Regex("^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+
+    fun isValidLocalId(id: String): Boolean = LOCAL_ID.matches(id)
+
     fun idOf(pluginId: String, providerId: String): String = "$ID_PREFIX$pluginId:$providerId"
 
     fun isPluginId(id: String): Boolean = id.startsWith(ID_PREFIX)

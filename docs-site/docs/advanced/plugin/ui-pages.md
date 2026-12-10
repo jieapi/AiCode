@@ -206,7 +206,7 @@ await aicode.chat.sendMessage(created.session.id, '用一句话介绍当前项�
 
 ### 插件提供商
 
-使用 `aicode.providers.*` 维护本插件声明的提供商，接口见[模型与凭据维护](/advanced/plugin/shizuku-providers#由插件维护模型与凭据)。这与读取已配置模型的 `model.*` 是两类能力，不需要 `contributes.modelAccess`。
+使用 `aicode.providers.*` 在运行时注册并维护本插件自己的提供商，接口见[运行时注册提供商](/advanced/plugin/shizuku-providers#插件提供商)。这与读取已配置模型的 `model.*` 是两类能力，不需要 `contributes.modelAccess`。
 
 ### 工具与 MCP
 

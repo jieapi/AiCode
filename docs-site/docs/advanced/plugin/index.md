@@ -41,7 +41,7 @@
 | 发布应用配色、图标、终端配色、编辑器配色或背景 | `themes` | [主题清单](/advanced/plugin/manifest#themes)、[纯资源主题包](/advanced/plugin/packaging#纯资源主题包) |
 | 直接调用已配置的模型并编排工具循环 | `modelAccess` + `model.*` | [模型句柄与流式调用](/advanced/plugin/model-handles) |
 | 创建 App 外的悬浮窗口 | `overlay` | [系统浮层](/advanced/plugin/overlay) |
-| 执行 Android 命令或接入 OpenAI 兼容服务 | `shizuku`、`providers` | [Shizuku 与插件提供商](/advanced/plugin/shizuku-providers) |
+| 执行 Android 命令或运行时接入模型上游 | `shizuku` + `providers.*` | [Shizuku 与插件提供商](/advanced/plugin/shizuku-providers) |
 | 接入自定义执行后端（远程沙箱、容器与工作区） | `executionBackends` + `runtime` | [执行后端清单](/advanced/plugin/manifest#executionbackends)、[工作区接口](/advanced/plugin/tools-runtime#工作区与外部会话) |
 | 接入自定义 Agent 工作流 | `workflows` + `runtime` | [Agent 工作流清单](/advanced/plugin/manifest#workflows) |
 | 接入外部会话列表与历史消息 | `sessions` + `runtime` | [外部会话源清单](/advanced/plugin/manifest#sessions)、[外部会话接口](/advanced/plugin/tools-runtime#工作区与外部会话) |

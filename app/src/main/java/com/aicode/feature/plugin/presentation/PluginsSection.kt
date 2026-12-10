@@ -739,7 +739,6 @@ internal enum class PluginContentCategory(val titleRes: Int, val descriptionRes:
     TOOLS(R.string.plugins_capability_tools, R.string.plugins_capability_tools_desc),
     HOOKS(R.string.plugins_capability_hooks, R.string.plugins_capability_hooks_desc),
     MCP(R.string.plugins_capability_mcp, R.string.plugins_capability_mcp_desc),
-    PROVIDERS(R.string.plugins_capability_providers, R.string.plugins_capability_providers_desc),
     BACKENDS(R.string.plugins_capability_backends, R.string.plugins_capability_backends_desc),
     WORKFLOWS(R.string.plugins_capability_workflows, R.string.plugins_capability_workflows_desc),
     SESSIONS(R.string.plugins_capability_sessions, R.string.plugins_capability_sessions_desc),
@@ -861,14 +860,6 @@ internal fun pluginContentItems(content: PluginContent, languageTag: String): Li
             entry.originalName,
             mcpDescription(entry),
             PluginContentCategory.MCP
-        )
-    }
-    content.providers.forEach { entry ->
-        items += PluginContentItem(
-            FeatherIcons.Cloud,
-            entry.name.resolve(languageTag),
-            entry.baseUrl,
-            PluginContentCategory.PROVIDERS
         )
     }
     content.executionBackends.forEach { entry ->

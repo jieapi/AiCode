@@ -4,6 +4,15 @@
   var pending = {};
   var nextId = 1;
 
+  var MODEL_METADATA_KEYS = [
+    'contextTokens', 'displayName', 'inputTokens', 'outputTokens',
+    'supportsTools', 'supportsVision', 'supportsReasoning',
+    'supportsCustomTemperature', 'supportsImageOutput', 'modelType',
+    'reasoningLevels', 'reasoningCanDisable', 'reasoningBudgetMin',
+    'reasoningBudgetMax', 'reasoningDefaultLevel',
+    'inputCostUsdPerM', 'outputCostUsdPerM', 'cacheReadCostUsdPerM', 'cacheWriteCostUsdPerM'
+  ];
+
   // 页面内返回处理器栈：后注册的优先执行，返回 true 的处理器消费本次返回。
   var backHandlers = [];
   var eventHandlers = [];
@@ -417,8 +426,32 @@
         });
       }
     },
-    // 仅供插件维护自己在清单 contributes.providers 中声明的提供商；其它提供商一律不可见。
+    // 仅在插件运行时注册与维护自己的提供商；其它插件或用户自建条目一律不可见。
     providers: {
+      register: function (providerId, options) {
+        var opts = options || {};
+        var params = {
+          providerId: String(providerId || ''),
+          name: String(opts.name || ''),
+          format: String(opts.format || ''),
+          baseUrl: String(opts.baseUrl || '')
+        };
+        if (opts.useResponseApi != null || opts.useResponseWebSocket != null) {
+          params.options = {};
+          if (opts.useResponseApi != null) params.options.useResponseApi = !!opts.useResponseApi;
+          if (opts.useResponseWebSocket != null) params.options.useResponseWebSocket = !!opts.useResponseWebSocket;
+        }
+        return call('providers.register', params);
+      },
+      unregister: function (providerId) {
+        return call('providers.unregister', { providerId: String(providerId || '') });
+      },
+      setBaseUrl: function (providerId, baseUrl) {
+        return call('providers.setBaseUrl', {
+          providerId: String(providerId || ''),
+          baseUrl: String(baseUrl || '')
+        });
+      },
       listModels: function (providerId) {
         return call('providers.listModels', { providerId: String(providerId || '') });
       },
@@ -427,7 +460,9 @@
           providerId: String(providerId || ''),
           model: String(model || '')
         };
-        if (options && options.contextTokens != null) params.contextTokens = Number(options.contextTokens);
+        MODEL_METADATA_KEYS.forEach(function (key) {
+          if (options && options[key] != null) params[key] = options[key];
+        });
         return call('providers.addModel', params);
       },
       deleteModel: function (providerId, model) {

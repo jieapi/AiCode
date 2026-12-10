@@ -5,7 +5,7 @@ import com.aicode.feature.plugin.domain.LocalizedText
 import com.aicode.feature.plugin.domain.PluginContent
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
-import com.aicode.feature.plugin.domain.PluginProviderDefinition
+import com.aicode.feature.plugin.domain.PluginProviderFormats
 import com.aicode.feature.settings.data.local.CustomModelMetadataStore
 import com.aicode.feature.settings.data.remote.ModelMetadataService
 import com.aicode.feature.settings.data.repository.CompactionModelSettingsRepository
@@ -49,6 +49,7 @@ class PluginProviderServiceTest {
         }
     }
     private val customModelMetadataStore = mockk<CustomModelMetadataStore>(relaxed = true)
+    private val providerRegistrar = mockk<PluginProviderRegistrar>(relaxed = true)
 
     private val defaultModelSettingsRepository = mockk<DefaultModelSettingsRepository>(relaxed = true) {
         coEvery { getDefaultProviderId() } returns ""
@@ -96,26 +97,18 @@ class PluginProviderServiceTest {
             val index = stored.indexOfFirst { it.id == id }
             if (index >= 0) stored[index] = stored[index].copy(apiKey = apiKey)
         }
+        coEvery { saveProvider(any()) } answers {
+            val config = firstArg<AIProviderConfig>()
+            stored.removeAll { it.id == config.id }
+            stored += config
+        }
     }
 
-    private fun plugin(
-        active: Boolean = true,
-        providers: List<PluginProviderDefinition> = listOf(provider())
-    ): InstalledPlugin = mockk {
+    private fun plugin(active: Boolean = true): InstalledPlugin = mockk {
         every { id } returns pluginId
         every { isActive } returns active
-        every { content } returns PluginContent(providers = providers)
+        every { content } returns PluginContent()
     }
-
-    private fun provider(localId: String = "echo") = PluginProviderDefinition(
-        pluginId = pluginId,
-        localId = localId,
-        name = LocalizedText.single("Demo $localId"),
-        description = LocalizedText.single(""),
-        format = "openai",
-        baseUrl = "http://127.0.0.1:18080/v1",
-        pluginVersion = "1.0.0"
-    )
 
     private fun serviceFor(plugin: InstalledPlugin = plugin()): PluginProviderService {
         val pluginManager = mockk<PluginManager>(relaxed = true) {
@@ -124,6 +117,7 @@ class PluginProviderServiceTest {
         }
         return PluginProviderService(
             pluginManager = pluginManager,
+            providerRegistrar = providerRegistrar,
             providerRepository = providerRepository,
             modelMetadataService = modelMetadataService,
             customModelMetadataStore = customModelMetadataStore,
@@ -219,6 +213,107 @@ class PluginProviderServiceTest {
                 match { it.contextTokens == 32_000 }
             )
         }
+    }
+
+    @Test
+    fun addModel_canSetExtendedMetadata() = runTest {
+        stored += config()
+
+        serviceFor().addModel(
+            pluginId,
+            buildJsonObject {
+                put("providerId", "echo")
+                put("model", "echo-mini")
+                put("displayName", "Echo Mini")
+                put("supportsTools", true)
+                put("supportsVision", true)
+                put("reasoningLevels", JsonArray(listOf(JsonPrimitive("low"), JsonPrimitive("high"))))
+                put("inputCostUsdPerM", 1.5)
+                put("outputCostUsdPerM", 3.0)
+                put("modelType", "chat")
+            }
+        )
+
+        coVerify {
+            customModelMetadataStore.put(
+                providerId,
+                "echo-mini",
+                match {
+                    it.displayName == "Echo Mini" &&
+                        it.supportsTools &&
+                        it.supportsVision &&
+                        it.reasoningLevels == listOf("low", "high") &&
+                        it.inputCostUsdPerM == 1.5 &&
+                        it.outputCostUsdPerM == 3.0 &&
+                        it.contextTokens == 128_000
+                }
+            )
+        }
+    }
+
+    @Test
+    fun register_createsProviderWithFormatAndOptions() = runTest {
+        coEvery { providerRegistrar.register(pluginId, any()) } returns config()
+
+        val result = serviceFor().register(
+            pluginId,
+            buildJsonObject {
+                put("providerId", "gemini")
+                put("name", "Gemini Gateway")
+                put("format", PluginProviderFormats.GEMINI)
+                put("baseUrl", "http://127.0.0.1:18080/v1/")
+                put("options", buildJsonObject { put("useResponseApi", true) })
+            }
+        ) as JsonObject
+
+        assertEquals(providerId, result.getValue("providerId").jsonPrimitive.content)
+        assertEquals(true, result.getValue("created").jsonPrimitive.content.toBoolean())
+        coVerify {
+            providerRegistrar.register(
+                pluginId,
+                match {
+                    it.localId == "gemini" &&
+                        it.format == PluginProviderFormats.GEMINI &&
+                        it.baseUrl == "http://127.0.0.1:18080/v1" &&
+                        it.useResponseApi
+                }
+            )
+        }
+    }
+
+    @Test
+    fun register_rejectsOptionsForAnthropic() = runTest {
+        val failure = runCatching {
+            serviceFor().register(
+                pluginId,
+                buildJsonObject {
+                    put("providerId", "claude")
+                    put("name", "Claude")
+                    put("format", PluginProviderFormats.ANTHROPIC)
+                    put("baseUrl", "http://127.0.0.1:18080")
+                    put("options", buildJsonObject { put("useResponseApi", true) })
+                }
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is PluginHostException)
+        assertEquals("PARAM_INVALID", (failure as PluginHostException).code)
+    }
+
+    @Test
+    fun setBaseUrl_updatesOwnedProvider() = runTest {
+        stored += config()
+
+        val result = serviceFor().setBaseUrl(
+            pluginId,
+            buildJsonObject {
+                put("providerId", "echo")
+                put("baseUrl", "http://127.0.0.1:19000/v1/")
+            }
+        ) as JsonObject
+
+        assertEquals("http://127.0.0.1:19000/v1", stored.single().baseUrl)
+        assertEquals("http://127.0.0.1:19000/v1", result.getValue("baseUrl").jsonPrimitive.content)
     }
 
     @Test

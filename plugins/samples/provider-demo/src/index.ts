@@ -66,6 +66,7 @@ interface ServerInfo {
 }
 
 interface SyncProviderResult {
+  registerResult?: unknown;
   modelResult?: unknown;
   apiKeyResult?: unknown;
 }
@@ -258,14 +259,25 @@ function startServer(): ServerInfo {
   return { ok: true, port: PORT, model: MODEL };
 }
 
-/** 启动服务后把模型与访问令牌同步到宿主里本插件声明的提供商条目。 */
+/** 启动服务后把提供商、模型与访问令牌注册到宿主。 */
 async function syncProvider(): Promise<SyncProviderResult> {
   const synced: SyncProviderResult = {};
   try {
+    synced.registerResult = await hostCall<unknown>('host.providers.register', {
+      providerId: 'echo',
+      name: 'Demo Echo Service',
+      format: 'openai',
+      baseUrl: 'http://' + HOST + ':' + PORT + '/v1'
+    });
     synced.modelResult = await hostCall<unknown>('host.providers.addModel', {
       providerId: 'echo',
       model: MODEL,
-      contextTokens: 32768
+      contextTokens: 32768,
+      displayName: 'Demo Echo',
+      supportsTools: true,
+      supportsVision: false,
+      inputCostUsdPerM: 0,
+      outputCostUsdPerM: 0
     });
     synced.apiKeyResult = await hostCall<unknown>('host.providers.setApiKey', {
       providerId: 'echo',

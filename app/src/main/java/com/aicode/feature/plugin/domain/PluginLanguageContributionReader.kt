@@ -56,10 +56,6 @@ internal class PluginLanguageContributionReader(
                 ok = false
                 return@forEachIndexed
             }
-            item.keys.filter { it !in LANGUAGE_KEYS }.forEach {
-                onError(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                ok = false
-            }
             val id = item["id"]?.stringOrNull()?.takeIf { localId.matches(it) }
             val nameRaw = item["name"]
             val name = if (nameRaw != null) parseLocalized(nameRaw, "$itemPath.name", maxName, false) else null
@@ -114,10 +110,6 @@ internal class PluginLanguageContributionReader(
                 ok = false
                 return@forEachIndexed
             }
-            item.keys.filter { it !in COMPLETION_KEYS }.forEach {
-                onError(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                ok = false
-            }
             val id = item["id"]?.stringOrNull()?.takeIf { localId.matches(it) }
             val file = item["file"]?.stringOrNull()?.trim()?.takeIf {
                 PluginManifestParser.isSafeRelativePath(it) && it.endsWith(".json", ignoreCase = true)
@@ -161,10 +153,6 @@ internal class PluginLanguageContributionReader(
                 invalid(itemPath)
                 ok = false
                 return@forEachIndexed
-            }
-            item.keys.filter { it !in LANGUAGE_SERVER_KEYS }.forEach {
-                onError(PluginErrorCode.UNSUPPORTED_FIELD, "$itemPath.$it")
-                ok = false
             }
             var valid = true
             val id = item["id"]?.stringOrNull()?.takeIf { localId.matches(it) }

@@ -181,6 +181,9 @@ class PluginHostApiDispatcher @Inject constructor(
             "model.read" -> modelService.read(pluginId, params)
             "model.cancel" -> modelService.cancel(pluginId, params)
 
+            "providers.register" -> providerService.register(pluginId, params)
+            "providers.unregister" -> providerService.unregister(pluginId, params)
+            "providers.setBaseUrl" -> providerService.setBaseUrl(pluginId, params)
             "providers.listModels" -> providerService.listModels(pluginId, params)
             "providers.addModel" -> providerService.addModel(pluginId, params)
             "providers.deleteModel" -> providerService.deleteModel(pluginId, params)

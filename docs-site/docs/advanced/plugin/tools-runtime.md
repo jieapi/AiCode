@@ -199,7 +199,7 @@ TypeScript SDK 负责消息收发；使用其他语言或自行接入协议时�
 | 接口 | 参考文档 |
 | --- | --- |
 | `host.model.*`：模型列表、句柄与流式请求 | [模型句柄与流式调用](/advanced/plugin/model-handles#页面与进程接口) |
-| `host.providers.*`：维护本插件提供商的模型与凭据 | [模型与凭据维护](/advanced/plugin/shizuku-providers#由插件维护模型与凭据) |
+| `host.providers.*`：运行时注册提供商并维护模型与凭据 | [运行时注册提供商](/advanced/plugin/shizuku-providers#插件提供商) |
 | `host.shizuku.exec`：Android 系统命令 | [Shizuku](/advanced/plugin/shizuku-providers#shizuku) |
 | `host.overlay.*`：系统浮层管理与消息 | [进程接口](/advanced/plugin/overlay#进程接口) |
 
