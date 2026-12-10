@@ -15,6 +15,46 @@
   <a href="https://ifdian.net/a/jieapi"><img src="https://img.shields.io/badge/Sponsor-%E7%88%B1%E5%8F%91%E7%94%B5-946ce6.svg" alt="爱发电赞助" /></a>
 </p>
 
+---
+
+## ⚠️ 醒醒：AiCode 是免费的，别给人送钱
+
+**这软件开源、免费、功能全开，一分钱不收。没有会员，没有天卡，没有激活码，也不会哪天突然改成收费。**
+
+**发现有倒卖的可以提交** [Issues](https://github.com/jieapi/aicode/issues)。
+
+
+<p align="center">
+  <table>
+    <tr>
+      <td align="center"><img src="docs/notice/seller-profile.jpg" alt="售卖者 QQ 资料" width="220"/></td>
+      <td align="center"><img src="docs/notice/apk-info.jpg" alt="二次打包的套壳安装包信息" width="220"/></td>
+    </tr>
+    <tr>
+      <td align="center">售卖者 QQ 资料</td>
+      <td align="center">套壳安装包</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="docs/notice/group-info.jpg" alt="用于分发与售卖的 QQ 群" width="220"/></td>
+      <td align="center"><img src="docs/notice/price-list.jpg" alt="按天卡、月卡、年卡、永久卡售卖的价目表" width="220"/></td>
+    </tr>
+    <tr>
+      <td align="center">就在这种群里按天卖</td>
+      <td align="center">天卡 / 年卡 / 永久卡，卖的别人开源项目</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="docs/notice/app-shot-1.jpg" alt="套壳 App 运行截图一" width="220"/></td>
+      <td align="center"><img src="docs/notice/app-shot-2.jpg" alt="套壳 App 运行截图二" width="220"/></td>
+    </tr>
+    <tr>
+      <td align="center">套壳 App · 跑起来就是 AiCode</td>
+      <td align="center">APP截图</td>
+    </tr>
+  </table>
+</p>
+
+---
+
 <p align="center">
   <a href="https://trendshift.io/repositories/193355?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-193355" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/193355" alt="jieapi%2FAiCode | Trendshift" width="250" height="55"/></a>
 </p>
