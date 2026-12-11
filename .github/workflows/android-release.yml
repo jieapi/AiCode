@@ -40,16 +40,6 @@ jobs:
           # tag 发版与 main 一样可写回，否则每次发版都只能读旧缓存、接近全量重建。
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      # 打印当前 Tag，Tag 驱动直接生成 versionName。
-      # 仅打 tag 触发时校验；workflow_dispatch（手动，无 tag）跳过。
-      - name: Display release tag info
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          set -e
-          tag_ver="${GITHUB_REF_NAME#v}"            # 1.7.0 / 1.7.0-rc1 / ...
-          echo "tag version (without v) = $tag_ver"
-          echo "✓ tag 将直接驱动应用 versionName ($tag_ver)"
-
       # 校验 versionCode 单调递增：versionCode = git commit count，rebase/squash 改写历史
       # 可能让 commit count 变小，导致新版本 versionCode < 旧版本、升级判定失效。
       # 取按提交时间倒序最近的非当前 tag，算其 commit count，要求当前 HEAD 不小于上个 Release。
@@ -114,38 +104,54 @@ jobs:
       - name: Run unit tests and build all flavor Release APKs
         run: ./gradlew :app:testUniversalDebugUnitTest assembleRelease --stacktrace
 
+      # 构建产物可能因 git describe 选中同提交上的其他 tag 而写错 versionName，
+      # 发布前直接读取 APK Manifest，严格匹配触发本次构建的 tag。
+      # 仅打 tag 触发时校验；workflow_dispatch（手动，无 tag）跳过。
+      - name: Verify APK version names
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          expected="${GITHUB_REF_NAME#v}"
+          apkanalyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          for flavor in universal armsolo x86solo; do
+            apk="app/build/outputs/apk/${flavor}/release/app-${flavor}-release.apk"
+            actual="$("$apkanalyzer" manifest version-name "$apk")"
+            if [[ "$actual" != "$expected" ]]; then
+              echo "::error::${flavor} APK versionName 不一致：预期 ${expected}，实际 ${actual}（${apk}）"
+              exit 1
+            fi
+            echo "✓ ${flavor}: versionName=${actual}"
+          done
+          echo "✓ 三个 release APK 的 versionName 均与 tag ${GITHUB_REF_NAME} 一致"
+
       # 给三个 APK 重命名为「包名-架构-版本」格式，架构用真实 ABI 名便于用户识别：
       #   aicode-arm64-v1.0.0-rc1.apk      (armsolo)
       #   aicode-x86_64-v1.0.0-rc1.apk     (x86solo)
       #   aicode-universal-v1.0.0-rc1.apk  (universal，含两套镜像)
-      - name: Rename APKs by flavor
+      - name: Package APKs and R8 mappings by flavor
         run: |
+          set -e
           mkdir -p dist
           ver="${GITHUB_REF_NAME:-manual}"   # tag 如 v1.0.0-rc1；手动触发时为 manual-N
           declare -A abi=( [armsolo]=arm64 [x86solo]=x86_64 [universal]=universal )
           for f in universal armsolo x86solo; do
             src="app/build/outputs/apk/$f/release/app-$f-release.apk"
-            if [[ -f "$src" ]]; then
-              out="dist/aicode-${abi[$f]}-${ver}.apk"
-              cp "$src" "$out"
-              echo "packaged $out"
-            else
+            if [[ ! -f "$src" ]]; then
               echo "::warning::missing $src"
+              continue
             fi
-          done
 
-          # 保留 R8 混淆映射（mapping.txt）到 dist/，随 Release 一起发布，供崩溃堆栈反混淆。
-          # 三个 flavor 共享同一份字节码与混淆结果，取 universal 一份即可；
-          # gzip 压缩后只有几 MB（原始约 90MB），retrace/Android Studio 解析前 gunzip 一下。
-          # 命名沿用 aicode-<abi>-<ver> 约定，看到崩溃报告里的版本号即可取对应 mapping。
-          # AGP 8.x 的 mapping 输出目录是 variant 驼峰名（flavor + BuildType），
-          # 即 outputs/mapping/universalRelease/，不是 outputs/mapping/universal/release/。
-          if [[ -f "app/build/outputs/mapping/universalRelease/mapping.txt" ]]; then
-            gzip -c "app/build/outputs/mapping/universalRelease/mapping.txt" > "dist/aicode-universal-${ver}-mapping.txt.gz"
-            echo "packaged aicode-universal-${ver}-mapping.txt.gz"
-          else
-            echo "::warning::missing mapping.txt（R8 混淆映射）"
-          fi
+            # 不同 flavor 的 R8 map ID 可能不同，必须保留对应 APK 的映射。
+            mapping="app/build/outputs/mapping/${f}Release/mapping.txt"
+            if [[ ! -s "$mapping" ]]; then
+              echo "::error::missing R8 mapping for ${f}: ${mapping}"
+              exit 1
+            fi
+            out="dist/aicode-${abi[$f]}-${ver}"
+            cp "$src" "${out}.apk"
+            gzip -c "$mapping" > "${out}-mapping.txt.gz"
+            echo "packaged ${out}.apk and ${out}-mapping.txt.gz"
+          done
           ls -lh dist/
 
       - name: Determine release name
@@ -225,7 +231,6 @@ jobs:
             dist/aicode-universal-*.apk
             dist/aicode-arm64-*.apk
             dist/aicode-x86_64-*.apk
-            # R8 映射与 APK 同版本发布，反混淆崩溃报告的凭据（gzip 压缩，体积小）
-            dist/aicode-universal-*mapping.txt.gz
+            dist/aicode-*-mapping.txt.gz
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

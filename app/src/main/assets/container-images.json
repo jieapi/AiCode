@@ -44,24 +44,6 @@
   },
   "images": [
     {
-      "id": "alpine-3.21",
-      "name": "Alpine Linux",
-      "version": "3.21.10",
-      "eol": "2026-11-01",
-      "description": "极简 Linux 发行版，rootfs 仅数 MB；与内置 Alpine 同为 3.21 分支",
-      "sizeBytes": 3831092,
-      "distro": "alpine",
-      "path": "alpine/v3.21/releases/{abi}/alpine-minirootfs-3.21.10-{abi}.tar.gz",
-      "sha256ByAbi": {
-        "arm64": "fc957a820e80660eec7c1dde2b619385f153f1c04d0eb537449eb6b6c24ba107",
-        "x86_64": "d225c786541b5ae5ba006ef541701d9ecc7e732bd16317c08adfb93212345efa"
-      },
-      "abiNames": {
-        "arm64": "aarch64",
-        "x86_64": "x86_64"
-      }
-    },
-    {
       "id": "alpine-3.22",
       "name": "Alpine Linux",
       "version": "3.22.8",
@@ -109,6 +91,24 @@
       "sha256ByAbi": {
         "arm64": "4b14c18f7e90a063b61462ea1462a5732c154bf6adad594974fe6487cd98a8de",
         "x86_64": "cdaa38cb8de3537967ee5b6c9b6cd00cc962da2b018e6eea48696bb274923012"
+      },
+      "abiNames": {
+        "arm64": "aarch64",
+        "x86_64": "x86_64"
+      }
+    },
+    {
+      "id": "alpine-3.25",
+      "name": "Alpine Linux",
+      "version": "3.25.0",
+      "eol": "2028-11-01",
+      "description": "极简 Linux 发行版，rootfs 仅数 MB",
+      "sizeBytes": 4043683,
+      "distro": "alpine",
+      "path": "alpine/v3.25/releases/{abi}/alpine-minirootfs-3.25.0-{abi}.tar.gz",
+      "sha256ByAbi": {
+        "arm64": "d5b86450b26f7c28fd3a9384615e5b7054d1fb16addcabd8444478598dfb7672",
+        "x86_64": "2ca566adec81d9e0002c2a50366c3a139236bfc9b5763165fd02809613bab568"
       },
       "abiNames": {
         "arm64": "aarch64",

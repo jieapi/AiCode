@@ -217,6 +217,7 @@ private val NON_RETRYABLE_STREAM_CODES = setOf(
     "rate_limit_exceeded",
     "rate_limit_error",
     "invalid_image_request",
+    "request_too_large",
     "response_too_large"
 )
 

@@ -17,6 +17,7 @@ import com.aicode.feature.agent.data.local.database.AgentDatabase
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.agent.data.remote.anthropic.AnthropicApi
 import com.aicode.feature.agent.data.remote.gemini.GeminiApi
+import com.aicode.feature.agent.data.remote.openai.ChatCompletionRequestConverterFactory
 import com.aicode.feature.agent.data.remote.openai.OpenAIApi
 import com.aicode.feature.agent.domain.container.CommandEngine
 import com.aicode.feature.agent.domain.container.DelegatingCommandEngine
@@ -62,6 +63,7 @@ import com.aicode.feature.workspace.domain.DelegatingFileAccess
 import com.aicode.feature.workspace.domain.LocalFileAccess
 import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
 import com.aicode.feature.workspace.domain.RemoteAgentConfigCache
+import com.google.gson.Gson
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -279,11 +281,17 @@ object AgentModule {
     @Provides
     @Singleton
     @Named("OpenAI")
-    fun provideOpenAIRetrofit(client: OkHttpClient): Retrofit {
+    fun provideOpenAIRetrofit(
+        client: OkHttpClient,
+        @ApplicationContext context: Context
+    ): Retrofit {
+        // 两个工厂共用同一默认 Gson，保证 Chat Completions 的 JSON 线格式与原先完全一致。
+        val gson = Gson()
         return Retrofit.Builder()
             .baseUrl("https://api.openai.com/")
             .client(client)
-            .addConverterFactory(GsonConverterFactory.create())
+            .addConverterFactory(ChatCompletionRequestConverterFactory.create(gson, context))
+            .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
     }
 

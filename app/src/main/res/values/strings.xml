@@ -72,6 +72,7 @@
     <string name="chat_context_usage_estimated">预计占可用输入预算 %1$d%%</string>
     <string name="chat_context_usage_calculating">正在估算上下文用量</string>
     <string name="agent_input_budget_exceeded">上下文超过当前模型的可用输入预算，请缩短输入或减少工具定义。</string>
+    <string name="agent_request_too_large">请求内容超过 %1$s，请减少附件或压缩上下文后重试。</string>
 
     <!-- 设置页菜单标题 -->
     <string name="settings_title">设置</string>
@@ -1114,6 +1115,7 @@
     <string name="checkpoint_restore_code_desc">恢复代码至此点之前的快照，保持对话历史</string>
     <string name="checkpoint_skipped_single">已跳过 1 个文件：它在快照之后被其他会话或你改过，未回滚以保留这些改动\n%1$s</string>
     <string name="checkpoint_skipped_multiple">已跳过 %1$d 个文件：它们在快照之后被改动，未回滚以保留这些改动\n%2$s</string>
+    <string name="checkpoint_snapshot_too_large">文件 %2$s 超过检查点的 %1$d MiB 上限，未执行修改。</string>
 
     <!-- Editor save conflict -->
     <string name="editor_save_conflict_title">文件已被修改</string>
