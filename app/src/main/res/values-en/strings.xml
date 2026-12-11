@@ -2463,11 +2463,16 @@
     <string name="plugins_store_version_latest">Latest</string>
     <string name="plugins_store_detail_index_source">Index source</string>
     <string name="plugins_store_badge_unofficial">Unofficial</string>
+    <string name="plugins_store_badge_trend">Trend</string>
+    <string name="plugins_store_badge_recommendation">Recommended</string>
     <string name="plugins_store_developer_label">Developer</string>
     <string name="plugins_store_version_label">Version</string>
     <string name="plugins_filter_all">All</string>
     <string name="plugins_store_tag_official">Official</string>
     <string name="plugins_store_tag_updatable">Updatable</string>
+    <string name="plugins_store_tag_trending">Trending</string>
+    <string name="plugins_store_trending_empty_title">No trending data yet</string>
+    <string name="plugins_store_trending_empty_hint">Pull to refresh or switch to All to browse plugins.</string>
     <string name="plugins_store_tag_provider">Provider</string>
     <string name="plugins_store_tag_tool">Tool</string>
     <string name="plugins_store_tag_skill">Skill</string>

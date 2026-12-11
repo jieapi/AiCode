@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,7 +65,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
@@ -79,7 +81,9 @@ import com.aicode.core.ui.THUMBNAIL_MAX_EDGE
 import com.aicode.core.ui.decodeSampledBitmap
 import com.aicode.feature.agent.presentation.component.MarkdownContent
 import com.aicode.feature.plugin.data.index.PluginReleaseNote
+import com.aicode.feature.plugin.data.index.PluginStoreRankSlot
 import com.aicode.feature.plugin.data.index.PluginTags
+import com.aicode.feature.plugin.data.index.nextPluginStorePeriod
 import com.aicode.feature.settings.presentation.component.LazyGroupItem
 import com.aicode.feature.settings.presentation.component.McpPill
 import com.aicode.feature.settings.presentation.component.ModelSearchField
@@ -105,10 +109,12 @@ import compose.icons.feathericons.Server
 import compose.icons.feathericons.ShoppingBag
 import compose.icons.feathericons.Star
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /** 商店列表在分类标签之外的快捷筛选。 */
-private enum class StoreQuickFilter { OFFICIAL, UPDATABLE }
+private enum class StoreQuickFilter { OFFICIAL, UPDATABLE, TRENDING }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -152,11 +158,28 @@ internal fun PluginStoreSection(
     }
 
     val activeTag = selectedTag
-    val filteredItems = remember(
-        state.items, searchQuery, activeTag, selectedQuickFilter, languageTag
-    ) {
+    val trendingSelected = selectedQuickFilter == StoreQuickFilter.TRENDING
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(trendingSelected, viewModel, lifecycle) {
+        if (trendingSelected) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                viewModel.onTrendingPeriodChanged()
+                val now = System.currentTimeMillis()
+                delay(nextPluginStorePeriod(now) - now)
+            }
+        }
+    }
+    val visibleItems = remember(state.items, state.trendingEntries, trendingSelected) {
+        if (trendingSelected) state.trendingItems else state.items
+    }
+    val trendingSlots = remember(trendingSelected, state.trendingEntries) {
+        if (trendingSelected) state.trendingEntries.mapNotNull { entry ->
+            entry.slot?.let { entry.itemKey to it }
+        }.toMap() else emptyMap()
+    }
+    val filteredItems = remember(visibleItems, searchQuery, activeTag, selectedQuickFilter, languageTag) {
         val query = searchQuery.trim().lowercase()
-        state.items.filter { item ->
+        visibleItems.filter { item ->
             val matchesQuery = query.isEmpty() ||
                 item.plugin.name.resolve(languageTag).lowercase().contains(query) ||
                 item.plugin.id.lowercase().contains(query) ||
@@ -165,6 +188,7 @@ internal fun PluginStoreSection(
             val matchesFilter = when (selectedQuickFilter) {
                 StoreQuickFilter.OFFICIAL -> item.official
                 StoreQuickFilter.UPDATABLE -> item.updateAvailable && item.compatible
+                StoreQuickFilter.TRENDING -> true
                 null -> activeTag == null || activeTag in item.plugin.tags
             }
             matchesQuery && matchesFilter
@@ -246,17 +270,32 @@ internal fun PluginStoreSection(
                     }
                     if (filteredItems.isEmpty()) {
                         item(key = "search-empty", contentType = "empty") {
-                            PluginSearchEmptyState()
+                            when {
+                                !trendingSelected || visibleItems.isNotEmpty() -> PluginSearchEmptyState()
+                                state.trendingLoading -> Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xl),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+                                }
+                                else -> SettingsEmptyState(
+                                    icon = FeatherIcons.ShoppingBag,
+                                    title = stringResource(R.string.plugins_store_trending_empty_title),
+                                    hint = stringResource(R.string.plugins_store_trending_empty_hint),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xl, vertical = 48.dp)
+                                )
+                            }
                         }
                     } else {
-                        itemsIndexed(
+                        items(
                             items = filteredItems,
-                            key = { _, item -> "${item.source.id}:${item.plugin.id}" },
-                            contentType = { _, _ -> "store-row" }
-                        ) { _, item ->
+                            key = { it.storeItemKey() },
+                            contentType = { "store-row" }
+                        ) { item ->
                             LazyGroupItem {
                                 StorePluginRow(
                                     item = item,
+                                    rankSlot = trendingSlots[item.storeItemKey()],
                                     languageTag = languageTag,
                                     viewModel = viewModel,
                                     refreshVersion = state.logoRefreshVersion,
@@ -355,6 +394,13 @@ private fun PluginFilterRow(
                 onClick = { onSelectQuickFilter(StoreQuickFilter.UPDATABLE) }
             )
         }
+        item(key = "trending") {
+            PluginFilterChip(
+                text = stringResource(R.string.plugins_store_tag_trending),
+                selected = selectedQuickFilter == StoreQuickFilter.TRENDING,
+                onClick = { onSelectQuickFilter(StoreQuickFilter.TRENDING) }
+            )
+        }
         items(tags, key = { it }) { tag ->
             PluginFilterChip(
                 text = pluginTagLabel(tag),
@@ -410,6 +456,7 @@ private fun pluginTagText(tags: List<String>): String {
 @Composable
 private fun StorePluginRow(
     item: PluginStoreItem,
+    rankSlot: PluginStoreRankSlot?,
     languageTag: String,
     viewModel: PluginStoreViewModel,
     refreshVersion: Long,
@@ -443,13 +490,31 @@ private fun StorePluginRow(
         Spacer(modifier = Modifier.width(Spacing.md))
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.plugin.name.resolve(languageTag),
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = item.plugin.name.resolve(languageTag),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                when (rankSlot) {
+                    PluginStoreRankSlot.TREND -> McpPill(
+                        text = stringResource(R.string.plugins_store_badge_trend),
+                        textColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.padding(start = Spacing.xs)
+                    )
+                    PluginStoreRankSlot.RECOMMENDATION -> McpPill(
+                        text = stringResource(R.string.plugins_store_badge_recommendation),
+                        textColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.padding(start = Spacing.xs)
+                    )
+                    null -> Unit
+                }
+            }
             Spacer(modifier = Modifier.height(2.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),

@@ -2461,11 +2461,16 @@
     <string name="plugins_store_version_latest">最新版</string>
     <string name="plugins_store_detail_index_source">索引来源</string>
     <string name="plugins_store_badge_unofficial">非官方</string>
+    <string name="plugins_store_badge_trend">趋势</string>
+    <string name="plugins_store_badge_recommendation">推荐</string>
     <string name="plugins_store_developer_label">开发者</string>
     <string name="plugins_store_version_label">版本号</string>
     <string name="plugins_filter_all">全部</string>
     <string name="plugins_store_tag_official">官方</string>
     <string name="plugins_store_tag_updatable">可更新</string>
+    <string name="plugins_store_tag_trending">热榜</string>
+    <string name="plugins_store_trending_empty_title">暂无热榜数据</string>
+    <string name="plugins_store_trending_empty_hint">下拉刷新，或切回「全部」浏览插件。</string>
     <string name="plugins_store_tag_provider">提供商</string>
     <string name="plugins_store_tag_tool">工具</string>
     <string name="plugins_store_tag_skill">技能</string>
