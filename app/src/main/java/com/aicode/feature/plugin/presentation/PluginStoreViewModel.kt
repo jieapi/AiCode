@@ -7,13 +7,18 @@ import com.aicode.feature.plugin.data.index.NoMatchingReleaseException
 import com.aicode.feature.plugin.data.index.PluginIndexClient
 import com.aicode.feature.plugin.data.index.PluginIndexException
 import com.aicode.feature.plugin.data.index.PluginIndexPlugin
-import com.aicode.feature.plugin.data.index.PluginLogoCacheEntry
-import com.aicode.feature.plugin.data.index.PluginRepoStats
 import com.aicode.feature.plugin.data.index.PluginIndexSource
-import com.aicode.feature.plugin.data.index.PluginOfficialRepositories
 import com.aicode.feature.plugin.data.index.PluginIndexSourceRepository
+import com.aicode.feature.plugin.data.index.PluginLogoCacheEntry
+import com.aicode.feature.plugin.data.index.PluginOfficialRepositories
+import com.aicode.feature.plugin.data.index.PluginRepoStats
+import com.aicode.feature.plugin.data.index.PluginStoreRankSlot
+import com.aicode.feature.plugin.data.index.PluginStoreRanking
 import com.aicode.feature.plugin.data.index.isPluginIndexCacheFresh
 import com.aicode.feature.plugin.data.index.isPluginRepoStatsCacheFresh
+import com.aicode.feature.plugin.data.index.periodIndexAt
+import com.aicode.feature.plugin.data.index.pluginStorePeriodStart
+import com.aicode.feature.plugin.data.index.rankPluginStore
 import com.aicode.feature.plugin.domain.PluginError
 import com.aicode.feature.plugin.domain.PluginInstallOrigin
 import com.aicode.feature.plugin.domain.PluginManager
@@ -21,11 +26,14 @@ import com.aicode.feature.plugin.domain.PluginPreview
 import com.aicode.feature.plugin.domain.PluginPreviewResult
 import com.aicode.feature.plugin.domain.SemVer
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -52,6 +60,57 @@ internal fun PluginStoreItem.storeItemKey(): String = "${source.id}:${plugin.id}
 
 internal fun PluginStoreItem.repoStatsKey(): String =
     "${storeItemKey()}:${plugin.repository.lowercase()}"
+
+private fun PluginStoreItem.matchesStoreRanking(ranking: PluginStoreRanking): Boolean {
+    if (plugin.id !in ranking.scores) return false
+    val repository = ranking.repositories.getValue(plugin.id)
+    return repository.equals(
+        normalizeRepositoryInput(plugin.repository).removePrefix("https://github.com/"),
+        ignoreCase = true
+    )
+}
+
+internal fun rankedStoreCatalog(
+    items: List<PluginStoreItem>,
+    rankings: Map<String, PluginStoreRanking>
+): List<PluginStoreItem> = items.distinctBy { it.plugin.id }.filter { item ->
+    rankings[item.source.id]?.let(item::matchesStoreRanking) == true
+}
+
+data class PluginStoreTrendingEntry internal constructor(
+    val itemKey: String,
+    internal val slot: PluginStoreRankSlot? = null
+)
+
+internal fun computeTrendingEntries(
+    items: List<PluginStoreItem>,
+    rankings: Map<String, PluginStoreRanking>,
+    now: Long
+): List<PluginStoreTrendingEntry> {
+    if (rankings.isEmpty()) return emptyList()
+    val catalog = rankedStoreCatalog(items, rankings)
+    if (catalog.isEmpty()) return emptyList()
+    val sourceIds = catalog.map { it.source.id }.distinct()
+    val activePeriods = sourceIds.associateWith { rankings.getValue(it).periodIndexAt(now) }
+    val recommendations = sourceIds.singleOrNull()?.let { sourceId ->
+        rankings.getValue(sourceId).periods.getOrNull(activePeriods.getValue(sourceId))?.recommendations
+    }
+    val scores = mutableMapOf<String, Double?>()
+    val priorities = mutableMapOf<String, Long>()
+    val itemKeys = mutableMapOf<String, String>()
+    catalog.forEach { item ->
+        val id = item.plugin.id
+        val source = item.source.id
+        val ranking = rankings.getValue(source)
+        val period = activePeriods.getValue(source)
+        itemKeys[id] = item.storeItemKey()
+        scores[id] = ranking.scores.getValue(id)
+        if (period >= 0) priorities[id] = ranking.recommendationPriorities.getValue(id)[period]
+    }
+    return rankPluginStore(scores, priorities, recommendations).map { entry ->
+        PluginStoreTrendingEntry(itemKeys.getValue(entry.pluginId), entry.slot)
+    }
+}
 
 data class PluginStorePreview(
     val preview: PluginPreview,
@@ -93,6 +152,8 @@ data class PluginStoreUiState(
     val logoRefreshVersion: Long = 0,
     val sources: List<PluginIndexSource> = emptyList(),
     val items: List<PluginStoreItem> = emptyList(),
+    val trendingEntries: List<PluginStoreTrendingEntry> = emptyList(),
+    val trendingLoading: Boolean = false,
     /** 每个已安装插件可用的最高版本更新条目；供已安装页展示「可更新」。 */
     val updatesByPluginId: Map<String, PluginStoreItem> = emptyMap(),
     val error: PluginStoreError? = null,
@@ -101,7 +162,14 @@ data class PluginStoreUiState(
     val preview: PluginStorePreview? = null,
     /** 商店详情页的仓库指标；进入详情时按需拉取，避免列表预取耗尽 GitHub 匿名限额。 */
     val repoStatsByItemKey: Map<String, PluginRepoStatsUiState> = emptyMap()
-)
+) {
+    val trendingItems: List<PluginStoreItem>
+        get() {
+            if (trendingEntries.isEmpty()) return emptyList()
+            val byKey = items.associateBy { it.storeItemKey() }
+            return trendingEntries.mapNotNull { byKey[it.itemKey] }
+        }
+}
 
 @HiltViewModel
 class PluginStoreViewModel @Inject constructor(
@@ -119,7 +187,9 @@ class PluginStoreViewModel @Inject constructor(
 
     /** 来源地址列表变化时才重新拉取；markFetched 等只改时间戳的写入不会触发加载。 */
     private var loadedUrls: List<String>? = null
-    private var loadToken = 0
+    private var lastRankingProbePeriod: Long? = null
+    private var rankingsBySource: Map<String, PluginStoreRanking> = emptyMap()
+    private var loadJob: Job? = null
     private var installJob: Job? = null
 
     init {
@@ -159,10 +229,30 @@ class PluginStoreViewModel @Inject constructor(
     }
 
     fun openStore() {
-        if (_state.value.loading) return
+        if (loadJob?.isActive == true) return
         val now = System.currentTimeMillis()
         if (_state.value.sources.any { !isPluginIndexCacheFresh(it.lastFetchedAt, now) }) {
             loadAll(force = false)
+        }
+    }
+
+    fun onTrendingPeriodChanged() {
+        val now = System.currentTimeMillis()
+        _state.update { it.copy(trendingEntries = computeTrendingEntries(it.items, rankingsBySource, now)) }
+        if (loadJob?.isActive == true || lastRankingProbePeriod == pluginStorePeriodStart(now)) return
+        val sources = _state.value.sources
+        if (sources.isEmpty()) return
+        _state.update { it.copy(trendingLoading = true) }
+        loadJob = viewModelScope.launch {
+            val rankings = fetchStoreRankings(sources, force = false)
+            currentCoroutineContext().ensureActive()
+            rankingsBySource = rankings
+            _state.update {
+                it.copy(
+                    trendingEntries = computeTrendingEntries(it.items, rankings, System.currentTimeMillis()),
+                    trendingLoading = false
+                )
+            }
         }
     }
 
@@ -221,43 +311,39 @@ class PluginStoreViewModel @Inject constructor(
     private fun loadAll(force: Boolean) {
         val sources = _state.value.sources
         if (sources.isEmpty()) return
-        val token = ++loadToken
-        _state.update { it.copy(loading = true, refreshing = it.items.isNotEmpty(), error = null) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val installed = manager.plugins.value.associate { it.id to it.record.version }
+        loadJob?.cancel()
+        _state.update { it.copy(loading = true, refreshing = it.items.isNotEmpty(), trendingLoading = true, error = null) }
+        loadJob = viewModelScope.launch {
             val previous = _state.value.items.groupBy { it.source.id }
             val cachedItems = mutableListOf<PluginStoreItem>()
+            val cachedRankings = mutableMapOf<String, PluginStoreRanking>()
             sources.forEach { source ->
-                if (token != loadToken) return@launch
-                val cached = runCatching { client.readCachedIndex(source) }.getOrNull()
+                val cached = client.readCachedIndex(source)
                 if (cached != null) {
-                    cachedItems += storeItems(source, cached.index.plugins, installed)
+                    cachedItems += storeItems(source, cached.index.plugins)
                 } else {
                     cachedItems += previous[source.id].orEmpty()
                 }
+                client.readCachedStoreRanking(source)?.let { cachedRankings[source.id] = it }
             }
-            if (token != loadToken) return@launch
-            _state.update {
-                it.copy(
-                    items = cachedItems,
-                    updatesByPluginId = updatesOf(cachedItems),
-                    refreshing = cachedItems.isNotEmpty()
-                )
+            currentCoroutineContext().ensureActive()
+            rankingsBySource = cachedRankings
+            val cachedTrendingEntries = computeTrendingEntries(cachedItems, cachedRankings, System.currentTimeMillis())
+            publishStoreItems(cachedItems) {
+                it.copy(refreshing = cachedItems.isNotEmpty(), trendingEntries = cachedTrendingEntries)
             }
             val cachedItemsBySource = cachedItems.groupBy { it.source.id }
+            val rankingsRequest = async { fetchStoreRankings(sources, force) }
 
             val items = mutableListOf<PluginStoreItem>()
             var firstError: PluginStoreError? = null
             var failureCount = 0
             sources.forEach { source ->
-                val result = runCatching { client.fetchIndex(source, forceRefresh = force) }
-                if (token != loadToken) return@launch
-                result.onSuccess { snapshot ->
-                    items += storeItems(source, snapshot.index.plugins, installed)
-                    if (!snapshot.stale) {
-                        sourceRepository.markFetched(source.id, snapshot.fetchedAt)
-                    }
-                }.onFailure { e ->
+                val snapshot = try {
+                    client.fetchIndex(source, forceRefresh = force)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
                     FileLogger.w(TAG, "读取插件索引失败: ${source.id}", e)
                     failureCount++
                     if (firstError == null) {
@@ -271,34 +357,81 @@ class PluginStoreViewModel @Inject constructor(
                         )
                     }
                     items += cachedItemsBySource[source.id].orEmpty()
+                    return@forEach
+                }
+                items += storeItems(source, snapshot.index.plugins)
+                if (!snapshot.stale) {
+                    try {
+                        sourceRepository.markFetched(source.id, snapshot.fetchedAt)
+                    } catch (e: IOException) {
+                        FileLogger.w(TAG, "无法保存插件索引刷新时间: ${source.id}", e)
+                    }
                 }
             }
-            _state.update {
+            val rankingsReady = rankingsRequest.isCompleted
+            val firstRankings = if (rankingsReady) rankingsRequest.await() else cachedRankings
+            currentCoroutineContext().ensureActive()
+            rankingsBySource = firstRankings
+            val firstTrendingEntries = computeTrendingEntries(items, firstRankings, System.currentTimeMillis())
+            publishStoreItems(items) {
                 it.copy(
                     loading = false,
                     refreshing = false,
-                    items = items,
-                    updatesByPluginId = updatesOf(items),
+                    trendingEntries = firstTrendingEntries,
+                    trendingLoading = !rankingsReady,
                     error = firstError
                 )
             }
             if (force || failureCount > 0) {
                 _refreshResult.tryEmit(failureCount)
             }
+
+            val rankings = rankingsRequest.await()
+            if (!rankingsReady) {
+                currentCoroutineContext().ensureActive()
+                rankingsBySource = rankings
+                val trendingEntries = computeTrendingEntries(items, rankings, System.currentTimeMillis())
+                _state.update { it.copy(trendingEntries = trendingEntries, trendingLoading = false) }
+            }
+        }
+    }
+
+    private suspend fun fetchStoreRankings(
+        sources: List<PluginIndexSource>,
+        force: Boolean
+    ): Map<String, PluginStoreRanking> = coroutineScope {
+        lastRankingProbePeriod = pluginStorePeriodStart(System.currentTimeMillis())
+        val requests = sources.associate { source ->
+            source.id to async { client.fetchStoreRanking(source, forceRefresh = force) }
+        }
+        buildMap {
+            requests.forEach { (sourceId, request) -> request.await()?.let { put(sourceId, it) } }
+        }
+    }
+
+    private fun publishStoreItems(
+        items: List<PluginStoreItem>,
+        updateState: (PluginStoreUiState) -> PluginStoreUiState = { it }
+    ) {
+        _state.update { current ->
+            val installed = manager.plugins.value.associate { it.id to it.record.version }
+            val updated = items.map { item ->
+                val version = installed[item.plugin.id]
+                item.copy(installedVersion = version, updateAvailable = isNewer(item.plugin.version, version))
+            }
+            updateState(current).copy(items = updated, updatesByPluginId = updatesOf(updated))
         }
     }
 
     private fun storeItems(
         source: PluginIndexSource,
-        plugins: List<PluginIndexPlugin>,
-        installed: Map<String, String>
+        plugins: List<PluginIndexPlugin>
     ): List<PluginStoreItem> = plugins.map { plugin ->
-        val installedVersion = installed[plugin.id]
         PluginStoreItem(
             plugin = plugin,
             source = source,
-            installedVersion = installedVersion,
-            updateAvailable = isNewer(plugin.version, installedVersion),
+            installedVersion = null,
+            updateAvailable = false,
             compatible = client.isCompatible(plugin),
             official = PluginOfficialRepositories.isOfficial(plugin.repository)
         )
@@ -444,7 +577,6 @@ class PluginStoreViewModel @Inject constructor(
         return left > right
     }
 
-    /** 每个插件取一个可用的最高版本，同一插件出现在多个来源时只提示一次。 */
     private fun updatesOf(items: List<PluginStoreItem>): Map<String, PluginStoreItem> =
         items.asSequence()
             .filter { it.updateAvailable && it.compatible }

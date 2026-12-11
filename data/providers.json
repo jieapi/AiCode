@@ -132,7 +132,7 @@
     "name": "七牛云 AI",
     "type": "OPENAI",
     "baseUrl": "https://api.qnaigc.com/v1",
-    "isRecommended": false,
+    "isRecommended": true,
     "badge": null,
     "websiteUrl": "https://s.qiniu.com/vUryau",
     "tags": [

@@ -11,6 +11,7 @@ import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -28,9 +29,7 @@ data class PluginIndexSource(
     val indexUrl: String,
     val official: Boolean,
     val lastFetchedAt: Long = 0
-) {
-    val rootUrl: String get() = indexUrl.substringBeforeLast('/') + "/"
-}
+)
 
 object PluginIndexDefaults {
     const val OFFICIAL_URL = "https://raw.githubusercontent.com/jieapi/AiCode-Plugins-Store/main/index.json"
@@ -79,7 +78,7 @@ class PluginIndexSourceRepository @Inject constructor(
                 .map { it.toModel() }
                 .forEach(::add)
         }
-    }
+    }.distinctUntilChanged()
 
     /** 自定义来源地址，顺序即展示顺序；官方来源不在其中。 */
     val customIndexUrls: Flow<List<String>> = sources.map { list ->
