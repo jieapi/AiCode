@@ -31,6 +31,7 @@ private const val NOTIFICATIONS_HEADER = "平台通知（工具执行期间到�
  * 丢给模型没看到就等于永久丢失。这里在投影文本后原样补回该字段。
  */
 fun modelToolResultText(toolName: String, transportJson: String): String? {
+    if (toolName != "editFile" && toolName != "writeFile") return null
     val raw = transportJson.trim()
     if (raw.isEmpty()) return null
     val obj = runCatching { projectionJson.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return null

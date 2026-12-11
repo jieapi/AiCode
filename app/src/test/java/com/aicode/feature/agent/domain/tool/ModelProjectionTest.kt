@@ -75,4 +75,10 @@ class ModelProjectionTest {
     fun nonFileToolIsNotProjected() {
         assertNull(modelToolResultText("readFile", editFileResult))
     }
+
+    @Test
+    fun nonFileToolSkipsProjectionBeforeReadingStatusShape() {
+        // 旧实现在判断工具名之前就取 status.jsonPrimitive，合法但形状不对的 JSON 会直接抛异常。
+        assertNull(modelToolResultText("readFile", "{\"status\":{},\"data\":{}}"))
+    }
 }

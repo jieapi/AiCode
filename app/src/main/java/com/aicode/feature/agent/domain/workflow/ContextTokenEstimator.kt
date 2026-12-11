@@ -5,9 +5,11 @@ import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.modelToolResultText
 import com.aicode.feature.settings.domain.model.ModelContextPolicy
 import com.google.gson.Gson
+import java.io.Writer
 
 object ContextTokenEstimator {
     private val gson = Gson()
+    private const val TOOL_CALL_SEPARATOR = ", "
 
     fun estimate(
         systemPrompt: String,
@@ -17,29 +19,40 @@ object ContextTokenEstimator {
     ): Int {
         val total = ModelContextPolicy.estimateTextTokens(systemPrompt, charsPerToken).toLong() +
             tools.sumOf { tool ->
-                ModelContextPolicy.estimateTextTokens(tool.name + tool.description + gson.toJson(tool.toJsonSchema()), charsPerToken).toLong() + 16
+                val counter = CharCountingWriter()
+                counter.appendText(tool.name)
+                counter.appendText(tool.description)
+                gson.toJson(tool.toJsonSchema(), counter)
+                counter.tokenCount(charsPerToken).toLong() + 16
             } + messages.sumOf { estimate(it, charsPerToken).toLong() }
         return total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 
     fun estimate(message: AgentMessage, charsPerToken: Int = ModelContextPolicy.CHARS_PER_TOKEN): Int {
-        val text: String
+        val counter = CharCountingWriter()
         val images: Int
         when (message) {
             is AgentMessage.UserMessage -> {
-                text = message.content
+                counter.appendText(message.content)
                 images = message.images.size
             }
             is AgentMessage.AssistantMessage -> {
-                text = message.content + message.reasoning + message.toolCalls.joinToString { it.name + gson.toJson(it.arguments) }
+                counter.appendText(message.content)
+                counter.appendText(message.reasoning)
+                message.toolCalls.forEachIndexed { index, call ->
+                    if (index > 0) counter.appendText(TOOL_CALL_SEPARATOR)
+                    counter.appendText(call.name)
+                    gson.toJson(call.arguments, counter)
+                }
                 images = message.images.size
             }
             is AgentMessage.ToolResultMessage -> {
-                text = message.toolName + (message.modelResult ?: modelToolResultText(message.toolName, message.result) ?: message.result)
+                counter.appendText(message.toolName)
+                counter.appendText(message.modelResult ?: modelToolResultText(message.toolName, message.result) ?: message.result)
                 images = message.images.size
             }
         }
-        return (ModelContextPolicy.estimateTextTokens(text, charsPerToken).toLong() + images * 4_096L + 12)
+        return (counter.tokenCount(charsPerToken).toLong() + images * 4_096L + 12)
             .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 
@@ -53,4 +66,45 @@ object ContextTokenEstimator {
             (baselineUsage.toLong() + (estimated.toLong() - baselineEstimate).coerceAtLeast(0))
                 .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         } else estimated
+
+    /**
+     * 只累计字符类别、不保存正文，供 Gson 流式写入 schema / 工具参数，避免先拼出超大 JSON 字符串。
+     * 必须覆写 String 区间、CharArray 与单字符写入：Writer 的默认 String 实现会先复制成 CharArray，
+     * 面对大结果仍会多一份完整拷贝。
+     */
+    private class CharCountingWriter : Writer() {
+        private var ascii = 0
+        private var nonAscii = 0
+
+        fun appendText(text: String) {
+            write(text)
+        }
+
+        fun tokenCount(charsPerToken: Int): Int =
+            ModelContextPolicy.estimateTokens(ascii, charsPerToken) + nonAscii
+
+        override fun write(cbuf: CharArray, off: Int, len: Int) {
+            for (i in off until off + len) count(cbuf[i])
+        }
+
+        override fun write(str: String) {
+            write(str, 0, str.length)
+        }
+
+        override fun write(str: String, off: Int, len: Int) {
+            for (i in off until off + len) count(str[i])
+        }
+
+        override fun write(c: Int) {
+            count(c.toChar())
+        }
+
+        override fun flush() = Unit
+
+        override fun close() = Unit
+
+        private fun count(c: Char) {
+            if (c.code < 128) ascii++ else nonAscii++
+        }
+    }
 }

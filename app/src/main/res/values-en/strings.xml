@@ -72,6 +72,7 @@
     <string name="chat_context_usage_estimated">Estimated input budget usage: %1$d%%</string>
     <string name="chat_context_usage_calculating">Estimating context usage</string>
     <string name="agent_input_budget_exceeded">Context exceeds the model input budget. Shorten the input or reduce tool definitions.</string>
+    <string name="agent_request_too_large">The request exceeds %1$s. Reduce attachments or compact the context, then try again.</string>
 
     <!-- Settings menu titles -->
     <string name="settings_title">Settings</string>
@@ -966,6 +967,7 @@
     <string name="checkpoint_restore_code_desc">Revert code to snapshot before this point, keep conversation</string>
     <string name="checkpoint_skipped_single">Skipped 1 file: it changed after the snapshot, so it was left alone to keep those edits\n%1$s</string>
     <string name="checkpoint_skipped_multiple">Skipped %1$d files: they changed after the snapshot, so they were left alone to keep those edits\n%2$s</string>
+    <string name="checkpoint_snapshot_too_large">File %2$s exceeds the checkpoint limit of %1$d MiB; the change was not applied.</string>
 
     <!-- Editor save conflict -->
     <string name="editor_save_conflict_title">File changed on disk</string>

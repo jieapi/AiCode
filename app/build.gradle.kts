@@ -19,20 +19,26 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
-// gitVersionName 从 git tag 动态解析，彻底解决“发版时手改 build.gradle.kts 与 tag 双向不同步”问题。
-// 规则：
+// gitVersionName 从 git tag 动态解析，发版时无需手改版本号。
+// GitHub Actions 的 tag 构建直接取 GITHUB_REF（refs/tags/v1.14.0 -> 1.14.0）：同一提交可挂多个
+// tag（如 v1.14.0 与 v1.14.0-rc8），git describe 不保证选中触发构建的那个 tag。
+// 本地/分支构建仍用 git describe：
 //   1. 若当前 commit 刚好有 tag（如 v1.7.0 或 v1.7.0-rc1），直接提取为 "1.7.0" 或 "1.7.0-rc1"；
 //   2. 若当前 commit 比上个 tag 多了 N 个提交（如 v1.7.0-2-g04bc2fa），提取为 "1.7.0-dev.2+g04bc2fa"；
 //   3. 若无 git 环境或报错，fallback 到默认版本号 "1.7.0-dev"。
 // providers.exec 而非 Runtime.exec：配置缓存要求配置阶段的外部进程调用登记为 provider 输入，
 // 直接 fork 会让缓存条目被丢弃（external process started）。
+val gitHubTagVersion = providers.environmentVariable("GITHUB_REF").getOrElse("")
+    .takeIf { it.startsWith("refs/tags/v") }
+    ?.removePrefix("refs/tags/v")
+    ?.takeIf { it.isNotEmpty() }
 val gitDescribeOutput = providers.exec {
     workingDir = rootProject.projectDir
     commandLine("git", "describe", "--tags", "--always", "--dirty")
     isIgnoreExitValue = true
 }.standardOutput.asText
 
-fun gitVersionName(): String = try {
+fun gitVersionName(): String = gitHubTagVersion ?: try {
     val raw = gitDescribeOutput.get().trim()
     if (raw.startsWith("v")) {
         val version = raw.substring(1) // 去掉开头的 'v'
