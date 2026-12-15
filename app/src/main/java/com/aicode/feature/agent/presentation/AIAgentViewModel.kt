@@ -2024,13 +2024,13 @@ class AIAgentViewModel @Inject constructor(
                 // 快照回读尚未成功（raw 缺少本轮已提交回复）：重投影会把这些回复从 UI 抹掉，
                 // 等下一次成功快照时按新语言全量重投影。
                 if (externalRawStale) return@collect
-                val config = android.content.res.Configuration(context.resources.configuration)
-                if (tag.isNullOrBlank()) {
+                val localeContext = if (tag.isNullOrBlank()) {
+                    val config = android.content.res.Configuration(context.resources.configuration)
                     config.setLocale(java.util.Locale.getDefault())
+                    context.createConfigurationContext(config)
                 } else {
-                    config.setLocale(java.util.Locale.forLanguageTag(tag))
+                    currentLocaleContext()
                 }
-                val localeContext = context.createConfigurationContext(config)
                 _externalMessagesState.value = _externalMessagesState.value.copy(
                     sessionId = session.id,
                     messages = ExternalSessionUiMapper.toUiMessages(
@@ -2938,6 +2938,18 @@ class AIAgentViewModel @Inject constructor(
             readSupported = externalSessionService.supportsAttachmentRead(session.sourceKey)
         )
 
+    /**
+     * 按当前语言 tag 构建的配置上下文：语言切换后 Application 资源更新与 Activity recreate
+     * 之间存在窗口期，直接用 application context 投影会取到旧语言的占位文案。
+     */
+    private fun currentLocaleContext(): Context {
+        val tag = languageSettings.getLanguageSync()
+        if (tag.isNullOrBlank()) return context
+        val config = android.content.res.Configuration(context.resources.configuration)
+        config.setLocale(java.util.Locale.forLanguageTag(tag))
+        return context.createConfigurationContext(config)
+    }
+
     private class ExternalWatchBudgetExceededException : Exception()
 
     /** 只接受与请求 id/source 完全一致的 readMessages 会话摘要，不能让普通回包重定向当前选中会话。 */
@@ -3005,7 +3017,7 @@ class AIAgentViewModel @Inject constructor(
                 val uiMessages = ExternalSessionUiMapper.toUiMessages(
                     externalRawMessages,
                     externalAttachmentContext(session),
-                    ExternalSessionUiMapper.attachmentFallback(context)
+                    ExternalSessionUiMapper.attachmentFallback(currentLocaleContext())
                 )
                 _externalMessagesState.value = _externalMessagesState.value.copy(
                     sessionId = session.id,
@@ -3158,7 +3170,7 @@ class AIAgentViewModel @Inject constructor(
         val uiMessages = ExternalSessionUiMapper.toUiMessages(
             externalRawMessages,
             externalAttachmentContext(session),
-            ExternalSessionUiMapper.attachmentFallback(context)
+            ExternalSessionUiMapper.attachmentFallback(currentLocaleContext())
         )
         _externalMessagesState.value = _externalMessagesState.value.copy(
             sessionId = session.id,
