@@ -290,9 +290,15 @@ class AIAgentViewModel @Inject constructor(
      */
     private val externalUiRevision = java.util.concurrent.atomic.AtomicLong(0L)
 
-    /** 快照回读失败后的一次性延迟重取标记，防止失败循环。 */
+    /**
+     * 快照回读失败后的一次性延迟重取：按会话选择归属（selection generation），
+     * 切换会话时取消，防止 A 会话的挂起重试压制 B 会话的首次重试。
+     */
+    private var externalSnapshotRetryJob: Job? = null
+
+    /** 当前挂起重试所属的选择代际；代际不匹配的旧重试不得清除新会话的标记。 */
     @Volatile
-    private var externalSnapshotRetryPending = false
+    private var externalSnapshotRetryGeneration = 0L
     private var externalNextCursor: kotlinx.serialization.json.JsonElement? = null
     private var externalLoadJob: Job? = null
     @Volatile
@@ -2077,6 +2083,8 @@ class AIAgentViewModel @Inject constructor(
                 if (path.isBlank()) return@collectLatest
                 _activeExternalSession.value = null
                 externalLoadJob?.cancel()
+                externalSnapshotRetryJob?.cancel()
+                externalSnapshotRetryJob = null
                 externalWatchJob?.cancel()
                 externalWatchJob = null
                 externalWatchState?.invalidate()
@@ -2623,6 +2631,8 @@ class AIAgentViewModel @Inject constructor(
         externalSelectionGeneration += 1
         val generation = externalSelectionGeneration
         externalLoadJob?.cancel()
+        externalSnapshotRetryJob?.cancel()
+        externalSnapshotRetryJob = null
         externalWatchJob?.cancel()
         externalWatchJob = null
         externalWatchState?.invalidate()
@@ -2721,6 +2731,8 @@ class AIAgentViewModel @Inject constructor(
     private fun clearExternalSessionState(restoreLocalSessionId: Boolean) {
         externalLoadJob?.cancel()
         externalLoadJob = null
+        externalSnapshotRetryJob?.cancel()
+        externalSnapshotRetryJob = null
         externalWatchJob?.cancel()
         externalWatchJob = null
         externalWatchState?.invalidate()
@@ -3075,14 +3087,15 @@ class AIAgentViewModel @Inject constructor(
                     isLoadingMore = false
                 )
                 // 快照回读失败时 raw 仍落后于 UI（本轮回复只在 UI）：安排一次延迟重取，
-                // 成功后 raw/UI 对齐，语言切换等重投影恢复可用。只重试这一次，避免失败循环；
-                // 之后的恢复交给下一次会话交互（打开会话/发消息/切会话都会重读快照）。
-                if (externalRawStale && !externalSnapshotRetryPending && !agentRunManager.isSessionRunning(session.id)) {
-                    externalSnapshotRetryPending = true
+                // 成功后 raw/UI 对齐，语言切换等重投影恢复可用。每次会话选择只重试一次，
+                // 避免失败循环；之后的恢复交给下一次会话交互（打开/切换会话都会重读快照）。
+                if (externalRawStale && externalSnapshotRetryJob == null && !agentRunManager.isSessionRunning(session.id)) {
+                    val retryGeneration = selectionGeneration
+                    externalSnapshotRetryGeneration = retryGeneration
                     val retryEpoch = externalWatchState?.currentEpoch() ?: 0L
-                    viewModelScope.launch {
-                        delay(EXTERNAL_SNAPSHOT_RETRY_DELAY_MS)
+                    externalSnapshotRetryJob = viewModelScope.launch {
                         try {
+                            delay(EXTERNAL_SNAPSHOT_RETRY_DELAY_MS)
                             if (!isExternalPageRequestCurrent(session, selectionGeneration)) return@launch
                             if (externalWatchState?.currentEpoch() != retryEpoch) return@launch
                             if (!agentRunManager.isSessionRunning(session.id)) {
@@ -3093,7 +3106,10 @@ class AIAgentViewModel @Inject constructor(
                                 )
                             }
                         } finally {
-                            externalSnapshotRetryPending = false
+                            // 只有仍属于当前选择代际的值才清空归属标记，防止旧重试误清新会话的重试。
+                            if (externalSnapshotRetryGeneration == retryGeneration) {
+                                externalSnapshotRetryJob = null
+                            }
                         }
                     }
                 }
