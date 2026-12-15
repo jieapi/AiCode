@@ -649,14 +649,19 @@ class ToolPermissionPolicyEngineTest {
         )
 
         assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
-        // 拦截原因模板带上不可静态判定的破坏性原因，并提示可用提权参数重试
+        // 拦截原因模板带上不可静态判定的破坏性原因（内层已嵌套构造资源），并提示可用提权参数重试
         assertEquals(
             "resource:${R.string.tool_elevation_deny_reason}" +
-                "(resource:${R.string.tool_reason_unanalyzable_destructive} | elevate: true)",
+                "(resource:${R.string.tool_reason_unanalyzable_destructive}" +
+                "(resource:${R.string.tool_construct_command_substitution}) | elevate: true)",
             r.denyReason
         )
         assertEquals(
-            listOf("resource:${R.string.tool_reason_unanalyzable_destructive}", "elevate: true"),
+            listOf(
+                "resource:${R.string.tool_reason_unanalyzable_destructive}" +
+                    "(resource:${R.string.tool_construct_command_substitution})",
+                "elevate: true"
+            ),
             formatArgs.takeLast(2)
         )
     }
