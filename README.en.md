@@ -15,6 +15,8 @@
   <a href="https://ifdian.net/a/jieapi"><img src="https://img.shields.io/badge/Sponsor-Afdian-946ce6.svg" alt="Sponsor on Afdian" /></a>
 </p>
 
+> I've been a bit busy lately, so replies may be slow. If you run into any problems, please open an [Issue](https://github.com/jieapi/aicode/issues) — I'll handle them all together once things settle down. Thanks for your patience and support.
+
 <p align="center">
   <a href="https://trendshift.io/repositories/193355?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-193355" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/193355" alt="jieapi%2FAiCode | Trendshift" width="250" height="55"/></a>
 </p>
