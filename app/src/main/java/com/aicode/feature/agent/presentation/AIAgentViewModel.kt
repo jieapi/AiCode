@@ -1907,6 +1907,9 @@ class AIAgentViewModel @Inject constructor(
         const val MAX_CACHED_TURN_KEY_SESSIONS = 8
         const val MAX_REASONING_SCROLL_STATES = 24
 
+        /** 快照回读失败后，raw/UI 对齐重试的延迟（等待插件端落盘/网络恢复）。 */
+        const val EXTERNAL_SNAPSHOT_RETRY_DELAY_MS = 5_000L
+
         /** 文件浏览排序：目录在前，同类按名称不区分大小写。 */
         val BROWSE_ORDER: Comparator<FileEntry> =
             compareByDescending<FileEntry> { it.isDirectory }
@@ -2997,13 +3000,16 @@ class AIAgentViewModel @Inject constructor(
                     )
                 }
                 if (!applied) return@withContext null
+                // 旧页追加不含本轮已提交回复：轮次进行中清 stale 会让语言切换重投影丢回复。
+                val staleCleared = !agentRunManager.isSessionRunning(session.id)
+                if (staleCleared) externalRawStale = false
                 page.session?.let { refreshed ->
                     if (externalSessionSummaryMatches(session, refreshed)) {
                         _activeExternalSession.value = mergeExternalSessionSummary(session, refreshed)
                     }
                 }
                 externalRawMessages = watchState.messages()
-                externalRawStale = false
+                if (staleCleared) externalRawStale = false
                 val nextCursor = when {
                     appendOlder -> page.nextCursor
                     !preserveExisting -> page.nextCursor
@@ -3048,6 +3054,23 @@ class AIAgentViewModel @Inject constructor(
                     loaded = true,
                     isLoadingMore = false
                 )
+                // 快照回读失败时 raw 仍落后于 UI（本轮回复只在 UI）：安排一次延迟重取，
+                // 成功后 raw/UI 对齐，语言切换等重投影恢复可用；失败则由下一次会话交互重试。
+                if (externalRawStale) {
+                    val retryEpoch = externalWatchState?.currentEpoch() ?: 0L
+                    viewModelScope.launch {
+                        delay(EXTERNAL_SNAPSHOT_RETRY_DELAY_MS)
+                        if (!isExternalPageRequestCurrent(session, selectionGeneration)) return@launch
+                        if (externalWatchState?.currentEpoch() != retryEpoch) return@launch
+                        if (!agentRunManager.isSessionRunning(session.id)) {
+                            loadExternalMessagesPage(
+                                session = session,
+                                cursor = null,
+                                appendOlder = false
+                            )
+                        }
+                    }
+                }
             }
             return null
         }
