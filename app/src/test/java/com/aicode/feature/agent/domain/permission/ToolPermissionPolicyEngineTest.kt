@@ -330,7 +330,9 @@ class ToolPermissionPolicyEngineTest {
         val e = engine()
         val r = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Bash", bash("rm -rf /"), AgentMode.BUILD)
         assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
-        assertTrue(r.denyReason?.contains("elevate") == true)
+        // 提权提示在资源文案里，这里断言格式参数把 elevate 提示传了进去
+        assertEquals("resource:${R.string.tool_elevation_deny_reason}", r.denyReason)
+        assertEquals(listOf("resource:${R.string.tool_reason_rm_root}", "elevate: true"), formatArgs.takeLast(2))
     }
 
     @Test
