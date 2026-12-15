@@ -3031,8 +3031,11 @@ class AIAgentViewModel @Inject constructor(
                     )
                 }
                 if (!applied) return@withContext null
-                // 读快照期间或此刻轮次仍在进行：raw 不含本轮已提交回复，不能对齐 raw/UI。
-                val staleCleared = !agentRunManager.isSessionRunning(session.id) &&
+                // 只有完整快照能确认本轮已提交回复（applySnapshot 整体替换为服务端最新窗口），
+                // 旧页追加（appendOlder）只是更早的历史，不能据此认为 raw 已与 UI 对齐；
+                // 读快照期间或此刻轮次仍在进行时同样不能对齐 raw/UI。
+                val staleCleared = !appendOlder &&
+                    !agentRunManager.isSessionRunning(session.id) &&
                     externalUiRevision.get() == uiRevisionBeforeLoad
                 if (staleCleared) externalRawStale = false
                 page.session?.let { refreshed ->
