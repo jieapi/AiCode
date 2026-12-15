@@ -3019,7 +3019,14 @@ class AIAgentViewModel @Inject constructor(
             return withContext(Dispatchers.Main.immediate) {
                 val watchState = externalWatchState ?: return@withContext null
                 if (!isExternalPageRequestCurrent(session, selectionGeneration)) return@withContext null
-                if (externalUiRevision.get() != uiRevisionBeforeLoad) return@withContext null
+                if (externalUiRevision.get() != uiRevisionBeforeLoad) {
+                    // 读取期间有本地直写（onCommittedEvent）：结果作废，但分页的 loading
+                    // 标志属于本次请求，必须复位，否则用户在本轮内无法继续加载更早历史。
+                    if (_externalMessagesState.value.sessionId == session.id) {
+                        _externalMessagesState.value = _externalMessagesState.value.copy(isLoadingMore = false)
+                    }
+                    return@withContext null
+                }
                 val applied = if (appendOlder) {
                     watchState.applyOlderPage(updateEpoch, page.messages)
                 } else {
@@ -3030,7 +3037,12 @@ class AIAgentViewModel @Inject constructor(
                         preserveExisting = preserveExisting
                     )
                 }
-                if (!applied) return@withContext null
+                if (!applied) {
+                    if (_externalMessagesState.value.sessionId == session.id) {
+                        _externalMessagesState.value = _externalMessagesState.value.copy(isLoadingMore = false)
+                    }
+                    return@withContext null
+                }
                 // 只有完整快照能确认本轮已提交回复（applySnapshot 整体替换为服务端最新窗口），
                 // 旧页追加（appendOlder）只是更早的历史，不能据此认为 raw 已与 UI 对齐；
                 // 读快照期间或此刻轮次仍在进行时同样不能对齐 raw/UI。
