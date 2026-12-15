@@ -283,6 +283,16 @@ class AIAgentViewModel @Inject constructor(
     /** true — UI 里还有未经快照回读确认的消息（本地轮次直写），此时不能用 raw 覆盖重投影。 */
     @Volatile
     private var externalRawStale = false
+
+    /**
+     * 外部会话 UI 的本地直写版本号：onCommittedEvent/失败回滚改写 messages 时递增。
+     * 快照应用前校验，读快照期间若有新本地写入，则丢弃本次结果，保留 UI 上的新内容。
+     */
+    private val externalUiRevision = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /** 快照回读失败后的一次性延迟重取标记，防止失败循环。 */
+    @Volatile
+    private var externalSnapshotRetryPending = false
     private var externalNextCursor: kotlinx.serialization.json.JsonElement? = null
     private var externalLoadJob: Job? = null
     @Volatile
@@ -2032,7 +2042,9 @@ class AIAgentViewModel @Inject constructor(
                     config.setLocale(java.util.Locale.getDefault())
                     context.createConfigurationContext(config)
                 } else {
-                    currentLocaleContext()
+                    // 用 collector 收到的 tag 构建，而非 getLanguageSync()：DataStore 已发出
+                    // 新值时同步 prefs 可能尚未写入，读它会取到旧语言。
+                    localeContextFor(tag)
                 }
                 _externalMessagesState.value = _externalMessagesState.value.copy(
                     sessionId = session.id,
@@ -2942,16 +2954,19 @@ class AIAgentViewModel @Inject constructor(
         )
 
     /**
-     * 按当前语言 tag 构建的配置上下文：语言切换后 Application 资源更新与 Activity recreate
+     * 按语言 tag 构建的配置上下文：语言切换后 Application 资源更新与 Activity recreate
      * 之间存在窗口期，直接用 application context 投影会取到旧语言的占位文案。
+     * tag 为空（跟随系统）时返回 application context。
      */
-    private fun currentLocaleContext(): Context {
-        val tag = languageSettings.getLanguageSync()
+    private fun localeContextFor(tag: String?): Context {
         if (tag.isNullOrBlank()) return context
         val config = android.content.res.Configuration(context.resources.configuration)
         config.setLocale(java.util.Locale.forLanguageTag(tag))
         return context.createConfigurationContext(config)
     }
+
+    /** 快照/订阅发布路径用：按当前已保存的语言 tag 投影附件占位文案。 */
+    private fun currentLocaleContext(): Context = localeContextFor(languageSettings.getLanguageSync())
 
     private class ExternalWatchBudgetExceededException : Exception()
 
@@ -2979,6 +2994,9 @@ class AIAgentViewModel @Inject constructor(
         preserveExisting: Boolean = !appendOlder && cursor == null,
         startWatchAfterSnapshot: Boolean = !appendOlder && cursor == null
     ): ExternalSessionPage? {
+        // 读快照期间 UI 可能被本地轮次直写（onCommittedEvent/失败回滚）：应用前校验版本号，
+        // 有新本地写入就丢弃本次结果，避免把刚提交的回复从界面抹掉。
+        val uiRevisionBeforeLoad = externalUiRevision.get()
         try {
             val page = externalSessionService.readMessages(
                 sourceKey = session.sourceKey,
@@ -2989,6 +3007,7 @@ class AIAgentViewModel @Inject constructor(
             return withContext(Dispatchers.Main.immediate) {
                 val watchState = externalWatchState ?: return@withContext null
                 if (!isExternalPageRequestCurrent(session, selectionGeneration)) return@withContext null
+                if (externalUiRevision.get() != uiRevisionBeforeLoad) return@withContext null
                 val applied = if (appendOlder) {
                     watchState.applyOlderPage(updateEpoch, page.messages)
                 } else {
@@ -3000,8 +3019,9 @@ class AIAgentViewModel @Inject constructor(
                     )
                 }
                 if (!applied) return@withContext null
-                // 旧页追加不含本轮已提交回复：轮次进行中清 stale 会让语言切换重投影丢回复。
-                val staleCleared = !agentRunManager.isSessionRunning(session.id)
+                // 读快照期间或此刻轮次仍在进行：raw 不含本轮已提交回复，不能对齐 raw/UI。
+                val staleCleared = !agentRunManager.isSessionRunning(session.id) &&
+                    externalUiRevision.get() == uiRevisionBeforeLoad
                 if (staleCleared) externalRawStale = false
                 page.session?.let { refreshed ->
                     if (externalSessionSummaryMatches(session, refreshed)) {
@@ -3055,19 +3075,25 @@ class AIAgentViewModel @Inject constructor(
                     isLoadingMore = false
                 )
                 // 快照回读失败时 raw 仍落后于 UI（本轮回复只在 UI）：安排一次延迟重取，
-                // 成功后 raw/UI 对齐，语言切换等重投影恢复可用；失败则由下一次会话交互重试。
-                if (externalRawStale) {
+                // 成功后 raw/UI 对齐，语言切换等重投影恢复可用。只重试这一次，避免失败循环；
+                // 之后的恢复交给下一次会话交互（打开会话/发消息/切会话都会重读快照）。
+                if (externalRawStale && !externalSnapshotRetryPending && !agentRunManager.isSessionRunning(session.id)) {
+                    externalSnapshotRetryPending = true
                     val retryEpoch = externalWatchState?.currentEpoch() ?: 0L
                     viewModelScope.launch {
                         delay(EXTERNAL_SNAPSHOT_RETRY_DELAY_MS)
-                        if (!isExternalPageRequestCurrent(session, selectionGeneration)) return@launch
-                        if (externalWatchState?.currentEpoch() != retryEpoch) return@launch
-                        if (!agentRunManager.isSessionRunning(session.id)) {
-                            loadExternalMessagesPage(
-                                session = session,
-                                cursor = null,
-                                appendOlder = false
-                            )
+                        try {
+                            if (!isExternalPageRequestCurrent(session, selectionGeneration)) return@launch
+                            if (externalWatchState?.currentEpoch() != retryEpoch) return@launch
+                            if (!agentRunManager.isSessionRunning(session.id)) {
+                                loadExternalMessagesPage(
+                                    session = session,
+                                    cursor = null,
+                                    appendOlder = false
+                                )
+                            }
+                        } finally {
+                            externalSnapshotRetryPending = false
                         }
                     }
                 }
@@ -3260,6 +3286,7 @@ class AIAgentViewModel @Inject constructor(
                 loaded = true,
                 messages = _externalMessagesState.value.messages + userUiMessage
             )
+            externalUiRevision.incrementAndGet()
         }
         val workspacePath = projectRoot.ifBlank { session.workspaceId ?: _currentWorkspace.value }
         agentRunManager.launchExternalTurn(
@@ -3316,6 +3343,7 @@ class AIAgentViewModel @Inject constructor(
                         sessionId = session.id,
                         messages = _externalMessagesState.value.messages.filterNot { it.id == appended.id } + appended
                     )
+                    externalUiRevision.incrementAndGet()
                 }
             },
             onFinished = {
