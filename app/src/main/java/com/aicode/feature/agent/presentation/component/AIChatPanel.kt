@@ -397,7 +397,7 @@ fun AIChatPanel(
         if (skipped.isEmpty()) return@LaunchedEffect
         val shown = skipped.take(MAX_REWIND_CONFLICT_LINES)
         val more = skipped.size - shown.size
-        val listText = shown.joinToString("\n") + if (more > 0) "\n…另有 $more 个" else ""
+        val listText = shown.joinToString("\n") + if (more > 0) "\n" + context.getString(R.string.rewind_conflicts_more, more) else ""
         val message = if (skipped.size == 1) {
             context.getString(R.string.checkpoint_skipped_single, listText)
         } else {

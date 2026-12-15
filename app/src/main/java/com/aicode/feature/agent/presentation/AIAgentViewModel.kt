@@ -2963,7 +2963,8 @@ class AIAgentViewModel @Inject constructor(
                 }
                 val uiMessages = ExternalSessionUiMapper.toUiMessages(
                     externalRawMessages,
-                    externalAttachmentContext(session)
+                    externalAttachmentContext(session),
+                    ExternalSessionUiMapper.attachmentFallback(context)
                 )
                 _externalMessagesState.value = _externalMessagesState.value.copy(
                     sessionId = session.id,
@@ -3114,7 +3115,8 @@ class AIAgentViewModel @Inject constructor(
         externalRawMessages = watchState.messages()
         val uiMessages = ExternalSessionUiMapper.toUiMessages(
             externalRawMessages,
-            externalAttachmentContext(session)
+            externalAttachmentContext(session),
+            ExternalSessionUiMapper.attachmentFallback(context)
         )
         _externalMessagesState.value = _externalMessagesState.value.copy(
             sessionId = session.id,
@@ -3291,7 +3293,7 @@ class AIAgentViewModel @Inject constructor(
                 parentSessionId = sub.parentId!!,
                 subSessionId = sub.id,
                 title = sub.title,
-                detail = "用户删除了这个子代理会话，任务未完成，其对话记录已不可读取。"
+                detail = context.getString(R.string.chat_subagent_deleted_detail)
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.aicode.feature.agent.domain.session
 
+import android.content.Context
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
@@ -31,7 +32,7 @@ class SessionUseCaseWorkspaceDeletionTest {
             session("sub", "/ws/a", parentId = "root")
         )
 
-        val useCase = SessionUseCase(chatDao, messageDao)
+        val useCase = SessionUseCase(chatDao, messageDao, mockk<Context>(relaxed = true))
         val deleted = useCase.deleteSessionsByWorkspace("/ws/a")
 
         assertEquals(2, deleted)
@@ -46,7 +47,7 @@ class SessionUseCaseWorkspaceDeletionTest {
         val messageDao = mockk<AgentMessageDao>(relaxed = true)
         coEvery { chatDao.getAllSessionsByWorkspaceOnce("/ws/empty") } returns emptyList()
 
-        val useCase = SessionUseCase(chatDao, messageDao)
+        val useCase = SessionUseCase(chatDao, messageDao, mockk<Context>(relaxed = true))
         val deleted = useCase.deleteSessionsByWorkspace("/ws/empty")
 
         assertEquals(0, deleted)

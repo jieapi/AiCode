@@ -1,5 +1,7 @@
 package com.aicode.feature.agent.domain.session
 
+import android.content.Context
+import com.aicode.R
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.data.local.dao.ChatSessionDao
@@ -12,13 +14,15 @@ import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import java.util.UUID
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class SessionUseCase @Inject constructor(
     private val chatSessionDao: ChatSessionDao,
-    private val agentMessageDao: AgentMessageDao
+    private val agentMessageDao: AgentMessageDao,
+    @param:ApplicationContext private val appContext: Context
 ) {
     companion object {
         private const val TAG = "SessionUseCase"
@@ -29,7 +33,6 @@ class SessionUseCase @Inject constructor(
         const val LEGACY_PENDING_TOOL_MARKER = "\u23F3"
         /** 历史版本停止 emoji 前缀；UI 剥离结果文本时兼容。 */
         const val LEGACY_STOPPED_TOOL_MARKER = "\u23F9"
-        const val INTERRUPTED_TOOL_TEXT = "执行被中断（应用已关闭）"
     }
 
     /** 冷启动收尾：上次进程被杀时若有工具正在执行，其占位行会永久显示「执行中」。 */
@@ -39,7 +42,7 @@ class SessionUseCase @Inject constructor(
                 agentMessageDao.markPendingToolsInterrupted(
                     toolRole = MessageRole.TOOL.name,
                     pendingPrefix = "$marker%",
-                    interruptedContent = INTERRUPTED_TOOL_TEXT
+                    interruptedContent = appContext.getString(R.string.chat_tool_interrupted)
                 )
             }
             if (n > 0) FileLogger.i(TAG, "冷启动收尾 $n 条残留「执行中」工具行为已中断")
@@ -55,7 +58,7 @@ class SessionUseCase @Inject constructor(
         val now = System.currentTimeMillis()
         return ChatSessionEntity(
             id = UUID.randomUUID().toString(),
-            title = "新会话",
+            title = appContext.getString(R.string.chat_new_session_btn),
             workspacePath = workspacePath,
             createdAt = now,
             updatedAt = now,
@@ -120,7 +123,7 @@ class SessionUseCase @Inject constructor(
 
     fun deriveTitle(request: String): String {
         val clean = request.trim().replace(Regex("\\s+"), " ")
-        return if (clean.length <= TITLE_MAX) clean.ifBlank { "新对话" }
+        return if (clean.length <= TITLE_MAX) clean.ifBlank { appContext.getString(R.string.chat_session_fallback_title) }
         else clean.take(TITLE_MAX) + "…"
     }
 

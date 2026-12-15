@@ -142,7 +142,7 @@ internal class SettingsLogViewer(
             val detail = withContext(Dispatchers.IO) {
                 val file = AILogger.listLogFiles().firstOrNull { it.name == fileName }
                     ?: return@withContext null
-                runCatching { LogViewerHelper.readAiBlockDetail(file, block) }.getOrNull()
+                runCatching { LogViewerHelper.readAiBlockDetail(file, block, context.getString(R.string.log_ai_block_truncated_notice)) }.getOrNull()
             } ?: return@launch
             _logViewerState.update { state ->
                 if (state.selectedFileName == fileName && state.source == LogSourceTab.AI) {
@@ -450,7 +450,9 @@ internal class SettingsLogViewer(
             return LogViewerUiState(source = LogSourceTab.CRASH, files = files)
         }
 
-        val text = LogViewerHelper.readCrashTraceText(selected)
+        val text = LogViewerHelper.readCrashTraceText(selected) { name, size ->
+            context.getString(R.string.log_tombstone_unparsable, name, size)
+        }
         val lines = text.lineSequence().count()
         return LogViewerUiState(
             source = LogSourceTab.CRASH,

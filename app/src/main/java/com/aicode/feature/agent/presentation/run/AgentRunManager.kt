@@ -1155,17 +1155,21 @@ class AgentRunManager @Inject constructor(
         val today = loadUsageSummary(todayStart)
         val allTime = loadUsageSummary(0L)
         val table = buildString {
-            appendLine("| 项目 | 今日 | 累计 |")
+            appendLine(context.getString(R.string.usage_table_header))
             appendLine("|---|---|---|")
-            appendLine("| 调用次数 | ${today.calls} | ${allTime.calls} |")
-            appendLine("| 输入 tokens | ${formatTokenCount(today.inputTokens)} | ${formatTokenCount(allTime.inputTokens)} |")
-            appendLine("| 输出 tokens | ${formatTokenCount(today.outputTokens)} | ${formatTokenCount(allTime.outputTokens)} |")
-            appendLine("| 缓存命中 tokens | ${formatTokenCount(today.cachedInputTokens)} | ${formatTokenCount(allTime.cachedInputTokens)} |")
-            appendLine("| 预估费用 | ${formatCostUsd(today.costUsd)} | ${formatCostUsd(allTime.costUsd)} |")
+            appendLine(usageTableRow(R.string.usage_table_calls, today.calls.toString(), allTime.calls.toString()))
+            appendLine(usageTableRow(R.string.usage_table_input_tokens, formatTokenCount(today.inputTokens), formatTokenCount(allTime.inputTokens)))
+            appendLine(usageTableRow(R.string.usage_table_output_tokens, formatTokenCount(today.outputTokens), formatTokenCount(allTime.outputTokens)))
+            appendLine(usageTableRow(R.string.usage_table_cache_hit_tokens, formatTokenCount(today.cachedInputTokens), formatTokenCount(allTime.cachedInputTokens)))
+            appendLine(usageTableRow(R.string.usage_table_estimated_cost, formatCostUsd(today.costUsd), formatCostUsd(allTime.costUsd)))
         }
         sessionUseCase.touch(sessionId, messagePersistenceUseCase.nextTimestamp())
         messagePersistenceUseCase.persist(sessionId, MessageRole.ASSISTANT, table.trimEnd(), isContextExcluded = true)
     }
+
+    /** 用量表行：行名按当前语言取资源，列顺序固定为「项目 / 今日 / 累计」。 */
+    private fun usageTableRow(labelRes: Int, today: String, allTime: String): String =
+        context.getString(R.string.usage_table_row, context.getString(labelRes), today, allTime)
 
     private suspend fun loadUsageSummary(start: Long): UsageSummary = withContext(Dispatchers.IO) {
         val summary = llmCallRecordDao.getSummary(start).first()
@@ -1210,18 +1214,18 @@ class AgentRunManager @Inject constructor(
 
     private fun goalSummary(session: ChatSessionEntity): String {
         val goal = session.goal?.takeIf { it.isNotBlank() }
-            ?: return "当前会话未设定目标。用 `/goal <目标>` 设定后，AI 会自主循环推进直到达成、受阻或预算耗尽。"
+            ?: return context.getString(R.string.goal_not_set_hint)
         val status = session.goalStatus
             ?.let { runCatching { GoalStatus.valueOf(it) }.getOrNull() }
             ?: GoalStatus.ACTIVE
         val statusLabel = when (status) {
-            GoalStatus.ACTIVE -> "进行中"
-            GoalStatus.PAUSED -> "已暂停"
-            GoalStatus.COMPLETED -> "已完成"
-            GoalStatus.BLOCKED -> "受阻"
-            GoalStatus.EXHAUSTED -> "预算耗尽"
+            GoalStatus.ACTIVE -> context.getString(R.string.goal_status_active)
+            GoalStatus.PAUSED -> context.getString(R.string.goal_status_paused)
+            GoalStatus.COMPLETED -> context.getString(R.string.goal_status_completed)
+            GoalStatus.BLOCKED -> context.getString(R.string.goal_status_blocked)
+            GoalStatus.EXHAUSTED -> context.getString(R.string.goal_status_exhausted)
         }
-        return "当前目标（$statusLabel，已续跑 ${session.goalTurnCount} 轮）：\n$goal"
+        return context.getString(R.string.goal_summary_current, statusLabel, session.goalTurnCount, goal)
     }
 
     private suspend fun setGoalText(
@@ -1242,8 +1246,7 @@ class AgentRunManager @Inject constructor(
         }
         persistGoalNotice(
             sid,
-            "已设定目标：$goalText\nAI 将自主循环推进（工具自动放行、PLAN 停用），直到达成、受阻或预算耗尽。" +
-                "可随时 `/goal pause` / `/goal resume` / `/goal clear`。"
+            context.getString(R.string.goal_set_notice, goalText) + context.getString(R.string.goal_commands_hint)
         )
         onStartTurn(buildGoalPrompt(goalText, 1), session.workspacePath)
     }
@@ -1251,17 +1254,17 @@ class AgentRunManager @Inject constructor(
     private suspend fun clearGoalInternal(sid: String) {
         resetGoalEmptyTurns(sid)
         sessionUseCase.setGoal(sid, null, 0, 0)
-        persistGoalNotice(sid, "已清除当前目标。")
+        persistGoalNotice(sid, context.getString(R.string.goal_cleared_notice))
     }
 
     private suspend fun pauseGoal(sid: String) {
         val session = sessionUseCase.getSessionById(sid) ?: return
         if (session.goal.isNullOrBlank()) {
-            persistGoalNotice(sid, "当前会话未设定目标。")
+            persistGoalNotice(sid, context.getString(R.string.goal_not_set_notice))
             return
         }
         sessionUseCase.updateGoalStatus(sid, GoalStatus.PAUSED)
-        persistGoalNotice(sid, "目标已暂停。用 `/goal resume` 继续。")
+        persistGoalNotice(sid, context.getString(R.string.goal_paused_notice))
     }
 
     private suspend fun resumeGoal(
@@ -1271,11 +1274,11 @@ class AgentRunManager @Inject constructor(
         val session = sessionUseCase.getSessionById(sid) ?: return
         val goal = session.goal?.takeIf { it.isNotBlank() }
         if (goal == null) {
-            persistGoalNotice(sid, "当前会话未设定目标。")
+            persistGoalNotice(sid, context.getString(R.string.goal_not_set_notice))
             return
         }
         sessionUseCase.updateGoalStatus(sid, GoalStatus.ACTIVE)
-        persistGoalNotice(sid, "目标已恢复，继续自主循环。")
+        persistGoalNotice(sid, context.getString(R.string.goal_resumed_notice))
         onStartTurn(buildGoalPrompt(goal, session.goalTurnCount + 1), session.workspacePath)
     }
 
@@ -1305,7 +1308,7 @@ class AgentRunManager @Inject constructor(
                     messagePersistenceUseCase.persist(
                         sessionId,
                         MessageRole.ASSISTANT,
-                        "技能「${resolved.name}」在当前会话绑定的工作区中不可用，未执行。",
+                        context.getString(R.string.chat_skill_unavailable_in_workspace, resolved.name),
                         isContextExcluded = true
                     )
                     return@withContext
@@ -1381,7 +1384,7 @@ class AgentRunManager @Inject constructor(
                         subSessionId = sessionId,
                         title = sub.title,
                         outcome = NotificationOutcome.STOPPED,
-                        detail = "用户在界面上手动停止了这个子代理，任务未完成。"
+                        detail = context.getString(R.string.chat_subagent_stopped_detail)
                     )
                 }
             }
@@ -1637,7 +1640,7 @@ class AgentRunManager @Inject constructor(
     }
 
     private suspend fun deliverMessageToSubAgent(event: SubAgentEvent) {
-        val senderTitle = sessionUseCase.getSessionById(event.parentSessionId)?.title ?: "主会话"
+        val senderTitle = sessionUseCase.getSessionById(event.parentSessionId)?.title ?: context.getString(R.string.chat_main_session_title)
         deliverAgentMessage(
             recipientSessionId = event.subSessionId,
             senderSessionId = event.parentSessionId,
@@ -2718,7 +2721,8 @@ class AgentRunManager @Inject constructor(
                     sessionUseCase.updateGoalStatus(sessionId, GoalStatus.BLOCKED)
                     persistGoalNotice(
                         sessionId,
-                        "目标自主循环连续 $MAX_GOAL_EMPTY_TURNS 轮无进展，已置为「受阻」并停止。可 `/goal resume` 继续或 `/goal clear` 清除。"
+                        context.getString(R.string.goal_blocked_no_progress_notice, MAX_GOAL_EMPTY_TURNS) +
+                            context.getString(R.string.goal_resume_or_clear_hint)
                     )
                     return
                 }
@@ -2733,8 +2737,8 @@ class AgentRunManager @Inject constructor(
             sessionUseCase.updateGoalStatus(sessionId, GoalStatus.EXHAUSTED)
             persistGoalNotice(
                 sessionId,
-                "目标自主循环已达预算上限（轮次上限 $maxTurns 轮 / token 预算 $maxTokens），已停止。" +
-                    "可 `/goal resume` 继续或 `/goal clear` 清除。"
+                context.getString(R.string.goal_budget_exhausted_notice, maxTurns, maxTokens) +
+                    context.getString(R.string.goal_resume_or_clear_hint)
             )
             return
         }

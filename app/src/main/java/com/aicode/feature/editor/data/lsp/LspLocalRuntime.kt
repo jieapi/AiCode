@@ -2,6 +2,7 @@ package com.aicode.feature.editor.data.lsp
 
 import android.content.Context
 import android.os.Build
+import com.aicode.R
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.container.ContainerInstaller
 import com.aicode.feature.agent.domain.container.ContainerProfile
@@ -181,14 +182,14 @@ class LspLocalRuntime @Inject constructor(
         spec: LspServerSpec
     ): LanguageServerInstallResult {
         if (maintenanceDepth > 0) {
-            return LanguageServerInstallResult(false, "容器正在维护，请稍后重试")
+            return LanguageServerInstallResult(false, context.getString(R.string.lsp_runtime_container_maintenance))
         }
         if (!supports(profile)) {
-            return LanguageServerInstallResult(false, "当前执行环境不支持本地语言服务器")
+            return LanguageServerInstallResult(false, context.getString(R.string.lsp_runtime_unsupported_backend))
         }
         return lifecycleMutex.withLock {
             if (maintenanceDepth > 0) {
-                return@withLock LanguageServerInstallResult(false, "容器正在维护，请稍后重试")
+                return@withLock LanguageServerInstallResult(false, context.getString(R.string.lsp_runtime_container_maintenance))
             }
             serverInstaller.install(spec.install, profile)
         }

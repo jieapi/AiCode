@@ -1,5 +1,6 @@
 package com.aicode.feature.editor.data.lsp
 
+import android.content.Context
 import com.aicode.feature.agent.domain.container.CommandResult
 import com.aicode.feature.agent.domain.container.ContainerInstaller
 import com.aicode.feature.agent.domain.container.ContainerProfile
@@ -24,6 +25,14 @@ import org.junit.Test
 
 class LanguageServerInstallerTest {
 
+    /** 文案资源替身：普通文案返回 "resource"，带参数的文案回显参数，便于断言退出码与输出尾行。 */
+    private fun appContext(): Context = mockk {
+        every { getString(any()) } returns "resource"
+        every { getString(any(), *anyVararg()) } answers {
+            "resource:" + secondArg<Array<Any?>>().joinToString(" ") { it.toString() }
+        }
+    }
+
     private fun installer(
         engine: LinuxContainerEngine,
         installed: Boolean = true,
@@ -37,7 +46,8 @@ class LanguageServerInstallerTest {
             containerInstaller = containerInstaller,
             terminalRunner = terminal,
             containerSettingsRepository = settings,
-            executionModeHolder = ExecutionModeHolder()
+            executionModeHolder = ExecutionModeHolder(),
+            appContext = appContext()
         )
     }
 
@@ -72,7 +82,7 @@ class LanguageServerInstallerTest {
         )
 
         assertFalse(result.success)
-        assertTrue(result.message.orEmpty().contains("退出码 127"))
+        assertTrue(result.message.orEmpty().contains("resource:127"))
         assertTrue(result.message.orEmpty().contains("line-2"))
     }
 

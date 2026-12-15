@@ -1,5 +1,6 @@
 package com.aicode.feature.agent.domain.session
 
+import android.content.Context
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
@@ -18,7 +19,8 @@ class SessionUseCaseModeTest {
 
     private val useCase = SessionUseCase(
         chatSessionDao = mockk<ChatSessionDao>(relaxed = true),
-        agentMessageDao = mockk<AgentMessageDao>(relaxed = true)
+        agentMessageDao = mockk<AgentMessageDao>(relaxed = true),
+        appContext = mockk<Context>(relaxed = true)
     )
 
     @Test
