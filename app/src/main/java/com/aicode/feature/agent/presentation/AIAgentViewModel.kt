@@ -39,6 +39,7 @@ import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepositor
 import com.aicode.feature.settings.data.repository.ExecutionModeHolder
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
+import com.aicode.feature.settings.data.repository.LanguageSettingsRepository
 import com.aicode.feature.settings.data.repository.LiveNotificationSettingsRepository
 import com.aicode.feature.settings.data.repository.ApprovalNotificationSettingsRepository
 import com.aicode.feature.settings.data.repository.ModelReasoningEffortRepository
@@ -157,6 +158,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -231,6 +233,7 @@ class AIAgentViewModel @Inject constructor(
     private val externalSessionService: ExternalSessionService,
     private val externalSessionQuestionService: ExternalSessionQuestionService,
     private val pluginObservations: PluginObservationEvents,
+    private val languageSettings: LanguageSettingsRepository,
     @param:ApplicationContext private val context: Context
 ) : ViewModel(), SlashCommandContext {
 
@@ -2001,6 +2004,34 @@ class AIAgentViewModel @Inject constructor(
                     externalWatchJob = null
                     externalWatchState?.invalidate()
                 }
+            }
+        }
+
+        // 语言切换后 VM 不重建（Activity recreate 不清 ViewModel）：外部会话占位文案按当前
+        // 语言重投影一次。用 tag 构建配置上下文，与 MainActivity 更新 Application locale 的
+        // 时序解耦；进行中的本地轮次期间 watch 本就停着，快照会在 onFinished 后重取，不受影响。
+        viewModelScope.launch {
+            languageSettings.languageFlow.drop(1).distinctUntilChanged().collect { tag ->
+                val session = _activeExternalSession.value ?: return@collect
+                if (externalRawMessages.isEmpty()) return@collect
+                // 本地轮次进行中：消息由 onCommittedEvent 直写 state，此处重投影会丢流式内容；
+                // 轮次结束的重取快照会用新 locale 全量重投影，无需处理。
+                if (agentRunManager.isSessionRunning(session.id)) return@collect
+                val localeContext = if (tag.isNullOrBlank()) {
+                    context
+                } else {
+                    val config = android.content.res.Configuration(context.resources.configuration)
+                    config.setLocale(java.util.Locale.forLanguageTag(tag))
+                    context.createConfigurationContext(config)
+                }
+                _externalMessagesState.value = _externalMessagesState.value.copy(
+                    sessionId = session.id,
+                    messages = ExternalSessionUiMapper.toUiMessages(
+                        externalRawMessages,
+                        externalAttachmentContext(session),
+                        ExternalSessionUiMapper.attachmentFallback(localeContext)
+                    )
+                )
             }
         }
 
