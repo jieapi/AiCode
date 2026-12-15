@@ -2729,12 +2729,12 @@
     <string name="goal_status_exhausted">Budget exhausted</string>
     <string name="goal_summary_current">Current goal (%1$s, %2$d turns so far):\n%3$s</string>
     <string name="goal_set_notice">Goal set: %1$s\nThe AI will keep working autonomously (tools are auto-approved and PLAN is disabled) until the goal is achieved, blocked, or the budget runs out.</string>
-    <string name="goal_commands_hint">You can run `/goal pause`, `/goal resume` or `/goal clear` at any time.</string>
+    <string name="goal_commands_hint">\nYou can run `/goal pause`, `/goal resume` or `/goal clear` at any time.</string>
     <string name="goal_cleared_notice">The current goal has been cleared.</string>
     <string name="goal_paused_notice">The goal is paused. Run `/goal resume` to continue.</string>
     <string name="goal_resumed_notice">The goal has resumed; the AI will continue working autonomously.</string>
     <string name="goal_blocked_no_progress_notice">The autonomous goal loop made no progress for %1$d turns in a row and has been marked as blocked.</string>
-    <string name="goal_resume_or_clear_hint">Run `/goal resume` to continue or `/goal clear` to clear the goal.</string>
+    <string name="goal_resume_or_clear_hint">\nRun `/goal resume` to continue or `/goal clear` to clear the goal.</string>
     <string name="goal_budget_exhausted_notice">The autonomous goal loop reached its budget limit (turn limit %1$d / token budget %2$d) and has stopped.</string>
     <string name="chat_skill_unavailable_in_workspace">Skill “%1$s” is not available in the workspace bound to this session and was not run.</string>
     <string name="chat_main_session_title">Main session</string>
@@ -2743,8 +2743,8 @@
     <string name="rewind_conflicts_more">… and %1$d more</string>
     <string name="chat_external_attachment">[Attachment]</string>
     <string name="chat_external_attachment_named">[Attachment: %1$s]</string>
-    <string name="common_colon_separator">: </string>
-    <string name="common_list_separator">, </string>
+    <string name="common_colon_separator">": "</string>
+    <string name="common_list_separator">", "</string>
     <string name="log_ai_block_truncated_notice">\n… (Content exceeds 2 MB and was truncated; use Share in the top-right corner to view the full file)\n</string>
     <string name="log_tombstone_unparsable">(Unable to parse tombstone: %1$s, %2$d bytes)</string>
     <string name="chat_session_fallback_title">New chat</string>

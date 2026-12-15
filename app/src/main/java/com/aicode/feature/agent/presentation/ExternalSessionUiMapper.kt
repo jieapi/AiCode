@@ -99,8 +99,9 @@ object ExternalSessionUiMapper {
 
     fun toUiMessages(
         messages: List<ExternalSessionMessage>,
-        attachmentContext: ExternalAttachmentContext? = null
-    ): List<AgentUIMessage> = messages.flatMap { toUiMessages(it, attachmentContext) }
+        attachmentContext: ExternalAttachmentContext? = null,
+        attachmentFallback: (String) -> String = ::defaultAttachmentFallback
+    ): List<AgentUIMessage> = messages.flatMap { toUiMessages(it, attachmentContext, attachmentFallback) }
 
     private fun ExternalMessageBlock.Attachment.toAgentAttachment(
         messageId: String,
