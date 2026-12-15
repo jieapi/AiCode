@@ -279,6 +279,10 @@ class AIAgentViewModel @Inject constructor(
     )
     @Volatile
     private var externalRawMessages: List<ExternalSessionMessage> = emptyList()
+
+    /** true — UI 里还有未经快照回读确认的消息（本地轮次直写），此时不能用 raw 覆盖重投影。 */
+    @Volatile
+    private var externalRawStale = false
     private var externalNextCursor: kotlinx.serialization.json.JsonElement? = null
     private var externalLoadJob: Job? = null
     @Volatile
@@ -2008,8 +2012,8 @@ class AIAgentViewModel @Inject constructor(
         }
 
         // 语言切换后 VM 不重建（Activity recreate 不清 ViewModel）：外部会话占位文案按当前
-        // 语言重投影一次。用 tag 构建配置上下文，与 MainActivity 更新 Application locale 的
-        // 时序解耦；进行中的本地轮次期间 watch 本就停着，快照会在 onFinished 后重取，不受影响。
+        // 语言重投影一次。两个分支都构建独立的配置上下文，不依赖 MainActivity 先更新
+        // Application 资源的时序（本 collector 可能先于 Activity 的执行）。
         viewModelScope.launch {
             languageSettings.languageFlow.drop(1).distinctUntilChanged().collect { tag ->
                 val session = _activeExternalSession.value ?: return@collect
@@ -2017,13 +2021,16 @@ class AIAgentViewModel @Inject constructor(
                 // 本地轮次进行中：消息由 onCommittedEvent 直写 state，此处重投影会丢流式内容；
                 // 轮次结束的重取快照会用新 locale 全量重投影，无需处理。
                 if (agentRunManager.isSessionRunning(session.id)) return@collect
-                val localeContext = if (tag.isNullOrBlank()) {
-                    context
+                // 快照回读尚未成功（raw 缺少本轮已提交回复）：重投影会把这些回复从 UI 抹掉，
+                // 等下一次成功快照时按新语言全量重投影。
+                if (externalRawStale) return@collect
+                val config = android.content.res.Configuration(context.resources.configuration)
+                if (tag.isNullOrBlank()) {
+                    config.setLocale(java.util.Locale.getDefault())
                 } else {
-                    val config = android.content.res.Configuration(context.resources.configuration)
                     config.setLocale(java.util.Locale.forLanguageTag(tag))
-                    context.createConfigurationContext(config)
                 }
+                val localeContext = context.createConfigurationContext(config)
                 _externalMessagesState.value = _externalMessagesState.value.copy(
                     sessionId = session.id,
                     messages = ExternalSessionUiMapper.toUiMessages(
@@ -2609,6 +2616,7 @@ class AIAgentViewModel @Inject constructor(
         val updateEpoch = watchState.beginEpoch()
         externalNextCursor = null
         externalRawMessages = emptyList()
+        externalRawStale = false
         _activeExternalSession.value = session
         updateSelectedSessionId(session.id)
         _externalMessagesState.value = ChatMessagesState(
@@ -2708,6 +2716,7 @@ class AIAgentViewModel @Inject constructor(
         }
         externalNextCursor = null
         externalRawMessages = emptyList()
+        externalRawStale = false
         _activeExternalSession.value = null
         _externalMessagesState.value = ChatMessagesState(null, emptyList(), loaded = false)
         if (restoreLocalSessionId) {
@@ -2982,6 +2991,7 @@ class AIAgentViewModel @Inject constructor(
                     }
                 }
                 externalRawMessages = watchState.messages()
+                externalRawStale = false
                 val nextCursor = when {
                     appendOlder -> page.nextCursor
                     !preserveExisting -> page.nextCursor
@@ -3144,6 +3154,7 @@ class AIAgentViewModel @Inject constructor(
     ): Boolean {
         if (!isExternalWatchCurrent(session, watchState, selectionGeneration, updateEpoch)) return false
         externalRawMessages = watchState.messages()
+        externalRawStale = false
         val uiMessages = ExternalSessionUiMapper.toUiMessages(
             externalRawMessages,
             externalAttachmentContext(session),
@@ -3187,6 +3198,9 @@ class AIAgentViewModel @Inject constructor(
             timestamp = now,
             attachments = inputAttachments
         )
+        // 本轮回复与工具结果由 onCommittedEvent 只写 UI state：raw 从此刻起落后于 UI，
+        // 语言切换重投影须跳过，直到快照回读成功（watchState.messages()）重新对齐。
+        externalRawStale = true
         externalRawMessages = externalRawMessages + ExternalSessionMessage(
             id = userMsgId,
             role = "user",
