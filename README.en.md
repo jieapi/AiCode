@@ -126,7 +126,7 @@ If AiCode is helpful to you, give it a [Star](https://github.com/jieapi/aicode) 
 - **QQ group**: join the [AiCode QQ group](https://qm.qq.com/q/ByvqODJdIs) (group number: 1107110698) to share tips and feedback
 - **Bug reports**: open an [Issue](https://github.com/jieapi/aicode/issues) with reproduction steps, device model and OS version
 - **Feature requests**: discuss your ideas in [Issues](https://github.com/jieapi/aicode/issues)
-- **Contributing**: submit a [Pull Request](https://github.com/jieapi/aicode/pulls)
+- **Contributing**: submit a [Pull Request](https://github.com/jieapi/aicode/pulls). Run `./gradlew :app:testUniversalDebugUnitTest` locally before pushing (the unit-test JVM heap is set to 2g); new Robolectric tests should declare `@Config(sdk = [28], manifest = Config.NONE, application = Application::class)` to share the existing sandbox instead of booting the full app
 
 ## Acknowledgements
 
