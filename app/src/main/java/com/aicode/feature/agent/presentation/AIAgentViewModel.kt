@@ -271,6 +271,11 @@ class AIAgentViewModel @Inject constructor(
 
     private val _messageLimit = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val defaultLimit = 30
+    /**
+     * 分页上限的天花板：整页消息（含正文 / 思考 / 工具参数）会常驻内存，每次表变更还要整页重查，
+     * 上限不封顶时一次跳转到早期消息就能把几千条读进堆里。到达上限后不再补载，待定位消息找不到就放弃。
+     */
+    private val maxMessageLimit = 1500
     private val loadedMessageLimits = mutableMapOf<String, Int>()
 
     /** 聊天记录搜索：命中条数上限、输入防抖、片段上下文宽度、定位时预留的分页余量。 */
@@ -441,10 +446,12 @@ class AIAgentViewModel @Inject constructor(
         val state = messagesState.value
         if (state.sessionId != sid || !state.loaded || !state.hasMore) return
         val currentLimit = _messageLimit.value[sid] ?: defaultLimit
+        if (currentLimit >= maxMessageLimit) return
         if (loadedMessageLimits[sid] != currentLimit) return
         // 按当前上限的一定比例递增：一轮长过程折叠后可见项很少，定步长 30 条要连续补载很多次才能翻过它。
         // 单次步长封顶 90：每次补载都要重查、重转换并重建列表，步长随上限无界增长会让单次卡顿越来越长。
-        _messageLimit.value = _messageLimit.value + (sid to (currentLimit + (currentLimit / 2).coerceIn(30, 90)))
+        _messageLimit.value = _messageLimit.value +
+            (sid to (currentLimit + (currentLimit / 2).coerceIn(30, 90)).coerceAtMost(maxMessageLimit))
     }
 
     /** 容器初始化实时进度（解压/部署/装包），AI 页底部气泡展示。 */
@@ -580,7 +587,8 @@ class AIAgentViewModel @Inject constructor(
                 } + messageLimitMargin
                 val current = _messageLimit.value[hit.sessionId] ?: defaultLimit
                 if (needed > current) {
-                    _messageLimit.value = _messageLimit.value + (hit.sessionId to needed)
+                    _messageLimit.value = _messageLimit.value +
+                        (hit.sessionId to needed.coerceAtMost(maxMessageLimit))
                 }
             }
             _pendingScrollMessage.value = hit.sessionId to hit.messageId
@@ -603,7 +611,7 @@ class AIAgentViewModel @Inject constructor(
             } + messageLimitMargin
             val current = _messageLimit.value[sid] ?: defaultLimit
             if (needed > current) {
-                _messageLimit.value = _messageLimit.value + (sid to needed)
+                _messageLimit.value = _messageLimit.value + (sid to needed.coerceAtMost(maxMessageLimit))
             }
             _pendingScrollMessage.value = sid to messageId
         }
@@ -1455,7 +1463,7 @@ class AIAgentViewModel @Inject constructor(
                             .map { entity -> entity.toUIMessage() }
                             .toList(),
                         loaded = true,
-                        hasMore = list.size >= limit,
+                        hasMore = list.size >= limit && limit < maxMessageLimit,
                         isLoadingMore = false,
                         limit = limit
                     )
