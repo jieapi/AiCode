@@ -17,8 +17,8 @@ import java.util.concurrent.ConcurrentHashMap
  * 内置 FTP 的内存用户表：一个固定账号加可选的匿名账号，都落在同一个共享目录。
  *
  * 授权后即可执行任意文件操作，不再按路径过滤；密码明文比对。
- * 这是具名类而非匿名对象，并且在 proguard-rules.pro 里整体 keep：
- * R8 full mode 会把匿名实现与无关的同形类横向合并成一个类，release 包真机登录恒返回 530。
+ * 实现为具名类并在 proguard-rules.pro 里 keep：R8 full mode 对内置 FTP 的登录链路有误编译
+ * （release 包登录恒 530，debug 不混淆正常），ftpserver / MINA 与本类均不参与 R8 优化。
  */
 class FtpServerUserManager(
     username: String,

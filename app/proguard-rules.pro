@@ -112,14 +112,15 @@
 -keepclassmembers class * implements org.apache.mina.core.service.IoProcessor {
     public <init>(...);
 }
-# R8 full mode 会把内置 FTP 的 UserManager 实现与无关的同形类横向合并成一个类，并删掉
-# 接口上未被直接调用的 save/delete 等方法；合并后的类在真机上登录恒返回 530（debug 不混淆正常）。
-# 整体 keep 用户表与登录链路上的用户/认证模型类，禁止合并、内联与方法删除。
--keep,allowobfuscation class com.aicode.feature.workspace.domain.remote.ftp.FtpServerUserManager { *; }
--keep,allowobfuscation interface org.apache.ftpserver.ftplet.UserManager { *; }
--keep,allowobfuscation class org.apache.ftpserver.usermanager.UsernamePasswordAuthentication { *; }
--keep,allowobfuscation class org.apache.ftpserver.usermanager.AnonymousAuthentication { *; }
--keep,allowobfuscation class org.apache.ftpserver.usermanager.impl.BaseUser { *; }
+# R8 full mode 对 FTP 服务端链路有误编译（release 包登录恒 530，debug 不混淆正常）：
+# - MINA SslFilter 在程序里从未实例化，却被与真实在链上的过滤器横向合并，运行时
+#   filterChain.contains(SslFilter.class) 为真；而 R8 又据「不存在实例」把随后的
+#   (SslFilter) check-cast 改写成无条件抛 ClassCastException（PASS.execute() → 530）。
+# - 自定义 UserManager 实现也曾被与无关的同形类合并。
+# 对这两个库与用户表禁止优化（合并/内联/常量折叠），允许删除未用代码与改名。
+-keep,allowshrinking,allowobfuscation class org.apache.ftpserver.** { *; }
+-keep,allowshrinking,allowobfuscation class org.apache.mina.** { *; }
+-keep,allowshrinking,allowobfuscation class com.aicode.feature.workspace.domain.remote.ftp.FtpServerUserManager { *; }
 
 # ---- DataStore / security-crypto（内部反射）----
 -dontwarn androidx.security.**
