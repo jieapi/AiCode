@@ -112,6 +112,14 @@
 -keepclassmembers class * implements org.apache.mina.core.service.IoProcessor {
     public <init>(...);
 }
+# R8 full mode 会把内置 FTP 的 UserManager 实现与无关的同形类横向合并成一个类，并删掉
+# 接口上未被直接调用的 save/delete 等方法；合并后的类在真机上登录恒返回 530（debug 不混淆正常）。
+# 整体 keep 用户表与登录链路上的用户/认证模型类，禁止合并、内联与方法删除。
+-keep,allowobfuscation class com.aicode.feature.workspace.domain.remote.ftp.FtpServerUserManager { *; }
+-keep,allowobfuscation interface org.apache.ftpserver.ftplet.UserManager { *; }
+-keep,allowobfuscation class org.apache.ftpserver.usermanager.UsernamePasswordAuthentication { *; }
+-keep,allowobfuscation class org.apache.ftpserver.usermanager.AnonymousAuthentication { *; }
+-keep,allowobfuscation class org.apache.ftpserver.usermanager.impl.BaseUser { *; }
 
 # ---- DataStore / security-crypto（内部反射）----
 -dontwarn androidx.security.**
