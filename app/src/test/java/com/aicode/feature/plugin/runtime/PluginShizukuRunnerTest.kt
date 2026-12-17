@@ -28,6 +28,7 @@ class PluginShizukuRunnerTest {
     private fun runner(
         active: Boolean = true,
         granted: Boolean = true,
+        declared: Boolean = true,
         state: ShizukuState = ShizukuState.READY,
         result: ShizukuCommandResult = ShizukuCommandResult("ok", 0)
     ): Triple<PluginShizukuRunner, ShizukuManager, PluginShizukuPermissionRepository> {
@@ -35,7 +36,7 @@ class PluginShizukuRunnerTest {
             every { id } returns pluginId
             every { isActive } returns active
             every { content } returns PluginContent(
-                shizuku = PluginShizukuDefinition(pluginId, "切换免打扰")
+                shizuku = if (declared) PluginShizukuDefinition(pluginId, "切换免打扰") else null
             )
         }
         val pluginManager = mockk<PluginManager>(relaxed = true) {
@@ -82,6 +83,25 @@ class PluginShizukuRunnerTest {
         assertTrue(error is PluginShizukuException)
         assertEquals("SHIZUKU_NOT_AUTHORIZED", (error as PluginShizukuException).code)
         coVerify(exactly = 0) { shizuku.runCommand(any(), any()) }
+    }
+
+    @Test
+    fun exec_rejectsWithoutDeclarationEvenWhenGranted() = runTest {
+        val (runner, shizuku, _) = runner(declared = false)
+
+        val error = runCatching { runner.exec(pluginId, "settings get global zen_mode", 30) }.exceptionOrNull()
+
+        assertEquals("SHIZUKU_NOT_DECLARED", (error as PluginShizukuException).code)
+        coVerify(exactly = 0) { shizuku.runCommand(any(), any()) }
+    }
+
+    @Test
+    fun requireGrant_passesWhenDeclaredAndGranted() = runTest {
+        val (runner, _, permissions) = runner()
+
+        runner.requireGrant(pluginId)
+
+        coVerify(exactly = 1) { permissions.isGranted(pluginId) }
     }
 
     @Test

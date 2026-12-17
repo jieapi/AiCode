@@ -54,6 +54,8 @@ import kotlinx.serialization.json.put
  * [ToolPermissionManager]：ASK 的请求以 [PendingToolPermission.ORIGIN_PLUGIN] 挂起，只在插件
  * 自己的会话里可见，不进入聊天页弹窗与侧边栏等待指示。插件不走聊天页的插件代审核链，
  * 请求只交给插件页面呈现，由使用者选择后通过 [pending] / [resolve] 回传。
+ * 插件自己回传审批结果，因此策略引擎的 ASK 不构成对插件的安全边界：Shizuku 这类高危工具
+ * 另经 [PluginShizukuRunner.requireGrant] 校验清单声明与使用者授权，未授权不进入策略评估。
  *
  * 会话 id 以 `plugin:<插件 ID>` 为根，插件可加 `:` 后缀区分自己的多个任务；不能使用其它会话，
  * 避免读到或放行聊天页的授权请求。
@@ -66,7 +68,8 @@ class PluginToolService @Inject constructor(
     private val policyEngine: ToolPermissionPolicyEngine,
     private val permissionManager: ToolPermissionManager,
     private val executionModeHolder: ExecutionModeHolder,
-    private val remoteSshConnection: RemoteSshConnection
+    private val remoteSshConnection: RemoteSshConnection,
+    private val shizukuRunner: PluginShizukuRunner
 ) {
 
     /** 待审批请求 → 发起它的会话；resolve 只带 requestId，需要据此找回会话。 */
@@ -97,6 +100,7 @@ class PluginToolService @Inject constructor(
         }
         val tool = toolRegistry.getTool(name)
             ?: throw PluginHostException("TOOL_NOT_FOUND", "tool not found: $name")
+        requireShizukuGrant(name, pluginId)
         val arguments = readArguments(params)
         val sessionId = resolveSessionId(pluginId, params)
         val timeoutMs = readTimeoutMs(params)
@@ -118,6 +122,8 @@ class PluginToolService @Inject constructor(
                 tool.permissionPolicy != ToolPermissionPolicy.AUTO_APPROVE
             if (needsApproval) {
                 awaitApproval(tool, name, arguments, eval, sessionId, timeoutMs, project, guard)
+                // 等待审批期间使用者可能已在插件详情里收回 Shizuku 授权。
+                requireShizukuGrant(name, pluginId)
             }
 
             guard.check()
@@ -171,6 +177,16 @@ class PluginToolService @Inject constructor(
         }
         permissionManager.resolve(requestId, choice)
         return buildJsonObject { put("ok", true) }
+    }
+
+    /** Shizuku 以 adb shell 身份直接操作宿主系统，与 `shizuku.exec` 共用同一道插件级授权闸。 */
+    private suspend fun requireShizukuGrant(name: String, pluginId: String) {
+        if (name != SHIZUKU_TOOL) return
+        try {
+            shizukuRunner.requireGrant(pluginId)
+        } catch (e: PluginShizukuException) {
+            throw PluginHostException(e.code, e.message.orEmpty())
+        }
     }
 
     private suspend fun awaitApproval(
@@ -443,6 +459,7 @@ class PluginToolService @Inject constructor(
     private companion object {
         const val SESSION_PREFIX = "plugin:"
         const val PLUGIN_TOOL_PREFIX = "plugin__"
+        const val SHIZUKU_TOOL = "Shizuku"
         const val CONTEXT_CHECK_INTERVAL_MS = 100L
         const val DEFAULT_TIMEOUT_MS = 120_000L
         const val MIN_TIMEOUT_MS = 1_000L
