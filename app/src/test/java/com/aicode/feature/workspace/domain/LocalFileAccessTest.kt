@@ -421,6 +421,16 @@ class LocalFileAccessTest {
         assertNotEquals("仅末字节不同也必须产生不同指纹", byBytes, access.fingerprint("bin2.dat"))
     }
 
+    @Test
+    fun fingerprint_largeFile_matchesWholeBufferHash() {
+        // 流式分块哈希必须与整块哈希结果一致；文件大于分块缓冲区才会跨多个块。
+        val access = newAccess()
+        val payload = ByteArray(1024 * 1024 + 17) { (it * 31).toByte() }
+        access.writeBytes("big.dat", payload, overwrite = true)
+
+        assertEquals(sha256Fingerprint(payload), access.fingerprint("big.dat"))
+    }
+
     // ---------- 原子写 ----------
 
     @Test

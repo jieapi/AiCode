@@ -94,7 +94,7 @@ class LocalFileAccess @Inject constructor(
         val file = resolve(path)
         // 目录等非普通文件没有「内容版本」可言，返回 null 让调用方放行。
         if (!file.isFile) return null
-        return sha256Fingerprint(file.readBytes())
+        return file.inputStream().use { sha256Fingerprint(it) }
     }
 
     override fun permissions(path: String): String {
