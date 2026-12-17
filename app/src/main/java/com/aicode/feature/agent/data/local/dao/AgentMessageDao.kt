@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
+import com.aicode.feature.agent.data.local.entity.AgentMessageUiRow
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -20,15 +21,24 @@ interface AgentMessageDao {
     fun getMessagesBySession(sessionId: String): Flow<List<AgentMessageEntity>>
 
     /**
-     * 分页读取当前会话消息。
+     * 分页读取当前会话消息（仅 UI 渲染所需列，见 [AgentMessageUiRow]）。
      *
      * 走只读事务执行：一页可能横跨多个 CursorWindow，框架游标在翻页时会重跑语句，
      * 若此时同会话的消息被并发删除，窗口里的行数与首次计数的行数不再一致，
      * getString 会抛 "Couldn't read row N, col 0 from CursorWindow"。
      */
     @Transaction
-    @Query("SELECT * FROM (SELECT * FROM agent_messages WHERE sessionId = :sessionId ORDER BY timestamp DESC LIMIT :limit) ORDER BY timestamp ASC")
-    fun getMessagesBySessionPaged(sessionId: String, limit: Int): Flow<List<AgentMessageEntity>>
+    @Query(
+        """
+        SELECT id, role, content, timestamp, toolName, toolArgs, isError, reasoning, attachmentsJson,
+               isCompactionMarker, isContextSummary, inputTokens, outputTokens, cachedInputTokens,
+               ttfbMillis, generationWindowMillis
+        FROM (
+            SELECT * FROM agent_messages WHERE sessionId = :sessionId ORDER BY timestamp DESC LIMIT :limit
+        ) ORDER BY timestamp ASC
+        """
+    )
+    fun getMessagesBySessionPaged(sessionId: String, limit: Int): Flow<List<AgentMessageUiRow>>
 
     /** 一次性读取（非 Flow），用于跨请求重建上下文历史。 */
     @Query("SELECT * FROM agent_messages WHERE sessionId = :sessionId ORDER BY timestamp ASC")
@@ -272,12 +282,12 @@ interface AgentMessageDao {
      * 会话内全部用户消息的定位信息（按时间正序），供聊天区右侧导航条使用。
      *
      * 导航条要能跳到会话任意一轮，而 UI 侧消息是按条数分页加载的，只能用轻量投影
-     * （id + timestamp + content）把全量轮次单独取出来，不把历史正文一并读进内存。
+     * （id + timestamp + 正文开头）把全量轮次单独取出来，不把历史正文一并读进内存。
      * 排除后台通知与压缩锚点：它们同样是 USER 角色，但不是用户发出的内容。
      */
     @Query(
         """
-        SELECT id, timestamp, content FROM agent_messages
+        SELECT id, timestamp, substr(content, 1, 120) AS content FROM agent_messages
         WHERE sessionId = :sessionId
           AND role = 'USER'
           AND isCompacted = 0
