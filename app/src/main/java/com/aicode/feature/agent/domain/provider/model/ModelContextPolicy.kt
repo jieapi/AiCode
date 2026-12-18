@@ -1,5 +1,4 @@
-package com.aicode.feature.settings.domain.model
-
+package com.aicode.feature.agent.domain.provider.model
 object ModelContextPolicy {
     const val DEFAULT_CONTEXT_TOKENS = 128_000
     const val MIN_PRESERVE_RECENT_TOKENS = 2_000

@@ -5,7 +5,7 @@ import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.ReasoningCapability
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ToolCall
-import com.aicode.feature.settings.domain.model.ProviderKey
+import com.aicode.feature.agent.domain.provider.model.ProviderKey
 import kotlinx.coroutines.flow.Flow
 
 /**

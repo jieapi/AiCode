@@ -54,7 +54,7 @@ import com.aicode.core.ui.SwipeToDeleteRow
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.feature.settings.data.remote.ModelTestResult
-import com.aicode.feature.settings.domain.model.ModelMetadata
+import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import compose.icons.FeatherIcons
 import android.widget.Toast
 import androidx.compose.foundation.rememberScrollState

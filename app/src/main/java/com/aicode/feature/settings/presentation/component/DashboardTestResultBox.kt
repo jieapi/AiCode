@@ -38,8 +38,8 @@ import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronUp
 import compose.icons.feathericons.Terminal
 import com.aicode.feature.agent.presentation.component.AdaptiveCardView
-import com.aicode.feature.settings.domain.model.ProviderDashboardResult
-import com.aicode.feature.settings.domain.model.ProviderDashboardState
+import com.aicode.feature.agent.domain.provider.model.ProviderDashboardResult
+import com.aicode.feature.agent.domain.provider.model.ProviderDashboardState
 import androidx.compose.ui.res.stringResource
 import com.aicode.R
 

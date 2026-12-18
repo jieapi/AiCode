@@ -1,5 +1,4 @@
-package com.aicode.feature.settings.domain.model
-
+package com.aicode.feature.agent.domain.provider.model
 /**
  * 自定义面板查询结果。
  */

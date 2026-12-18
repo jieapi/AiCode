@@ -1,6 +1,6 @@
 package com.aicode.feature.settings.data.remote
 
-import com.aicode.feature.settings.domain.model.ProviderType
+import com.aicode.feature.agent.domain.provider.model.ProviderType
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

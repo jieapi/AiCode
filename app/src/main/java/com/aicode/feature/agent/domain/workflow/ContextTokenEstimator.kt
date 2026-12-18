@@ -7,7 +7,7 @@ import com.aicode.feature.agent.domain.token.TokenTextEstimator
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ToolCall
 import com.aicode.feature.agent.domain.tool.modelToolResultText
-import com.aicode.feature.settings.domain.model.ModelContextPolicy
+import com.aicode.feature.agent.domain.provider.model.ModelContextPolicy
 import com.google.gson.Gson
 import java.io.Writer
 

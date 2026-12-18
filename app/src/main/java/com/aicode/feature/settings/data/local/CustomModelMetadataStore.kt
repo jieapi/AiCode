@@ -2,7 +2,7 @@ package com.aicode.feature.settings.data.local
 
 import android.content.Context
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.settings.domain.model.ModelMetadata
+import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex

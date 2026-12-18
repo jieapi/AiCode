@@ -1,6 +1,6 @@
 package com.aicode.feature.settings.data.repository
 
-import com.aicode.feature.settings.domain.model.ProviderKey
+import com.aicode.feature.agent.domain.provider.model.ProviderKey
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

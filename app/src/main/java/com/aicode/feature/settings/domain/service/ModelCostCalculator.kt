@@ -1,7 +1,7 @@
 package com.aicode.feature.settings.domain.service
 
 import com.aicode.feature.settings.data.remote.ModelMetadataService
-import com.aicode.feature.settings.domain.model.ProviderType
+import com.aicode.feature.agent.domain.provider.model.ProviderType
 import javax.inject.Inject
 import javax.inject.Singleton
 

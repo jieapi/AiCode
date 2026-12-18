@@ -1,9 +1,9 @@
 package com.aicode.feature.settings.data.repository
 
-import com.aicode.feature.settings.domain.model.AIProviderConfig
-import com.aicode.feature.settings.domain.model.KeyRotationStrategy
-import com.aicode.feature.settings.domain.model.ProviderKey
-import com.aicode.feature.settings.domain.model.ProviderType
+import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
+import com.aicode.feature.agent.domain.provider.model.KeyRotationStrategy
+import com.aicode.feature.agent.domain.provider.model.ProviderKey
+import com.aicode.feature.agent.domain.provider.model.ProviderType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

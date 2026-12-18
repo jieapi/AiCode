@@ -50,7 +50,7 @@ import com.aicode.feature.settings.data.remote.ModelMetadataService
 import com.aicode.feature.settings.data.repository.CompactionModelSettingsRepository
 import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.settings.data.repository.TitleModelSettingsRepository
-import com.aicode.feature.settings.domain.model.AIProviderConfig
+import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.AnthropicAdapter
 import com.aicode.feature.agent.domain.provider.GeminiAdapter
 import com.aicode.feature.agent.domain.provider.ProviderInstanceFactory
@@ -60,9 +60,9 @@ import com.aicode.feature.agent.domain.provider.reasoningPlanFor
 import com.aicode.feature.agent.domain.provider.toReasoningCapability
 import com.aicode.feature.agent.domain.provider.wireSummary
 import com.aicode.feature.plugin.runtime.PluginProviderIds
-import com.aicode.feature.settings.domain.model.ProviderType
-import com.aicode.feature.settings.domain.model.ModelContextPolicy
-import com.aicode.feature.settings.domain.model.ModelMetadata
+import com.aicode.feature.agent.domain.provider.model.ProviderType
+import com.aicode.feature.agent.domain.provider.model.ModelContextPolicy
+import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
 import com.aicode.feature.workspace.domain.FileAccessProvider
 import kotlinx.coroutines.CancellationException

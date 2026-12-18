@@ -50,7 +50,7 @@ import com.aicode.core.ui.SelectionActionButton
 import com.aicode.core.ui.SelectionActionIconButton
 import com.aicode.core.ui.SwipeToDeleteRow
 import com.aicode.feature.plugin.runtime.PluginProviderIds
-import com.aicode.feature.settings.domain.model.AIProviderConfig
+import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Trash2

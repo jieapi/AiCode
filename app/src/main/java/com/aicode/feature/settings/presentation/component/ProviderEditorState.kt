@@ -8,13 +8,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.aicode.R
 import com.aicode.feature.settings.data.local.ProviderPreset
-import com.aicode.feature.settings.domain.model.AIProviderConfig
-import com.aicode.feature.settings.domain.model.DEFAULT_PROVIDER_MAX_CONCURRENT_REQUESTS
-import com.aicode.feature.settings.domain.model.KeyRotationStrategy
-import com.aicode.feature.settings.domain.model.ProviderKey
-import com.aicode.feature.settings.domain.model.ProviderType
+import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
+import com.aicode.feature.agent.domain.provider.model.DEFAULT_PROVIDER_MAX_CONCURRENT_REQUESTS
+import com.aicode.feature.agent.domain.provider.model.KeyRotationStrategy
+import com.aicode.feature.agent.domain.provider.model.ProviderKey
+import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.settings.domain.model.ProxyType
-import com.aicode.feature.settings.domain.model.sanitized
+import com.aicode.feature.agent.domain.provider.model.sanitized
 
 /** 供应商编辑页的表单状态：字段值、列表项、配置组装与脏检查。 */
 internal class ProviderEditorState(

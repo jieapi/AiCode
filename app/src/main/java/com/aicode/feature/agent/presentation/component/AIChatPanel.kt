@@ -90,9 +90,9 @@ import com.aicode.feature.onboarding.presentation.onboardingTarget
 import com.aicode.feature.plugin.domain.PluginUiEntry
 import com.aicode.feature.plugin.presentation.PluginTipBanner
 import com.aicode.feature.settings.presentation.SettingsViewModel
-import com.aicode.feature.settings.domain.model.DashboardContext
-import com.aicode.feature.settings.domain.model.ProviderDashboardState
-import com.aicode.feature.settings.domain.model.modelMetadataKey
+import com.aicode.feature.agent.domain.provider.model.DashboardContext
+import com.aicode.feature.agent.domain.provider.model.ProviderDashboardState
+import com.aicode.feature.agent.domain.provider.model.modelMetadataKey
 import com.aicode.feature.workspace.domain.WorkspacePathMapper
 import com.aicode.feature.workspace.presentation.WorkspaceViewModel
 import compose.icons.FeatherIcons
@@ -1291,7 +1291,7 @@ fun AIChatPanel(
                 tokenEstimated = contextUsage?.estimated ?: false,
                 tokenProgress = run {
                     val contextLimit = contextUsage?.inputBudget?.takeIf { it > 0 } ?: activeModelMetadata?.let {
-                        com.aicode.feature.settings.domain.model.ModelContextPolicy.effectiveInputBudget(it)
+                        com.aicode.feature.agent.domain.provider.model.ModelContextPolicy.effectiveInputBudget(it)
                     } ?: 0
                     if (contextLimit > 0) {
                         (contextUsage?.inputTokens ?: sessionLastInputTokens).toFloat() / contextLimit

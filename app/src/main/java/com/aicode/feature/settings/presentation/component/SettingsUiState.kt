@@ -8,7 +8,7 @@ import com.aicode.feature.agent.domain.mcp.McpScope
 import com.aicode.feature.agent.domain.mcp.McpServerEntry
 import com.aicode.feature.agent.domain.prompt.PromptFragment
 import com.aicode.feature.agent.presentation.component.MarkdownRenderCache
-import com.aicode.feature.settings.domain.model.AIProviderConfig
+import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.settings.presentation.SkillUiEntry
 import com.aicode.feature.agent.domain.skill.SkillScope
 import com.aicode.feature.settings.presentation.SubAgentUiEntry

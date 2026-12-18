@@ -1,8 +1,8 @@
 package com.aicode.feature.settings.data.repository
 
-import com.aicode.feature.settings.domain.model.DEFAULT_KEY_WEIGHT
-import com.aicode.feature.settings.domain.model.MAX_KEY_WEIGHT
-import com.aicode.feature.settings.domain.model.ProviderKey
+import com.aicode.feature.agent.domain.provider.model.DEFAULT_KEY_WEIGHT
+import com.aicode.feature.agent.domain.provider.model.MAX_KEY_WEIGHT
+import com.aicode.feature.agent.domain.provider.model.ProviderKey
 
 /**
  * 多 Key 列表与持久化存储串互转。

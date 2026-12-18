@@ -5,10 +5,10 @@ import com.aicode.feature.agent.domain.model.ReasoningCapability
 import com.aicode.feature.agent.domain.model.ReasoningEffort
 import com.aicode.feature.agent.domain.model.ReasoningPlan
 import com.aicode.feature.agent.domain.model.ReasoningWire
-import com.aicode.feature.settings.domain.model.AIProviderConfig
-import com.aicode.feature.settings.domain.model.ModelMetadata
-import com.aicode.feature.settings.domain.model.ProviderType
-import com.aicode.feature.settings.domain.model.modelMetadataKey
+import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
+import com.aicode.feature.agent.domain.provider.model.ModelMetadata
+import com.aicode.feature.agent.domain.provider.model.ProviderType
+import com.aicode.feature.agent.domain.provider.model.modelMetadataKey
 
 /**
  * 提供商配置 → 该模型实际走的协议面。

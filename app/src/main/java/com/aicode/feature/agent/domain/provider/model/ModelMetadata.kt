@@ -1,5 +1,4 @@
-package com.aicode.feature.settings.domain.model
-
+package com.aicode.feature.agent.domain.provider.model
 import kotlinx.serialization.Serializable
 
 @Serializable

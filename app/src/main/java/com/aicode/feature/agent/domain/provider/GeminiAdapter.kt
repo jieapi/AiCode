@@ -9,8 +9,8 @@ import com.aicode.feature.agent.domain.model.ReasoningWire
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ToolCall
 import com.aicode.feature.agent.domain.tool.modelToolResultText
-import com.aicode.feature.settings.domain.model.DEFAULT_PROVIDER_MAX_CONCURRENT_REQUESTS
-import com.aicode.feature.settings.domain.model.ProviderKey
+import com.aicode.feature.agent.domain.provider.model.DEFAULT_PROVIDER_MAX_CONCURRENT_REQUESTS
+import com.aicode.feature.agent.domain.provider.model.ProviderKey
 import com.google.gson.JsonParser
 import com.google.gson.JsonObject
 import javax.inject.Inject

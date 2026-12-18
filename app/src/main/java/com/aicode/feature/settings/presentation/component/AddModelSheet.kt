@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.AppTextField
-import com.aicode.feature.settings.domain.model.ModelMetadata
+import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import androidx.compose.ui.semantics.contentDescription
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check

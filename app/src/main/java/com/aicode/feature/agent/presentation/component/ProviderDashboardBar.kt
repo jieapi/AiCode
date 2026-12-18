@@ -51,9 +51,9 @@ import androidx.compose.ui.unit.sp
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.R
-import com.aicode.feature.settings.domain.model.AIProviderConfig
-import com.aicode.feature.settings.domain.model.AdaptiveCardAction
-import com.aicode.feature.settings.domain.model.ProviderDashboardState
+import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
+import com.aicode.feature.agent.domain.provider.model.AdaptiveCardAction
+import com.aicode.feature.agent.domain.provider.model.ProviderDashboardState
 import com.aicode.core.ui.ExpandableChevronIcon
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.AlertCircle

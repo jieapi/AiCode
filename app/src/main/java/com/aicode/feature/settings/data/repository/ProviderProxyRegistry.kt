@@ -1,7 +1,7 @@
 package com.aicode.feature.settings.data.repository
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.settings.domain.model.AIProviderConfig
+import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.settings.domain.model.ProxyType
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
 import javax.inject.Inject

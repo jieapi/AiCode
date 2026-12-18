@@ -46,9 +46,9 @@ import com.aicode.feature.agent.domain.provider.selectableLevelsForUi
 import com.aicode.feature.agent.domain.provider.showsThinkingToggle
 import com.aicode.feature.onboarding.domain.OnboardingStep
 import com.aicode.feature.settings.data.remote.ModelTestResult
-import com.aicode.feature.settings.domain.model.AIProviderConfig
-import com.aicode.feature.settings.domain.model.ModelMetadata
-import com.aicode.feature.settings.domain.model.modelMetadataKey
+import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
+import com.aicode.feature.agent.domain.provider.model.ModelMetadata
+import com.aicode.feature.agent.domain.provider.model.modelMetadataKey
 import com.aicode.feature.settings.presentation.component.ModelLogoIcon
 import com.aicode.feature.settings.presentation.component.ModelSelectionSheet
 import compose.icons.FeatherIcons

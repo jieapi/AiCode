@@ -11,8 +11,8 @@ import com.aicode.feature.agent.domain.tool.ToolCall
 import com.aicode.feature.agent.domain.tool.ToolParameter
 import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.agent.domain.tool.modelToolResultText
-import com.aicode.feature.settings.domain.model.ModelContextPolicy
-import com.aicode.feature.settings.domain.model.ModelMetadata
+import com.aicode.feature.agent.domain.provider.model.ModelContextPolicy
+import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import com.google.gson.Gson
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive

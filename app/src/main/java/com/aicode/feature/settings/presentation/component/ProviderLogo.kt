@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aicode.R
 import com.aicode.core.theme.Brand
-import com.aicode.feature.settings.domain.model.AIProviderConfig
+import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Cloud
 import compose.icons.feathericons.Cpu
@@ -30,9 +30,9 @@ fun providerBrandKey(provider: AIProviderConfig?): String? {
     val nameKey = modelBrandKey(provider.name)
     if (brandLogoRes(nameKey) != null) return nameKey
     return when (provider.type) {
-        com.aicode.feature.settings.domain.model.ProviderType.OPENAI -> "openai"
-        com.aicode.feature.settings.domain.model.ProviderType.ANTHROPIC -> "anthropic"
-        com.aicode.feature.settings.domain.model.ProviderType.GEMINI -> "google"
+        com.aicode.feature.agent.domain.provider.model.ProviderType.OPENAI -> "openai"
+        com.aicode.feature.agent.domain.provider.model.ProviderType.ANTHROPIC -> "anthropic"
+        com.aicode.feature.agent.domain.provider.model.ProviderType.GEMINI -> "google"
     }
 }
 

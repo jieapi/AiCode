@@ -8,9 +8,9 @@ import com.aicode.feature.agent.domain.model.TodoItem
 import com.aicode.feature.agent.domain.mention.FileMentionState
 import com.aicode.feature.agent.presentation.QueuedRequest
 import com.aicode.feature.settings.data.remote.ModelTestResult
-import com.aicode.feature.settings.domain.model.AIProviderConfig
-import com.aicode.feature.settings.domain.model.ModelMetadata
-import com.aicode.feature.settings.domain.model.ProviderDashboardState
+import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
+import com.aicode.feature.agent.domain.provider.model.ModelMetadata
+import com.aicode.feature.agent.domain.provider.model.ProviderDashboardState
 
 /** [ChatInputBar] 的只读输入快照：主 Composable 收到的状态参数，按段下发给各子 Composable。 */
 internal data class ChatInputState(

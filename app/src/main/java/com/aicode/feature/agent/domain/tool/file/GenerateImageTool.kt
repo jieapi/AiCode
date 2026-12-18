@@ -24,8 +24,8 @@ import com.aicode.feature.agent.domain.tool.ToolPermissionPolicy
 import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.settings.data.repository.ImageGenModelSettingsRepository
 import com.aicode.feature.settings.data.repository.ProviderKeyRotator
-import com.aicode.feature.settings.domain.model.ProviderKey
-import com.aicode.feature.settings.domain.model.ProviderType
+import com.aicode.feature.agent.domain.provider.model.ProviderKey
+import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
 import com.aicode.feature.workspace.domain.FileAccessProvider
 import kotlinx.coroutines.CancellationException
@@ -250,7 +250,7 @@ class GenerateImageTool @Inject constructor(
         }
     }
 
-    private suspend fun resolveImageGenProvider(): com.aicode.feature.settings.domain.model.AIProviderConfig {
+    private suspend fun resolveImageGenProvider(): com.aicode.feature.agent.domain.provider.model.AIProviderConfig {
         val providerId = imageGenModelSettingsRepository.getImageGenProviderId().trim()
         val model = imageGenModelSettingsRepository.getImageGenModel().trim()
         if (providerId.isEmpty() || model.isEmpty()) {
@@ -321,7 +321,7 @@ class GenerateImageTool @Inject constructor(
      * candidates[].parts 的 inlineData 解析）。多张走多次调用；OpenAI 特有参数忽略。
      */
     private suspend fun generateViaGemini(
-        provider: com.aicode.feature.settings.domain.model.AIProviderConfig,
+        provider: com.aicode.feature.agent.domain.provider.model.AIProviderConfig,
         key: ProviderKey,
         prompt: String,
         n: Int,
@@ -339,7 +339,7 @@ class GenerateImageTool @Inject constructor(
 
     /** Interactions 通道：非流式 createInteraction，从响应 steps 提取图片。 */
     private suspend fun generateViaGeminiInteractions(
-        provider: com.aicode.feature.settings.domain.model.AIProviderConfig,
+        provider: com.aicode.feature.agent.domain.provider.model.AIProviderConfig,
         key: ProviderKey,
         model: String,
         prompt: String,
@@ -421,7 +421,7 @@ class GenerateImageTool @Inject constructor(
      * candidates[].content.parts 的 inlineData（camelCase）中整块返回。
      */
     private suspend fun generateViaGeminiGenerateContent(
-        provider: com.aicode.feature.settings.domain.model.AIProviderConfig,
+        provider: com.aicode.feature.agent.domain.provider.model.AIProviderConfig,
         key: ProviderKey,
         model: String,
         prompt: String,

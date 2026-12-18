@@ -18,8 +18,8 @@ import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.presentation.MessageRole
 import com.aicode.feature.settings.data.remote.ModelMetadataService
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
-import com.aicode.feature.settings.domain.model.ModelContextPolicy
-import com.aicode.feature.settings.domain.model.ProviderType
+import com.aicode.feature.agent.domain.provider.model.ModelContextPolicy
+import com.aicode.feature.agent.domain.provider.model.ProviderType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers

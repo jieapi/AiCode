@@ -52,9 +52,9 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
-import com.aicode.feature.settings.domain.model.KeyRotationStrategy
-import com.aicode.feature.settings.domain.model.MAX_KEY_WEIGHT
-import com.aicode.feature.settings.domain.model.ProviderKey
+import com.aicode.feature.agent.domain.provider.model.KeyRotationStrategy
+import com.aicode.feature.agent.domain.provider.model.MAX_KEY_WEIGHT
+import com.aicode.feature.agent.domain.provider.model.ProviderKey
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.aicode.core.ui.ExpandableChevronIcon

@@ -1,6 +1,6 @@
 package com.aicode.feature.settings.domain.repository
 
-import com.aicode.feature.settings.domain.model.AIProviderConfig
+import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import kotlinx.coroutines.flow.Flow
 
 interface AIProviderRepository {

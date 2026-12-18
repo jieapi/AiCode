@@ -1,6 +1,6 @@
 package com.aicode.feature.agent.domain.provider
 
-import com.aicode.feature.settings.domain.model.DEFAULT_KEY_SWITCH_STATUS_CODES
+import com.aicode.feature.agent.domain.provider.model.DEFAULT_KEY_SWITCH_STATUS_CODES
 import retrofit2.HttpException
 
 /**

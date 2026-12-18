@@ -4,9 +4,9 @@ import android.content.Context
 import com.aicode.core.net.RepoDataFetcher
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.settings.data.local.CustomModelMetadataStore
-import com.aicode.feature.settings.domain.model.ModelMetadata
-import com.aicode.feature.settings.domain.model.ProviderType
-import com.aicode.feature.settings.domain.model.mergeModelMetadata
+import com.aicode.feature.agent.domain.provider.model.ModelMetadata
+import com.aicode.feature.agent.domain.provider.model.ProviderType
+import com.aicode.feature.agent.domain.provider.model.mergeModelMetadata
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex

@@ -19,10 +19,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
-import com.aicode.feature.settings.domain.model.AdaptiveCardAction
-import com.aicode.feature.settings.domain.model.ActionButtonElement
-import com.aicode.feature.settings.domain.model.ContainerStyle
-import com.aicode.feature.settings.domain.model.ImageElement
+import com.aicode.feature.agent.domain.provider.model.AdaptiveCardAction
+import com.aicode.feature.agent.domain.provider.model.ActionButtonElement
+import com.aicode.feature.agent.domain.provider.model.ContainerStyle
+import com.aicode.feature.agent.domain.provider.model.ImageElement
 
 @Composable
 internal fun RenderImage(

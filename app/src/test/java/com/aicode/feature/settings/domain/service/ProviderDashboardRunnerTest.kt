@@ -1,19 +1,19 @@
 package com.aicode.feature.settings.domain.service
 
-import com.aicode.feature.settings.domain.model.BadgeElement
-import com.aicode.feature.settings.domain.model.CardColor
-import com.aicode.feature.settings.domain.model.ColumnSetElement
-import com.aicode.feature.settings.domain.model.ContainerElement
-import com.aicode.feature.settings.domain.model.ContainerStyle
-import com.aicode.feature.settings.domain.model.DividerElement
-import com.aicode.feature.settings.domain.model.FactSetElement
-import com.aicode.feature.settings.domain.model.MetricElement
-import com.aicode.feature.settings.domain.model.ProgressBarElement
-import com.aicode.feature.settings.domain.model.RowElement
-import com.aicode.feature.settings.domain.model.StatusDotElement
-import com.aicode.feature.settings.domain.model.TextBlockElement
-import com.aicode.feature.settings.domain.model.TextSize
-import com.aicode.feature.settings.domain.model.TextWeight
+import com.aicode.feature.agent.domain.provider.model.BadgeElement
+import com.aicode.feature.agent.domain.provider.model.CardColor
+import com.aicode.feature.agent.domain.provider.model.ColumnSetElement
+import com.aicode.feature.agent.domain.provider.model.ContainerElement
+import com.aicode.feature.agent.domain.provider.model.ContainerStyle
+import com.aicode.feature.agent.domain.provider.model.DividerElement
+import com.aicode.feature.agent.domain.provider.model.FactSetElement
+import com.aicode.feature.agent.domain.provider.model.MetricElement
+import com.aicode.feature.agent.domain.provider.model.ProgressBarElement
+import com.aicode.feature.agent.domain.provider.model.RowElement
+import com.aicode.feature.agent.domain.provider.model.StatusDotElement
+import com.aicode.feature.agent.domain.provider.model.TextBlockElement
+import com.aicode.feature.agent.domain.provider.model.TextSize
+import com.aicode.feature.agent.domain.provider.model.TextWeight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -227,7 +227,7 @@ class ProviderDashboardRunnerTest {
         assertEquals(4, columnSet.margin?.top)
 
         val col1 = columnSet.columns[0]
-        assertEquals(80, (col1.width as com.aicode.feature.settings.domain.model.ColumnWidth.Fixed).dp)
+        assertEquals(80, (col1.width as com.aicode.feature.agent.domain.provider.model.ColumnWidth.Fixed).dp)
         assertEquals(60, col1.minHeightDp)
         assertEquals("Center", col1.verticalContentAlignment)
 

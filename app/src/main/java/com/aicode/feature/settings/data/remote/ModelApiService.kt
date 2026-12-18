@@ -4,7 +4,7 @@ import android.content.Context
 import com.aicode.R
 import com.aicode.core.util.toUserMessage
 import com.aicode.feature.agent.domain.provider.joinUrl
-import com.aicode.feature.settings.domain.model.ProviderType
+import com.aicode.feature.agent.domain.provider.model.ProviderType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

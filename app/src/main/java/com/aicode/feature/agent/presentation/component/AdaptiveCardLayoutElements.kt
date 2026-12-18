@@ -47,23 +47,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
-import com.aicode.feature.settings.domain.model.AdaptiveCardAction
-import com.aicode.feature.settings.domain.model.CardColor
-import com.aicode.feature.settings.domain.model.CardPadding
-import com.aicode.feature.settings.domain.model.ColumnElement
-import com.aicode.feature.settings.domain.model.ColumnSetElement
-import com.aicode.feature.settings.domain.model.ColumnWidth
-import com.aicode.feature.settings.domain.model.ContainerElement
-import com.aicode.feature.settings.domain.model.ContainerStyle
-import com.aicode.feature.settings.domain.model.DividerElement
-import com.aicode.feature.settings.domain.model.FactSetElement
-import com.aicode.feature.settings.domain.model.FlowRowElement
-import com.aicode.feature.settings.domain.model.GridElement
-import com.aicode.feature.settings.domain.model.RowElement
-import com.aicode.feature.settings.domain.model.ScrollRowElement
-import com.aicode.feature.settings.domain.model.SpacerElement
-import com.aicode.feature.settings.domain.model.TabElement
-import com.aicode.feature.settings.domain.model.TabSetElement
+import com.aicode.feature.agent.domain.provider.model.AdaptiveCardAction
+import com.aicode.feature.agent.domain.provider.model.CardColor
+import com.aicode.feature.agent.domain.provider.model.CardPadding
+import com.aicode.feature.agent.domain.provider.model.ColumnElement
+import com.aicode.feature.agent.domain.provider.model.ColumnSetElement
+import com.aicode.feature.agent.domain.provider.model.ColumnWidth
+import com.aicode.feature.agent.domain.provider.model.ContainerElement
+import com.aicode.feature.agent.domain.provider.model.ContainerStyle
+import com.aicode.feature.agent.domain.provider.model.DividerElement
+import com.aicode.feature.agent.domain.provider.model.FactSetElement
+import com.aicode.feature.agent.domain.provider.model.FlowRowElement
+import com.aicode.feature.agent.domain.provider.model.GridElement
+import com.aicode.feature.agent.domain.provider.model.RowElement
+import com.aicode.feature.agent.domain.provider.model.ScrollRowElement
+import com.aicode.feature.agent.domain.provider.model.SpacerElement
+import com.aicode.feature.agent.domain.provider.model.TabElement
+import com.aicode.feature.agent.domain.provider.model.TabSetElement
 
 @Composable
 internal fun RenderColumnSet(

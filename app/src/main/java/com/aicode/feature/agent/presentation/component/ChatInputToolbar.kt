@@ -43,7 +43,7 @@ import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.provider.ReasoningProtocol
 import com.aicode.feature.agent.domain.provider.reasoningCapabilityOf
 import com.aicode.feature.agent.domain.provider.reasoningProtocolOf
-import com.aicode.feature.settings.domain.model.ProviderType
+import com.aicode.feature.agent.domain.provider.model.ProviderType
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowUp
 import compose.icons.feathericons.Plus

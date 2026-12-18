@@ -5,11 +5,11 @@ import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.data.local.database.AgentDatabase
 import com.aicode.feature.settings.data.local.dao.AIProviderDao
 import com.aicode.feature.settings.data.local.entity.AIProviderEntity
-import com.aicode.feature.settings.domain.model.AIProviderConfig
-import com.aicode.feature.settings.domain.model.KeyRotationStrategy
-import com.aicode.feature.settings.domain.model.ProviderType
+import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
+import com.aicode.feature.agent.domain.provider.model.KeyRotationStrategy
+import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.settings.domain.model.ProxyType
-import com.aicode.feature.settings.domain.model.sanitized
+import com.aicode.feature.agent.domain.provider.model.sanitized
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers

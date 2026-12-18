@@ -33,18 +33,18 @@ import androidx.compose.ui.unit.sp
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
-import com.aicode.feature.settings.domain.model.BadgeElement
-import com.aicode.feature.settings.domain.model.CardColor
-import com.aicode.feature.settings.domain.model.ContainerStyle
-import com.aicode.feature.settings.domain.model.MetricElement
-import com.aicode.feature.settings.domain.model.ProgressBarElement
-import com.aicode.feature.settings.domain.model.StatusDotElement
-import com.aicode.feature.settings.domain.model.TextBlockElement
-import com.aicode.feature.settings.domain.model.TextSize
+import com.aicode.feature.agent.domain.provider.model.BadgeElement
+import com.aicode.feature.agent.domain.provider.model.CardColor
+import com.aicode.feature.agent.domain.provider.model.ContainerStyle
+import com.aicode.feature.agent.domain.provider.model.MetricElement
+import com.aicode.feature.agent.domain.provider.model.ProgressBarElement
+import com.aicode.feature.agent.domain.provider.model.StatusDotElement
+import com.aicode.feature.agent.domain.provider.model.TextBlockElement
+import com.aicode.feature.agent.domain.provider.model.TextSize
 import androidx.compose.ui.text.font.FontFamily
 import com.aicode.feature.agent.presentation.component.MarkdownContent
-import com.aicode.feature.settings.domain.model.CodeBlockElement
-import com.aicode.feature.settings.domain.model.MarkdownBlockElement
+import com.aicode.feature.agent.domain.provider.model.CodeBlockElement
+import com.aicode.feature.agent.domain.provider.model.MarkdownBlockElement
 import com.aicode.feature.settings.domain.parser.AdaptiveCardParser
 
 @Composable

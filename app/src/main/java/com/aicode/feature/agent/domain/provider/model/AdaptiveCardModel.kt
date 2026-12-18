@@ -1,5 +1,4 @@
-package com.aicode.feature.settings.domain.model
-
+package com.aicode.feature.agent.domain.provider.model
 /**
  * 传递给面板脚本的实时上下文环境变量。
  */
