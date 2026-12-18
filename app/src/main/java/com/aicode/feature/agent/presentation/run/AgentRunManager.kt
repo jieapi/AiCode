@@ -42,8 +42,6 @@ import com.aicode.feature.agent.domain.notification.PendingNotification
 import com.aicode.feature.agent.domain.skill.Skill
 import com.aicode.feature.agent.domain.subagent.AgentDefinition
 import com.aicode.feature.agent.domain.subagent.AgentDefinitionRepository
-import com.aicode.feature.agent.domain.subagent.SubAgentDigest
-import com.aicode.feature.agent.domain.subagent.SubAgentDigester
 import com.aicode.feature.agent.domain.subagent.SubAgentEvent
 import com.aicode.feature.agent.domain.subagent.SubAgentEventBus
 import com.aicode.feature.agent.domain.subagent.SubAgentEventType
@@ -147,7 +145,7 @@ sealed interface RewindContextUsage {
 }
 
 /** 一次会话运行固定下来的执行后端与工作区。 */
-private data class RunContext(
+internal data class RunContext(
     val backend: ExecutionBackend,
     val workspace: Workspace,
     val browserToken: BrowserWorkspaceToken?
@@ -236,7 +234,17 @@ class AgentRunManager @Inject constructor(
         }
     }
     private val chatRequestConsumerId = UUID.randomUUID().toString()
-    private val goalEmptyTurnCounts = ConcurrentHashMap<String, Int>()
+    private val goalController = GoalController(
+        scope = scope,
+        sessionUseCase = sessionUseCase,
+        messagePersistenceUseCase = messagePersistenceUseCase,
+        generalSettingsRepository = generalSettingsRepository,
+        pluginObservations = pluginObservations,
+        resolveRunContext = ::resolveGoalRunContext,
+        rejectRun = ::rejectRun,
+        enqueueGoalTurn = ::enqueueGoalTurn,
+        hasQueuedRequests = { sessionId -> !_queuedRequests.value[sessionId].isNullOrEmpty() }
+    )
 
     /** 工具调用传入参数（argsPreview）按落库消息 id 暂存。 */
     private val toolArgsByMsgId = ConcurrentHashMap<String, String>()
@@ -261,8 +269,17 @@ class AgentRunManager @Inject constructor(
     private val _completedSessions = MutableStateFlow<Set<String>>(emptySet())
     val completedSessions: StateFlow<Set<String>> = _completedSessions.asStateFlow()
 
-    private val _subAgentCards = MutableStateFlow<Map<String, SubAgentCardState>>(emptyMap())
-    val subAgentCards: StateFlow<Map<String, SubAgentCardState>> = _subAgentCards.asStateFlow()
+    private val subAgentEventCoordinator = SubAgentEventCoordinator(
+        scope = scope,
+        sessionUseCase = sessionUseCase,
+        subAgentEventBus = subAgentEventBus,
+        agentMessageDao = agentMessageDao,
+        context = context,
+        startRun = ::startSubAgentRun,
+        deliverEvent = ::deliverSystemEvent,
+        isSessionActive = ::isSessionRunning
+    )
+    val subAgentCards: StateFlow<Map<String, SubAgentCardState>> get() = subAgentEventCoordinator.subAgentCards
 
     private val _runningTools = MutableStateFlow<Map<String, Map<String, RunningToolOutput>>>(emptyMap())
     val runningTools: StateFlow<Map<String, Map<String, RunningToolOutput>>> = _runningTools.asStateFlow()
@@ -404,6 +421,9 @@ class AgentRunManager @Inject constructor(
         return Job().apply { complete() }
     }
 
+    private suspend fun resolveGoalRunContext(sessionId: String): RunContext? =
+        sessionUseCase.getSessionById(sessionId)?.let { resolveRunContext(it) }
+
     /** 进程启动时拉起订阅；重复调用幂等。 */
     fun start() {
         if (started) return
@@ -530,22 +550,22 @@ class AgentRunManager @Inject constructor(
             subAgentEventBus.events.collect { event ->
                 when (event.type) {
                     SubAgentEventType.SPAWNED -> {
-                        markSubAgentRunning(event.subSessionId)
-                        spawnSubAgentWorkflow(event)
+                        subAgentEventCoordinator.markSubAgentRunning(event.subSessionId)
+                        subAgentEventCoordinator.spawnSubAgentWorkflow(event)
                     }
                     SubAgentEventType.STOPPED -> {
-                        markSubAgentFinished(event.subSessionId, SubAgentCardStatus.STOPPED)
+                        subAgentEventCoordinator.markSubAgentFinished(event.subSessionId, SubAgentCardStatus.STOPPED)
                         stopAgentSession(event.subSessionId)
                     }
                     SubAgentEventType.DELETED -> {
-                        markSubAgentFinished(event.subSessionId, SubAgentCardStatus.STOPPED)
+                        subAgentEventCoordinator.markSubAgentFinished(event.subSessionId, SubAgentCardStatus.STOPPED)
                         clearSessionRuntimeState(event.subSessionId)
                     }
                     SubAgentEventType.COMPLETED, SubAgentEventType.FAILED -> {
-                        enqueueSubAgentNotification(event)
+                        subAgentEventCoordinator.enqueueSubAgentNotification(event)
                     }
-                    SubAgentEventType.MESSAGE_FROM_PARENT -> deliverMessageToSubAgent(event)
-                    SubAgentEventType.MESSAGE_FROM_SUB -> deliverMessageToParent(event)
+                    SubAgentEventType.MESSAGE_FROM_PARENT -> subAgentEventCoordinator.deliverMessageToSubAgent(event)
+                    SubAgentEventType.MESSAGE_FROM_SUB -> subAgentEventCoordinator.deliverMessageToParent(event)
                 }
             }
         }
@@ -1070,69 +1090,15 @@ class AgentRunManager @Inject constructor(
 
     /** /goal：管理指定会话的持续目标。 */
     fun setSessionGoal(sessionId: String, rawArgs: String, workspacePath: String = "") {
-        scope.launch {
-            val session = sessionUseCase.getSessionById(sessionId)
-            if (session == null) {
-                rejectRun(sessionId)
-                return@launch
-            }
-            val runContext = resolveRunContext(session)
-            if (runContext == null) {
-                rejectRun(sessionId)
-                return@launch
-            }
-            var followUp: (() -> Unit)? = null
-            withContext(BackendExecutionContext.bind(runContext.backend, runContext.workspace)) {
-                handleSetSessionGoal(sessionId, rawArgs, runContext.workspacePath) { goalPrompt, root ->
-                    followUp = { enqueueGoalTurn(sessionId, root, goalPrompt) }
-                }
-            }
-            followUp?.invoke()
-        }
+        goalController.setSessionGoal(sessionId, rawArgs)
     }
 
     fun setGoalPaused(sessionId: String, paused: Boolean) {
-        scope.launch {
-            val session = sessionUseCase.getSessionById(sessionId)
-            if (session == null) {
-                rejectRun(sessionId)
-                return@launch
-            }
-            val runContext = resolveRunContext(session)
-            if (runContext == null) {
-                rejectRun(sessionId)
-                return@launch
-            }
-            withContext(BackendExecutionContext.bind(runContext.backend, runContext.workspace)) {
-                if (paused) {
-                    pauseGoal(sessionId)
-                } else {
-                    var followUp: (() -> Unit)? = null
-                    resumeGoal(sessionId) { goalPrompt, root ->
-                        followUp = { enqueueGoalTurn(sessionId, root, goalPrompt) }
-                    }
-                    followUp?.invoke()
-                }
-            }
-        }
+        goalController.setGoalPaused(sessionId, paused)
     }
 
     fun clearGoal(sessionId: String) {
-        scope.launch {
-            val session = sessionUseCase.getSessionById(sessionId)
-            if (session == null) {
-                rejectRun(sessionId)
-                return@launch
-            }
-            val runContext = resolveRunContext(session)
-            if (runContext == null) {
-                rejectRun(sessionId)
-                return@launch
-            }
-            withContext(BackendExecutionContext.bind(runContext.backend, runContext.workspace)) {
-                clearGoalInternal(sessionId)
-            }
-        }
+        goalController.clearGoal(sessionId)
     }
 
     private data class UsageSummary(
@@ -1183,100 +1149,6 @@ class AgentRunManager @Inject constructor(
             ) ?: 0.0
         }
         UsageSummary(summary.calls, summary.inputTokens, summary.outputTokens, summary.cachedInputTokens, cost)
-    }
-
-    private suspend fun handleSetSessionGoal(
-        sessionId: String,
-        rawArgs: String,
-        workspacePath: String = "",
-        onStartTurn: (prompt: String, workspacePath: String) -> Unit
-    ) {
-        val session = sessionUseCase.getSessionById(sessionId) ?: return
-        val resolvedRoot = BackendExecutionContext.binding()?.workspace?.path
-            ?: workspacePath.ifBlank { session.workspacePath }
-        val arg = rawArgs.trim()
-        when {
-            arg.isEmpty() -> persistGoalNotice(sessionId, goalSummary(session))
-            arg.equals("clear", ignoreCase = true) || arg.equals("off", ignoreCase = true) -> clearGoalInternal(sessionId)
-            arg.equals("pause", ignoreCase = true) -> pauseGoal(sessionId)
-            arg.equals("resume", ignoreCase = true) -> resumeGoal(sessionId) { prompt, _ ->
-                onStartTurn(prompt, resolvedRoot)
-            }
-            else -> setGoalText(sessionId, session, arg) { prompt, _ ->
-                onStartTurn(prompt, resolvedRoot)
-            }
-        }
-    }
-
-    private fun goalSummary(session: ChatSessionEntity): String {
-        val goal = session.goal?.takeIf { it.isNotBlank() }
-            ?: return "当前会话未设定目标。用 `/goal <目标>` 设定后，AI 会自主循环推进直到达成、受阻或预算耗尽。"
-        val status = session.goalStatus
-            ?.let { runCatching { GoalStatus.valueOf(it) }.getOrNull() }
-            ?: GoalStatus.ACTIVE
-        val statusLabel = when (status) {
-            GoalStatus.ACTIVE -> "进行中"
-            GoalStatus.PAUSED -> "已暂停"
-            GoalStatus.COMPLETED -> "已完成"
-            GoalStatus.BLOCKED -> "受阻"
-            GoalStatus.EXHAUSTED -> "预算耗尽"
-        }
-        return "当前目标（$statusLabel，已续跑 ${session.goalTurnCount} 轮）：\n$goal"
-    }
-
-    private suspend fun setGoalText(
-        sid: String,
-        session: ChatSessionEntity,
-        text: String,
-        onStartTurn: (prompt: String, workspacePath: String) -> Unit
-    ) {
-        val goalText = text.trim().take(MAX_GOAL_CHARS)
-        if (goalText.isEmpty()) return
-        resetGoalEmptyTurns(sid)
-        val workspaceRef = pluginObservations.captureWorkspaceRef()
-        sessionUseCase.setGoal(sid, goalText, session.totalInputTokens, session.totalOutputTokens)
-        if (runCatching { AgentMode.valueOf(session.mode) }.getOrNull() == AgentMode.PLAN) {
-            sessionUseCase.updateMode(sid, AgentMode.BUILD.name)?.let { previous ->
-                pluginObservations.modeChanged(sid, previous.name, AgentMode.BUILD.name, source = "goal", workspaceRef = workspaceRef)
-            }
-        }
-        persistGoalNotice(
-            sid,
-            "已设定目标：$goalText\nAI 将自主循环推进（工具自动放行、PLAN 停用），直到达成、受阻或预算耗尽。" +
-                "可随时 `/goal pause` / `/goal resume` / `/goal clear`。"
-        )
-        onStartTurn(buildGoalPrompt(goalText, 1), session.workspacePath)
-    }
-
-    private suspend fun clearGoalInternal(sid: String) {
-        resetGoalEmptyTurns(sid)
-        sessionUseCase.setGoal(sid, null, 0, 0)
-        persistGoalNotice(sid, "已清除当前目标。")
-    }
-
-    private suspend fun pauseGoal(sid: String) {
-        val session = sessionUseCase.getSessionById(sid) ?: return
-        if (session.goal.isNullOrBlank()) {
-            persistGoalNotice(sid, "当前会话未设定目标。")
-            return
-        }
-        sessionUseCase.updateGoalStatus(sid, GoalStatus.PAUSED)
-        persistGoalNotice(sid, "目标已暂停。用 `/goal resume` 继续。")
-    }
-
-    private suspend fun resumeGoal(
-        sid: String,
-        onStartTurn: (prompt: String, workspacePath: String) -> Unit
-    ) {
-        val session = sessionUseCase.getSessionById(sid) ?: return
-        val goal = session.goal?.takeIf { it.isNotBlank() }
-        if (goal == null) {
-            persistGoalNotice(sid, "当前会话未设定目标。")
-            return
-        }
-        sessionUseCase.updateGoalStatus(sid, GoalStatus.ACTIVE)
-        persistGoalNotice(sid, "目标已恢复，继续自主循环。")
-        onStartTurn(buildGoalPrompt(goal, session.goalTurnCount + 1), session.workspacePath)
     }
 
     private fun launchResolvedCommand(
@@ -1344,7 +1216,7 @@ class AgentRunManager @Inject constructor(
 
                     override fun setSessionGoal(rawArgs: String) {
                         suspendAction = {
-                            handleSetSessionGoal(sessionId, rawArgs, workspacePath) { goalPrompt, root ->
+                            goalController.handleSetSessionGoal(sessionId, rawArgs, workspacePath) { goalPrompt, root ->
                                 followUp = { enqueueGoalTurn(sessionId, root, goalPrompt) }
                             }
                         }
@@ -1376,7 +1248,7 @@ class AgentRunManager @Inject constructor(
                 val sub = sessionUseCase.getSessionById(sessionId)
                 val parentId = sub?.parentId
                 if (parentId != null) {
-                    notifyParentSubAgentFinished(
+                    subAgentEventCoordinator.notifyParentSubAgentFinished(
                         parentSessionId = parentId,
                         subSessionId = sessionId,
                         title = sub.title,
@@ -1471,7 +1343,7 @@ class AgentRunManager @Inject constructor(
     }
 
     fun resetGoalEmptyTurns(sessionId: String) {
-        goalEmptyTurnCounts.remove(sessionId)
+        goalController.resetGoalEmptyTurns(sessionId)
     }
 
     fun clearContextUsage(sessionId: String) = synchronized(sessionJobs) {
@@ -1492,12 +1364,12 @@ class AgentRunManager @Inject constructor(
         val jobs = sessionJobs.values.filter { it.isActive }
         agentNotificationCenter.clearAll()
         _queuedRequests.value = emptyMap()
-        goalEmptyTurnCounts.clear()
+        goalController.clearGoalEmptyTurns()
         val activeSubIds = subAgentEventBus.activeSubSessionIds.value.toList()
         activeSubIds.forEach { subAgentEventBus.release(it) }
         activeSubIds.forEach { id ->
-            if (_subAgentCards.value.containsKey(id)) {
-                markSubAgentFinished(id, SubAgentCardStatus.STOPPED)
+            if (subAgentCards.value.containsKey(id)) {
+                subAgentEventCoordinator.markSubAgentFinished(id, SubAgentCardStatus.STOPPED)
             }
         }
         jobs.forEach { it.cancel() }
@@ -1532,150 +1404,14 @@ class AgentRunManager @Inject constructor(
         _cancellingSessions.update { it - sessionId }
     }
 
-    private fun markSubAgentRunning(subSessionId: String) {
-        scope.launch {
-            val session = runCatching { sessionUseCase.getSessionById(subSessionId) }.getOrNull()
-            val card = SubAgentCardState(
-                subSessionId = subSessionId,
-                agentName = session?.subagentType?.takeIf { it.isNotBlank() && it != "subagent" },
-                title = session?.title.orEmpty(),
-                status = SubAgentCardStatus.RUNNING,
-                startedAt = System.currentTimeMillis()
-            )
-            _subAgentCards.update { it + (subSessionId to card) }
-        }
-    }
-
-    private fun markSubAgentFinished(
-        subSessionId: String,
-        status: SubAgentCardStatus,
-        digest: SubAgentDigest? = null
-    ) {
-        _subAgentCards.update { cards ->
-            val previous = cards[subSessionId]
-            val startedAt = previous?.startedAt ?: System.currentTimeMillis()
-            val updated = cards + (
-                subSessionId to SubAgentCardState(
-                    subSessionId = subSessionId,
-                    agentName = previous?.agentName,
-                    title = previous?.title.orEmpty(),
-                    status = status,
-                    excerpt = digest?.excerpt ?: previous?.excerpt,
-                    changedFiles = digest?.changedFiles?.takeIf { it.isNotEmpty() } ?: previous?.changedFiles.orEmpty(),
-                    elapsedMs = System.currentTimeMillis() - startedAt,
-                    startedAt = startedAt
-                )
-                )
-            if (updated.size > MAX_SUBAGENT_CARDS) {
-                updated.entries.sortedByDescending { it.value.startedAt }
-                    .take(MAX_SUBAGENT_CARDS).associate { it.key to it.value }
-            } else {
-                updated
-            }
-        }
-    }
-
-    private suspend fun spawnSubAgentWorkflow(event: SubAgentEvent) {
-        val parentSession = sessionUseCase.getSessionById(event.parentSessionId)
-        if (parentSession == null) {
-            FileLogger.w(TAG, "子代理父会话不存在: ${event.parentSessionId}")
-            subAgentEventBus.release(event.subSessionId)
-            return
-        }
-        if (sessionUseCase.getSessionById(event.subSessionId) == null) {
-            FileLogger.w(TAG, "子代理会话已被删除，跳过启动: ${event.subSessionId}")
-            subAgentEventBus.release(event.subSessionId)
-            return
-        }
-        if (sessionJobs[event.subSessionId]?.isActive == true) return
-
+    private suspend fun startSubAgentRun(parentSessionId: String, subSessionId: String, detail: String) {
+        val workspacePath = sessionUseCase.getSessionById(parentSessionId)?.workspacePath ?: return
         executeAgentRequestStream(
-            request = event.detail,
-            projectRoot = parentSession.workspacePath,
-            targetSessionId = event.subSessionId,
+            request = detail,
+            projectRoot = workspacePath,
+            targetSessionId = subSessionId,
             skipTitleUpdate = true
         )
-    }
-
-    private fun enqueueSubAgentNotification(event: SubAgentEvent) {
-        scope.launch {
-            val title = sessionUseCase.getSessionById(event.subSessionId)?.title ?: context.getString(R.string.subagent_card_default_agent)
-            val digest = if (event.type == SubAgentEventType.COMPLETED) {
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        SubAgentDigester.digest(agentMessageDao.getMessagesBySessionOnce(event.subSessionId))
-                    }
-                        .onFailure { FileLogger.w(TAG, "子代理结果摘要提取失败: ${event.subSessionId}", it) }
-                        .getOrNull()
-                }
-            } else {
-                null
-            }
-            markSubAgentFinished(
-                subSessionId = event.subSessionId,
-                status = if (event.type == SubAgentEventType.FAILED) {
-                    SubAgentCardStatus.FAILED
-                } else {
-                    SubAgentCardStatus.COMPLETED
-                },
-                digest = digest
-            )
-            notifyParentSubAgentFinished(
-                parentSessionId = event.parentSessionId,
-                subSessionId = event.subSessionId,
-                title = title,
-                outcome = if (event.type == SubAgentEventType.FAILED) {
-                    NotificationOutcome.FAILED
-                } else {
-                    NotificationOutcome.COMPLETED
-                },
-                detail = event.detail.takeIf { it.isNotBlank() && event.type == SubAgentEventType.FAILED },
-                resultExcerpt = digest?.excerpt,
-                changedFiles = digest?.changedFiles.orEmpty()
-            )
-        }
-    }
-
-    private suspend fun deliverMessageToSubAgent(event: SubAgentEvent) {
-        val senderTitle = sessionUseCase.getSessionById(event.parentSessionId)?.title ?: "主会话"
-        deliverAgentMessage(
-            recipientSessionId = event.subSessionId,
-            senderSessionId = event.parentSessionId,
-            senderTitle = senderTitle,
-            message = event.detail,
-            fromParent = true
-        )
-    }
-
-    private suspend fun deliverMessageToParent(event: SubAgentEvent) {
-        val senderTitle = sessionUseCase.getSessionById(event.subSessionId)?.title ?: context.getString(R.string.subagent_card_default_agent)
-        deliverAgentMessage(
-            recipientSessionId = event.parentSessionId,
-            senderSessionId = event.subSessionId,
-            senderTitle = senderTitle,
-            message = event.detail,
-            fromParent = false
-        )
-    }
-
-    private suspend fun deliverAgentMessage(
-        recipientSessionId: String,
-        senderSessionId: String,
-        senderTitle: String,
-        message: String,
-        fromParent: Boolean
-    ) {
-        if (message.isBlank()) return
-        if (sessionUseCase.getSessionById(recipientSessionId) == null) return
-        val item = PendingNotification(
-            kind = AgentNotificationKind.AGENT_MESSAGE,
-            sourceId = senderSessionId,
-            title = senderTitle,
-            outcome = NotificationOutcome.COMPLETED,
-            message = message,
-            fromParent = fromParent
-        )
-        deliverSystemEvent(recipientSessionId, item)
     }
 
     suspend fun notifyParentSubAgentStopped(
@@ -1684,34 +1420,7 @@ class AgentRunManager @Inject constructor(
         title: String,
         detail: String
     ) {
-        notifyParentSubAgentFinished(
-            parentSessionId = parentSessionId,
-            subSessionId = subSessionId,
-            title = title,
-            outcome = NotificationOutcome.STOPPED,
-            detail = detail
-        )
-    }
-
-    private suspend fun notifyParentSubAgentFinished(
-        parentSessionId: String,
-        subSessionId: String,
-        title: String,
-        outcome: NotificationOutcome,
-        detail: String?,
-        resultExcerpt: String? = null,
-        changedFiles: List<String> = emptyList()
-    ) {
-        val item = PendingNotification(
-            kind = AgentNotificationKind.SUBAGENT,
-            sourceId = subSessionId,
-            title = title,
-            outcome = outcome,
-            detail = detail,
-            resultExcerpt = resultExcerpt,
-            changedFiles = changedFiles
-        )
-        deliverSystemEvent(parentSessionId, item)
+        subAgentEventCoordinator.notifyParentSubAgentStopped(parentSessionId, subSessionId, title, detail)
     }
 
     private fun handleBackgroundCommandFinished(event: TabFinishedEvent) {
@@ -2329,7 +2038,7 @@ class AgentRunManager @Inject constructor(
                 if (notificationSeqs.isEmpty() || agentNotificationCenter.peek(sessionId).none { it.seq in notificationSeqs }) {
                     flushPendingNotifications(sessionId)
                 }
-                if (turnSucceeded) runCatching { maybeQueueGoalContinuation(sessionId, isGoalTurn, turnHadActivity) }
+                if (turnSucceeded) runCatching { goalController.maybeQueueGoalContinuation(sessionId, isGoalTurn, turnHadActivity) }
                 processNextInQueue(sessionId)
             }
             if (activeSessionIds().isEmpty()) {
@@ -2703,45 +2412,6 @@ class AgentRunManager @Inject constructor(
         return job
     }
 
-    private suspend fun maybeQueueGoalContinuation(sessionId: String, isGoalTurn: Boolean, hadActivity: Boolean) {
-        val session = sessionUseCase.getSessionById(sessionId) ?: return
-        val goal = session.goal?.takeIf { it.isNotBlank() } ?: return
-        if (session.goalStatus != GoalStatus.ACTIVE.name) return
-        if (!_queuedRequests.value[sessionId].isNullOrEmpty()) return
-        if (isGoalTurn) {
-            if (hadActivity) {
-                goalEmptyTurnCounts.remove(sessionId)
-            } else {
-                val n = (goalEmptyTurnCounts[sessionId] ?: 0) + 1
-                if (n >= MAX_GOAL_EMPTY_TURNS) {
-                    goalEmptyTurnCounts.remove(sessionId)
-                    sessionUseCase.updateGoalStatus(sessionId, GoalStatus.BLOCKED)
-                    persistGoalNotice(
-                        sessionId,
-                        "目标自主循环连续 $MAX_GOAL_EMPTY_TURNS 轮无进展，已置为「受阻」并停止。可 `/goal resume` 继续或 `/goal clear` 清除。"
-                    )
-                    return
-                }
-                goalEmptyTurnCounts[sessionId] = n
-            }
-        }
-        val maxTurns = generalSettingsRepository.goalMaxTurns()
-        val maxTokens = generalSettingsRepository.goalMaxTokens()
-        val usedTokens = (session.totalInputTokens - session.goalStartInputTokens).coerceAtLeast(0) +
-            (session.totalOutputTokens - session.goalStartOutputTokens).coerceAtLeast(0)
-        if (session.goalTurnCount >= maxTurns || usedTokens >= maxTokens) {
-            sessionUseCase.updateGoalStatus(sessionId, GoalStatus.EXHAUSTED)
-            persistGoalNotice(
-                sessionId,
-                "目标自主循环已达预算上限（轮次上限 $maxTurns 轮 / token 预算 $maxTokens），已停止。" +
-                    "可 `/goal resume` 继续或 `/goal clear` 清除。"
-            )
-            return
-        }
-        sessionUseCase.incrementGoalTurn(sessionId)
-        enqueueGoalTurn(sessionId, session.workspacePath, buildGoalPrompt(goal, session.goalTurnCount + 1))
-    }
-
     private fun enqueueGoalTurn(sessionId: String, workspacePath: String, prompt: String) {
         enqueueAgentRequest(
             request = prompt,
@@ -2751,15 +2421,6 @@ class AgentRunManager @Inject constructor(
             persistUserMessage = false,
             targetSessionId = sessionId
         )
-    }
-
-    private fun buildGoalPrompt(goal: String, turn: Int): String =
-        "【目标自主循环 · 第 $turn 轮】继续推进目标：$goal\n" +
-            "按系统提示中的完成审计与受阻审计规则决定是否调用 goalStatus；未达成则直接继续下一步。"
-
-    private suspend fun persistGoalNotice(sid: String, text: String) {
-        sessionUseCase.touch(sid, messagePersistenceUseCase.nextTimestamp())
-        messagePersistenceUseCase.persist(sid, MessageRole.ASSISTANT, text, isContextExcluded = true)
     }
 
     private fun roomTurnPersistence(sessionId: String): TurnPersistence = object : TurnPersistence {
@@ -2856,9 +2517,6 @@ class AgentRunManager @Inject constructor(
         const val TAG = "AgentRunManager"
         const val AGENT_COMPLETE_CHANNEL = "agent_complete"
         const val AGENT_COMPLETE_NOTIFICATION_ID = 100
-        const val MAX_SUBAGENT_CARDS = 50
-        const val MAX_GOAL_EMPTY_TURNS = 3
-        const val MAX_GOAL_CHARS = 2000
         const val KEEPALIVE_TIMEOUT_MS = 60 * 60 * 1000L
         const val WAKE_LOCK_RENEW_MARGIN_MS = 10 * 60 * 1000L
         val TASK_NOTIFICATION_TITLE_REGEX = Regex("<title>([^<]+)</title>")
