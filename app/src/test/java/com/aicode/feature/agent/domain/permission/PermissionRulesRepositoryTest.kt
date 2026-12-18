@@ -2,7 +2,7 @@ package com.aicode.feature.agent.domain.permission
 
 import android.content.Context
 import com.aicode.core.util.FileLogger
-import com.aicode.core.watch.FileChangeHub
+import com.aicode.feature.workspace.watch.FileChangeHub
 import com.aicode.feature.agent.domain.container.ContainerInstaller
 import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository

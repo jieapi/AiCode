@@ -2,8 +2,8 @@ package com.aicode.feature.agent.domain.permission
 
 import android.content.Context
 import com.aicode.core.util.FileLogger
-import com.aicode.core.watch.FileChangeBatch
-import com.aicode.core.watch.FileChangeHub
+import com.aicode.feature.workspace.watch.FileChangeBatch
+import com.aicode.feature.workspace.watch.FileChangeHub
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.feature.workspace.domain.ProjectAicodeRoot

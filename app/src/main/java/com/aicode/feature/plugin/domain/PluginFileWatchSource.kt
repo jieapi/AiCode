@@ -1,9 +1,9 @@
 package com.aicode.feature.plugin.domain
 
-import com.aicode.core.watch.FileChangeBatch
-import com.aicode.core.watch.FileChangeHub
-import com.aicode.core.watch.RemoteWatchException
-import com.aicode.core.watch.WatchFilter
+import com.aicode.feature.workspace.watch.FileChangeBatch
+import com.aicode.feature.workspace.watch.FileChangeHub
+import com.aicode.feature.workspace.watch.RemoteWatchException
+import com.aicode.feature.workspace.watch.WatchFilter
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton

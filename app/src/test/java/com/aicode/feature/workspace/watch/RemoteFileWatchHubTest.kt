@@ -1,4 +1,4 @@
-package com.aicode.core.watch
+package com.aicode.feature.workspace.watch
 
 import com.aicode.feature.workspace.domain.FileAccessProvider
 import com.aicode.feature.workspace.domain.FileEntry

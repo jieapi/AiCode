@@ -5,8 +5,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.aicode.core.util.FileLogger
 import com.aicode.core.util.GitIgnoreMatcher
-import com.aicode.core.watch.FileChangeHub
-import com.aicode.core.watch.asDirtySignal
+import com.aicode.feature.workspace.watch.FileChangeHub
+import com.aicode.feature.workspace.watch.asDirtySignal
 import com.aicode.feature.agent.domain.container.BackendExecutionContext
 import com.aicode.feature.agent.domain.container.ContainerOsDetector
 import com.aicode.feature.agent.domain.container.ExecutionBackend

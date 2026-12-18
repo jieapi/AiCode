@@ -1,9 +1,9 @@
 package com.aicode.feature.plugin.presentation
 
-import com.aicode.core.watch.ChangeKind
-import com.aicode.core.watch.ChangeRoot
-import com.aicode.core.watch.FileChange
-import com.aicode.core.watch.FileChangeBatch
+import com.aicode.feature.workspace.watch.ChangeKind
+import com.aicode.feature.workspace.watch.ChangeRoot
+import com.aicode.feature.workspace.watch.FileChange
+import com.aicode.feature.workspace.watch.FileChangeBatch
 import com.aicode.feature.agent.domain.container.BackendCapabilities
 import com.aicode.feature.agent.domain.container.BuiltinLocalProotBackend
 import com.aicode.feature.agent.domain.container.BuiltinRemoteSshBackend

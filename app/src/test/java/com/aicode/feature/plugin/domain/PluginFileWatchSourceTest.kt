@@ -1,12 +1,12 @@
 package com.aicode.feature.plugin.domain
 
-import com.aicode.core.watch.ChangeKind
-import com.aicode.core.watch.ChangeRoot
-import com.aicode.core.watch.FileChange
-import com.aicode.core.watch.FileChangeBatch
-import com.aicode.core.watch.FileChangeHub
-import com.aicode.core.watch.RemoteWatchException
-import com.aicode.core.watch.WatchFilter
+import com.aicode.feature.workspace.watch.ChangeKind
+import com.aicode.feature.workspace.watch.ChangeRoot
+import com.aicode.feature.workspace.watch.FileChange
+import com.aicode.feature.workspace.watch.FileChangeBatch
+import com.aicode.feature.workspace.watch.FileChangeHub
+import com.aicode.feature.workspace.watch.RemoteWatchException
+import com.aicode.feature.workspace.watch.WatchFilter
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

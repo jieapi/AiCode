@@ -3,8 +3,8 @@ package com.aicode.feature.workspace.domain.repository
 import androidx.room.withTransaction
 import com.aicode.core.security.KeystoreCipher
 import com.aicode.core.util.FileLogger
-import com.aicode.core.watch.FileChangeHub
-import com.aicode.core.watch.WatchFilter
+import com.aicode.feature.workspace.watch.FileChangeHub
+import com.aicode.feature.workspace.watch.WatchFilter
 import com.aicode.feature.agent.data.local.database.AgentDatabase
 import com.aicode.feature.agent.domain.container.ContainerInstaller
 import com.aicode.feature.agent.domain.container.SshHostKeyStore

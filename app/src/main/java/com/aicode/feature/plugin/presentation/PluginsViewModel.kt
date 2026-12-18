@@ -6,8 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aicode.R
 import com.aicode.core.util.FileLogger
-import com.aicode.core.watch.FileChangeHub
-import com.aicode.core.watch.WatchFilter
+import com.aicode.feature.workspace.watch.FileChangeHub
+import com.aicode.feature.workspace.watch.WatchFilter
 import com.aicode.feature.agent.domain.container.CommandEngine
 import com.aicode.feature.agent.domain.shizuku.ShizukuManager
 import com.aicode.feature.agent.domain.shizuku.ShizukuState

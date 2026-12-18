@@ -1,8 +1,8 @@
 package com.aicode.feature.agent.domain.skill
 
 import com.aicode.core.util.FileLogger
-import com.aicode.core.watch.FileChange
-import com.aicode.core.watch.FileChangeHub
+import com.aicode.feature.workspace.watch.FileChange
+import com.aicode.feature.workspace.watch.FileChangeHub
 import com.aicode.feature.agent.domain.container.ContainerInstaller
 import com.aicode.feature.workspace.domain.FileAccessProvider
 import com.aicode.feature.workspace.domain.ProjectAicodeRoot

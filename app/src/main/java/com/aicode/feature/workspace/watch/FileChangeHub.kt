@@ -1,4 +1,4 @@
-package com.aicode.core.watch
+package com.aicode.feature.workspace.watch
 
 import android.os.FileObserver
 import com.aicode.core.util.FileLogger
