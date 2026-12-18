@@ -112,6 +112,15 @@
 -keepclassmembers class * implements org.apache.mina.core.service.IoProcessor {
     public <init>(...);
 }
+# R8 full mode 对 FTP 服务端链路有误编译（release 包登录恒 530，debug 不混淆正常）：
+# - MINA SslFilter 在程序里从未实例化，却被与真实在链上的过滤器横向合并，运行时
+#   filterChain.contains(SslFilter.class) 为真；而 R8 又据「不存在实例」把随后的
+#   (SslFilter) check-cast 改写成无条件抛 ClassCastException（PASS.execute() → 530）。
+# - 自定义 UserManager 实现也曾被与无关的同形类合并。
+# 对这两个库与用户表禁止优化（合并/内联/常量折叠），允许删除未用代码与改名。
+-keep,allowshrinking,allowobfuscation class org.apache.ftpserver.** { *; }
+-keep,allowshrinking,allowobfuscation class org.apache.mina.** { *; }
+-keep,allowshrinking,allowobfuscation class com.aicode.feature.workspace.domain.remote.ftp.FtpServerUserManager { *; }
 
 # ---- DataStore / security-crypto（内部反射）----
 -dontwarn androidx.security.**

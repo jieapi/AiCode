@@ -18,6 +18,7 @@ data class PluginShizukuResult(val output: String, val exitCode: Int, val trunca
  *
  * 授权模型：插件必须在清单声明用途，使用者单独授权后即可执行任意命令；
  * 每次调用仍检查插件启用、使用者授权与 Shizuku 已就绪。
+ * 插件经 `tools.execute` 调用 Shizuku 工具时同样要过 [requireGrant]，两条路径只有这一道授权闸。
  *
  * 输出原样返回，不做限幅；需要截断的调用方（如 AI 工具）自行处理。
  */
@@ -28,19 +29,27 @@ class PluginShizukuRunner @Inject constructor(
     private val permissionRepository: PluginShizukuPermissionRepository
 ) {
 
-    suspend fun exec(pluginId: String, command: String, timeoutSeconds: Long): PluginShizukuResult {
+    /**
+     * 插件使用 Shizuku 的前置校验：插件已启用、清单声明了 `contributes.shizuku`、使用者已单独授权。
+     * 任一不满足即抛 [PluginShizukuException]，调用方不得继续执行。
+     */
+    suspend fun requireGrant(pluginId: String) {
         pluginManager.ensureLoaded()
         val plugin = pluginManager.plugins.value.firstOrNull { it.id == pluginId && it.isActive }
             ?: throw PluginShizukuException("PLUGIN_INACTIVE", "plugin is not active: $pluginId")
         plugin.content.shizuku
             ?: throw PluginShizukuException("SHIZUKU_NOT_DECLARED", "plugin did not declare shizuku")
+        if (!permissionRepository.isGranted(pluginId)) {
+            throw PluginShizukuException("SHIZUKU_NOT_AUTHORIZED", "user did not grant shizuku for this plugin")
+        }
+    }
+
+    suspend fun exec(pluginId: String, command: String, timeoutSeconds: Long): PluginShizukuResult {
+        requireGrant(pluginId)
         val trimmed = command.trim()
         if (trimmed.isEmpty()) throw PluginShizukuException("PARAM_INVALID", "empty command")
         if (trimmed.length > MAX_COMMAND_CHARS) {
             throw PluginShizukuException("PARAM_INVALID", "command too long")
-        }
-        if (!permissionRepository.isGranted(pluginId)) {
-            throw PluginShizukuException("SHIZUKU_NOT_AUTHORIZED", "user did not grant shizuku for this plugin")
         }
         val state = shizukuManager.state.value
         if (state != ShizukuState.READY) {

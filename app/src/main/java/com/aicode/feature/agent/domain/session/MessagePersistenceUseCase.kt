@@ -30,7 +30,12 @@ class MessagePersistenceUseCase @Inject constructor(
     /** agent_messages 表变更版本号：任何写路径（含 rewind 删除、压缩标记、冷启动清理）触发递增，
      *  作为 [buildHistory] 缓存的失效信号。InvalidationTracker 监听表级变更，覆盖所有 DAO 写入。 */
     private val dbVersion = java.util.concurrent.atomic.AtomicLong(0)
-    private val historyCache = HashMap<String, HistoryEntry>()
+
+    /** 按 sessionId 缓存重建后的上下文历史；只保留最近几个会话，其余重建一次即可。 */
+    private val historyCache = object : LinkedHashMap<String, HistoryEntry>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, HistoryEntry>?): Boolean =
+            size > MAX_CACHED_HISTORIES
+    }
 
     private class HistoryEntry(
         val version: Long,
@@ -180,6 +185,8 @@ class MessagePersistenceUseCase @Inject constructor(
         private const val MAX_IMAGE_CACHE_ENTRIES = 12
         /** 图片 base64 缓存总字节上限（base64 为原始大小的 ~4/3，48MB 约可存 36MB 原始图片）。 */
         private const val MAX_IMAGE_CACHE_BYTES = 48L * 1024 * 1024
+        /** 上下文历史缓存保留的会话数上限：每份是整段会话消息（含图片 base64），不能按会话数无限累积。 */
+        private const val MAX_CACHED_HISTORIES = 4
 
         /** 内嵌 base64 图片 data URL（`data:image/...;base64,...`）。 */
         private val INLINE_BASE64_IMAGE = Regex("""data:image/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\r\n]+""")

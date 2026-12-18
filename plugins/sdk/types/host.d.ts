@@ -1465,7 +1465,9 @@ export interface HostMethodMap {
   'host.secrets.delete': { params: { key: string }; result: OkResult };
   'host.secrets.list': { params: NoParams; result: { keys: string[] } };
 
-  // 宿主工具目录与执行；只允许内置 / MCP 工具
+  // 宿主工具目录与执行；只允许内置 / MCP 工具。
+  // 执行 `Shizuku` 工具需清单声明 `contributes.shizuku` 且使用者已在插件详情中授权，
+  // 否则返回 SHIZUKU_NOT_DECLARED / SHIZUKU_NOT_AUTHORIZED。
   'host.tools.list': {
     params: { includeSchema?: boolean };
     result: ToolsListResult;

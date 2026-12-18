@@ -14,6 +14,8 @@ Shizuku 用于执行 Android 系统命令，需要插件级独立授权；插件
 
 授权后，该插件可直接执行 Shizuku 命令，无需逐次确认。用途说明不限制具体命令，仅应为可信插件授权。
 
+这道授权是插件使用 Shizuku 的唯一入口：除 `host.shizuku.exec` 外，插件经 `host.tools.execute` 执行内置的 `Shizuku` 工具同样要过声明与授权校验，未声明返回 `SHIZUKU_NOT_DECLARED`，未授权返回 `SHIZUKU_NOT_AUTHORIZED`。
+
 ### 执行命令
 
 页面调用：

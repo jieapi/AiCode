@@ -287,6 +287,7 @@ if (result.final.images) {
 | `MODEL_ERROR` / `ALL_KEYS_FAILED` | 上游请求失败，或所有 Key 都不可用 |
 | `TOOL_NOT_FOUND` | `tools` 里的 app 工具或 `tools.execute` 的工具不存在 |
 | `TOOL_NOT_ALLOWED` | 引用了 `plugin__` 工具，或调用了依赖聊天会话的工具 |
+| `SHIZUKU_NOT_DECLARED` / `SHIZUKU_NOT_AUTHORIZED` | 执行 `Shizuku` 工具但清单未声明 `contributes.shizuku`，或使用者未在插件详情中授权 |
 | `TOOL_DENIED` / `TOOL_USER_REJECTED` | 权限策略拒绝，或使用者拒绝 |
 | `TOOL_TIMEOUT` / `TOOL_APPROVAL_TIMEOUT` | 执行超时，或等待授权超时 |
 | `REQUEST_TOO_LARGE` | `start` 的整个 `params` 超过 3 MiB |

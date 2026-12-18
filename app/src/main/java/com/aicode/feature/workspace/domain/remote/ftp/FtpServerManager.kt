@@ -23,23 +23,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.apache.ftpserver.FtpServer
 import org.apache.ftpserver.FtpServerFactory
-import org.apache.ftpserver.ftplet.Authentication
-import org.apache.ftpserver.ftplet.AuthenticationFailedException
-import org.apache.ftpserver.ftplet.Authority
-import org.apache.ftpserver.ftplet.User
-import org.apache.ftpserver.ftplet.UserManager
 import org.apache.ftpserver.listener.ListenerFactory
-import org.apache.ftpserver.usermanager.AnonymousAuthentication
-import org.apache.ftpserver.usermanager.UsernamePasswordAuthentication
-import org.apache.ftpserver.usermanager.impl.BaseUser
-import org.apache.ftpserver.usermanager.impl.ConcurrentLoginPermission
-import org.apache.ftpserver.usermanager.impl.TransferRatePermission
-import org.apache.ftpserver.usermanager.impl.WritePermission
 import java.io.File
 import java.net.Inet4Address
 import java.security.SecureRandom
 import java.net.NetworkInterface
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -224,66 +212,12 @@ class FtpServerManager @Inject constructor(
             listenerFactory.port = _port.value
             serverFactory.addListener("default", listenerFactory.createListener())
 
-            val anonymousAllowed = _isAnonymous.value
-            val userManager = object : UserManager {
-                private val users = ConcurrentHashMap<String, User>()
-
-                override fun getUserByName(name: String): User? = users[name]?.let { BaseUser(it) }
-
-                override fun getAllUserNames(): Array<String> = users.keys.toTypedArray()
-
-                override fun delete(name: String) {
-                    users.remove(name)
-                }
-
-                override fun save(user: User) {
-                    users[user.name] = BaseUser(user)
-                }
-
-                override fun doesExist(name: String): Boolean = users.containsKey(name)
-
-                override fun authenticate(authentication: Authentication): User {
-                    val user = when (authentication) {
-                        is UsernamePasswordAuthentication -> authentication.username?.let { users[it] }?.takeIf {
-                            it.name != "anonymous" && !it.password.isNullOrBlank() &&
-                                it.password == authentication.password
-                        }
-                        is AnonymousAuthentication -> if (anonymousAllowed) users["anonymous"] else null
-                        else -> null
-                    }
-                    if (user == null || !user.enabled) throw AuthenticationFailedException()
-                    return BaseUser(user)
-                }
-
-                override fun getAdminName(): String? = null
-
-                override fun isAdmin(name: String): Boolean = false
-            }
-
-            val authorities = ArrayList<Authority>()
-            authorities.add(WritePermission())
-            authorities.add(ConcurrentLoginPermission(20, 20))
-            authorities.add(TransferRatePermission(0, 0))
-
-            // 正常用户
-            if (_username.value.isNotBlank() && _username.value != "anonymous" && _password.value.isNotBlank()) {
-                val user = BaseUser()
-                user.name = _username.value
-                user.password = _password.value
-                user.homeDirectory = defaultSharedPath
-                user.authorities = authorities
-                userManager.save(user)
-            }
-
-            // 匿名用户
-            if (anonymousAllowed) {
-                val anonUser = BaseUser()
-                anonUser.name = "anonymous"
-                anonUser.homeDirectory = defaultSharedPath
-                anonUser.authorities = authorities
-                userManager.save(anonUser)
-            }
-
+            val userManager = FtpServerUserManager(
+                username = _username.value,
+                password = _password.value,
+                anonymousAllowed = _isAnonymous.value,
+                sharedPath = defaultSharedPath
+            )
             serverFactory.userManager = userManager
             val server = serverFactory.createServer()
             server.start()
