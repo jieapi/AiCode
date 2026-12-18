@@ -8,7 +8,7 @@ import com.aicode.feature.settings.data.local.entity.AIProviderEntity
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.KeyRotationStrategy
 import com.aicode.feature.agent.domain.provider.model.ProviderType
-import com.aicode.feature.settings.domain.model.ProxyType
+import com.aicode.core.net.ProxyType
 import com.aicode.feature.agent.domain.provider.model.sanitized
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
 import androidx.room.withTransaction

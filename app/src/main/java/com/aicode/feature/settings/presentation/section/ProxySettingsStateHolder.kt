@@ -2,9 +2,9 @@ package com.aicode.feature.settings.presentation.section
 
 import android.content.Context
 import com.aicode.core.net.AppProxy
-import com.aicode.feature.settings.data.repository.ProxyConfig
+import com.aicode.core.net.ProxyConfig
 import com.aicode.feature.settings.data.repository.ProxySettingsRepository
-import com.aicode.feature.settings.domain.model.ProxyType
+import com.aicode.core.net.ProxyType
 import com.aicode.feature.settings.presentation.SettingsViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow

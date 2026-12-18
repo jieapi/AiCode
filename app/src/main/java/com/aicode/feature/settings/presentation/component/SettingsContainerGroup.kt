@@ -7,7 +7,7 @@ import com.aicode.feature.agent.domain.container.ContainerImageEntry
 import com.aicode.feature.agent.domain.container.ContainerProfile
 import com.aicode.feature.agent.domain.container.ExecutionBackend
 import com.aicode.feature.settings.data.repository.DownloadedImageRecord
-import com.aicode.feature.settings.data.repository.ProxyConfig
+import com.aicode.core.net.ProxyConfig
 import com.aicode.feature.settings.presentation.ContainerImageDownloadUiState
 import com.aicode.feature.settings.presentation.ContainerResetUiState
 import com.aicode.feature.settings.presentation.LogViewerUiState

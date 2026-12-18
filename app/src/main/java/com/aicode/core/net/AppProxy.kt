@@ -1,12 +1,6 @@
 package com.aicode.core.net
 
 import android.content.Context
-import com.aicode.feature.settings.data.repository.DEFAULT_NO_PROXY
-import com.aicode.feature.settings.data.repository.ProviderProxyEntry
-import com.aicode.feature.settings.data.repository.ProviderProxyRegistry
-import com.aicode.feature.settings.data.repository.ProxyConfig
-import com.aicode.feature.settings.data.repository.ProxySettingsRepository
-import com.aicode.feature.settings.domain.model.ProxyType
 import okhttp3.Authenticator
 import okhttp3.Credentials
 import okhttp3.Route
@@ -21,7 +15,7 @@ import java.net.URI
 import java.net.URLEncoder
 
 /**
- * 全局 HTTP 代理接入点（无状态单例，每次读取 SharedPreferences 最新值，改设置即对新连接生效）。
+ * 全局 HTTP 代理接入点（无状态单例，每次经 [applyGlobal] 注入的 configSource 读取最新配置，改设置即对新连接生效）。
  *
  * 接入方式：
  * - [applyGlobal] 在 Application.attachBaseContext（任何 Hilt 注入之前）调用：把动态
@@ -38,29 +32,34 @@ object AppProxy {
     @Volatile
     private var appContext: Context? = null
 
+    /** 代理配置读取函数（settings 层的同步读取，由 [applyGlobal] 注入）：core 不直接依赖具体存储实现。 */
+    @Volatile
+    private var configSource: ((Context) -> ProxyConfig)? = null
+
     /** 提供商级代理注册表（DI 注入后注册）：按目标 host 分派 provider 专属代理。 */
     @Volatile
-    private var providerRegistry: ProviderProxyRegistry? = null
+    private var providerRegistry: ProviderProxyLookup? = null
 
-    /** 在 Application.attachBaseContext 中调用（早于 OkHttpClient 首次构建）。 */
-    fun applyGlobal(context: Context) {
+    /** 在 Application.attachBaseContext 中调用（早于 OkHttpClient 首次构建）。
+     *  [configSource] 必须是不依赖 Hilt 注入的同步读取：该阶段尚无任何注入可用。 */
+    fun applyGlobal(context: Context, configSource: (Context) -> ProxyConfig) {
         // attachBaseContext 阶段 getApplicationContext() 可能为 null（Application 尚未完全
         // 绑定），此时直接用传入的 base（Application 本身就是合法 Context）——否则后续
         // config() 读不到代理设置，所有请求静默直连（表现为容器内代理生效而 App 侧不生效）。
         appContext = context.applicationContext ?: context
+        this.configSource = configSource
         ProxySelector.setDefault(selector)
         java.net.Authenticator.setDefault(httpUrlConnectionAuthenticator)
     }
 
     /** 由 DI 层在启动装配后注册（AIEditorApp.onCreate），此后 selector 按 host 分派 provider 代理。 */
-    fun registerProviderProxyRegistry(registry: ProviderProxyRegistry) {
+    fun registerProviderProxyRegistry(registry: ProviderProxyLookup) {
         providerRegistry = registry
     }
 
-    private fun config(): ProxyConfig {
-        val ctx = appContext ?: return ProxyConfig()
-        return ProxySettingsRepository.readConfig(ctx)
-    }
+    private fun readConfig(context: Context): ProxyConfig = configSource?.invoke(context) ?: ProxyConfig()
+
+    private fun config(): ProxyConfig = appContext?.let { readConfig(it) } ?: ProxyConfig()
 
     /** 某次 select 选中的代理（provider 级优先于全局）与对应凭据。 */
     private data class SelectedProxy(
@@ -164,7 +163,7 @@ object AppProxy {
 
     /** 容器内进程的代理环境变量；未启用或配置不完整时返回空 map（直连）。 */
     fun proxyEnv(context: Context): Map<String, String> {
-        val cfg = ProxySettingsRepository.readConfig(context)
+        val cfg = readConfig(context)
         if (!cfg.enabled || !cfg.valid) return emptyMap()
         val noProxy = cfg.noProxy.ifBlank { DEFAULT_NO_PROXY }
         return when (cfg.type) {

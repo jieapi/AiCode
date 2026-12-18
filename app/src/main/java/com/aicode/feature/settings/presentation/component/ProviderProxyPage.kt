@@ -11,8 +11,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.aicode.feature.settings.data.repository.ProxyConfig
-import com.aicode.feature.settings.domain.model.ProxyType
+import com.aicode.core.net.ProxyConfig
+import com.aicode.core.net.ProxyType
 import com.aicode.feature.settings.presentation.SettingsViewModel
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft

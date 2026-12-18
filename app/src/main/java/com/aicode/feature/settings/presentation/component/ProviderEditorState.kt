@@ -13,7 +13,7 @@ import com.aicode.feature.agent.domain.provider.model.DEFAULT_PROVIDER_MAX_CONCU
 import com.aicode.feature.agent.domain.provider.model.KeyRotationStrategy
 import com.aicode.feature.agent.domain.provider.model.ProviderKey
 import com.aicode.feature.agent.domain.provider.model.ProviderType
-import com.aicode.feature.settings.domain.model.ProxyType
+import com.aicode.core.net.ProxyType
 import com.aicode.feature.agent.domain.provider.model.sanitized
 
 /** 供应商编辑页的表单状态：字段值、列表项、配置组装与脏检查。 */

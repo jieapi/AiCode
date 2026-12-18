@@ -30,6 +30,7 @@ import com.aicode.feature.plugin.runtime.PluginWorkflowRegistrar
 import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
 import com.aicode.feature.settings.data.repository.LanguageSettingsRepository
 import com.aicode.feature.settings.data.repository.LogSettingsRepository
+import com.aicode.feature.settings.data.repository.ProxySettingsRepository
 import com.aicode.feature.settings.data.remote.ModelMetadataService
 import com.aicode.feature.terminal.domain.TerminalKeepaliveService
 import com.aicode.init.AgentRuntimeInitStep
@@ -171,7 +172,7 @@ class AIEditorApp : Application(), Configuration.Provider {
         // 全局代理入口：必须在任何 Hilt 注入 / OkHttpClient 构建之前设置，
         // 使 App 侧全部 HTTP 链路（对话、MCP、更新检查等）按需走全局/提供商代理。
         // 用 base 而非下文才定义的局部 context：attachBaseContext 阶段 base 即合法 Context。
-        AppProxy.applyGlobal(base)
+        AppProxy.applyGlobal(base) { ProxySettingsRepository.readConfig(it) }
         val tag = base.getSharedPreferences(LANG_PREFS, android.content.Context.MODE_PRIVATE)
             .getString(LANG_KEY, null)
         val context = if (tag.isNullOrBlank()) {

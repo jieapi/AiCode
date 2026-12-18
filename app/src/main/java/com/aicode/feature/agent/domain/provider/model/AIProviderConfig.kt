@@ -1,6 +1,6 @@
 package com.aicode.feature.agent.domain.provider.model
 
-import com.aicode.feature.settings.domain.model.ProxyType
+import com.aicode.core.net.ProxyType
 
 data class AIProviderConfig(
     val id: String,

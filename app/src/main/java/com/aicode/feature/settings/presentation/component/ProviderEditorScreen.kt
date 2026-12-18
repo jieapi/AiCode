@@ -87,7 +87,7 @@ import com.aicode.feature.agent.domain.provider.model.DEFAULT_PROVIDER_MAX_CONCU
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import com.aicode.feature.agent.domain.provider.model.ProviderKey
 import com.aicode.feature.agent.domain.provider.model.ProviderType
-import com.aicode.feature.settings.data.repository.ProxyConfig
+import com.aicode.core.net.ProxyConfig
 import com.aicode.feature.agent.domain.provider.model.mergeModelMetadata
 import com.aicode.feature.agent.domain.provider.model.modelMetadataKey
 import com.aicode.feature.settings.presentation.FetchState
