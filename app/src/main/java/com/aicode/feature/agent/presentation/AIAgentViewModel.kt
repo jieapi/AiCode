@@ -280,9 +280,15 @@ class AIAgentViewModel @Inject constructor(
     @Volatile
     private var externalRawMessages: List<ExternalSessionMessage> = emptyList()
 
-    /** languageFlow 的最新语言 tag：快照/订阅发布路径据此投影占位文案，不依赖 Application 资源何时更新。 */
+    /**
+     * languageFlow 的最新语言 tag：快照/订阅发布路径据此投影占位文案，不依赖 Application 资源
+     * 何时更新。tag 为 null 是合法值（跟随系统），用 [selectedLanguageReceived] 区分
+     * 「尚未收到任何值」——只有那时才回退到同步读取的已保存语言。
+     */
     @Volatile
     private var selectedLanguageTag: String? = null
+    @Volatile
+    private var selectedLanguageReceived = false
     private var externalNextCursor: kotlinx.serialization.json.JsonElement? = null
     private var externalLoadJob: Job? = null
     @Volatile
@@ -2017,7 +2023,9 @@ class AIAgentViewModel @Inject constructor(
             languageSettings.languageFlow.drop(1).distinctUntilChanged().collect { tag ->
                 // 先记住新语言：随后到达的快照/订阅发布路径（currentLocaleContext）按它投影，
                 // 不等 MainActivity 更新 Application 资源。
+                // 先写 tag 再置标记（均为 volatile）：读到标记为 true 时一定能读到对应的 tag。
                 selectedLanguageTag = tag
+                selectedLanguageReceived = true
                 val session = _activeExternalSession.value ?: return@collect
                 if (agentRunManager.isSessionRunning(session.id)) return@collect
                 // 用 collector 收到的 tag 构建，而非 getLanguageSync()：DataStore 已发出
@@ -2942,9 +2950,10 @@ class AIAgentViewModel @Inject constructor(
         return context.createConfigurationContext(config)
     }
 
-    /** 快照/订阅发布路径用：按 languageFlow 的最新值投影附件占位文案（首帧前回退到已保存的语言）。 */
-    private fun currentLocaleContext(): Context =
-        localeContextFor(selectedLanguageTag ?: languageSettings.getLanguageSync())
+    /** 快照/订阅发布路径用：按 languageFlow 的最新值投影附件占位文案（收到首帧前回退到已保存的语言）。 */
+    private fun currentLocaleContext(): Context = localeContextFor(
+        if (selectedLanguageReceived) selectedLanguageTag else languageSettings.getLanguageSync()
+    )
 
     private class ExternalWatchBudgetExceededException : Exception()
 
