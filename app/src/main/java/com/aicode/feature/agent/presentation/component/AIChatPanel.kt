@@ -19,7 +19,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -52,22 +51,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -93,6 +82,8 @@ import com.aicode.feature.agent.presentation.run.RewindContextUsage
 import com.aicode.feature.agent.presentation.MessageRole
 import com.aicode.feature.agent.presentation.QueuedRequest
 import com.aicode.feature.agent.presentation.StreamingAssistantMessage
+import com.aicode.feature.agent.presentation.component.chatitem.ChatItemHost
+import com.aicode.feature.agent.presentation.component.chatitem.RenderChatItem
 import com.aicode.feature.agent.presentation.hasVisibleContent
 import com.aicode.feature.onboarding.domain.OnboardingStep
 import com.aicode.feature.onboarding.presentation.onboardingTarget
@@ -108,7 +99,6 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowDown
 import java.io.File
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -130,12 +120,6 @@ internal fun shouldShowToolPreparation(
 
 /** 悬浮层（横幅/面板/输入框）与最后一条消息的间距。 */
 private val FLOATING_LAYER_GAP_DP = 8.dp
-
-/** 内容底部驱动校准的容差（px）：最后内容底部超出安全区超过该值才向下校准，避免亚像素抖动。 */
-private const val AUTO_SCROLL_TOLERANCE_PX = 2
-
-/** AI 收工后继续逐帧校准的时长（ms）：md 异步解析仍可能改高度，不能一停就收手。 */
-private const val CALIBRATE_TAIL_MS = 1_200L
 
 /** 滚动到底部按钮直径（dp）。 */
 private const val SCROLL_TO_BOTTOM_BTN_SIZE = 34
@@ -197,13 +181,6 @@ internal fun canAcknowledgeStreamingAssistant(
  * 完整清单仍可从日志查看。
  */
 private const val MAX_REWIND_CONFLICT_LINES = 3
-
-/**
- * 分组展开时成员行的左缩进：分组头与成员行行首元素原本左右完全对齐（同一格 16dp 图标 + 同一间距），
- * 看不出从属关系；给成员整行缩进一级，分组头是父、成员行是子，层级一眼可辨。
- * 固定取 16dp（不用 [Spacing.lg]：紧凑密度下它只有 14dp，缩进会随屏幕形态忽大忽小）。
- */
-private val ToolGroupMemberPadding = PaddingValues(start = 16.dp)
 
 private data class QuestionPanelState(
     val question: PendingUserQuestion,
@@ -791,190 +768,27 @@ fun AIChatPanel(
     ).text
 
     // 自动滚动跟随
-    // 两个状态都必须 saveable：窄窗打开编辑器 / 终端 / Git / 设置都是全屏路由，聊天页整棵组合
-    // 被 dispose。用普通 remember 的话返回时 positionedSession 归 null（当成换了会话重新贴底）、
-    // followBottom 归 true（校准循环把恢复出的位置拉回底部），浏览历史的位置就丢了。
-    var positionedSession by rememberSaveable { mutableStateOf<String?>(null) }
-    var followBottom by rememberSaveable { mutableStateOf(true) }
-    var userScrollGesture by remember { mutableStateOf(false) }
-    var pointerDown by remember { mutableStateOf(false) }
-    var nestedFling by remember { mutableStateOf(false) }
-    val userScrollConnection = remember(listState) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y != 0f) {
-                    userScrollGesture = true
-                    followBottom = false
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                nestedFling = true
-                return Velocity.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                nestedFling = false
-                return Velocity.Zero
-            }
-        }
-    }
-
-    // key 必须带上 inputBarReservePx：闭包捕获的是创建时的值，用无 key 的 remember 会让
-    // 判定永远停在首帧的兜底留白（156dp）上，面板展开把悬浮层顶高后仍按旧安全区算。
-    val isAtBottom by remember(inputBarReservePx) {
-        derivedStateOf {
-            val layout = listState.layoutInfo
-            // 列表还没测量（首帧、或消息未就绪期间 LazyColumn 未挂载）时 layoutInfo 为空、
-            // canScrollForward 恒 false。此时不能判「在底部」——从别的页面返回的首帧会因此
-            // 恢复跟随，把 listState 刚恢复出的滚动位置拉回底部。
-            val lastVisible = layout.visibleItemsInfo.lastOrNull()
-                ?: return@derivedStateOf false
-            if (!listState.canScrollForward) return@derivedStateOf true
-            val lastIndex = layout.totalItemsCount - 1
-            // 到底 = 最后内容底部停在安全区（悬浮层上沿）附近，而非视口底：
-            // 判定更严格，避免用户拖走一小段后仍被判「在底部」而恢复跟随、立即被拉回。
-            val safeBottom = layout.viewportEndOffset - inputBarReservePx
-            lastVisible.index >= lastIndex &&
-                (lastVisible.offset + lastVisible.size) <= safeBottom + AUTO_SCROLL_TOLERANCE_PX
-        }
-    }
-
-    LaunchedEffect(pointerDown, userScrollGesture, nestedFling, listState.isScrollInProgress) {
-        if (!pointerDown && userScrollGesture && !nestedFling && !listState.isScrollInProgress) {
-            delay(150)
-            userScrollGesture = false
-            followBottom = isAtBottom
-        }
-    }
-
-    // 回底按钮的显示门槛：只用「不在底部」会让流式增长的那一两帧（校准循环还没把视口拉回）
-    // 也算离底，按钮跟着闪。要求离底超过半个视口，用户真的翻上去看历史时才出现。
-    // messagesReady / messages.isEmpty() 与 totalItemsCount 是同一枚硬币的两面：layoutInfo 是
-    // 「最后一次布局 pass」的产物，LazyColumn 卸载（空会话 WelcomeState、加载占位）后不会自动
-    // 清空——旧会话翻历史后切到空会话，残留布局会让按钮悬在新会话上。totalItemsCount 再拦截
-    // 「新列表尚未按当前消息重测」（layout 开始前 layoutInfo 仍是旧会话的）那一帧。
-    val isFarFromBottom by remember(inputBarReservePx, messagesReady, messages.size, renderedItemCount) {
-        derivedStateOf {
-            if (!messagesReady || messages.isEmpty()) return@derivedStateOf false
-            if (!listState.canScrollForward) return@derivedStateOf false
-            val layout = listState.layoutInfo
-            val lastVisible = layout.visibleItemsInfo.lastOrNull()
-                ?: return@derivedStateOf false
-            if (layout.totalItemsCount != renderedItemCount) return@derivedStateOf false
-            if (lastVisible.index < layout.totalItemsCount - 1) return@derivedStateOf true
-            val safeBottom = layout.viewportEndOffset - inputBarReservePx
-            (lastVisible.offset + lastVisible.size) - safeBottom > layout.viewportEndOffset / 2
-        }
-    }
-
-    // 用户开始拖拽：停止跟随。松手时若已到底则恢复跟随。
-    // 额外：流式输出时内容持续增长，用户可能松手后又被「顶」离底部——
-    // 用 snapshotFlow { isAtBottom } 持续监测，只要滑到底部就恢复跟随，
-    // 满足「流式中滚到底部自动继续跟随」。
-    val latestIsAtBottom = rememberUpdatedState(isAtBottom)
-    LaunchedEffect(listState) {
-        listState.interactionSource.interactions.collect { interaction ->
-            when (interaction) {
-                is DragInteraction.Start -> followBottom = false
-                is DragInteraction.Stop, is DragInteraction.Cancel -> {
-                    // 松手后延迟判定是否恢复跟随：等惯性滚动稳定，
-                    // 避免「松手在底部但惯性上滑」被立即拉回。
-                    scope.launch {
-                        delay(150)
-                        if (!pointerDown && !userScrollGesture && !nestedFling && !listState.isScrollInProgress) {
-                            followBottom = latestIsAtBottom.value
-                        }
-                    }
-                }
-            }
-        }
-    }
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            latestIsAtBottom.value && !pointerDown && !userScrollGesture && !nestedFling &&
-                !listState.isScrollInProgress
-        }.collect { atBottom ->
-            if (atBottom) followBottom = true
-        }
-    }
-
-    // 贴底定位（发送消息、切换会话）：直接滚到锚点——scrollToItem 的目标 offset 使
-    // 最后一项底部恰好停在悬浮层上方（contentPadding 预留 reserve，滚到该位置即列表
-    // 可滚的最底部，无需依赖动画与逐步对齐）。
-    val snapToBottom: suspend () -> Unit = {
-        val lastIndex = listState.layoutInfo.totalItemsCount - 1
-        if (lastIndex >= 0) {
-            // 滚到列表可滚最底部：scrollToItem 的 offset 会被 clamp 到 maxScroll，
-            // 最后一项底部恰好停在 contentPadding 底部（= 悬浮层上沿预留），无需手算项高度。
-            listState.scrollToItem(lastIndex, Int.MAX_VALUE)
-        }
-    }
-
-    // 锚点式常驻校准循环：锚点 = 最后内容底部恰好停在悬浮层（输入框）上沿。
-    // scrollToItem(最后一项, Int.MAX_VALUE) 会被 LazyColumn clamp 到可滚的最底部
-    // （contentPadding 底部预留 reserve 保证），即最后一项底部停在悬浮层上沿，
-    // 数学上任何时刻都成立——消息足够时，最后一条消息永不落入输入框之下，
-    // 且不依赖“最后可见项 == 最后一项”的高度假设（高度跳变时也不会算错目标）。
-    // 每帧检查最后可见项：最后内容被增长推下（底部超安全区）或有内容被推出视口下方
-    // （最后可见项不是最后一项，即跟丢）时，滚回锚点；md 异步解析的高度跳变也会在
-    // 下一帧被检测到，不存在信号与渲染错位。
-    // 只向下校准：内容变矮（流式结束、折叠）时保持当前位置，避免「往回滚」与拉锯。
-    // reserve 经 State 传递：下面这个 lambda 只创建一次，直接捕获局部 Int 会一直用首帧的兜底值。
-    val reservePxState = rememberUpdatedState(inputBarReservePx)
-    val busyState = rememberUpdatedState(isBusy)
-    val calibrateToAnchor: suspend () -> Unit = remember(listState) {
-        {
-            // 无向下滚动空间（内容不满屏或已滚到锚点）：最后内容必然在安全区上方，无需校准。
-            if (followBottom && !pointerDown && !userScrollGesture && !nestedFling && listState.canScrollForward) {
-                val layout = listState.layoutInfo
-                val lastIndex = layout.totalItemsCount - 1
-                if (lastIndex >= 0) {
-                    val lastVisible = layout.visibleItemsInfo.lastOrNull()
-                    val safeBottom = layout.viewportEndOffset - reservePxState.value
-                    // 最后一项被推出视口下方（跟丢）或最后内容底部越过安全区：滚回锚点。
-                    // 用户在别处浏览时 followBottom 已为 false，不会走到这里。
-                    val lost = lastVisible == null || lastVisible.index < lastIndex
-                    val pushedDown = lastVisible != null &&
-                        lastVisible.offset + lastVisible.size > safeBottom + AUTO_SCROLL_TOLERANCE_PX
-                    if (lost || pushedDown) listState.scrollToItem(lastIndex, Int.MAX_VALUE)
-                }
-            }
-        }
-    }
-
-    // 只在「跟随中且内容可能还在动」时逐帧校准。原来是无条件 while(true)，followBottom
-    // 为 false 也只 continue、帧回调照旧注册，等于让主线程全程每帧醒一次（空闲也在耗电）。
-    LaunchedEffect(listState, messagesReady) {
-        if (!messagesReady) return@LaunchedEffect
-        snapshotFlow { followBottom && (busyState.value || listState.isScrollInProgress) }
-            .collectLatest { active ->
-                if (active) {
-                    while (true) {
-                        withFrameNanos { }
-                        calibrateToAnchor()
-                    }
-                } else {
-                    // 收工那一刻内容未必已稳定（md 异步解析往往落在后面），再兜一小段再收手。
-                    val deadline = System.nanoTime() + CALIBRATE_TAIL_MS * 1_000_000L
-                    while (System.nanoTime() < deadline) {
-                        withFrameNanos { }
-                        calibrateToAnchor()
-                    }
-                }
-            }
-    }
-
-    // 内容变化信号旁路：文本/思考/消息条数变化时立即校准一次，不等下一帧——
-    // 与常驻校准循环互为补充，覆盖「无动画帧」的间隙，杜绝跟丢窗口。
-    val latestMessageCount = rememberUpdatedState(messages.size)
-    LaunchedEffect(listState, messagesReady) {
-        if (!messagesReady) return@LaunchedEffect
-        snapshotFlow {
-            Triple(streamingAssistant?.content?.length, streamingAssistant?.reasoning?.length, latestMessageCount.value)
-        }.collect { calibrateToAnchor() }
-    }
+    val scrollFollow = rememberChatScrollFollowState(
+        listState = listState,
+        scope = scope,
+        inputBarReservePx = inputBarReservePx,
+        isBusy = isBusy,
+        messagesReady = messagesReady,
+        messageCount = messages.size,
+        renderedItemCount = renderedItemCount,
+    )
+    val latestIsAtBottom = rememberUpdatedState(scrollFollow.isAtBottom.value)
+    ChatScrollFollowEffect(
+        state = scrollFollow,
+        latestIsAtBottom = latestIsAtBottom,
+        messagesReady = messagesReady,
+        streamingAssistant = streamingAssistant,
+        currentSessionId = currentSessionId,
+        pendingScroll = pendingScroll,
+        chatItems = chatItems,
+        messagesState = messagesState,
+        viewModel = viewModel,
+    )
 
     val sendMessage: () -> Unit = {
         val text = inputText.trim()
@@ -1004,10 +818,10 @@ fun AIChatPanel(
             when (result) {
                 EnqueueAgentRequestResult.Accepted -> {
                     viewModel.clearInputDraft()
-                    followBottom = true
+                    scrollFollow.followBottom = true
                     scope.launch {
                         kotlinx.coroutines.delay(0)
-                        snapToBottom()
+                        scrollFollow.snapToBottom()
                     }
                 }
                 EnqueueAgentRequestResult.ExternalSessionBusy -> Toast.makeText(
@@ -1022,46 +836,6 @@ fun AIChatPanel(
                 ).show()
             }
         }
-    }
-
-    // 切换会话 / 打开搜索命中：优先定位到目标消息，否则贴底并恢复跟随。
-    LaunchedEffect(currentSessionId, messagesReady, pendingScroll, chatItems) {
-        if (!messagesReady) return@LaunchedEffect
-        val pending = pendingScroll
-        if (pending != null && pending.first == currentSessionId) {
-            val index = findChatMessageIndex(chatItems, pending.second)
-            if (index >= 0) {
-                // 等一帧让 LazyColumn 按新会话完成重组，再瞬移到目标消息。
-                withFrameNanos { }
-                followBottom = false
-                listState.scrollToItem(index)
-                positionedSession = currentSessionId
-                viewModel.consumePendingScroll()
-            } else if (!messagesState.hasMore) {
-                // 全部消息已加载仍找不到（消息可能已被删除）：放弃，避免卡在待定位态。
-                viewModel.consumePendingScroll()
-            }
-            return@LaunchedEffect
-        }
-        if (positionedSession != currentSessionId) {
-            // 等一帧让 LazyColumn 按新会话完成重组，再滚到锚点（maxScroll）。
-            withFrameNanos { }
-            snapToBottom()
-            positionedSession = currentSessionId
-            followBottom = true
-        }
-    }
-
-    // 展开/收起一条 item（工具卡片、工具分组头）之后**不做任何主动滚动**：就地展开、就地收起，
-    // 视口一动不动；只暂停贴底跟随（用户滚回底部时由 isAtBottom 监测自动恢复）。
-    //
-    // 从前这里会按「让 item 底部露出安全区」重定位视口，还带一条「item 完全不可见就 scrollToItem」
-    // 的兜底；卡片比一屏高时前者算出的目标被夹到 0，后者干脆把 item 顶到视口顶——两条路径都会让
-    // 被点的那一行整条跳到顶部（概率性出现，取决于点的那一刻布局稳定到哪一帧）。这个跳动比
-    // 「展开后底部被输入框挡一点」难接受得多，整段重定位逻辑去掉。
-    val onToolItemToggled: () -> Unit = {
-        followBottom = false
-        userScrollGesture = true
     }
 
     // 顶部快到头时加载更多历史。绝不能把 firstVisibleItemIndex 作为组合期读取的 effect key：
@@ -1126,111 +900,29 @@ fun AIChatPanel(
         }
     }
 
-    // 过程始终按独立列表项组合，追加工具时不切换布局结构。
-    @Composable
-    fun RenderChatItem(item: ChatRenderItem) {
-        val header = item.turnHeader
-        val group = item.toolGroup
-        when {
-            header != null -> {
-                TurnCollapseHeader(
-                    running = header.running,
-                    durationMs = header.endMessageId?.let { taskDurations[it] },
-                    expanded = header.expanded,
-                    onToggle = {
-                        viewModel.setTurnExpanded(header.key, !header.expanded)
-                        onToolItemToggled()
-                    }
-                )
-            }
-            item.contentType == REASONING_CONTENT_TYPE -> {
-                // 助手的思考抽为过程项：展开态交给宿主持久化，划出视口/切页返回仍保持。
-                ReasoningBubble(
-                    text = item.message.reasoning.orEmpty(),
-                    cache = markdownCache,
-                    durationMs = reasoningDurations[item.message.id],
-                    expandedOverride = reasoningOverrideSnapshot[item.message.id],
-                    defaultExpanded = autoExpandReasoning,
-                    onExpandedChange = {
-                        viewModel.setReasoningExpanded(item.message.id, it)
-                        onToolItemToggled()
-                    },
-                    scrollState = viewModel.reasoningScrollStates.getOrPut(item.message.id) { newReasoningScrollState() },
-                )
-            }
-            group != null -> {
-                ToolCallGroupHeader(
-                    count = group.size,
-                    running = group.any { it.id in runningToolIds || it.isToolRunning(null) },
-                    expanded = item.groupExpanded,
-                    onToggle = {
-                        viewModel.setToolExpanded(item.key, !item.groupExpanded)
-                        onToolItemToggled()
-                    }
-                )
-            }
-            else -> {
-                val message = item.message
-                val live = runningTool.firstOrNull { it.messageId == message.id }?.text
-                val displayText = if (
-                    chatDisplayActive &&
-                    displayExternalSession == null &&
-                    message.isChatDisplayCandidate(item.slice)
-                ) {
-                    chatDisplays[message.id]
-                        ?.takeIf {
-                            it.sessionId == currentSessionId && it.sourceText == message.content
-                        }
-                        ?.text
-                } else {
-                    null
-                }
-                LaunchedEffect(
-                    currentSessionId,
-                    displayExternalSession,
-                    chatDisplayActive,
-                    chatDisplayRevision,
-                    message.id,
-                    message.content,
-                    item.slice
-                ) {
-                    if (chatDisplayActive &&
-                        displayExternalSession == null &&
-                        message.isChatDisplayCandidate(item.slice)
-                    ) {
-                        chatDisplayViewModel.request(currentSessionId, message.id, message.content)
-                    }
-                }
-                AgentMessageItem(
-                    message = message,
-                    displayText = displayText,
-                    showActions = message.id in actionableMessageIds,
-                    liveOutput = live,
-                    markdownCache = markdownCache,
-                    contentSlice = item.slice,
-                    isChunkHeader = item.isChunkHeader,
-                    isChunkFooter = item.isChunkFooter,
-                    reasoningVisible = item.reasoningVisible,
-                    contentPadding = if (item.groupMember) ToolGroupMemberPadding else PaddingValues(0.dp),
-                    onRewindClick = { viewModel.openRewindMenu(it) },
-                    onMoreClick = { messageForMenu = it },
-                    toolExpandedOverride = toolGroupOverrideSnapshot[message.id],
-                    onToolExpandedChange = { isExpanded -> viewModel.setToolExpanded(message.id, isExpanded) },
-                    onToolToggle = onToolItemToggled,
-                    reasoningExpandedOverride = reasoningOverrideSnapshot[message.id],
-                    reasoningDefaultExpanded = autoExpandReasoning,
-                    onReasoningExpandedChange = {
-                        viewModel.setReasoningExpanded(message.id, it)
-                        onToolItemToggled()
-                    },
-                    reasoningDurationMs = reasoningDurations[message.id],
-                    taskDurationMs = taskDurations[message.id],
-                    turnUsage = turnUsages[message.id],
-                    entryDelayMs = messageEntryDelays[message.id]
-                )
-            }
-        }
-    }
+    // 各列表项共享的宿主状态：展开态、耗时/用量、工具运行态与显示投影都在这里取。
+    val chatItemHost = ChatItemHost(
+        viewModel = viewModel,
+        markdownCache = markdownCache,
+        taskDurations = taskDurations,
+        turnUsages = turnUsages,
+        reasoningDurations = reasoningDurations,
+        reasoningOverrides = reasoningOverrideSnapshot,
+        toolOverrides = toolGroupOverrideSnapshot,
+        autoExpandReasoning = autoExpandReasoning,
+        runningTool = runningTool,
+        runningToolIds = runningToolIds,
+        actionableMessageIds = actionableMessageIds,
+        entryDelays = messageEntryDelays,
+        chatDisplayActive = chatDisplayActive,
+        displayExternalSession = displayExternalSession,
+        chatDisplays = chatDisplays,
+        currentSessionId = currentSessionId,
+        chatDisplayRevision = chatDisplayRevision,
+        chatDisplayViewModel = chatDisplayViewModel,
+        onToolItemToggled = scrollFollow::onToolItemToggled,
+        onMessageMenu = { messageForMenu = it },
+    )
 
     CompositionLocalProvider(
         LocalMarkdownImageTransformer provides markdownImageTransformer,
@@ -1315,20 +1007,7 @@ fun AIChatPanel(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
-                            .nestedScroll(userScrollConnection)
-                            .pointerInput(listState) {
-                                awaitEachGesture {
-                                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                    pointerDown = true
-                                    try {
-                                        do {
-                                            val event = awaitPointerEvent(PointerEventPass.Final)
-                                        } while (event.changes.any { it.pressed })
-                                    } finally {
-                                        pointerDown = false
-                                    }
-                                }
-                            },
+                            .chatScrollFollowGestures(scrollFollow),
                         contentPadding = PaddingValues(
                             start = Spacing.lg,
                             // 右侧留白避开导航条：导航条常驻右缘，用同一宽度预留，气泡与按钮行不被横条压住。
@@ -1343,7 +1022,7 @@ fun AIChatPanel(
                         )
                     ) {
                         itemsIndexed(chatItems, key = { _, item -> item.key }, contentType = { _, item -> item.contentType }) { _, item ->
-                            RenderChatItem(item)
+                            RenderChatItem(item, chatItemHost)
                         }
                         for (assistant in streamingAssistants) {
                             if (assistant.reasoning.hasVisibleContent()) {
@@ -1366,7 +1045,7 @@ fun AIChatPanel(
                                         defaultExpanded = autoExpandReasoning,
                                         onExpandedChange = { expanded ->
                                             viewModel.setReasoningExpanded(assistant.messageId, expanded)
-                                            onToolItemToggled()
+                                            scrollFollow.onToolItemToggled()
                                         },
                                         scrollState = viewModel.reasoningScrollStates.getOrPut(assistant.messageId) { newReasoningScrollState() },
                                     )
@@ -1443,7 +1122,7 @@ fun AIChatPanel(
                     currentIndex = navigationCurrentIndex,
                     onSeek = { marker ->
                         // 跳走即退出贴底跟随，否则运行中的校准循环会把视口拉回底部。
-                        followBottom = false
+                        scrollFollow.followBottom = false
                         viewModel.openNavigationAnchor(marker.messageId, marker.timestamp)
                     },
                     modifier = Modifier.fillMaxSize()
@@ -1665,7 +1344,7 @@ fun AIChatPanel(
                 if (pendingPermission != null) permissionPanelHeightPx + Spacing.xs.toPx() else 0f
             }
             androidx.compose.animation.AnimatedVisibility(
-                visible = isFarFromBottom,
+                visible = scrollFollow.isFarFromBottom.value,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = Spacing.lg)
@@ -1676,8 +1355,8 @@ fun AIChatPanel(
             ) {
                 ScrollToBottomButton(
                     onClick = {
-                        followBottom = true
-                        scope.launch { snapToBottom() }
+                        scrollFollow.followBottom = true
+                        scope.launch { scrollFollow.snapToBottom() }
                     }
                 )
             }
