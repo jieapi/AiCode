@@ -11,7 +11,6 @@ import com.aicode.R
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.domain.container.BackendExecutionContext
-import com.aicode.feature.agent.domain.container.ConnectionState
 import com.aicode.feature.agent.domain.container.ExecutionBackend
 import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
 import com.aicode.feature.agent.domain.container.RemoteConnectionConfig
@@ -36,8 +35,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
@@ -57,9 +54,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.LinkOption
-import java.util.Comparator
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -119,6 +113,22 @@ class WorkspaceRepository internal constructor(
         credentialRepository = credentialRepository,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     )
+
+    private val localAccess = LocalWorkspaceAccess(context) { readExternalWorkspaces() }
+    private val remoteAccess = RemoteSshWorkspaceAccess(
+        executionBackendRegistry,
+        remoteSshConnection,
+        pathHomeResolver,
+        credentialInjectSettings,
+        credentialRepository
+    )
+    private val pluginAccess = PluginWorkspaceAccess()
+
+    private fun accessFor(backend: ExecutionBackend): WorkspaceAccess = when {
+        isBuiltinLocal(backend) -> localAccess
+        isBuiltinRemoteSsh(backend) -> remoteAccess
+        else -> pluginAccess
+    }
 
     private class BackendOperation(
         val backend: ExecutionBackend,
@@ -187,14 +197,6 @@ class WorkspaceRepository internal constructor(
         }
     }
 
-    private suspend fun <T> backendCall(block: suspend () -> T): T? = try {
-        block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        FileLogger.w(TAG, "Workspace backend operation failed", e)
-        null
-    }
     /** 校验失败时给 UI 的提示文案（如目录不可写/无法解析），消费后置 null。 */
     private val _addError = MutableStateFlow<String?>(null)
     val addError: StateFlow<String?> = _addError.asStateFlow()
@@ -205,7 +207,7 @@ class WorkspaceRepository internal constructor(
     }
 
     companion object {
-        private const val TAG = "WorkspaceRepository"
+        private const val TAG = WORKSPACE_TAG
         private const val DEFAULT_WORKSPACE = "default"
         private val json = Json { ignoreUnknownKeys = true }
 
@@ -256,17 +258,6 @@ class WorkspaceRepository internal constructor(
 
     /** 外部本地工作区列表（用户所选设备目录），JSON 序列化持久化，重启保留。 */
     private val externalWorkspacesKey = stringPreferencesKey("external_workspaces")
-
-    /**
-     * 所有项目的父目录，固定用内部 filesDir（app 私有 ext4）。
-     *
-     * 必须是 ext4：外部私有目录（getExternalFilesDir）落在 emulated/FUSE 存储，内核拒绝
-     * symlink()，npm/pnpm/yarn/git 建软链时会 `EACCES symlink` 而失败。filesDir 是 ext4，
-     * symlink 原生可用，所有工具链零配置即可跑。对外可见性由 DocumentsProvider 暴露，不依赖物理位置。
-     */
-    private val projectsRoot: File by lazy {
-        File(context.filesDir, "projects").apply { mkdirs() }
-    }
 
     private val _workspaces = MutableStateFlow<List<Workspace>>(emptyList())
     val workspaces: StateFlow<List<Workspace>> = _workspaces.asStateFlow()
@@ -359,7 +350,7 @@ class WorkspaceRepository internal constructor(
             refreshAndRestore(operation)
             val target = current.value?.takeIf { it.instanceId == operation.instanceId }
             val location = when {
-                isBuiltinLocal(backend) -> projectsRoot.absolutePath
+                isBuiltinLocal(backend) -> localAccess.fallbackPath()
                 isBuiltinRemoteSsh(backend) -> remoteSshConnection.config?.remoteWorkspacePath.orEmpty()
                 else -> backend.displayName
             }
@@ -508,24 +499,15 @@ class WorkspaceRepository internal constructor(
             isBuiltinRemoteSsh(backend) -> {
                 // 命令统一使用真实工作区路径作为 CWD，不再改写 ~/workspace 符号链接。
                 checkCurrent(operation)
-                syncRemoteCredentials(operation, target.path)
+                remoteAccess.syncCredentials(target.path) { checkCurrent(operation) }
             }
             !isBuiltinLocal(backend) -> {
                 (backend as? PluginExecutionBackendAdapter)?.let { adapter ->
-                    backendCall { adapter.selectWorkspace(target) }
+                    pluginAccess.selectWorkspace(adapter, target)
                     checkCurrent(operation)
                 }
             }
         }
-    }
-
-    private suspend fun syncRemoteCredentials(operation: BackendOperation, workspacePath: String) {
-        val config = remoteSshConnection.config ?: return
-        val key = credentialInjectSettings.serverKey(config.host, config.port)
-        if (!credentialInjectSettings.isAutoInjectEnabled(key)) return
-        val credentials = credentialRepository.getAll().first()
-        checkCurrent(operation)
-        remoteSshConnection.uploadGitCredentialConfig(credentials, workspacePath)
     }
 
     private fun activeBackend(): ExecutionBackend = executionBackendRegistry.currentBackend()
@@ -537,36 +519,20 @@ class WorkspaceRepository internal constructor(
         backend.id == ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
 
     private suspend fun waitForConnection(operation: BackendOperation) {
-        val state = withTimeoutOrNull(5_000) {
-            combine(remoteSshConnection.connectionState, executionBackendRegistry.activeBackend) { state, backend ->
-                if (backend !== operation.backend || backend.instanceId != operation.instanceId) {
-                    throw CancellationException("Workspace backend changed")
-                }
-                state
-            }.first { it == ConnectionState.CONNECTED || it == ConnectionState.FAILED }
-        }
-        checkCurrent(operation)
-        if (state == ConnectionState.FAILED) {
-            FileLogger.w(TAG, "SSH 连接失败，工作区保持空")
-        }
+        remoteAccess.waitForConnection(operation.backend, operation.instanceId) { checkCurrent(operation) }
     }
 
     /** 远程模式：确保 remoteWorkspacePath 存在（用户填写的路径可能尚不存在），不存在则 mkdir -p 创建。
      *  @return 是否成功；连接不可用时不提示直接返回 false。 */
-    private suspend fun ensureRemoteWorkspaceRoot(operation: BackendOperation): Boolean {
-        val cfg = remoteSshConnection.config ?: return false
-        if (!remoteSshConnection.isConnected()) return false
-        val wsRoot = pathHomeResolver.expandHome(cfg.remoteWorkspacePath.trimEnd('/'))
-        if (wsRoot.isEmpty()) return false
-        val exit = execRemoteExit("mkdir -p ${shellQuote(wsRoot)}")
-        checkCurrent(operation)
-        if (exit != 0) {
-            FileLogger.w(TAG, "创建远程工作区根目录失败: $wsRoot (exit=$exit)")
-            publish(operation) { _initError.value = context.getString(R.string.workspace_remote_root_create_failed) }
-            return false
-        }
-        return true
-    }
+    private suspend fun ensureRemoteWorkspaceRoot(operation: BackendOperation): Boolean =
+        remoteAccess.ensureWorkspaceRoot(
+            checkCurrent = { checkCurrent(operation) },
+            onCreateFailed = {
+                publish(operation) {
+                    _initError.value = context.getString(R.string.workspace_remote_root_create_failed)
+                }
+            }
+        )
 
     /** 重新扫描工作区可用性（打开面板、拔插存储后调用），失联项置灰并在必要时回退当前工作区。 */
     suspend fun refreshAvailability() = withContext(Dispatchers.IO) {
@@ -660,13 +626,8 @@ class WorkspaceRepository internal constructor(
         }
     }
 
-    private suspend fun scanWorkspacesFor(backend: ExecutionBackend): List<Workspace> = when (backend.id) {
-        ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID -> refreshLocalWorkspaces()
-        ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID -> refreshRemoteWorkspaces()
-        else -> (backend as? PluginExecutionBackendAdapter)?.let { adapter ->
-            backendCall { adapter.listWorkspaces() }.orEmpty()
-        }.orEmpty()
-    }
+    private suspend fun scanWorkspacesFor(backend: ExecutionBackend): List<Workspace> =
+        accessFor(backend).listWorkspaces(backend)
 
     /**
      * 刷新后校验当前工作区：已被移除或不可用（目录被移动/删除）时回退到第一个可用工作区，
@@ -715,79 +676,11 @@ class WorkspaceRepository internal constructor(
     private suspend fun createLocalFallbackWorkspaceLocked(operation: BackendOperation): Workspace? {
         checkCurrent(operation)
         val fallbackName = uniqueName(DEFAULT_WORKSPACE, _workspaces.value.map { it.name }.toSet())
-        val fallbackDir = File(projectsRoot, fallbackName)
-        if (!fallbackDir.isDirectory && !fallbackDir.mkdirs()) return null
+        if (!localAccess.createFallbackDirectory(fallbackName)) return null
         val discovered = discoverWorkspaces(operation)
         publish(operation) { _workspaces.value = discovered }
         return _workspaces.value.firstOrNull { it.name == fallbackName && it.available }
     }
-
-    private suspend fun refreshLocalWorkspaces(): List<Workspace> {
-        val internal = projectsRoot.listFiles { f -> f.isDirectory }
-            ?.sortedBy { it.name.lowercase() }
-            ?.map { Workspace(name = it.name, path = it.absolutePath) }
-            ?: emptyList()
-        // 外部本地工作区：失联（目录被移动/删除）时保留记录并标记不可用，目录恢复后自动重新可用
-        val external = mapExternalWorkspaces(readExternalWorkspaces()) { File(it).isDirectory }
-        return internal + external
-    }
-
-    /** exec 列出 remoteWorkspacePath 下的子目录作为工作区（不用 SFTP，避免 sshj Buffer bug）。 */
-    private suspend fun refreshRemoteWorkspaces(): List<Workspace> {
-        val cfg = remoteSshConnection.config ?: return emptyList()
-        if (!remoteSshConnection.isConnected()) return emptyList()
-        val wsRoot = pathHomeResolver.expandHome(cfg.remoteWorkspacePath.trimEnd('/'))
-        return runCatching {
-            // 目录名可含空格，不能交给 xargs/basename 按空白分词（会把 "new api" 拆成两条），
-            // 用 glob 逐项原样输出目录名。
-            val output = execRemote(
-                "cd ${shellQuote(wsRoot)} 2>/dev/null || exit 0; " +
-                    "for d in */; do [ -d \"\$d\" ] && printf '%s\\0' \"\${d%/}\"; done"
-            )
-            if (output.isEmpty()) emptyList()
-            else output.split('\u0000').filter { it.isNotEmpty() }
-                .sortedBy { it.lowercase() }
-                .map {
-                    Workspace(
-                        name = it,
-                        path = "$wsRoot/$it",
-                        type = WorkspaceType.REMOTE,
-                        backendId = ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
-                    )
-                }
-        }.getOrElse {
-            FileLogger.w(TAG, "远程工作区列表失败: $wsRoot", it)
-            emptyList()
-        }
-    }
-
-    /** 同步执行远程命令并返回 stdout（供工作区列表/新建/删除用）。 */
-    private suspend fun execRemote(command: String): String =
-        withContext(Dispatchers.IO) {
-            val session = remoteSshConnection.startExecSession(command)
-            try {
-                val output = java.io.BufferedReader(java.io.InputStreamReader(session.inputStream)).readText()
-                runCatching { session.close() }
-                output
-            } catch (e: Exception) {
-                runCatching { session.close() }
-                throw e
-            }
-        }
-
-    /** 同步执行远程命令并返回退出码。 */
-    private suspend fun execRemoteExit(command: String): Int =
-        withContext(Dispatchers.IO) {
-            val session = remoteSshConnection.startExecSession(command)
-            try {
-                java.io.BufferedReader(java.io.InputStreamReader(session.inputStream)).readText()
-                runCatching { session.close() }
-                session.exitStatus ?: -1
-            } catch (e: Exception) {
-                runCatching { session.close() }
-                -1
-            }
-        }
 
     @Deprecated("Pass WorkspaceRef to keep backend instance identity")
     suspend fun selectWorkspace(id: String) = selectWorkspace(WorkspaceRef(activeBackend().instanceId, id))
@@ -813,7 +706,7 @@ class WorkspaceRepository internal constructor(
 
     /**
      * 新建工作区目录。名称会被清洗为安全的文件夹名。
-     * 本地模式 mkdirs projectsRoot/name；远程模式 mkdirs remoteWorkspacePath/name；插件后端委托给 `workspaceCreate`。
+     * 本地模式在 filesDir/projects 下创建 name；远程模式 mkdirs remoteWorkspacePath/name；插件后端委托给 `workspaceCreate`。
      * @return 创建成功的 [Workspace]；名称非法或已存在返回 null。
      */
     suspend fun createWorkspace(rawName: String): Workspace? {
@@ -831,42 +724,27 @@ class WorkspaceRepository internal constructor(
             FileLogger.w(TAG, "新建工作区失败：名称非法 '$rawName'")
             return null
         }
+        val existingNames = _workspaces.value.map { it.name }.toSet()
         return when {
             isBuiltinLocal(backend) -> {
-                val dir = File(projectsRoot, name)
-                if (dir.exists() || _workspaces.value.any { it.name == name }) {
-                    FileLogger.w(TAG, "新建工作区失败：已存在 '$name'")
-                    return null
-                }
-                if (!dir.mkdirs()) {
-                    FileLogger.e(TAG, "新建工作区失败：无法创建目录 ${dir.absolutePath}")
-                    return null
-                }
+                val created = localAccess.createWorkspace(backend, name, existingNames) { checkCurrent(operation) }
+                    ?: return null
                 refreshWorkspaces(operation)
                 FileLogger.i(TAG, "新建工作区: $name")
                 checkCurrent(operation)
-                _workspaces.value.firstOrNull { it.path == dir.absolutePath && it.type == WorkspaceType.INTERNAL }
+                _workspaces.value.firstOrNull { it.path == created.path && it.type == WorkspaceType.INTERNAL }
             }
             isBuiltinRemoteSsh(backend) -> {
-                val cfg = remoteSshConnection.config ?: return null
-                if (!remoteSshConnection.isConnected()) return null
-                val wsRoot = pathHomeResolver.expandHome(cfg.remoteWorkspacePath.trimEnd('/'))
-                val remotePath = "$wsRoot/$name"
-                checkCurrent(operation)
-                if (execRemoteExit("test -d ${shellQuote(remotePath)}") == 0) {
-                    FileLogger.w(TAG, "新建工作区失败：已存在 '$name'")
-                    return null
-                }
-                checkCurrent(operation)
-                if (execRemoteExit("mkdir -p ${shellQuote(remotePath)}") != 0) return null
+                val created = remoteAccess.createWorkspace(backend, name, existingNames) { checkCurrent(operation) }
+                    ?: return null
                 refreshWorkspaces(operation)
                 FileLogger.i(TAG, "新建工作区(远程): $name")
                 checkCurrent(operation)
-                _workspaces.value.firstOrNull { it.path == remotePath }
+                _workspaces.value.firstOrNull { it.path == created.path }
             }
             else -> {
-                val adapter = backend as? PluginExecutionBackendAdapter ?: return null
-                val created = backendCall { adapter.createWorkspace(name) }?.takeIf { it.id.isNotBlank() } ?: return null
+                val created = pluginAccess.createWorkspace(backend, name, existingNames) { checkCurrent(operation) }
+                    ?: return null
                 checkCurrent(operation)
                 if (backend.capabilities.workspaceDiscovery == WorkspaceDiscoveryMode.REGISTER) {
                     pluginWorkspaceRegistry.upsert(backend.id, listOf(created))
@@ -995,42 +873,26 @@ class WorkspaceRepository internal constructor(
                 FileLogger.i(TAG, "移除外部工作区关联: ${target.name}")
             }
             isBuiltinLocal(backend) -> {
-                val dir = File(target.path).toPath()
-                if (dir.parent != projectsRoot.toPath() || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) return@withContext
-                if (backendCall {
-                        Files.walk(dir).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach { Files.delete(it) } }
-                        true
-                    } != true
-                ) return@withContext
+                if (!localAccess.deleteWorkspace(backend, target) { checkCurrent(operation) }) return@withContext
                 checkCurrent(operation)
                 deleteWorkspaceSessions(target)
                 forgetBuiltinWorkspaceId(operation, target)
             }
             isBuiltinRemoteSsh(backend) -> {
-                val cfg = remoteSshConnection.config ?: return@withContext
-                val root = pathHomeResolver.expandHome(cfg.remoteWorkspacePath).trimEnd('/')
-                if (target.path.substringBeforeLast('/') != root || target.path.substringAfterLast('/') in setOf("", ".", "..")) {
-                    return@withContext
-                }
-                checkCurrent(operation)
-                if (execRemoteExit("rm -rf -- ${shellQuote(target.path)}") != 0) return@withContext
+                if (!remoteAccess.deleteWorkspace(backend, target) { checkCurrent(operation) }) return@withContext
                 checkCurrent(operation)
                 deleteWorkspaceSessions(target)
                 forgetBuiltinWorkspaceId(operation, target)
             }
             else -> {
-                val adapter = backend as? PluginExecutionBackendAdapter ?: return@withContext
-                val targetId = target.id
-                val deleted = backendCall { adapter.deleteWorkspace(targetId) } == true
+                if (!pluginAccess.deleteWorkspace(backend, target) { checkCurrent(operation) }) return@withContext
                 checkCurrent(operation)
-                if (deleted) {
-                    if (backend.capabilities.workspaceDiscovery == WorkspaceDiscoveryMode.REGISTER ||
-                        backend.capabilities.workspaceDiscovery == WorkspaceDiscoveryMode.HYBRID
-                    ) {
-                        pluginWorkspaceRegistry.remove(backend.id, listOf(targetId))
-                    }
-                    deleteWorkspaceSessions(target)
-                } else return@withContext
+                if (backend.capabilities.workspaceDiscovery == WorkspaceDiscoveryMode.REGISTER ||
+                    backend.capabilities.workspaceDiscovery == WorkspaceDiscoveryMode.HYBRID
+                ) {
+                    pluginWorkspaceRegistry.remove(backend.id, listOf(target.id))
+                }
+                deleteWorkspaceSessions(target)
             }
         }
         checkCurrent(operation)
@@ -1061,9 +923,6 @@ class WorkspaceRepository internal constructor(
             it[externalWorkspacesKey] = json.encodeToString(list)
         }
     }
-
-    /** 单引号转义，保证 shell 命令安全。 */
-    private fun shellQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
 
     fun activeWorkspace(): Workspace? = _current.value?.takeIf { it.instanceId == activeBackend().instanceId }
 
@@ -1263,23 +1122,16 @@ class WorkspaceRepository internal constructor(
                 return workspace.path
             }
             return when (binding.backendId) {
-                ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID -> projectsRoot.absolutePath
-                ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID -> remoteSshConnection.config?.remoteWorkspacePath
-                    ?.let { pathHomeResolver.expandHome(it) }
-                    ?.takeIf { it.isNotBlank() }
-                    ?: "/"
+                ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID -> localAccess.fallbackPath()
+                ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID -> remoteAccess.fallbackPath() ?: "/"
                 else -> ""
             }
         }
         val backend = activeBackend()
         val current = _current.value?.takeIf { it.instanceId == backend.instanceId }
         return when {
-            isBuiltinLocal(backend) -> current?.path ?: projectsRoot.absolutePath
-            isBuiltinRemoteSsh(backend) -> current?.path
-                ?: remoteSshConnection.config?.remoteWorkspacePath
-                    ?.let { pathHomeResolver.expandHome(it) }
-                    ?.takeIf { it.isNotBlank() }
-                ?: "/"
+            isBuiltinLocal(backend) -> current?.path ?: localAccess.fallbackPath()
+            isBuiltinRemoteSsh(backend) -> current?.path ?: remoteAccess.fallbackPath() ?: "/"
             else -> current?.path ?: ""
         }
     }
