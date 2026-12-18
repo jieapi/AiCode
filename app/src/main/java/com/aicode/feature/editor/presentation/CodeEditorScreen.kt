@@ -12,28 +12,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,9 +42,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,16 +56,10 @@ import com.aicode.feature.editor.domain.lsp.LspDiagnostic
 import com.aicode.feature.editor.domain.lsp.LspNavigationTarget
 import com.aicode.feature.editor.domain.lsp.LspPosition
 import com.aicode.feature.editor.domain.lsp.LspStatus
-import com.aicode.feature.editor.presentation.component.EditorShortcutBar
 import com.aicode.feature.editor.presentation.component.MarkdownPreviewWebView
 import com.aicode.feature.plugin.domain.PluginUiEntry
 import com.aicode.feature.plugin.presentation.PluginEntryContext
 import com.aicode.feature.plugin.presentation.PluginTextEdit
-import compose.icons.FeatherIcons
-import compose.icons.feathericons.Menu
-import compose.icons.feathericons.MoreVertical
-import compose.icons.feathericons.Save
-import compose.icons.feathericons.X
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.event.ScrollEvent
 import io.github.rosemoe.sora.event.SelectionChangeEvent
@@ -428,271 +407,78 @@ fun CodeEditorScreen(
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                Column {
-                    TopAppBar(
-                        title = {},
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            titleContentColor = MaterialTheme.colorScheme.onBackground
-                        ),
-                        navigationIcon = {
-                            IconButton(onClick = if (embedded) onBack else onOpenDrawer) {
-                                Icon(
-                                    if (embedded) FeatherIcons.X else FeatherIcons.Menu,
-                                    contentDescription = stringResource(
-                                        if (embedded) R.string.common_close else R.string.drawer_tab_files
-                                    )
-                                )
-                            }
-                        },
-                        actions = {
-                            val editable = document != null
-                            val dirty = activeTab?.dirty == true
-                            if (!compactToolbar) {
-                                IconButton(
-                                    onClick = { editorRef.value?.undo() },
-                                    enabled = editable && canUndo
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.Undo,
-                                        contentDescription = stringResource(R.string.editor_undo)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { editorRef.value?.redo() },
-                                    enabled = editable && canRedo
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.Redo,
-                                        contentDescription = stringResource(R.string.editor_redo)
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = { requestSave() },
-                                enabled = editable && dirty && !saving
-                            ) {
-                                if (saving) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Icon(
-                                        FeatherIcons.Save,
-                                        contentDescription = stringResource(R.string.common_save)
-                                    )
-                                }
-                            }
-                            Box {
-                                IconButton(onClick = { showLspMenu = true }) {
-                                    Icon(
-                                        FeatherIcons.MoreVertical,
-                                        contentDescription = stringResource(R.string.editor_lsp_more)
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = showLspMenu,
-                                    onDismissRequest = { showLspMenu = false }
-                                ) {
-                                    if (compactToolbar && editable) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.editor_undo)) },
-                                            onClick = {
-                                                showLspMenu = false
-                                                editorRef.value?.undo()
-                                            },
-                                            enabled = canUndo
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.editor_redo)) },
-                                            onClick = {
-                                                showLspMenu = false
-                                                editorRef.value?.redo()
-                                            },
-                                            enabled = canRedo
-                                        )
-                                    }
-                                    if (isMarkdown && editable) {
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    stringResource(
-                                                        if (previewMode) R.string.editor_md_show_source
-                                                        else R.string.editor_md_preview
-                                                    )
-                                                )
-                                            },
-                                            onClick = {
-                                                showLspMenu = false
-                                                previewMode = !previewMode
-                                            }
-                                        )
-                                    }
-                                    if (settings.completionEnabled && editable) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.editor_lsp_trigger_completion)) },
-                                            onClick = {
-                                                showLspMenu = false
-                                                triggerManualCompletion()
-                                            },
-                                            enabled = !lspBusy
-                                        )
-                                    }
-                                    val lspReady = lspState?.status == LspStatus.READY
-                                    val capabilities = lspState?.capabilities
-                                    if (lspReady && capabilities?.hover == true) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.editor_lsp_symbol_info)) },
-                                            onClick = {
-                                                showLspMenu = false
-                                                requestHover()
-                                            },
-                                            enabled = !lspBusy
-                                        )
-                                    }
-                                    if (lspReady && capabilities?.definition == true) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.editor_lsp_go_definition)) },
-                                            onClick = {
-                                                showLspMenu = false
-                                                requestDefinition()
-                                            },
-                                            enabled = !lspBusy
-                                        )
-                                    }
-                                    if (viewModel.canReturnToSource()) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.editor_lsp_return_source)) },
-                                            onClick = {
-                                                showLspMenu = false
-                                                requestReturnToSource()
-                                            },
-                                            enabled = !lspBusy
-                                        )
-                                    }
-                                    if (editable) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.editor_settings)) },
-                                            onClick = {
-                                                showLspMenu = false
-                                                showSettings = true
-                                            }
-                                        )
-                                    }
-                                }
+                EditorTopBar(
+                    state = EditorTopBarState(
+                        embedded = embedded,
+                        compactToolbar = compactToolbar,
+                        editable = document != null,
+                        dirty = activeTab?.dirty == true,
+                        saving = saving,
+                        canUndo = canUndo,
+                        canRedo = canRedo,
+                        isMarkdown = isMarkdown,
+                        previewMode = previewMode,
+                        completionEnabled = settings.completionEnabled,
+                        lspReady = lspState?.status == LspStatus.READY,
+                        hoverEnabled = lspState?.capabilities?.hover == true,
+                        definitionEnabled = lspState?.capabilities?.definition == true,
+                        canReturnToSource = viewModel.canReturnToSource(),
+                        lspBusy = lspBusy,
+                        showLspMenu = showLspMenu,
+                        fileUnavailable = document?.fileUnavailable == true,
+                        tabs = tabs,
+                        activeTabId = activeTab?.id
+                    ),
+                    actions = EditorTopBarActions(
+                        onBack = onBack,
+                        onOpenDrawer = onOpenDrawer,
+                        onShowLspMenuChange = { showLspMenu = it },
+                        onUndo = { editorRef.value?.undo() },
+                        onRedo = { editorRef.value?.redo() },
+                        onSave = { requestSave() },
+                        onTogglePreview = { previewMode = !previewMode },
+                        onTriggerCompletion = { triggerManualCompletion() },
+                        onHover = { requestHover() },
+                        onDefinition = { requestDefinition() },
+                        onReturnToSource = { requestReturnToSource() },
+                        onOpenSettings = { showSettings = true },
+                        onSelectTab = viewModel::activateTab,
+                        onCloseTab = viewModel::requestCloseTab,
+                        onTabMenuAction = { tabId, action ->
+                            when (action) {
+                                EditorTabMenuAction.CLOSE -> viewModel.requestCloseTab(tabId)
+                                EditorTabMenuAction.CLOSE_OTHERS -> viewModel.requestCloseOtherTabs(tabId)
+                                EditorTabMenuAction.CLOSE_LEFT -> viewModel.requestCloseTabsToLeft(tabId)
+                                EditorTabMenuAction.CLOSE_RIGHT -> viewModel.requestCloseTabsToRight(tabId)
+                                EditorTabMenuAction.CLOSE_ALL -> viewModel.requestCloseAllTabs()
                             }
                         }
                     )
-                    HorizontalDivider(thickness = 0.5.dp)
-                    // 文件标签独占整行（原 FileTitleBar 位置），手机/窄右栏都不会被工具栏图标挤没。
-                    if (tabs.isNotEmpty()) {
-                        EditorFileTabBar(
-                            tabs = tabs.map { tab ->
-                                EditorFileTabItem(
-                                    id = tab.id,
-                                    path = tab.path,
-                                    dirty = tab.dirty,
-                                    closingEnabled = !tab.saving
-                                )
-                            },
-                            activeId = activeTab?.id,
-                            onSelect = viewModel::activateTab,
-                            onClose = viewModel::requestCloseTab,
-                            onMenuAction = { tabId, action ->
-                                when (action) {
-                                    EditorTabMenuAction.CLOSE -> viewModel.requestCloseTab(tabId)
-                                    EditorTabMenuAction.CLOSE_OTHERS -> viewModel.requestCloseOtherTabs(tabId)
-                                    EditorTabMenuAction.CLOSE_LEFT -> viewModel.requestCloseTabsToLeft(tabId)
-                                    EditorTabMenuAction.CLOSE_RIGHT -> viewModel.requestCloseTabsToRight(tabId)
-                                    EditorTabMenuAction.CLOSE_ALL -> viewModel.requestCloseAllTabs()
-                                }
-                            }
-                        )
-                    } else {
-                        Text(
-                            text = stringResource(R.string.editor_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
-                        )
-                    }
-                    if (document?.fileUnavailable == true) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface)
-                                .padding(horizontal = Spacing.sm, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(R.string.editor_file_unavailable),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    HorizontalDivider()
-                }
+                )
             },
             bottomBar = {
-                if (document != null && !previewMode) {
-                    Column(
-                        modifier = Modifier
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(bottom = imeBottomInset)
-                    ) {
-                        HorizontalDivider(thickness = 0.5.dp)
-                        EditorShortcutBar(
-                            config = settings.shortcutBarConfig,
-                            activeGroupId = settings.activeShortcutGroupId,
-                            onSelectGroup = viewModel::selectShortcutBarGroup,
-                            onAction = { action ->
-                                editorRef.value?.let { executeEditorShortcutAction(it, action) }
-                            }
-                        )
-                        HorizontalDivider(thickness = 0.5.dp)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface)
-                                .padding(horizontal = Spacing.sm, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            LspStatusBar(
-                                state = lspState,
-                                diagnosticsCount = lspState?.diagnostics?.size
-                                    ?.coerceAtMost(MAX_LSP_DIAGNOSTICS) ?: 0,
-                                onChooseServer = { showServerChooser = true },
-                                onRetry = { viewModel.retryLsp() },
-                                onInstall = { showInstallServer = true },
-                                onPrepareContainer = { viewModel.prepareLspContainer() },
-                                onProblemsClick = { showProblems = true },
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "$cursorLine:$cursorColumn",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                modifier = Modifier.padding(start = Spacing.sm)
-                            )
-                            Text(
-                                text = FILE_ENCODING,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                modifier = Modifier.padding(start = Spacing.md)
-                            )
-                        }
-                    }
-                }
+                EditorBottomPanel(
+                    state = EditorBottomPanelState(
+                        visible = document != null && !previewMode,
+                        imeBottomInset = imeBottomInset,
+                        lspState = lspState,
+                        shortcutBarConfig = settings.shortcutBarConfig,
+                        activeShortcutGroupId = settings.activeShortcutGroupId,
+                        cursorLine = cursorLine,
+                        cursorColumn = cursorColumn
+                    ),
+                    actions = EditorBottomPanelActions(
+                        onSelectGroup = viewModel::selectShortcutBarGroup,
+                        onShortcutAction = { action ->
+                            editorRef.value?.let { executeEditorShortcutAction(it, action) }
+                        },
+                        onChooseServer = { showServerChooser = true },
+                        onRetry = { viewModel.retryLsp() },
+                        onInstall = { showInstallServer = true },
+                        onPrepareContainer = { viewModel.prepareLspContainer() },
+                        onProblemsClick = { showProblems = true }
+                    )
+                )
             }
         ) { padding ->
             val contentModifier = Modifier
@@ -1156,9 +942,6 @@ private fun nonPrintableFlags(showWhitespace: Boolean, showWrapArrow: Boolean): 
     }
     return flags
 }
-
-/** 状态条显示的文本编码；编辑与保存按 UTF-8 处理。 */
-private const val FILE_ENCODING = "UTF-8"
 
 /** 内容渐显时长：给后台语法分析留出窗口，同时不致于让用户觉得打开变慢。 */
 private const val HIGHLIGHT_REVEAL_MS = 200
