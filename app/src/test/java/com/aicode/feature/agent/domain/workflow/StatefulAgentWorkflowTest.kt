@@ -91,7 +91,7 @@ class StatefulAgentWorkflowTest {
         eventInjector = eventInjector,
         fileAccess = mockk(relaxed = true),
         pluginHookDispatcher = hooks,
-        pluginObservations = observations,
+        observationEvents = observations,
         appContext = mockk(relaxed = true)
     )
 

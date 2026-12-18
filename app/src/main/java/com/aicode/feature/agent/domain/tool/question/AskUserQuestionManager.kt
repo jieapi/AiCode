@@ -1,6 +1,6 @@
 package com.aicode.feature.agent.domain.tool.question
 
-import com.aicode.feature.plugin.runtime.PluginObservationEvents
+import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +21,7 @@ import javax.inject.Singleton
  * 同一时刻只允许一个待决问题（mutex 串行化），与权限弹窗互不干扰。
  */
 @Singleton
-class AskUserQuestionManager @Inject constructor(private val pluginObservations: PluginObservationEvents) {
+class AskUserQuestionManager @Inject constructor(private val observationEvents: ChatObservationEvents) {
 
     private val requestMutex = Mutex()
     private val lock = Any()
@@ -44,11 +44,11 @@ class AskUserQuestionManager @Inject constructor(private val pluginObservations:
      * 同一时刻只允许一个请求（由 [requestMutex] 保证串行）。
      */
     suspend fun awaitAnswer(question: PendingUserQuestion): UserQuestionAnswer = requestMutex.withLock {
-        val entry = Entry(question, CompletableDeferred(), pluginObservations.captureWorkspaceRef())
+        val entry = Entry(question, CompletableDeferred(), observationEvents.captureWorkspaceRef())
         synchronized(lock) {
             current = entry
             _pendingQuestion.value = question
-            pluginObservations.approvalChanged(question.sessionId, question.id, "question", "pending", entry.workspaceRef)
+            observationEvents.approvalChanged(question.sessionId, question.id, "question", "pending", entry.workspaceRef)
         }
 
         try {
@@ -58,7 +58,7 @@ class AskUserQuestionManager @Inject constructor(private val pluginObservations:
                 if (current === entry) {
                     current = null
                     _pendingQuestion.value = null
-                    pluginObservations.approvalChanged(question.sessionId, question.id, "question", "cancelled", entry.workspaceRef)
+                    observationEvents.approvalChanged(question.sessionId, question.id, "question", "cancelled", entry.workspaceRef)
                 }
             }
         }
@@ -72,7 +72,7 @@ class AskUserQuestionManager @Inject constructor(private val pluginObservations:
             val target = current?.takeIf { it.question.id == id } ?: return
             current = null
             _pendingQuestion.value = null
-            pluginObservations.approvalChanged(target.question.sessionId, id, "question", "resolved", target.workspaceRef)
+            observationEvents.approvalChanged(target.question.sessionId, id, "question", "resolved", target.workspaceRef)
             target
         }
         entry.decision.complete(answer)

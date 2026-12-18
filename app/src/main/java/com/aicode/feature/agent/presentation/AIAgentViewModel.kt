@@ -78,7 +78,6 @@ import com.aicode.feature.plugin.runtime.ExternalSessionWatchProtocol
 import com.aicode.feature.plugin.runtime.ExternalSessionWatchRetry
 import com.aicode.feature.plugin.runtime.ExternalSessionWatchState
 import com.aicode.feature.plugin.runtime.PendingExternalQuestion
-import com.aicode.feature.plugin.runtime.PluginObservationEvents
 import com.aicode.feature.plugin.runtime.PluginProcessException
 import com.aicode.feature.terminal.domain.TabFinishedEvent
 import com.aicode.feature.terminal.domain.TerminalKeepaliveService
@@ -104,6 +103,7 @@ import com.aicode.feature.agent.domain.tool.question.UserQuestionAnswer
 import com.aicode.feature.agent.domain.session.AgentChatRequest
 import com.aicode.feature.agent.domain.session.AgentChatRequestBus
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
+import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.session.SessionSelectionStore
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
@@ -216,7 +216,7 @@ class AIAgentViewModel @Inject constructor(
     private val externalSessionStore: ExternalSessionStore,
     private val externalSessionService: ExternalSessionService,
     private val externalSessionQuestionService: ExternalSessionQuestionService,
-    private val pluginObservations: PluginObservationEvents,
+    private val observationEvents: ChatObservationEvents,
     @param:ApplicationContext private val context: Context
 ) : ViewModel(), SlashCommandContext {
 
@@ -244,7 +244,7 @@ class AIAgentViewModel @Inject constructor(
         val previous = _currentSessionId.value
         agentRunManager.setSelectedLocalSession(streamingAssistantOwner, sessionId)
         _currentSessionId.value = sessionId
-        if (sessionId != null) pluginObservations.sessionSelected(previous, sessionId)
+        if (sessionId != null) observationEvents.sessionSelected(previous, sessionId)
     }
 
     override fun onCleared() {
@@ -1182,7 +1182,7 @@ class AIAgentViewModel @Inject constructor(
                 val targetId = if (pendingNew != null) {
                     mcpManager.reconnectUnconnectedAsync()
                     val newId = createAndUpsertSession(ref, path)
-                    pluginObservations.sessionCreated(newId, source = "user", workspaceRef = ref)
+                    observationEvents.sessionCreated(newId, source = "user", workspaceRef = ref)
                     newId
                 } else {
                     resolveStartupSessionId(
@@ -1441,7 +1441,7 @@ class AIAgentViewModel @Inject constructor(
         // 不阻塞会话创建——MCP 环境未就绪/超时时不能卡住「新建会话」。
         mcpManager.reconnectUnconnectedAsync()
         val sid = createAndUpsertSession(ref, ws)
-        pluginObservations.sessionCreated(sid, source = "user", workspaceRef = ref)
+        observationEvents.sessionCreated(sid, source = "user", workspaceRef = ref)
         updateSelectedSessionId(sid)
     }
 
@@ -1453,10 +1453,10 @@ class AIAgentViewModel @Inject constructor(
 
     fun setSessionMode(mode: AgentMode) {
         val sid = _currentSessionId.value ?: return
-        val workspaceRef = pluginObservations.captureWorkspaceRef()
+        val workspaceRef = observationEvents.captureWorkspaceRef()
         viewModelScope.launch {
             val previous = sessionUseCase.updateMode(sid, mode.name) ?: return@launch
-            pluginObservations.modeChanged(sid, previous.name, mode.name, source = "user", workspaceRef = workspaceRef)
+            observationEvents.modeChanged(sid, previous.name, mode.name, source = "user", workspaceRef = workspaceRef)
             // 工作期间切换：把新模式作为系统事件投递给运行中的 agent，本轮即时生效（见 StatefulAgentWorkflow）。
             // 连续切换时队列只保留最新一次，AI 只看到最终模式而非中间状态。
             // 空闲时无需投递——下一轮开轮会按新模式注入一次提醒。
@@ -1521,10 +1521,10 @@ class AIAgentViewModel @Inject constructor(
         }
         val sid = _currentSessionId.value ?: return
         agentRunManager.clearContextUsage(sid)
-        val workspaceRef = pluginObservations.captureWorkspaceRef()
+        val workspaceRef = observationEvents.captureWorkspaceRef()
         viewModelScope.launch {
             val previous = sessionUseCase.changeProviderModel(sid, providerId, model) ?: return@launch
-            pluginObservations.modelChanged(sid, previous.providerId, previous.model, providerId, model, workspaceRef)
+            observationEvents.modelChanged(sid, previous.providerId, previous.model, providerId, model, workspaceRef)
             agentRunManager.clearContextUsage(sid)
             // 空会话中的选择视为「新会话默认模型」，供下次新建会话沿用
             if (sessionUseCase.isSessionEmpty(sid)) {

@@ -4,10 +4,10 @@ import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
 import com.aicode.feature.agent.domain.container.BackendExecutionContext
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.GoalStatus
+import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.presentation.MessageRole
-import com.aicode.feature.plugin.runtime.PluginObservationEvents
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -25,7 +25,7 @@ internal class GoalController(
     private val sessionUseCase: SessionUseCase,
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
     private val generalSettingsRepository: GeneralSettingsRepository,
-    private val pluginObservations: PluginObservationEvents,
+    private val observationEvents: ChatObservationEvents,
     private val resolveRunContext: suspend (sessionId: String) -> RunContext?,
     private val rejectRun: (sessionId: String) -> Job,
     private val enqueueGoalTurn: (sessionId: String, workspacePath: String, prompt: String) -> Unit,
@@ -181,11 +181,11 @@ internal class GoalController(
         val goalText = text.trim().take(MAX_GOAL_CHARS)
         if (goalText.isEmpty()) return
         resetGoalEmptyTurns(sid)
-        val workspaceRef = pluginObservations.captureWorkspaceRef()
+        val workspaceRef = observationEvents.captureWorkspaceRef()
         sessionUseCase.setGoal(sid, goalText, session.totalInputTokens, session.totalOutputTokens)
         if (runCatching { AgentMode.valueOf(session.mode) }.getOrNull() == AgentMode.PLAN) {
             sessionUseCase.updateMode(sid, AgentMode.BUILD.name)?.let { previous ->
-                pluginObservations.modeChanged(sid, previous.name, AgentMode.BUILD.name, source = "goal", workspaceRef = workspaceRef)
+                observationEvents.modeChanged(sid, previous.name, AgentMode.BUILD.name, source = "goal", workspaceRef = workspaceRef)
             }
         }
         persistGoalNotice(

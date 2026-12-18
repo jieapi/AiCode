@@ -153,7 +153,7 @@ class AgentRunManagerExternalTurnTest {
             subAgentEventBus = subAgentEventBus,
             agentNotificationCenter = agentNotificationCenter,
             agentDefinitionRepository = agentDefinitionRepository,
-            pluginObservations = mockk(relaxed = true),
+            observationEvents = mockk(relaxed = true),
             workspaceRepository = mockk {
                 every { current } returns MutableStateFlow(null)
                 every { bindBrowserWorkspace(any()) } returns null

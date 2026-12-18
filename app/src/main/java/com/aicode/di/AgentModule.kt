@@ -453,7 +453,7 @@ object AgentModule {
         eventInjector: AgentEventInjector,
         fileAccess: FileAccessProvider,
         pluginHookDispatcher: com.aicode.feature.plugin.runtime.PluginHookDispatcher,
-        pluginObservations: com.aicode.feature.plugin.runtime.PluginObservationEvents,
+        observationEvents: com.aicode.feature.agent.domain.session.ChatObservationEvents,
         @ApplicationContext context: Context
     ): AgentWorkflow {
         return StatefulAgentWorkflow(
@@ -478,7 +478,7 @@ object AgentModule {
             eventInjector,
             fileAccess,
             pluginHookDispatcher,
-            pluginObservations,
+            observationEvents,
             context
         )
     }

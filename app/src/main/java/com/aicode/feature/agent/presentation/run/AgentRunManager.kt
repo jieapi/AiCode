@@ -48,6 +48,7 @@ import com.aicode.feature.agent.domain.subagent.SubAgentEventType
 import com.aicode.feature.agent.domain.session.AgentChatRequest
 import com.aicode.feature.agent.domain.session.AgentChatRequestBus
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
+import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.tool.ToolPermissionManager
@@ -80,7 +81,6 @@ import com.aicode.feature.agent.presentation.notification.AgentApprovalNotificat
 import com.aicode.feature.agent.presentation.notification.AgentLiveNotificationManager
 import com.aicode.feature.agent.presentation.component.toolRunningLabelRes
 import com.aicode.feature.settings.data.repository.AgentSoundSettingsRepository
-import com.aicode.feature.plugin.runtime.PluginObservationEvents
 import com.aicode.feature.settings.data.repository.ApprovalNotificationSettingsRepository
 import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
@@ -193,7 +193,7 @@ class AgentRunManager @Inject constructor(
     private val subAgentEventBus: SubAgentEventBus,
     private val agentNotificationCenter: AgentNotificationCenter,
     private val agentDefinitionRepository: AgentDefinitionRepository,
-    private val pluginObservations: PluginObservationEvents,
+    private val observationEvents: ChatObservationEvents,
     private val workspaceRepository: WorkspaceRepository,
     @ApplicationContext private val context: Context
 ) {
@@ -239,7 +239,7 @@ class AgentRunManager @Inject constructor(
         sessionUseCase = sessionUseCase,
         messagePersistenceUseCase = messagePersistenceUseCase,
         generalSettingsRepository = generalSettingsRepository,
-        pluginObservations = pluginObservations,
+        observationEvents = observationEvents,
         resolveRunContext = ::resolveGoalRunContext,
         rejectRun = ::rejectRun,
         enqueueGoalTurn = ::enqueueGoalTurn,

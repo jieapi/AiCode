@@ -11,7 +11,6 @@ import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.plugin.runtime.PermissionReviewDecision
 import com.aicode.feature.plugin.runtime.PluginHookDispatcher
-import com.aicode.feature.plugin.runtime.PluginObservationEvents
 import com.aicode.feature.plugin.runtime.ToolDelegation
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMessage
@@ -20,6 +19,7 @@ import com.aicode.feature.agent.domain.notification.AgentEventInjector
 import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicode.feature.agent.domain.notification.AgentNotificationKind
 import com.aicode.feature.agent.domain.notification.PendingNotification
+import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
@@ -120,7 +120,7 @@ class StatefulAgentWorkflow @Inject constructor(
     private val eventInjector: AgentEventInjector,
     private val fileAccess: FileAccessProvider,
     private val pluginHookDispatcher: PluginHookDispatcher,
-    private val pluginObservations: PluginObservationEvents,
+    private val observationEvents: ChatObservationEvents,
     @param:ApplicationContext private val appContext: Context
 ) : AgentWorkflow {
 
@@ -1212,7 +1212,7 @@ class StatefulAgentWorkflow @Inject constructor(
             val (newContext, updated) = checkAndUpdateMode(toolCall, isError, currentContext)
             if (updated) {
                 val previousMode = currentContext.mode
-                val workspaceRef = pluginObservations.captureWorkspaceRef()
+                val workspaceRef = observationEvents.captureWorkspaceRef()
                 val reason = (toolCall.arguments["reason"] as? JsonPrimitive)?.content?.trim()
                     ?: toolCall.arguments["reason"]?.toString()?.replace("\"", "")?.trim()
                     ?: ""
@@ -1236,7 +1236,7 @@ class StatefulAgentWorkflow @Inject constructor(
                     rawResult = appendPlanModeNotice(rawResult, buildModeSwitchNotice(newContext.mode))
                 }
                 if (!isError && hookSessionId != null) {
-                    pluginObservations.modeChanged(
+                    observationEvents.modeChanged(
                         hookSessionId, previousMode.name, currentContext.mode.name, source = "agent", workspaceRef = workspaceRef
                     )
                 }

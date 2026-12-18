@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.domain.tool
 
 import com.aicode.feature.agent.domain.permission.PermissionChoice
-import com.aicode.feature.plugin.runtime.PluginObservationEvents
+import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 @Singleton
-class ToolPermissionManager @Inject constructor(private val pluginObservations: PluginObservationEvents) {
+class ToolPermissionManager @Inject constructor(private val observationEvents: ChatObservationEvents) {
     /**
      * 所有待决授权请求，按插入顺序保存（key = 请求 id）。多会话并行时每个会话可各自挂起一个请求，
      * 互不阻塞——这样侧边栏才能同时点亮所有等待授权的会话。同一会话内的权限请求由 workflow 串行处理，
@@ -30,12 +30,12 @@ class ToolPermissionManager @Inject constructor(private val pluginObservations: 
     /** 挂起等待用户在弹窗中的选择（拒绝/本次/始终）。不同会话可并行挂起，互不阻塞。 */
     suspend fun awaitApproval(request: PendingToolPermission): PermissionChoice {
         val decision = CompletableDeferred<PermissionChoice>()
-        val workspaceRef = if (request.origin == PendingToolPermission.ORIGIN_CHAT) pluginObservations.captureWorkspaceRef() else null
+        val workspaceRef = if (request.origin == PendingToolPermission.ORIGIN_CHAT) observationEvents.captureWorkspaceRef() else null
         synchronized(lock) {
             pending[request.id] = Entry(request, decision)
             publish()
             if (workspaceRef != null) {
-                pluginObservations.approvalChanged(request.sessionId, request.id, "tool", "pending", workspaceRef)
+                observationEvents.approvalChanged(request.sessionId, request.id, "tool", "pending", workspaceRef)
             }
         }
         var resolved = false
@@ -46,7 +46,7 @@ class ToolPermissionManager @Inject constructor(private val pluginObservations: 
                 pending.remove(request.id)
                 publish()
                 if (workspaceRef != null) {
-                    pluginObservations.approvalChanged(
+                    observationEvents.approvalChanged(
                         request.sessionId, request.id, "tool", if (resolved) "resolved" else "cancelled", workspaceRef
                     )
                 }
