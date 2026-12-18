@@ -7,6 +7,7 @@ import com.aicode.feature.agent.domain.model.GoalStatus
 import com.aicode.feature.agent.domain.provider.RetryErrorInfo
 import com.aicode.feature.workspace.domain.FileEntry
 import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.feature.workspace.domain.model.WorkspaceType
 import kotlinx.serialization.Serializable
 
 /**
@@ -105,6 +106,7 @@ data class WorkspaceSessionGroup(
     val ref: WorkspaceRef,
     val name: String,
     val path: String,
+    val type: WorkspaceType = WorkspaceType.INTERNAL,
     val available: Boolean = true,
     val sessions: List<ChatSession> = emptyList()
 )

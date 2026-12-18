@@ -118,6 +118,7 @@ import com.aicode.feature.plugin.domain.PluginUiEntry
 import com.aicode.feature.plugin.presentation.pluginPageIcon
 import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import com.aicode.feature.workspace.domain.model.WorkspaceSidebarPreferences
+import com.aicode.feature.workspace.domain.model.WorkspaceType
 import com.aicode.feature.workspace.presentation.component.WorkspaceSidebarDialog
 import com.aicode.core.ui.ChevronRotationStyle
 import com.aicode.core.ui.ExpandableChevronIcon
@@ -129,6 +130,7 @@ import compose.icons.feathericons.Download
 import compose.icons.feathericons.Edit2
 import compose.icons.feathericons.Folder
 import compose.icons.feathericons.Globe
+import compose.icons.feathericons.HardDrive
 import compose.icons.feathericons.MessageSquare
 import compose.icons.feathericons.MoreHorizontal
 import compose.icons.feathericons.Plus
@@ -1133,7 +1135,7 @@ private fun WorkspaceSessionGroupHeader(
             )
             Spacer(Modifier.width(Spacing.xs))
             Icon(
-                FeatherIcons.Folder,
+                if (group.type == WorkspaceType.EXTERNAL_LOCAL) FeatherIcons.HardDrive else FeatherIcons.Folder,
                 contentDescription = null,
                 tint = nameColor,
                 modifier = Modifier.size(18.dp)

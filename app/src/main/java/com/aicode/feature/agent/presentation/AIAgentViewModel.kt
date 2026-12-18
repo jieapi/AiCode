@@ -677,6 +677,7 @@ class AIAgentViewModel @Inject constructor(
                     ref = ws.ref,
                     name = ws.name,
                     path = ws.path,
+                    type = ws.type,
                     available = ws.available,
                     sessions = if (scope == null) emptyList() else roots
                         .filter { scope.belongsTo(it, ws.ref, ws.path) }
