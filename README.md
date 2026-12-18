@@ -166,7 +166,7 @@ AiCode 是运行在 Android 上的通用 AI Coding Agent，把一套完整的 Li
 - **交流群**：加入 [AiCode QQ 交流群](https://qm.qq.com/q/ByvqODJdIs)（群号：1107110698），交流使用心得、反馈问题
 - **Bug 反馈**：到 [Issues](https://github.com/jieapi/aicode/issues) 提交，附上复现步骤、设备型号与系统版本，便于定位
 - **功能建议**：想加新功能或改进，欢迎先在 [Issues](https://github.com/jieapi/aicode/issues) 讨论
-- **贡献代码**：欢迎提交 [Pull Request](https://github.com/jieapi/aicode/pulls)。提交前本地跑通 `./gradlew :app:testUniversalDebugUnitTest`（单测 JVM 堆已设为 2g）；新增 Robolectric 测试请显式声明 `@Config(sdk = [28], manifest = Config.NONE, application = Application::class)`，与现有测试共享 sandbox，不要拉起完整应用
+- **贡献代码**：欢迎提交 [Pull Request](https://github.com/jieapi/aicode/pulls)
 
 ## 致谢
 
