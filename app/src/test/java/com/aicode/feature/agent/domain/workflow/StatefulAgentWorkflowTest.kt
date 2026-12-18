@@ -566,7 +566,7 @@ class StatefulAgentWorkflowTest {
         every { SystemClock.elapsedRealtime() } answers { now }
         var materializations = 0
         val events = mutableListOf<AgentEvent>()
-        val stream = StatefulAgentWorkflow.StreamAccumulator(
+        val stream = StreamAccumulator(
             callStartElapsed = now,
             responseMessageId = "response",
             materialize = { materializations++; it.toString() }
@@ -599,7 +599,7 @@ class StatefulAgentWorkflowTest {
         every { SystemClock.elapsedRealtime() } answers { now }
         var materializations = 0
         val events = mutableListOf<AgentEvent>()
-        val stream = StatefulAgentWorkflow.StreamAccumulator(
+        val stream = StreamAccumulator(
             now, "response", materialize = { materializations++; it.toString() }
         ) { events.add(it) }
         stream.onChunk(AIStreamChunk.TextDelta("a"))
@@ -624,7 +624,7 @@ class StatefulAgentWorkflowTest {
         every { SystemClock.elapsedRealtime() } answers { now }
         var materializations = 0
         val events = mutableListOf<AgentEvent>()
-        val stream = StatefulAgentWorkflow.StreamAccumulator(
+        val stream = StreamAccumulator(
             now, "response", materialize = { materializations++; it.toString() }
         ) { events.add(it) }
         stream.onChunk(AIStreamChunk.TextDelta("old"))
