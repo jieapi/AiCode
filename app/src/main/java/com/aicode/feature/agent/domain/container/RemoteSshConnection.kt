@@ -33,16 +33,6 @@ import kotlinx.coroutines.withContext
 import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.connection.channel.direct.Session
 import net.schmizz.sshj.sftp.SFTPClient
-import net.schmizz.sshj.sftp.FileAttributes
-import net.schmizz.sshj.sftp.FileMode
-import net.schmizz.sshj.sftp.Response.StatusCode
-import net.schmizz.sshj.sftp.SFTPException
-import net.schmizz.sshj.sftp.OpenMode
-import net.schmizz.sshj.sftp.RenameFlags
-import net.schmizz.sshj.sftp.RemoteFile
-import java.security.MessageDigest
-import java.util.EnumSet
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import net.schmizz.sshj.transport.DisconnectListener
 import net.schmizz.sshj.userauth.UserAuthException
@@ -92,6 +82,9 @@ class RemoteSshConnection @Inject constructor(
     @Volatile
     private var sshClient: SSHClient? = null
 
+    /** 当前 exec transport；未连接或已清理时为 null。 */
+    internal val execClient: SSHClient? get() = sshClient
+
     /** 正在建立（已创建 socket、尚未认证完成）的 exec / SFTP client，网络变化时强制中断。 */
     private val inFlightConnectClient = AtomicReference<SSHClient?>(null)
     private val inFlightSftpClient = AtomicReference<SSHClient?>(null)
@@ -114,7 +107,6 @@ class RemoteSshConnection @Inject constructor(
     private val mutex = Mutex()
     private val reconnectMutex = Mutex()
     private val sftpLock = Mutex()
-    private val credentialSyncMutex = Mutex()
     private val docsSyncMutex = Mutex()
 
     // ── SFTP 通道池：状态由 sftpPoolLock 保护，锁内不做 I/O ──
@@ -169,9 +161,16 @@ class RemoteSshConnection @Inject constructor(
     /**
      * 当前连接上已成功注入凭证的工作区根集合（真实路径）。
      * 每条命令按自己的 CWD 选择匹配的 includeIf；没有匹配时不下发凭据。
+     * 断开连接时随连接状态清空；注入、撤销与前缀计算由 [RemoteGitCredentials] 经此字段读写。
      */
     @Volatile
-    private var gitCredentialWorkspaceRoots: Set<String> = emptySet()
+    internal var gitCredentialWorkspaceRoots: Set<String> = emptySet()
+
+    /** 内置资源释放与远程原子写，见 [RemoteFileWriter]。 */
+    private val fileWriter = RemoteFileWriter(this)
+
+    /** Git 凭据的注入、撤销与命令环境前缀，见 [RemoteGitCredentials]。 */
+    private val gitCredentials = RemoteGitCredentials(this, containerInstaller, fileWriter)
 
     suspend fun connect(config: RemoteConnectionConfig) = mutex.withLock {
         if (isConnected() && this.config == config) return@withLock
@@ -754,188 +753,6 @@ class RemoteSshConnection @Inject constructor(
             }
         }
 
-    private class DocsSftpBackend(
-        private val client: SFTPClient,
-        home: String,
-        private val checkActive: () -> Unit
-    ) : BuiltinDocsSync.Backend {
-        private val root = home.trimEnd('/') + "/.aicode/docs"
-
-        init {
-            require(root.startsWith('/') && root.drop(1).split('/').all {
-                it.isNotEmpty() && it != "." && it != ".." && it.none { char -> char <= '\u001f' }
-            }) { "Invalid SSH home path" }
-        }
-
-        override fun type(path: String): BuiltinDocsSync.EntryType? =
-            checkedPath(path)?.let { lstat(it) }?.let {
-                when (it.type) {
-                    FileMode.Type.REGULAR -> BuiltinDocsSync.EntryType.FILE
-                    FileMode.Type.DIRECTORY -> BuiltinDocsSync.EntryType.DIRECTORY
-                    FileMode.Type.SYMLINK -> BuiltinDocsSync.EntryType.SYMLINK
-                    else -> BuiltinDocsSync.EntryType.OTHER
-                }
-            }
-
-        override fun readFile(path: String): ByteArray {
-            val remote = checkNotNull(checkedPath(path))
-            val attrs = checkNotNull(lstat(remote))
-            check(attrs.type == FileMode.Type.REGULAR && attrs.size in 0..BuiltinDocsSync.MAX_STATE_BYTES.toLong()) {
-                "Unsafe built-in docs state file"
-            }
-            checkActive()
-            return client.open(remote, EnumSet.of(OpenMode.READ)).use { file ->
-                val bytes = ByteArray(attrs.size.toInt())
-                var offset = 0
-                while (offset < bytes.size) {
-                    checkActive()
-                    val count = file.read(offset.toLong(), bytes, offset, minOf(32 * 1024, bytes.size - offset))
-                    check(count > 0) { "Incomplete built-in docs state" }
-                    offset += count
-                }
-                checkActive()
-                check(file.read(offset.toLong(), ByteArray(1), 0, 1) == -1) { "Built-in docs state changed" }
-                bytes
-            }
-        }
-
-        override fun fileHash(path: String): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            readChunks(path) { bytes, count -> digest.update(bytes, 0, count) }
-            return BuiltinDocsSync.hexDigest(digest.digest())
-        }
-
-        private fun readChunks(path: String, consume: (ByteArray, Int) -> Unit) {
-            val remote = checkNotNull(checkedPath(path))
-            check(lstat(remote)?.type == FileMode.Type.REGULAR) { "Unsafe built-in docs source" }
-            checkActive()
-            client.open(remote, EnumSet.of(OpenMode.READ)).use { file ->
-                val bytes = ByteArray(32 * 1024)
-                var offset = 0L
-                while (true) {
-                    checkActive()
-                    val count = file.read(offset, bytes, 0, bytes.size)
-                    if (count == -1) break
-                    check(count > 0) { "Incomplete built-in docs source" }
-                    consume(bytes, count)
-                    offset += count
-                }
-            }
-        }
-
-        override fun createDirectory(path: String) {
-            val remote = checkNotNull(checkedPath(path, createParents = true))
-            checkActive()
-            client.mkdir(remote)
-            if (path == BuiltinDocsSync.BACKUP_DIR || path.startsWith("${BuiltinDocsSync.BACKUP_DIR}/")) {
-                checkActive()
-                client.chmod(remote, 448)
-            }
-        }
-
-        override fun replaceAtomically(path: String, bytes: ByteArray) = replace(path, path) { file ->
-            var offset = 0
-            while (offset < bytes.size) {
-                checkActive()
-                val count = minOf(32 * 1024, bytes.size - offset)
-                file.write(offset.toLong(), bytes, offset, count)
-                offset += count
-            }
-        }
-
-        override fun backupFile(path: String, backupPath: String, expectedHash: String) = replace(backupPath, path) { file ->
-            val digest = MessageDigest.getInstance("SHA-256")
-            var offset = 0L
-            readChunks(path) { bytes, count ->
-                digest.update(bytes, 0, count)
-                checkActive()
-                file.write(offset, bytes, 0, count)
-                offset += count
-            }
-            check(BuiltinDocsSync.hexDigest(digest.digest()) == expectedHash) { "Built-in docs source changed during backup" }
-        }
-
-        override fun cleanupTemporary(path: String) {
-            val temporary = checkedPath(BuiltinDocsSync.temporaryPath(path)) ?: return
-            val attrs = lstat(temporary) ?: return
-            check(attrs.type == FileMode.Type.REGULAR) { "Unsafe built-in docs staging file" }
-            checkActive()
-            client.rm(temporary)
-        }
-
-        private fun replace(path: String, temporaryOwner: String, write: (RemoteFile) -> Unit) {
-            val remote = checkNotNull(checkedPath(path))
-            check(lstat(remote).let { it == null || it.type == FileMode.Type.REGULAR }) {
-                "Unsafe built-in docs destination"
-            }
-            cleanupTemporary(temporaryOwner)
-            val staging = checkNotNull(checkedPath(BuiltinDocsSync.STAGING_DIR))
-            if (lstat(staging) == null) {
-                checkActive()
-                client.mkdir(staging)
-            }
-            check(lstat(staging)?.type == FileMode.Type.DIRECTORY) { "Unsafe built-in docs staging directory" }
-            checkActive()
-            client.chmod(staging, 448)
-            val temporary = checkNotNull(checkedPath(BuiltinDocsSync.temporaryPath(temporaryOwner)))
-            try {
-                checkActive()
-                client.open(temporary, EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.EXCL)).use { file ->
-                    checkActive()
-                    client.chmod(temporary, 384)
-                    write(file)
-                }
-                checkNotNull(checkedPath(path))
-                check(lstat(remote).let { it == null || it.type == FileMode.Type.REGULAR }) {
-                    "Unsafe built-in docs destination"
-                }
-                checkActive()
-                client.rename(temporary, remote, EnumSet.of(RenameFlags.ATOMIC, RenameFlags.OVERWRITE))
-            } finally {
-                runCatching { cleanupTemporary(temporaryOwner) }
-            }
-        }
-
-        override fun deleteFile(path: String) {
-            val remote = checkedPath(path) ?: return
-            val attrs = lstat(remote) ?: return
-            check(attrs.type == FileMode.Type.REGULAR) { "Unsafe built-in docs removal path" }
-            checkActive()
-            client.rm(remote)
-        }
-
-        private fun checkedPath(path: String, createParents: Boolean = false): String? {
-            require(path.isEmpty() || path.split('/').all {
-                it.isNotEmpty() && it != "." && it != ".." && it.none { char -> char <= '\u001f' || char == '\\' }
-            }) { "Invalid built-in docs path" }
-            val remote = if (path.isEmpty()) root else "$root/$path"
-            var parent = ""
-            for (part in remote.drop(1).split('/').dropLast(1)) {
-                parent += "/$part"
-                val attrs = lstat(parent)
-                if (attrs == null) {
-                    if (!createParents) return null
-                    checkActive()
-                    client.mkdir(parent)
-                    check(lstat(parent)?.type == FileMode.Type.DIRECTORY) { "Unsafe built-in docs parent" }
-                } else {
-                    check(attrs.type == FileMode.Type.DIRECTORY) { "Unsafe built-in docs parent" }
-                }
-            }
-            return remote
-        }
-
-        private fun lstat(path: String): FileAttributes? {
-            checkActive()
-            return try {
-                client.lstat(path)
-            } catch (error: SFTPException) {
-                if (error.statusCode != StatusCode.NO_SUCH_FILE && error.statusCode != StatusCode.NO_SUCH_PATH) throw error
-                null
-            }
-        }
-    }
-
     /**
      * 释放 App 内置资源（子代理定义、面板示例脚本等）到远程 `~/.aicode/<subdir>/`。
      * 仅补齐服务器上缺失的文件、**不覆盖已存在**（保留用户修改），脚本赋可执行位。
@@ -946,26 +763,7 @@ class RemoteSshConnection @Inject constructor(
         destSubdir: String,
         files: Map<String, ByteArray>,
         executable: Boolean = false
-    ) {
-        if (files.isEmpty()) return
-        val client = sshClient ?: return
-        val home = remoteHome ?: return
-        val destDir = home.trimEnd('/') + "/.aicode/" + destSubdir.trim('/')
-        withContext(Dispatchers.IO) {
-            runCatching {
-                withSftpChannel { sftp ->
-                    sftp.mkdirs(destDir)
-                    for ((name, bytes) in files) {
-                        val dest = "$destDir/$name"
-                        if (sftp.statExistence(dest) == null) {
-                            writeRemoteFile(sftp, dest, bytes, executable, overwrite = false)
-                        }
-                    }
-                }
-                FileLogger.i(TAG, "已释放 ${files.size} 个内置文件到远程 $destDir")
-            }.onFailure { FileLogger.w(TAG, "释放内置文件到远程失败: $destSubdir", it) }
-        }
-    }
+    ) = fileWriter.uploadBuiltinFiles(destSubdir, files, executable)
 
     /**
      * 把 App 的 git 凭据注入远程服务器（仅当用户开启「自动注入」时调用）：
@@ -980,75 +778,14 @@ class RemoteSshConnection @Inject constructor(
      * @param workspaceRoot 远程工作区根路径（AI 的 ~/workspace 映射目录），限定注入范围。
      */
     suspend fun uploadGitCredentialConfig(credentials: List<GitCredential>, workspaceRoot: String): Boolean =
-        credentialSyncMutex.withLock {
-            if (sshClient == null) return@withLock false
-            val home = remoteHome ?: return@withLock false
-            val aicodeDir = home.trimEnd('/') + "/.aicode"
-            val wsRoot = workspaceRoot.trimEnd('/').ifEmpty { return@withLock false }
-            withContext(Dispatchers.IO) {
-                try {
-                    val creds = credentials.joinToString("\n") { c ->
-                        "https://${enc(c.username)}:${enc(c.token)}@${c.host}"
-                    }.let { if (it.isNotEmpty()) "$it\n" else "" }
-
-                    // 上传 credential helper 脚本（本地由 ContainerInstaller 提取），配置为唯一 helper；
-                    // 服务器上没有 App，用 AICODE_CRED_NO_PROMPT 让未命中时直接空退出而非等待弹窗。
-                    containerInstaller.extractCredentialHelper()
-                    val helperScript = java.io.File(containerInstaller.aicodeDir, "git-credential-aicode").readText()
-                    check(helperScript.isNotBlank()) { "Git credential helper is empty" }
-                    val remoteHelperScript = helperScript.replaceFirst(
-                        "#!/bin/sh\n",
-                        "#!/bin/sh\nexport AICODE_CRED_NO_PROMPT=1\n"
-                    )
-
-                    withSftpChannel { sftp ->
-                        sftp.mkdirs(aicodeDir)
-                        writeRemoteFile(sftp, "$aicodeDir/git-credential-aicode", remoteHelperScript.toByteArray(Charsets.UTF_8), executable = true)
-                        writeRemoteFile(sftp, "$aicodeDir/git-credentials", encodeCreds(creds).toByteArray(Charsets.UTF_8))
-
-                        val credentialConfig = buildString {
-                            append("[credential]\n")
-                            append("    helper = !AICODE_CRED_NO_PROMPT=1 $aicodeDir/git-credential-aicode\n")
-                        }
-                        writeRemoteFile(sftp, "$aicodeDir/gitconfig.credential", credentialConfig.toByteArray(Charsets.UTF_8))
-                    }
-                    gitCredentialWorkspaceRoots = gitCredentialWorkspaceRoots + wsRoot
-                    FileLogger.i(TAG, "已注入 git 凭据到远程 $aicodeDir（限定 $wsRoot/）")
-                    true
-                } catch (e: Exception) {
-                    FileLogger.w(TAG, "注入 git 凭据到远程失败", e)
-                    false
-                }
-            }
-        }
+        gitCredentials.upload(credentials, workspaceRoot)
 
     /**
      * 撤销远程注入：删除 App 管理的凭据与 helper 文件，命令不再附加凭证配置。
      * `~/.aicode/gitconfig` 是旧版实现生成的文件，旧版期间写入其中的用户配置可能只存在于该文件，
      * 这里不作删除。
      */
-    suspend fun removeGitCredentialConfig(): Boolean = credentialSyncMutex.withLock {
-        // 先停用当前进程的环境注入；远程文件删除失败也不能继续使用旧凭据。
-        gitCredentialWorkspaceRoots = emptySet()
-        val home = remoteHome ?: return@withLock false
-        if (sshClient == null) return@withLock false
-        val aicodeDir = home.trimEnd('/') + "/.aicode"
-        withContext(Dispatchers.IO) {
-            try {
-                withSftpChannel { sftp ->
-                    listOf("gitconfig.credential", "git-credentials", "git-credential-aicode").forEach { name ->
-                        val path = "$aicodeDir/$name"
-                        if (sftp.statExistence(path) != null) sftp.rm(path)
-                    }
-                }
-                FileLogger.i(TAG, "已撤销远程 git 凭据注入")
-                true
-            } catch (e: Exception) {
-                FileLogger.w(TAG, "撤销远程 git 凭据注入失败", e)
-                false
-            }
-        }
-    }
+    suspend fun removeGitCredentialConfig(): Boolean = gitCredentials.remove()
 
     /**
      * 返回当前远程命令/交互终端都要继承的 Git 凭据配置环境。
@@ -1057,65 +794,8 @@ class RemoteSshConnection @Inject constructor(
      * [workspacePath] 非空时只在该路径属于已注入许可的工作区根（根目录或其子目录）时返回前缀；
      * 其他工作区不继承凭据，避免后台任务跨项目携带 token。默认（null）保留旧调用语义。
      */
-    internal fun gitCredentialEnvironmentPrefix(workspacePath: String? = null): String {
-        val roots = gitCredentialWorkspaceRoots
-        if (roots.isEmpty()) return ""
-        val selected = if (workspacePath == null) {
-            roots.sorted()
-        } else {
-            val target = workspacePath.trimEnd('/')
-            roots.filter { target == it || target.startsWith("$it/") }.sorted()
-        }
-        if (selected.isEmpty()) return ""
-        val home = remoteHome?.trimEnd('/') ?: return ""
-        val credentialFile = shellQuote("$home/.aicode/gitconfig.credential")
-        return buildString {
-            append("export GIT_CONFIG_COUNT=${selected.size}; ")
-            selected.forEachIndexed { index, wsRoot ->
-                append("export GIT_CONFIG_KEY_$index=")
-                append(shellQuote("includeIf.gitdir:$wsRoot/.path"))
-                append("; export GIT_CONFIG_VALUE_$index=")
-                append(credentialFile)
-                append("; ")
-            }
-        }
-    }
-
-    /** 写一个远程文件；调用方必须已持有该通道的租约。 */
-    private fun writeRemoteFile(
-        client: SFTPClient,
-        dest: String,
-        bytes: ByteArray,
-        executable: Boolean = false,
-        overwrite: Boolean = true
-    ) {
-        val temporary = "$dest.tmp.${UUID.randomUUID()}"
-        try {
-            client.open(temporary, EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.EXCL)).use { file ->
-                client.chmod(temporary, if (executable) 448 else 384)
-                var offset = 0
-                while (offset < bytes.size) {
-                    val count = minOf(32 * 1024, bytes.size - offset)
-                    file.write(offset.toLong(), bytes, offset, count)
-                    offset += count
-                }
-            }
-            check(client.size(temporary) == bytes.size.toLong()) { "Remote file size mismatch" }
-            if (overwrite) {
-                client.rename(temporary, dest, EnumSet.of(RenameFlags.ATOMIC, RenameFlags.OVERWRITE))
-            } else if (client.statExistence(dest) == null) {
-                client.rename(temporary, dest)
-            }
-        } finally {
-            runCatching { client.rm(temporary) }
-        }
-    }
-
-    private fun enc(part: String): String = java.net.URLEncoder.encode(part, "UTF-8")
-
-    /** 与 app 侧一致的编码：base64 后整体反转（属混淆，非加密）。 */
-    private fun encodeCreds(plain: String): String =
-        android.util.Base64.encodeToString(plain.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP).reversed()
+    internal fun gitCredentialEnvironmentPrefix(workspacePath: String? = null): String =
+        gitCredentials.environmentPrefix(workspacePath)
 }
 
 /** 远程 SSH 连接状态，供 UI 指示器与工作区初始化时序判断。 */
