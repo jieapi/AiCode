@@ -14,7 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,15 +58,11 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.aicode.core.theme.Brand
-import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.feature.agent.domain.session.SessionUseCase
@@ -101,32 +96,15 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.aicode.R
 
-internal val DiffAddBg: Color
-    @Composable get() = MaterialTheme.semanticColors.diffAddBg
-
-internal val DiffAddText: Color
-    @Composable get() = MaterialTheme.semanticColors.diffAdd
-
-internal val DiffRemoveBg: Color
-    @Composable get() = MaterialTheme.semanticColors.diffRemoveBg
-
-internal val DiffRemoveText: Color
-    @Composable get() = MaterialTheme.semanticColors.diffRemove
-
-internal const val DIFF_COLLAPSE_THRESHOLD = 20
 internal const val TOOL_SECTION_LINE_LIMIT = 20
 
 /** 工具「指令 / 结果」展开窗口的最大高度：超出后在窗口内滚动，不再无限撑高。 */
@@ -855,280 +833,6 @@ internal fun DiffStat(added: Int, removed: Int) {
             )
         }
     }
-}
-
-/**
- * 彩色行级差异视图
- */
-@Composable
-internal fun DiffView(diff: String, startLine: Int) {
-    val lines = remember(diff) { diff.split("\n") }
-    val collapsible = lines.size > DIFF_COLLAPSE_THRESHOLD
-    var expanded by remember(diff) { mutableStateOf(false) }
-    val visibleLines = if (collapsible && !expanded) lines.take(DIFF_COLLAPSE_THRESHOLD) else lines
-
-    val mono = MaterialTheme.typography.bodySmall.copy(
-        fontFamily = FontFamily.Monospace
-    )
-    val removeCount = lines.count { it.startsWith("-") }
-    val addCount = lines.count { it.startsWith("+") }
-    val maxLineNo = startLine + lines.size - removeCount - addCount + maxOf(removeCount, addCount)
-    val gutterChars = maxOf(2, maxLineNo.toString().length)
-    val gutterColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        // 横向滚动容器在外层、文本选择在内层：滚动手势优先，
-        // 避免 SelectionContainer 偶发抢占左右滑动（选择模式激活后拖动被选词消费）。
-        // 底色与圆角由外层 ChatCodeCard 提供，这里只负责行渲染与横滑。
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-        ) {
-            SelectionContainer {
-                Column {
-                    var oldLineNo = startLine
-                    var newLineNo = startLine
-                    visibleLines.forEach { line ->
-                        val marker = line.firstOrNull()
-                        val (bg, fg) = when (marker) {
-                            '+' -> DiffAddBg to DiffAddText
-                            '-' -> DiffRemoveBg to DiffRemoveText
-                            else -> Color.Transparent to MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        val lineNo = when (marker) {
-                            '-' -> oldLineNo++
-                            '+' -> newLineNo++
-                            else -> { val n = newLineNo; oldLineNo++; newLineNo++; n }
-                        }
-                        val gutter = lineNo.toString().padStart(gutterChars)
-                        val styled = buildAnnotatedString {
-                            withStyle(SpanStyle(color = gutterColor)) {
-                                append(gutter)
-                                append("  ")
-                            }
-                            withStyle(SpanStyle(color = fg)) {
-                                append(line.ifEmpty { " " })
-                            }
-                        }
-                        Text(
-                            text = styled,
-                            style = mono,
-                            softWrap = false,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(bg)
-                                .padding(horizontal = Spacing.sm, vertical = 1.dp)
-                        )
-                    }
-                }
-            }
-        }
-        if (collapsible) {
-            DiffExpandToggle(
-                expanded = expanded,
-                hiddenCount = lines.size - DIFF_COLLAPSE_THRESHOLD,
-                onToggle = { expanded = !expanded }
-            )
-        }
-    }
-}
-
-/** 长差异的页脚切换 */
-@Composable
-internal fun DiffExpandToggle(expanded: Boolean, hiddenCount: Int, onToggle: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.sm))
-            .clickable(onClick = onToggle)
-            .padding(vertical = Spacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        ExpandableChevronIcon(
-            expanded = expanded,
-            contentDescription = if (expanded) stringResource(R.string.common_collapse_action) else stringResource(R.string.common_expand),
-            tint = Brand.IconGray,
-            size = 16.dp
-        )
-        Spacer(Modifier.width(Spacing.xs))
-        Text(
-            text = if (expanded) stringResource(R.string.common_collapse_action) else stringResource(R.string.tool_expand_remaining, hiddenCount),
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium
-        )
-    }
-}
-
-/** editFile 单处编辑的差异片段。 */
-internal data class EditHunk(val startLine: Int, val diff: String)
-
-/** editFile 结果中解析出的结构化差异 */
-internal data class EditDiff(
-    val path: String,
-    val added: Int,
-    val removed: Int,
-    val hunks: List<EditHunk>
-)
-
-/**
- * 从持久化的 TOOL 内容中解析 editFile / writeFile 的结构化差异
- */
-internal fun parseEditDiff(content: String): EditDiff? {
-    val dataObj = extractToolDataObject(content)
-    if (dataObj != null) {
-        return parseEditDiffObject(dataObj)
-    }
-
-    val start = content.indexOf('{')
-    val end = content.lastIndexOf('}')
-    if (start < 0 || end <= start) return null
-    return runCatching {
-        parseEditDiffObject(Json.parseToJsonElement(content.substring(start, end + 1)).jsonObject)
-    }.getOrNull()
-}
-
-private fun parseEditDiffObject(obj: JsonObject): EditDiff? {
-    val path = obj["path"]?.jsonPrimitive?.contentOrNull ?: ""
-    val added = obj["added_lines"]?.jsonPrimitive?.intOrNull ?: 0
-    val removed = obj["removed_lines"]?.jsonPrimitive?.intOrNull ?: 0
-
-    val hunks = obj["hunks"]?.jsonArray?.mapNotNull { el ->
-        val ho = el.jsonObject
-        val d = ho["diff"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-        EditHunk(startLine = ho["start_line"]?.jsonPrimitive?.intOrNull ?: 1, diff = d)
-    } ?: run {
-        val d = obj["diff"]?.jsonPrimitive?.contentOrNull ?: return null
-        listOf(EditHunk(startLine = obj["start_line"]?.jsonPrimitive?.intOrNull ?: 1, diff = d))
-    }
-    if (hunks.isEmpty()) return null
-    return EditDiff(path = path, added = added, removed = removed, hunks = hunks)
-}
-
-/**
- * 把落库的原始工具结果清洗成可读文本
- */
-internal fun formatToolResult(raw: String): String {
-    val s = raw.withoutToolStatusPrefix()
-    parseToolTransport(s)?.let { obj ->
-        return when (obj["status"]?.jsonPrimitive?.contentOrNull) {
-            "error" -> obj["message"]?.jsonPrimitive?.contentOrNull ?: s
-            "success", "partial" -> formatToolData(obj["data"]) ?: s
-            else -> s
-        }
-    }
-
-    when {
-        s.startsWith("Error(") -> {
-            val msgIdx = s.indexOf("message=")
-            if (msgIdx >= 0) {
-                var body = s.substring(msgIdx + "message=".length)
-                val codeIdx = body.lastIndexOf(", code=")
-                body = if (codeIdx >= 0) body.substring(0, codeIdx) else body.removeSuffix(")")
-                return body.trim()
-            }
-        }
-        s.startsWith("Success(data=") -> {
-            val inner = s.removePrefix("Success(data=").removeSuffix(")")
-            return formatJsonData(inner) ?: inner.trim()
-        }
-        s.startsWith("Partial(data=") -> {
-            var inner = s.removePrefix("Partial(data=")
-            val msgIdx = inner.lastIndexOf(", message=")
-            inner = if (msgIdx >= 0) inner.substring(0, msgIdx) else inner.removeSuffix(")")
-            return formatJsonData(inner) ?: inner.trim()
-        }
-    }
-    return s
-}
-
-private fun parseToolTransport(raw: String): JsonObject? {
-    return runCatching {
-        val obj = Json.parseToJsonElement(raw.trim()).jsonObject
-        if (obj["status"] != null) obj else null
-    }.getOrNull()
-}
-
-private fun extractToolDataObject(raw: String): JsonObject? {
-    return (parseToolTransport(raw)?.get("data") as? JsonObject)
-}
-
-private fun formatToolData(data: JsonElement?): String? {
-    return when (data) {
-        is JsonPrimitive -> data.contentOrNull ?: data.toString()
-        is JsonObject -> {
-            val main = data["content"] ?: data["output"] ?: data["stdout"] ?: data["text"]
-            val mainStr = (main as? JsonPrimitive)?.contentOrNull
-            mainStr ?: data.entries.joinToString("\n") { (k, v) ->
-                val vv = (v as? JsonPrimitive)?.contentOrNull ?: v.toString()
-                "$k: $vv"
-            }
-        }
-        null -> null
-        else -> data.toString()
-    }
-}
-
-internal fun String.withoutToolStatusPrefix(): String = trim()
-    .removePrefix(SessionUseCase.LEGACY_STOPPED_TOOL_MARKER)
-    .removePrefix(SessionUseCase.LEGACY_PENDING_TOOL_MARKER)
-    .removePrefix(SessionUseCase.PENDING_TOOL_MARKER)
-    .trim()
-
-/**
- * 把 `data=` 里的 JsonElement 文本渲染成可读结果
- */
-internal fun formatJsonData(jsonStr: String): String? = runCatching {
-    when (val el = Json.parseToJsonElement(jsonStr.trim())) {
-        is JsonPrimitive -> formatToolData(el) ?: jsonStr.trim()
-        is JsonObject -> formatToolData(el) ?: jsonStr.trim()
-        else -> jsonStr.trim()
-    }
-}.getOrNull()
-
-private fun hasToolResult(raw: String): Boolean {
-    val s = raw.withoutToolStatusPrefix()
-    parseToolTransport(s)?.let { obj ->
-        return when (obj["status"]?.jsonPrimitive?.contentOrNull) {
-            "error" -> (obj["message"]?.jsonPrimitive?.contentOrNull ?: s).isNotBlank()
-            "success", "partial" -> hasToolData(obj["data"]) ?: s.isNotBlank()
-            else -> s.isNotBlank()
-        }
-    }
-    val inner = when {
-        s.startsWith("Error(") -> {
-            val msgIdx = s.indexOf("message=")
-            if (msgIdx < 0) return s.isNotBlank()
-            val body = s.substring(msgIdx + "message=".length)
-            val codeIdx = body.lastIndexOf(", code=")
-            return (if (codeIdx >= 0) body.substring(0, codeIdx) else body.removeSuffix(")")).isNotBlank()
-        }
-        s.startsWith("Success(data=") -> s.removePrefix("Success(data=").removeSuffix(")")
-        s.startsWith("Partial(data=") -> {
-            val body = s.removePrefix("Partial(data=")
-            val msgIdx = body.lastIndexOf(", message=")
-            if (msgIdx >= 0) body.substring(0, msgIdx) else body.removeSuffix(")")
-        }
-        else -> return s.isNotBlank()
-    }
-    return runCatching {
-        when (val data = Json.parseToJsonElement(inner.trim())) {
-            is JsonPrimitive, is JsonObject -> hasToolData(data) ?: inner.isNotBlank()
-            else -> inner.isNotBlank()
-        }
-    }.getOrElse { inner.isNotBlank() }
-}
-
-private fun hasToolData(data: JsonElement?): Boolean? = when (data) {
-    is JsonPrimitive -> data.contentOrNull?.isNotBlank() ?: true
-    is JsonObject -> {
-        val main = data["content"] ?: data["output"] ?: data["stdout"] ?: data["text"]
-        (main as? JsonPrimitive)?.contentOrNull?.isNotBlank() ?: data.isNotEmpty()
-    }
-    null -> null
-    else -> true
 }
 
 private fun hasToolArgs(argsJson: String?): Boolean {
