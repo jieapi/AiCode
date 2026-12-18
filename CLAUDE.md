@@ -13,7 +13,7 @@
   - **输入框**：优先使用 `core/ui/AppTextField.kt`（及其配套配色 `appTextFieldColors()`、弹窗专用 `dialogTextFieldColors()`），禁止在业务页面无故裸写带有长下划线的原生 `TextField`，禁止在各模块私自重复包装 OutlinedTextField。
   - **开关**：一律使用 `core/ui/AppSwitch.kt`，禁止使用原生 M3 `Switch`。
   - **模态底栏**：一律使用 `core/ui/AdaptiveModalBottomSheet.kt`（已集成平板自适应与 fling fix），禁止直接调用原生 `ModalBottomSheet`；长表单容器外层注意追加 `.imePadding()` 避让软键盘。
-  - **分组卡片与列表行**：设置与表单页面优先复用 `feature/settings/presentation/component/SettingsGroupComponents.kt` 中的 `SettingsGroup`、`SettingsRow`、`SettingsDivider`、`SettingsGroupHeader`，保持统一卡片与层级质感。
+  - **分组卡片与列表行**：设置与表单页面优先复用 `core/ui/SettingsGroupComponents.kt` 中的 `SettingsGroup`、`SettingsRow`、`SettingsDivider`、`SettingsGroupHeader`，保持统一卡片与层级质感。
   - **左滑删除**：一律使用 `core/ui/SwipeToDeleteRow.kt`。
   - **右侧抽屉**：一律使用 `core/ui/EndModalDrawer.kt`（跟手拖拽、打开后始终可拖拽关闭），禁止用原生 `ModalNavigationDrawer` 自拼右侧抽屉。
   - **主题与设计规范**：严格遵循 `core/theme/AIEditorTheme.kt` 的 `Spacing`、`Radius`（含 `Radius.mdLarge = 12.dp`）与 `MaterialTheme.semanticColors`，禁止随意硬编码非标魔数与色彩。
@@ -29,6 +29,8 @@
 | 推送前迁移对账 | `python3 scripts/check_migrations.py`（或 `./gradlew checkMigrations`） |
 | 发版构建 APK / AAB | `./gradlew assembleRelease` / `./gradlew bundleRelease` |
 
+- **分层边界由单测守护**：`app/src/test/java/com/aicode/ArchitectureRulesTest.kt` 随推送前单测运行，扫描源码 import 执行五条规则：`core` 不依赖 `feature`（零容忍）、`presentation` 与 `domain` 不直接依赖 `data`、feature 之间不互相引用对方的 `presentation`、`agent` 不依赖 `plugin`。后四条是棘轮基线：新增违规直接失败并打印违规行，存量修完后把基线下调到当前值。
+
 - **插件 SDK / 示例 / 页面资源改动**：`npm --prefix plugins run typecheck:plugins`；改宿主 `PluginRuntimeManager` 的 `host.*` 分支时必跑 `npm --prefix plugins run check:host-methods`（对账 `plugins/sdk/types/host.d.ts` 的 `HostMethodMap`，漏改直接报错）；改 `PluginWebBridge` / `PluginOverlayBridge` 的 `dispatch` 分支或 `app/src/main/assets/plugin-ui/aicode.js` 时必跑 `npm --prefix plugins run check:page-bridge`（两边方法名必须一一对应，否则运行期 `METHOD_UNKNOWN`）；改 `plugin.json` 字段或 `PluginManifestParser` 时必跑 `npm --prefix plugins run check:manifests`（按 `plugins/schema/plugin.schema.json` 校验仓库内全部清单）；改 `plugins/samples` 的 TS 或页面源码后跑 `npm --prefix plugins run build:plugins` 验证构建（`dist/` 与 `pages/` 是生成产物，不提交）；改插件 API 后必须同步改 `plugins/sdk`（`src/index.ts`、`types/aicode.d.ts`、`types/aicode-vue.d.ts`、`types/host.d.ts`），需要发布时再跑 `npm --prefix plugins run build:sdk`；改 `app/src/main/assets/plugin-ui/aicode.js` 后跑 `node scripts/test-plugin-sdk.cjs`。纯文档 / Markdown 跳过。
 - **别用聚合任务做日常验证**：`assembleDebug` / `assembleRelease` / `test` / `build` 都会跨三个 flavor 全跑，耗时极长。
 - 产物：`app/build/outputs/apk/<flavor>/release/app-<flavor>-release.apk`、`.../bundle/<flavor>/release/app-<flavor>-release.aab`。
@@ -40,11 +42,11 @@
 
 feature-based 分层 + DDD。入口 `AIEditorApp` 初始化日志 / 保活、MCP、插件工具与 hooks（`PluginToolManager` / `PluginHookDispatcher`）、配置热加载监听，并常驻进程级 `AgentRunManager`（Activity 回收后任务继续）。
 
-- **`core/`**：跨 feature 基础设施 —— `db/`（含 `MigrationLoader.kt`）、`net/`、`datastore/`（`preferencesCorruptionHandler` 统一兜底 DataStore 损坏）、`security/`（`KeystoreCipher`：AES-256-GCM + Android Keystore）、`watch/`（`FileChangeHub` / `RemoteFileWatchHub` 文件变更订阅）、`theme/`、`ui/`、`util/`（含 `FileLogger`）。
+- **`core/`**：跨 feature 基础设施，**不得 import 任何 `feature/`**（`ArchitectureRulesTest` 守护）—— `db/`（含 `MigrationLoader.kt`）、`net/`（`AppProxy` 全局代理及其模型 `ProxyConfig` / `ProxyType` / `ProviderProxyLookup` 接口）、`datastore/`（`preferencesCorruptionHandler` 统一兜底 DataStore 损坏）、`security/`（`KeystoreCipher`：AES-256-GCM + Android Keystore）、`theme/`、`ui/`（含设置分组组件 `SettingsGroupComponents.kt`、`SettingsEmptyState.kt`、`OpenUrl.kt`）、`util/`（含 `FileLogger`）。
 - **`feature/`**（`app/src/main/java/com/aicode/feature/`）：
-  - `agent`：AI agent 核心 —— 提示词、工具注册与权限、MCP、provider 适配（`data/remote/` 下 `anthropic` / `openai` / `gemini`）、会话 / 检查点 / 技能 / 子代理；运行态由 `presentation/run/AgentRunManager` 承接。
+  - `agent`：AI agent 核心 —— 提示词、工具注册与权限、MCP、provider 适配（`data/remote/` 下 `anthropic` / `openai` / `gemini`）与 provider 领域模型（`domain/provider/model/`）、会话 / 检查点 / 技能 / 子代理；运行态由 `presentation/run/AgentRunManager` 承接。agent 只经 `domain/session/ChatObservationEvents` 接口向插件等观察者发布会话事件，不依赖 `plugin` 的具体实现。
   - `terminal`：终端与会话。本地模式 Termux 组件 + PRoot（`LinuxContainerEngine`）；远程模式 sshj。
-  - `workspace`：工作区与 DocumentsProvider，远程走 SFTP / FTP 同步（`RemoteSftpFileAccess`、`SftpSyncClient` / `FtpSyncClient`）。
+  - `workspace`：工作区与 DocumentsProvider，远程走 SFTP / FTP 同步（`RemoteSftpFileAccess`、`SftpSyncClient` / `FtpSyncClient`）；文件变更监听 `watch/`（`FileChangeHub` / `RemoteFileWatchHub`）。
   - `editor`：sora-editor 编辑器。`git`：Git 操作。`settings`：provider / 模型 / 代理、日志、保活、存储、Token 统计等设置；设置页固定分组 `general / ai / environment / permissions / data / help`，也是插件 `settings.*` 槽位的挂载点。
   - `backup`：备份恢复与加密（插件可扩展备份数据项）。`credentials`：凭据管理与注入容器。
   - `plugin`：插件系统（预览）—— 安装 / 启停与贡献聚合（`domain/PluginManager`）、插件商店索引（`data/index/`）、容器内插件子进程与 JSON-RPC（`runtime/PluginRuntimeManager`）、WebView 页面与宿主桥（`presentation/PluginWebBridge`）、系统浮层（`overlay/`）。
