@@ -3189,11 +3189,15 @@ class AIAgentViewModel @Inject constructor(
         inputAttachments: List<AgentAttachment> = emptyList()
     ) {
         if (agentRunManager.isSessionRunning(session.id)) return
-        // 本机轮次启动即作废在途快照/分页：无 watch 订阅的来源没有 agentStates 收集器的兜底失效，
-        // 语言切换触发的重读若在本轮发送后才回来，会整体替换 UI 消息，把刚发出的消息与流式回复
-        // 从界面抹掉。空闲会话的一次性语言重读不受影响；轮次结束后的重取快照按新 epoch 应用。
-        externalWatchState?.invalidate()
         val selectionGeneration = externalSelectionGeneration
+        // 本机轮次启动即停掉空闲订阅并作废在途快照/分页：语言切换触发的重读若在本轮发送后才回来，
+        // 会整体替换 UI 消息，把刚发出的消息与流式回复从界面抹掉。订阅在这里同步取消，agentStates
+        // 收集器随后不会再推进 epoch，轮次结束的重取快照因此可以绑定本轮的 turnEpoch：下一轮若先于
+        // onFinished 启动，旧轮次迟到的快照会被新 epoch 拒绝。
+        externalWatchJob?.cancel()
+        externalWatchJob = null
+        externalWatchState?.invalidate()
+        val turnEpoch = externalWatchState?.currentEpoch() ?: 0L
         val now = System.currentTimeMillis()
         val userMsgId = "ext-user-$now-${UUID.randomUUID()}"
         val historySnapshot = ExternalSessionUiMapper.toAgentHistory(externalRawMessages)
@@ -3235,7 +3239,7 @@ class AIAgentViewModel @Inject constructor(
             )
         }
         val workspacePath = projectRoot.ifBlank { session.workspaceId ?: _currentWorkspace.value }
-        agentRunManager.launchExternalTurn(
+        val launchJob = agentRunManager.launchExternalTurn(
             externalSessionId = session.id,
             workflowId = session.workflowId,
             request = requestForTurn,
@@ -3294,10 +3298,20 @@ class AIAgentViewModel @Inject constructor(
             onFinished = {
                 externalSessionStore.clearThinking(session.id)
                 if (_activeExternalSession.value?.id == session.id) {
-                    loadExternalMessagesPage(session, cursor = null, appendOlder = false)
+                    loadExternalMessagesPage(session, cursor = null, appendOlder = false, updateEpoch = turnEpoch)
                 }
             }
         )
+        if (launchJob.isCompleted) {
+            // 启动被拒（rejectRun 返回已完成的 Job，onFinished 不会执行）：上面的 invalidate 已让
+            // watch 订阅的 epoch 失效，下一块即因 STALE 退出且无人重接；按当前 epoch 续接订阅。
+            startExternalWatch(
+                session = session,
+                selectionGeneration = selectionGeneration,
+                updateEpoch = turnEpoch,
+                snapshotJustLoaded = true
+            )
+        }
     }
 
     // endregion
