@@ -3189,6 +3189,10 @@ class AIAgentViewModel @Inject constructor(
         inputAttachments: List<AgentAttachment> = emptyList()
     ) {
         if (agentRunManager.isSessionRunning(session.id)) return
+        // 本机轮次启动即作废在途快照/分页：无 watch 订阅的来源没有 agentStates 收集器的兜底失效，
+        // 语言切换触发的重读若在本轮发送后才回来，会整体替换 UI 消息，把刚发出的消息与流式回复
+        // 从界面抹掉。空闲会话的一次性语言重读不受影响；轮次结束后的重取快照按新 epoch 应用。
+        externalWatchState?.invalidate()
         val selectionGeneration = externalSelectionGeneration
         val now = System.currentTimeMillis()
         val userMsgId = "ext-user-$now-${UUID.randomUUID()}"
