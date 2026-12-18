@@ -1,32 +1,19 @@
 package com.aicode.feature.agent.domain.tool.browser
 
 import android.content.Context
-import android.content.MutableContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Base64
-import android.view.ContextThemeWrapper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.ConsoleMessage
-import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
-import android.webkit.JsResult
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import androidx.webkit.WebSettingsCompat
-import androidx.webkit.WebViewFeature
-import com.aicode.R
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.workspace.domain.FileAccessProvider
@@ -54,65 +41,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import dagger.hilt.android.qualifiers.ApplicationContext
-
-enum class BrowserUserAgentPreset(
-    val id: String,
-    val titleRes: Int,
-    val descRes: Int,
-    val userAgentString: String?
-) {
-    DEFAULT(
-        id = "default",
-        titleRes = R.string.browser_ua_default,
-        descRes = R.string.browser_ua_default_desc,
-        userAgentString = null
-    ),
-    ANDROID_PHONE(
-        id = "android_phone",
-        titleRes = R.string.browser_ua_android_phone,
-        descRes = R.string.browser_ua_android_phone_desc,
-        userAgentString = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
-    ),
-    ANDROID_TABLET(
-        id = "android_tablet",
-        titleRes = R.string.browser_ua_android_tablet,
-        descRes = R.string.browser_ua_android_tablet_desc,
-        userAgentString = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
-    ),
-    DESKTOP_PC(
-        id = "desktop_pc",
-        titleRes = R.string.browser_ua_desktop_pc,
-        descRes = R.string.browser_ua_desktop_pc_desc,
-        userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
-    ),
-    IPHONE(
-        id = "iphone",
-        titleRes = R.string.browser_ua_iphone,
-        descRes = R.string.browser_ua_iphone_desc,
-        userAgentString = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
-    ),
-    IPAD(
-        id = "ipad",
-        titleRes = R.string.browser_ua_ipad,
-        descRes = R.string.browser_ua_ipad_desc,
-        userAgentString = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
-    ),
-    CUSTOM(
-        id = "custom",
-        titleRes = R.string.browser_ua_custom,
-        descRes = R.string.browser_ua_custom_desc,
-        userAgentString = null
-    );
-
-    companion object {
-        fun fromId(id: String?): BrowserUserAgentPreset =
-            entries.firstOrNull { it.id == id } ?: DEFAULT
-    }
-}
 
 data class BrowserTabState(
     val id: String,
@@ -158,10 +89,10 @@ data class BrowserConsoleEntry(
 
 @Singleton
 class BrowserManager @Inject constructor(
-    @param:ApplicationContext private val appContext: Context,
+    @param:ApplicationContext internal val appContext: Context,
     private val fileAccess: FileAccessProvider,
     private val pathHomeResolver: PathHomeResolver,
-    private val workspace: BrowserWorkspaceState
+    internal val workspace: BrowserWorkspaceState
 ) {
 
     companion object {
@@ -173,7 +104,6 @@ class BrowserManager @Inject constructor(
         private const val SCREENSHOT_LOAD_TIMEOUT_MS = 10_000L
         private const val SCREENSHOT_SETTLE_MS = 250L
         private const val SCREENSHOT_VISUAL_TIMEOUT_MS = 1_000L
-        private const val OFFSCREEN_PAUSE_DELAY_MS = 5_000L
         private const val JS_CALLBACK_TIMEOUT_MS = 10_000L
         private const val MAX_CONTENT_CHARS = 100_000
         private const val MAX_BACKBONE_NODES = 600
@@ -182,81 +112,38 @@ class BrowserManager @Inject constructor(
         private const val GO_URL_TIMEOUT_MS = 3_000L
         private const val GO_POLL_MS = 100L
         private const val GO_LOAD_TIMEOUT_MS = 10_000L
-        private const val HEADLESS_WIDTH_DP = 412
-        private const val HEADLESS_HEIGHT_DP = 915
-        private const val MAX_CONSOLE_LOGS = 200
-        private const val DIALOG_TIMEOUT_MS = 30_000L
-        const val MAX_TABS = 10
 
         /** 地址栏输入不像网址时，作为关键词交给该搜索引擎（Bing）。 */
         private const val SEARCH_ENGINE_URL = "https://www.bing.com/search?q="
-
-        private const val NIGHT_STYLE_ID = "__bicode_night_css__"
-        private val NIGHT_BG_COLOR = 0xFF121212.toInt()
-
-        /** 夜间压暗样式：页面顶层盖一层半透明黑色蒙版，保留原色、只降低亮度（不改色相、不影响 fixed 布局）。 */
-        private const val NIGHT_CSS =
-            "html::after{content:'';position:fixed;top:0;left:0;right:0;bottom:0;" +
-                "pointer-events:none;z-index:2147483647;background:rgba(0,0,0,0.2)}"
     }
 
-    private class TabHolder(
-        val id: String,
-        var webView: WebView,
-        val themedContext: ContextThemeWrapper,
-        /** WebView context 的基座：有 Activity 时切为 Activity context，
-         *  `<select>` 下拉、JS 对话框等依赖 Activity 窗口的能力才不会失效。 */
-        val contextWrapper: MutableContextWrapper,
-        val workspaceToken: BrowserWorkspaceToken,
-        var url: String = "",
-        var title: String = "",
-        var loading: Boolean = false,
-        var error: String? = null,
-        var devToolsOpen: Boolean = false,
-        val consoleLogs: ArrayDeque<BrowserConsoleEntry> = ArrayDeque(),
-        var pendingDialog: BrowserDialog? = null,
-        var pendingDialogResult: JsResult? = null,
-        var dialogTimeout: Runnable? = null,
-        val pendingJsCalls: ConcurrentHashMap<String, CompletableDeferred<String>> = ConcurrentHashMap(),
-        var loadDeferred: CompletableDeferred<Result<String>>? = null
-    ) {
-        fun toState(): BrowserTabState = BrowserTabState(
-            id = id,
-            url = url,
-            title = title,
-            loading = loading,
-            error = error,
-            devToolsOpen = devToolsOpen
-        )
-    }
-
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private val tabs = mutableListOf<TabHolder>()
-    private var needsBlankTab = false
-    private var renderedToken = workspace.token.value
-    private var activeTabId: String = ""
-    private var tabSeq = 1
-    private var containerView: FrameLayout? = null
-    private var hiddenHost: ViewGroup? = null
-    private var appForeground: Boolean = true
-    private var activeAutomationCount: Int = 0
-    private var pendingOffscreenPause: Runnable? = null
+    internal val mainHandler = Handler(Looper.getMainLooper())
+    internal val tabs = mutableListOf<TabHolder>()
+    internal var needsBlankTab = false
+    internal var renderedToken = workspace.token.value
+    internal var activeTabId: String = ""
+    internal var tabSeq = 1
+    internal var containerView: FrameLayout? = null
+    internal var hiddenHost: ViewGroup? = null
+    internal var appForeground: Boolean = true
+    internal var activeAutomationCount: Int = 0
+    internal var pendingOffscreenPause: Runnable? = null
     private var visualStateRequestId = 0L
 
     /** App 外观是否为深色，由 UI 层通过 [setAppDarkTheme] 推送。 */
-    private var appDarkTheme: Boolean = false
+    internal var appDarkTheme: Boolean = false
 
     /** 手动覆盖：null 表示跟随 App 外观，true/false 为用户在浏览器内的显式选择。 */
-    private var nightModeOverride: Boolean? = null
+    internal var nightModeOverride: Boolean? = null
 
-    private val nightMode: Boolean get() = nightModeOverride ?: appDarkTheme
-
-    private val prefs by lazy {
+    internal val prefs by lazy {
         appContext.getSharedPreferences("browser_settings", Context.MODE_PRIVATE)
     }
-    private var currentUaPreset: BrowserUserAgentPreset = BrowserUserAgentPreset.DEFAULT
-    private var currentCustomUa: String = ""
-    private var defaultSystemUserAgent: String = ""
+    internal var currentUaPreset: BrowserUserAgentPreset = BrowserUserAgentPreset.DEFAULT
+    internal var currentCustomUa: String = ""
+    internal var defaultSystemUserAgent: String = ""
+
+    internal var erudaScriptCache: String? = null
 
     private val _state = MutableStateFlow(BrowserState(workspaceToken = renderedToken))
     val state: StateFlow<BrowserState> = _state.asStateFlow()
@@ -282,95 +169,6 @@ class BrowserManager @Inject constructor(
                 publishState()
             }
         }
-    }
-
-    /** 选择器辅助函数，prepend 到所有需要选择器的 JS 中。支持 ref= / text= / text*= / role= / xpath= / CSS。 */
-    private val selectorHelper = """
-        function __resolveSelector(selector){
-            if(selector.startsWith('ref=')){
-                var id=selector.substring(4);
-                var reg=window.__bicodeRefs||{};
-                var el=reg[id];
-                return (el && el.isConnected) ? el : null;
-            }
-            if(selector.startsWith('text=')){
-                var t=selector.substring(5);
-                var els=document.querySelectorAll('*');
-                for(var i=els.length-1;i>=0;i--){
-                    var own=els[i].childNodes;
-                    for(var j=0;j<own.length;j++){
-                        if(own[j].nodeType===3&&own[j].textContent.trim()===t)return els[i];
-                    }
-                }
-                for(var i=0;i<els.length;i++){
-                    if(els[i].textContent.trim()===t)return els[i];
-                }
-                return null;
-            }
-            if(selector.startsWith('text*=')){
-                var t=selector.substring(6);
-                var els=document.querySelectorAll('*');
-                var best=null,bestLen=Infinity;
-                for(var i=0;i<els.length;i++){
-                    var tag=els[i].tagName;
-                    if(tag==='HTML'||tag==='BODY'||tag==='HEAD'||tag==='SCRIPT'||tag==='STYLE')continue;
-                    var text=els[i].textContent||'';
-                    if(text.includes(t)&&text.length<bestLen){
-                        best=els[i];bestLen=text.length;
-                    }
-                }
-                return best;
-            }
-            if(selector.startsWith('role=')){
-                var m=selector.match(/^role=(\w+)(?:\[name="(.+)"\])?$/);
-                if(!m)return null;
-                var role=m[1],name=m[2];
-                var els=document.querySelectorAll('[role="'+role+'"]');
-                if(name){
-                    for(var i=0;i<els.length;i++){
-                        if(els[i].textContent.includes(name))return els[i];
-                    }
-                    return null;
-                }
-                return els[0]||null;
-            }
-            if(selector.startsWith('xpath=')){
-                var x=selector.substring(6);
-                return document.evaluate(x,document,null,XPathResult.FIRST_ORDERED_NODE_TYPE,null).singleNodeValue;
-            }
-            return document.querySelector(selector);
-        }
-    """.trimIndent()
-
-    class BrowserJsBridge(private val pendingJsCalls: ConcurrentHashMap<String, CompletableDeferred<String>>) {
-        @JavascriptInterface
-        fun resolve(callId: String, result: String) {
-            pendingJsCalls.remove(callId)?.complete(result)
-        }
-
-        @JavascriptInterface
-        fun reject(callId: String, error: String) {
-            pendingJsCalls.remove(callId)?.completeExceptionally(RuntimeException(error))
-        }
-    }
-
-    private fun findTab(tabId: String): TabHolder? = tabs.firstOrNull { it.id == tabId }
-
-    private fun ensureActiveTab(token: BrowserWorkspaceToken? = null): TabHolder {
-        if (tabs.isEmpty()) {
-            return createTabInternal("tab-${tabSeq++}", null, token ?: currentWorkspaceToken())
-        }
-        return findTab(activeTabId) ?: tabs.first().also { activeTabId = it.id }
-    }
-
-    private fun resolveTab(tabId: String?): TabHolder {
-        val tab = if (tabId.isNullOrBlank()) {
-            ensureActiveTab()
-        } else {
-            findTab(tabId) ?: throw IllegalArgumentException("标签页不存在: $tabId")
-        }
-        ensureTabReadyForAutomation(tab)
-        return tab
     }
 
     /** 标记当前正在执行浏览器自动化调用，保证后台状态下也能临时保持目标 WebView 渲染激活。 */
@@ -401,303 +199,10 @@ class BrowserManager @Inject constructor(
 
     internal fun requireWorkspace(token: BrowserWorkspaceToken) = workspace.requireCurrent(token)
 
-    private fun currentWorkspaceToken(): BrowserWorkspaceToken =
+    internal fun currentWorkspaceToken(): BrowserWorkspaceToken =
         workspace.token.value ?: throw StaleBrowserWorkspaceException()
 
-    /** 由 Activity 前后台生命周期回调同步状态：退后台且无自动化任务时暂停所有 WebView 管线。 */
-    fun setAppForeground(foreground: Boolean) {
-        if (appForeground == foreground) return
-        appForeground = foreground
-        if (foreground) {
-            cancelScheduledOffscreenPause()
-            updateContainerView()
-        } else if (activeAutomationCount == 0) {
-            scheduleOffscreenPause()
-        }
-    }
-
-    private fun cancelScheduledOffscreenPause() {
-        pendingOffscreenPause?.let(mainHandler::removeCallbacks)
-        pendingOffscreenPause = null
-    }
-
-    private fun scheduleOffscreenPause() {
-        cancelScheduledOffscreenPause()
-        val pause = Runnable {
-            pendingOffscreenPause = null
-            if (!appForeground && activeAutomationCount == 0) {
-                pauseOffscreenTabs()
-            }
-        }
-        pendingOffscreenPause = pause
-        mainHandler.postDelayed(pause, OFFSCREEN_PAUSE_DELAY_MS)
-    }
-
-    private fun ensureTabReadyForAutomation(tab: TabHolder) {
-        if (containerView == null && hiddenHost == null) {
-            throw IllegalStateException("浏览器宿主尚未就绪")
-        }
-        if (tab.webView.layerType != View.LAYER_TYPE_HARDWARE) {
-            tab.webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        }
-        tab.webView.onResume()
-        if (tab.webView.parent == null) {
-            val host = hiddenHost
-            if (host != null) {
-                attachToHiddenHost(host, tab.webView)
-            }
-        }
-    }
-
-    private fun attachToHiddenHost(host: ViewGroup, wv: WebView) {
-        if (wv.parent === host) return
-        (wv.parent as? ViewGroup)?.removeView(wv)
-        val density = appContext.resources.displayMetrics.density
-        val width = (HEADLESS_WIDTH_DP * density).toInt().coerceAtLeast(1)
-        val height = (HEADLESS_HEIGHT_DP * density).toInt().coerceAtLeast(1)
-        host.addView(wv, ViewGroup.LayoutParams(width, height))
-    }
-
-    private fun pauseOffscreenTabs() {
-        val host = hiddenHost
-        tabs.forEach { tab ->
-            if (tab.webView.parent !== containerView) {
-                if (host != null && tab.webView.parent === host) {
-                    host.removeView(tab.webView)
-                }
-                tab.webView.onPause()
-                tab.webView.setLayerType(View.LAYER_TYPE_NONE, null)
-            }
-        }
-    }
-
-    private fun configureWebView(tab: TabHolder) {
-        val wv = tab.webView
-        val tabId = tab.id
-        val tabHolderRef = { findTab(tabId)?.takeIf { it.webView === wv && workspace.isCurrent(it.workspaceToken) } }
-
-        wv.webViewClient = object : WebViewClient() {
-            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                val tab = tabHolderRef() ?: return
-                tab.loading = true
-                tab.url = url.orEmpty()
-                tab.title = ""
-                tab.error = null
-                view?.setBackgroundColor(if (nightMode) NIGHT_BG_COLOR else Color.WHITE)
-                if (view != null && nightMode) applyNightModeTo(view)
-                publishState()
-            }
-
-            override fun onPageFinished(view: WebView?, url: String?) {
-                val tab = tabHolderRef() ?: return
-                tab.loading = false
-                tab.url = url.orEmpty()
-                if (view != null && nightMode) applyNightModeTo(view)
-                if (view != null && tab.devToolsOpen) injectEruda(view, autoShow = false)
-                val finish = {
-                    tab.loadDeferred?.complete(Result.success(url.orEmpty()))
-                    tab.loadDeferred = null
-                    publishState()
-                }
-                if (view == null) {
-                    finish()
-                } else {
-                    view.evaluateJavascript("(function(){return document.title})()") { result ->
-                        if (tabHolderRef() == null) return@evaluateJavascript
-                        val title = result?.trim()?.trim('"') ?: ""
-                        tab.title = title
-                        finish()
-                    }
-                }
-            }
-
-            override fun onReceivedError(
-                view: WebView?, request: WebResourceRequest?, error: WebResourceError?
-            ) {
-                val tab = tabHolderRef() ?: return
-                if (request?.isForMainFrame == true) {
-                    val msg = error?.description?.toString() ?: "未知错误"
-                    tab.loading = false
-                    tab.error = msg
-                    tab.loadDeferred?.complete(Result.failure(RuntimeException(msg)))
-                    tab.loadDeferred = null
-                    publishState()
-                }
-            }
-
-            override fun onRenderProcessGone(
-                view: WebView?,
-                detail: android.webkit.RenderProcessGoneDetail?
-            ): Boolean {
-                val didCrash = detail?.didCrash() ?: false
-                FileLogger.e(TAG, "WebView 渲染进程退出: tab=$tabId didCrash=$didCrash")
-                if (tabHolderRef() != null) handleRenderProcessGone(tab, wv)
-                return true
-            }
-        }
-
-        wv.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                if (view != null && tabHolderRef() != null && nightMode && newProgress in 15..30) {
-                    applyNightModeTo(view)
-                }
-            }
-
-            override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
-                val tab = tabHolderRef() ?: return true
-                val level = when (msg.messageLevel()) {
-                    ConsoleMessage.MessageLevel.ERROR -> "error"
-                    ConsoleMessage.MessageLevel.WARNING -> "warning"
-                    ConsoleMessage.MessageLevel.DEBUG -> "debug"
-                    else -> "log"
-                }
-                if (tab.consoleLogs.size >= MAX_CONSOLE_LOGS) tab.consoleLogs.removeFirst()
-                tab.consoleLogs.addLast(BrowserConsoleEntry(level, msg.message(), msg.lineNumber(), msg.sourceId()))
-                return true
-            }
-
-            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
-                if (result == null) return false
-                val tab = tabHolderRef() ?: run {
-                    result.cancel()
-                    return true
-                }
-                // 面板可见时弹给用户处理；离屏（AI 后台操作）时直接确认，避免页面阻塞
-                if (containerView != null) {
-                    holdDialog(tab, "alert", message.orEmpty(), null, result)
-                } else {
-                    tab.pendingDialog = BrowserDialog("alert", message.orEmpty(), null)
-                    tab.pendingDialogResult = null
-                    result.confirm()
-                }
-                return true
-            }
-
-            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
-                if (result == null) return false
-                val tab = tabHolderRef() ?: run {
-                    result.cancel()
-                    return true
-                }
-                holdDialog(tab, "confirm", message.orEmpty(), null, result)
-                return true
-            }
-
-            override fun onJsPrompt(
-                view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?
-            ): Boolean {
-                if (result == null) return false
-                val tab = tabHolderRef() ?: run {
-                    result.cancel()
-                    return true
-                }
-                holdDialog(tab, "prompt", message.orEmpty(), defaultValue, result)
-                return true
-            }
-        }
-
-        wv.settings.javaScriptEnabled = true
-        wv.settings.domStorageEnabled = true
-        // 支持导航/渲染 file:// 本地页面；该默认值随 targetSdk 变化，显式开启避免被静默关闭
-        wv.settings.allowFileAccess = true
-        wv.settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-        wv.settings.builtInZoomControls = true
-        wv.settings.displayZoomControls = false
-        wv.settings.loadWithOverviewMode = true
-        wv.settings.useWideViewPort = true
-        // 混合内容不放行 https 页面加载 http 子资源，避免被 MITM 篡改；allowFileAccess 因浏览器
-        // 工具需直接渲染 file:// 本地文件（本地 HTML/Markdown）而保留。
-        wv.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-        if (defaultSystemUserAgent.isBlank()) {
-            defaultSystemUserAgent = wv.settings.userAgentString.orEmpty()
-        }
-        applyUserAgentTo(wv)
-        wv.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        wv.setBackgroundColor(if (nightMode) NIGHT_BG_COLOR else Color.WHITE)
-        applyDarkThemeToSettings(wv)
-        wv.addJavascriptInterface(BrowserJsBridge(tab.pendingJsCalls), "__browserBridge__")
-
-        // 设置 Headless 默认尺寸，保证后台与离屏测试可用
-        val density = appContext.resources.displayMetrics.density
-        val width = (HEADLESS_WIDTH_DP * density).toInt()
-        val height = (HEADLESS_HEIGHT_DP * density).toInt()
-        wv.measure(
-            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
-        )
-        wv.layout(0, 0, width, height)
-    }
-
-    /**
-     * Chromium 渲染进程被系统回收或崩溃时销毁失效 WebView 并就地替换新实例，
-     * 避免默认行为把整个宿主 App 进程一并杀掉。
-     */
-    private fun handleRenderProcessGone(tab: TabHolder, deadView: WebView) {
-        if (!workspace.isCurrent(tab.workspaceToken)) return
-        val msg = appContext.getString(R.string.browser_render_process_gone)
-        val restoreUrl = tab.url
-        destroyWebView(deadView)
-
-        tab.loading = false
-        tab.error = msg
-        tab.loadDeferred?.complete(Result.failure(RuntimeException(msg)))
-        tab.loadDeferred = null
-        tab.pendingJsCalls.values.forEach { it.completeExceptionally(RuntimeException(msg)) }
-        tab.pendingJsCalls.clear()
-        tab.dialogTimeout?.let { mainHandler.removeCallbacks(it) }
-        tab.dialogTimeout = null
-        runCatching { tab.pendingDialogResult?.cancel() }
-        tab.pendingDialogResult = null
-        tab.pendingDialog = null
-
-        val replacement = WebView(tab.themedContext)
-        tab.webView = replacement
-        configureWebView(tab)
-        updateContainerView()
-        if (restoreUrl.isNotBlank() && restoreUrl != "about:blank") {
-            replacement.loadUrl(restoreUrl)
-        }
-        publishState()
-    }
-
-    private fun holdDialog(tab: TabHolder, type: String, message: String, defaultValue: String?, result: JsResult) {
-        tab.dialogTimeout?.let { mainHandler.removeCallbacks(it) }
-        tab.pendingDialog = BrowserDialog(type, message, defaultValue)
-        tab.pendingDialogResult = result
-        val timeout = Runnable {
-            if (workspace.isCurrent(tab.workspaceToken) && tab.pendingDialogResult === result) {
-                tab.pendingDialogResult = null
-                tab.pendingDialog = null
-                result.cancel()
-                publishState()
-            }
-        }
-        tab.dialogTimeout = timeout
-        mainHandler.postDelayed(timeout, DIALOG_TIMEOUT_MS)
-        publishState()
-    }
-
-    private fun createTabInternal(id: String, initialUrl: String?, token: BrowserWorkspaceToken = currentWorkspaceToken()): TabHolder {
-        // WebView 依据其上下文主题的 isLightTheme 向网页报告 prefers-color-scheme，必须用专用主题构建；
-        // context 基座用 MutableContextWrapper：只有面板可见（用户正在看浏览器）时才挂 Activity context，
-        // 让 `<select>` 下拉等依赖 Activity 窗口的能力可用；离屏时退回 Application context，
-        // 这样后台页面弹不出原生 UI，无法伪装成 App 自己的弹窗。
-        val contextWrapper = MutableContextWrapper(containerView?.context ?: appContext)
-        val themedContext = ContextThemeWrapper(contextWrapper, webViewThemeRes(nightMode))
-        val tab = TabHolder(id, WebView(themedContext), themedContext, contextWrapper, token)
-        configureWebView(tab)
-        tabs.add(tab)
-        needsBlankTab = false
-        activeTabId = id
-
-        // 若当前前端面板未打开且处于前景或自动化中，只挂当前激活 Tab 激活渲染管线
-        updateContainerView()
-        publishState()
-        FileLogger.i(TAG, "Tab created: $id (initialUrl=$initialUrl)")
-        return tab
-    }
-
-    private fun publishState() {
+    internal fun publishState() {
         val active = findTab(activeTabId)
         // 只有面板可见且确实存在未处理的对话框时才交给界面展示；离屏时由 AI 的 dialog action 兜底
         val uiDialog = if (containerView != null && active?.pendingDialogResult != null) active.pendingDialog else null
@@ -716,433 +221,43 @@ class BrowserManager @Inject constructor(
         }
     }
 
-    // ================= User-Agent =================
+    // ================= 门面委托 =================
 
-    fun resolveCurrentUserAgent(): String {
-        return when (currentUaPreset) {
-            BrowserUserAgentPreset.DEFAULT -> defaultSystemUserAgent
-            BrowserUserAgentPreset.CUSTOM -> currentCustomUa.ifBlank { defaultSystemUserAgent }
-            else -> currentUaPreset.userAgentString ?: defaultSystemUserAgent
-        }
-    }
-
-    private fun applyUserAgentTo(wv: WebView) {
-        val ua = resolveCurrentUserAgent()
-        if (ua.isNotBlank()) {
-            wv.settings.userAgentString = ua
-        }
-    }
+    fun resolveCurrentUserAgent(): String = resolveUserAgent()
 
     suspend fun setUserAgent(
         preset: BrowserUserAgentPreset,
         customUa: String? = null,
         reloadCurrent: Boolean = true
-    ) = withContext(Dispatchers.Main) {
-        currentUaPreset = preset
-        if (customUa != null) {
-            currentCustomUa = customUa.trim()
-        }
-        prefs.edit()
-            .putString("ua_preset", preset.id)
-            .putString("custom_ua", currentCustomUa)
-            .apply()
+    ) = applyUserAgent(preset, customUa, reloadCurrent)
 
-        tabs.forEach { tab ->
-            applyUserAgentTo(tab.webView)
-        }
-        publishState()
+    fun setAppDarkTheme(dark: Boolean) = updateAppDarkTheme(dark)
 
-        if (reloadCurrent) {
-            val active = findTab(activeTabId)
-            if (active != null && active.url.isNotBlank()) {
-                try {
-                    active.webView.reload()
-                } catch (e: Throwable) {
-                    FileLogger.w(TAG, "Failed to reload after User-Agent change", e)
-                }
-            }
-        }
-    }
+    fun toggleNightMode() = toggleNightModeOverride()
 
-    // ================= 夜间模式 =================
+    suspend fun toggleDevTools(tabId: String? = null): Boolean = toggleDevToolsForTab(tabId)
 
-    /** App 外观变化时调用，重算并应用到所有标签页。 */
-    fun setAppDarkTheme(dark: Boolean) {
-        if (appDarkTheme == dark) return
-        appDarkTheme = dark
-        applyNightMode()
-    }
+    fun setAppForeground(foreground: Boolean) = updateAppForeground(foreground)
 
-    /** 底栏手动切换；切回与 App 外观一致时自动恢复跟随。 */
-    fun toggleNightMode() {
-        val next = !nightMode
-        nightModeOverride = if (next == appDarkTheme) null else next
-        applyNightMode()
-    }
+    fun attachHiddenHost(host: ViewGroup) = bindHiddenHost(host)
 
-    private fun applyNightMode() {
-        val night = nightMode
-        tabs.forEach { tab ->
-            // 先更新主题，让随后的 settings 变更触发 WebView 重读 prefers-color-scheme
-            tab.themedContext.setTheme(webViewThemeRes(night))
-            tab.webView.setBackgroundColor(if (night) NIGHT_BG_COLOR else Color.WHITE)
-            applyDarkThemeToSettings(tab.webView)
-            applyNightModeTo(tab.webView)
-        }
-        publishState()
-    }
+    fun detachHiddenHost() = unbindHiddenHost()
 
-    /** WebView 主题：isLightTheme 决定网页看到的 prefers-color-scheme（见 values/styles.xml）。 */
-    private fun webViewThemeRes(night: Boolean): Int =
-        if (night) R.style.Theme_AICode_WebView_Dark else R.style.Theme_AICode_WebView
+    fun attachContainerView(container: FrameLayout) = bindContainerView(container)
 
-    /**
-     * 内核级暗色设置。prefers-color-scheme 实际由 WebView 主题的 isLightTheme 决定（见 [webViewThemeRes]），
-     * 这里设置算法调暗并借此触发 WebView 重读偏好——夜间模式切换后需要一次 settings 变更才会下发新偏好。
-     */
-    // FORCE_DARK 已被 AndroidX 弃用（推荐 setAlgorithmicDarkeningAllowed），但后者要 API 33+，
-    // 本项目锁 targetSdk 28，旧 WebView 上这条兜底是唯一可用的开关，故保留并抑制告警。
-    @Suppress("DEPRECATION")
-    private fun applyDarkThemeToSettings(wv: WebView) {
-        try {
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-                // 保持原色，不做内核算法调暗；此处借该开关的值变化触发 WebView 重读偏好——
-                // 夜间模式切换后必须有一次 settings 变更，新的 prefers-color-scheme 才会下发到渲染进程。
-                WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, true)
-                WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, false)
-            } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
-                WebSettingsCompat.setForceDark(wv.settings, WebSettingsCompat.FORCE_DARK_OFF)
-            }
-        } catch (e: Throwable) {
-            FileLogger.w(TAG, "Failed to apply dark theme to WebSettings", e)
-        }
-    }
+    fun detachContainerView(container: FrameLayout) = unbindContainerView(container)
 
-    /** 注入或移除夜间压暗蒙版。对已支持原生深色的页面（背景为深色）不压暗。 */
-    private fun applyNightModeTo(wv: WebView) {
-        val js = if (nightMode) {
-            """
-            (function(){
-                try {
-                    var meta = document.querySelector('meta[name="color-scheme"]');
-                    if (!meta) {
-                        meta = document.createElement('meta');
-                        meta.name = 'color-scheme';
-                        meta.content = 'dark';
-                        (document.head || document.documentElement).appendChild(meta);
-                    } else {
-                        meta.content = 'dark';
-                    }
-                    if (document.documentElement) {
-                        document.documentElement.style.colorScheme = 'dark';
-                    }
-                } catch(e){}
+    fun isVisible(tabId: String? = null): Boolean = isVisibleTab(tabId)
 
-                var bg = '';
-                try {
-                    var el = document.body || document.documentElement;
-                    if (el) bg = window.getComputedStyle(el).backgroundColor;
-                } catch(e){}
+    suspend fun newTab(url: String? = null): String = openTab(url)
 
-                function isDark(c) {
-                    if (!c || c === 'transparent' || c === 'rgba(0, 0, 0, 0)') return false;
-                    var m = c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-                    if (!m) return false;
-                    var r = parseInt(m[1]), g = parseInt(m[2]), b = parseInt(m[3]);
-                    return (0.299 * r + 0.587 * g + 0.114 * b) < 128;
-                }
+    suspend fun closeTab(tabId: String): Boolean = removeTab(tabId)
 
-                var id = '$NIGHT_STYLE_ID';
-                var styleEl = document.getElementById(id);
-
-                if (isDark(bg)) {
-                    if (styleEl && styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
-                    return;
-                }
-
-                if (!styleEl) {
-                    styleEl = document.createElement('style');
-                    styleEl.id = id;
-                    styleEl.textContent = ${jsStringLiteral(NIGHT_CSS)};
-                    (document.head || document.documentElement).appendChild(styleEl);
-                }
-            })()
-            """.trimIndent()
-        } else {
-            """
-            (function(){
-                var id = '$NIGHT_STYLE_ID';
-                var el = document.getElementById(id);
-                if (el && el.parentNode) el.parentNode.removeChild(el);
-                try {
-                    var meta = document.querySelector('meta[name="color-scheme"]');
-                    if (meta && meta.content === 'dark') meta.content = 'light';
-                    if (document.documentElement) document.documentElement.style.colorScheme = '';
-                } catch(e){}
-            })()
-            """.trimIndent()
-        }
-        wv.evaluateJavascript(js, null)
-    }
-
-    // ================= 开发者工具 =================
-
-    private var erudaScriptCache: String? = null
-
-    private fun loadErudaScript(): String {
-        erudaScriptCache?.let { return it }
-        val script = try {
-            appContext.assets.open("plugin-ui/eruda.min.js").bufferedReader().use { it.readText() }
-        } catch (e: Exception) {
-            FileLogger.e(TAG, "Failed to read eruda.min.js from assets", e)
-            ""
-        }
-        erudaScriptCache = script
-        return script
-    }
-
-    private fun injectEruda(wv: WebView, autoShow: Boolean) {
-        val script = loadErudaScript()
-        if (script.isBlank()) return
-        val showCall = if (autoShow) "try { window.eruda.show(); } catch(e){}" else ""
-        val js = """
-            (function() {
-                if (window.eruda) {
-                    $showCall
-                    return;
-                }
-                try {
-                    $script
-                    window.eruda.init();
-                    $showCall
-                } catch(e) {
-                    console.error('Failed to init Eruda', e);
-                }
-            })()
-        """.trimIndent()
-        wv.evaluateJavascript(js, null)
-    }
-
-    suspend fun toggleDevTools(tabId: String? = null): Boolean = withContext(Dispatchers.Main) {
-        val targetId = tabId ?: activeTabId
-        val tab = findTab(targetId) ?: return@withContext false
-        val next = !tab.devToolsOpen
-        tab.devToolsOpen = next
-
-        try {
-            WebView.setWebContentsDebuggingEnabled(true)
-        } catch (e: Throwable) {
-            FileLogger.w(TAG, "Failed to setWebContentsDebuggingEnabled", e)
-        }
-
-        if (next) {
-            injectEruda(tab.webView, autoShow = true)
-        } else {
-            val hideJs = """
-                (function() {
-                    if (window.eruda) {
-                        try {
-                            window.eruda.destroy();
-                        } catch(e) {
-                            try { window.eruda.hide(); } catch(_){}
-                        }
-                    }
-                })()
-            """.trimIndent()
-            tab.webView.evaluateJavascript(hideJs, null)
-        }
-        publishState()
-        next
-    }
-
-    private fun updateContainerView() {
-        val container = containerView
-        val active = findTab(activeTabId)
-
-        if (container != null && active != null && active.webView.parent !== container) {
-            container.removeAllViews()
-            (active.webView.parent as? ViewGroup)?.removeView(active.webView)
-            if (active.webView.layerType != View.LAYER_TYPE_HARDWARE) {
-                active.webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            }
-            active.webView.onResume()
-            container.addView(
-                active.webView,
-                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            )
-        } else if (container != null && active != null) {
-            if (active.webView.layerType != View.LAYER_TYPE_HARDWARE) {
-                active.webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            }
-            active.webView.onResume()
-        }
-
-        // 仅在「前景或自动化运行中」才把当前激活的离屏 Tab 挂到 hiddenHost；
-        // 非激活且未在加载中的后台 Tab 摘除并暂停，避免最多 10 个硬件加速 WebView 长期空占内存与 GPU 图层。
-        val host = hiddenHost
-        val keepActiveOffscreen = appForeground || activeAutomationCount > 0
-        tabs.forEach { t ->
-            if (container != null && t.id == activeTabId) return@forEach
-            val shouldKeepAttached = container == null && t.id == activeTabId && keepActiveOffscreen
-            if (shouldKeepAttached && host != null) {
-                if (t.webView.layerType != View.LAYER_TYPE_HARDWARE) {
-                    t.webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                }
-                t.webView.onResume()
-                attachToHiddenHost(host, t.webView)
-            } else if (t.id != activeTabId || !keepActiveOffscreen) {
-                if (host != null && t.webView.parent === host) {
-                    host.removeView(t.webView)
-                }
-                if (!t.loading && activeAutomationCount == 0) {
-                    t.webView.onPause()
-                    t.webView.setLayerType(View.LAYER_TYPE_NONE, null)
-                }
-            }
-        }
-    }
-
-    /** 注册 Activity 级的隐藏宿主容器，让离屏 WebView 在前台或自动化时触发 onAttachedToWindow 激活光栅化渲染。 */
-    fun attachHiddenHost(host: ViewGroup) {
-        cancelScheduledOffscreenPause()
-        hiddenHost = host
-        // 面板未打开（离屏）一律用 Application context：WebView 弹不出原生 UI（如下拉列表、对话框），
-        // 后台页面就无法把弹窗伪装成 App 自己的界面
-        tabs.forEach { it.contextWrapper.baseContext = appContext }
-        updateContainerView()
-    }
-
-    fun detachHiddenHost() {
-        cancelScheduledOffscreenPause()
-        hiddenHost?.removeAllViews()
-        hiddenHost = null
-        tabs.forEach { it.contextWrapper.baseContext = appContext }
-    }
-
-    /**
-     * 登记 Compose 侧的挂载容器，并把激活 Tab 的 WebView 移入其中。
-     *
-     * 容器由 [com.aicode.feature.browser.presentation.BrowserScreen] 每个页面实例各自 remember：
-     * NavHost 过渡期间新旧页面会短暂共存，若共用同一个 FrameLayout，后创建的 AndroidView
-     * 会拿到仍挂在旧节点上的容器，`AndroidViewHolder` 构造时 `addView` 抛
-     * 「The specified child already has a parent」。各持一份即可彻底避免。
-     */
-    fun attachContainerView(container: FrameLayout) {
-        containerView = container
-        // 面板可见时才挂 Activity context，`<select>` 下拉等依赖 Activity 窗口的能力才能生效
-        tabs.forEach { it.contextWrapper.baseContext = container.context }
-        renderedToken?.takeIf(workspace::isCurrent)?.let { ensureActiveTab(it) }
-        updateContainerView()
-        publishState()
-    }
-
-    /**
-     * 页面退出时解除容器挂载。
-     *
-     * 仅当该容器仍是当前挂载点时才真正卸载并回退到 hiddenHost，避免过渡期间退场页
-     * 把新页面正在使用的容器误清空。
-     */
-    fun detachContainerView(container: FrameLayout) {
-        container.removeAllViews()
-        if (containerView !== container) return
-
-        containerView = null
-        // 面板已关闭，WebView 退回 Application context，避免离屏页面弹出原生 UI
-        tabs.forEach { it.contextWrapper.baseContext = appContext }
-        publishState()
-
-        // 前端面板关闭后，按前后台与自动化状态整理 hiddenHost，避免离屏页持续占硬件层
-        updateContainerView()
-    }
-
-    private fun clearWorkspaceTabs() {
-        cancelScheduledOffscreenPause()
-        val oldTabs = tabs.toList()
-        needsBlankTab = needsBlankTab || oldTabs.isNotEmpty()
-        tabs.clear()
-        activeTabId = ""
-        renderedToken = null
-        oldTabs.forEach(::destroyTab)
-        publishState()
-    }
-
-    private fun destroyTab(tab: TabHolder) {
-        tab.loadDeferred?.cancel()
-        tab.pendingJsCalls.values.forEach { it.cancel() }
-        tab.pendingJsCalls.clear()
-        tab.dialogTimeout?.let(mainHandler::removeCallbacks)
-        runCatching { tab.pendingDialogResult?.cancel() }
-        tab.consoleLogs.clear()
-        destroyWebView(tab.webView)
-    }
-
-    private fun destroyWebView(webView: WebView) {
-        (webView.parent as? ViewGroup)?.removeView(webView)
-        try {
-            try {
-                webView.stopLoading()
-                webView.removeJavascriptInterface("__browserBridge__")
-            } finally {
-                webView.destroy()
-            }
-        } catch (e: Exception) {
-            FileLogger.w(TAG, "关闭 WebView 失败", e)
-        }
-    }
-
-    fun isVisible(tabId: String? = null): Boolean {
-        val tab = findTab(tabId ?: activeTabId) ?: return false
-        val wv = tab.webView
-        return wv.parent != null && wv.width > 0 && wv.height > 0
-    }
-
-    // ================= 多标签页管理 API =================
-
-    suspend fun newTab(url: String? = null): String = withContext(Dispatchers.Main) {
-        if (tabs.size >= MAX_TABS) {
-            throw IllegalStateException("已达到最大标签页数量限制 ($MAX_TABS)")
-        }
-        val id = "tab-${tabSeq++}"
-        val tab = createTabInternal(id, url)
-        if (!url.isNullOrBlank()) {
-            navigate(url, id)
-        }
-        id
-    }
-
-    suspend fun closeTab(tabId: String): Boolean = withContext(Dispatchers.Main) {
-        val tab = findTab(tabId) ?: return@withContext false
-        val index = tabs.indexOf(tab)
-        tabs.removeAt(index)
-        destroyTab(tab)
-
-        if (tabs.isEmpty()) {
-            // 所有标签都被关闭，自动重置为一个新的空白标签页
-            createTabInternal("tab-${tabSeq++}", null)
-        } else if (activeTabId == tabId) {
-            val newIndex = (index - 1).coerceAtLeast(0)
-            activeTabId = tabs[newIndex].id
-        }
-
-        updateContainerView()
-        publishState()
-        true
-    }
-
-    suspend fun selectTab(tabId: String): Boolean = withContext(Dispatchers.Main) {
-        if (findTab(tabId) == null) return@withContext false
-        activeTabId = tabId
-        updateContainerView()
-        publishState()
-        true
-    }
+    suspend fun selectTab(tabId: String): Boolean = activateTab(tabId)
 
     fun listTabs(): List<BrowserTabState> = _state.value.tabs
 
-    suspend fun getActiveTabId(): String = withContext(Dispatchers.Main) {
-        ensureActiveTab()
-        activeTabId
-    }
+    suspend fun getActiveTabId(): String = currentActiveTabId()
 
     // ================= 浏览器操作 API =================
 
@@ -1253,20 +368,7 @@ class BrowserManager @Inject constructor(
             trimmed
         }
 
-        val wrapped = """
-            (function(){
-                var callId = ${jsStringLiteral(callId)};
-                (async function(){
-                    $body
-                })().then(function(r){
-                    var json;
-                    try { json = JSON.stringify(r !== undefined ? r : null); } catch(e) { json = JSON.stringify(String(r)); }
-                    __browserBridge__.resolve(callId, json);
-                }).catch(function(e){
-                    __browserBridge__.reject(callId, (e && e.message) ? e.message : String(e));
-                });
-            })();
-        """.trimIndent()
+        val wrapped = evaluateCallScript(callId, body)
 
         tab.webView.evaluateJavascript(wrapped) { }
         try {
@@ -1282,29 +384,7 @@ class BrowserManager @Inject constructor(
         val wv = tab.webView
 
         // 步骤 1：先在 JS 层面解析元素、平滑滚动到视口中心并获取视口几何坐标
-        val prepareScript = """
-            $selectorHelper
-            (function(sel){
-                var el = __resolveSelector(sel);
-                if(!el) return JSON.stringify({matched:false});
-                try {
-                    el.scrollIntoView({behavior:'instant',block:'center',inline:'center'});
-                } catch(e){}
-                var rect = el.getBoundingClientRect();
-                var before = location.href;
-                return JSON.stringify({
-                    matched: true,
-                    tag: el.tagName ? el.tagName.toLowerCase() : null,
-                    text: (el.textContent || '').trim().substring(0, 100),
-                    href: el.href || null,
-                    x: rect.left + rect.width / 2,
-                    y: rect.top + rect.height / 2,
-                    w: rect.width,
-                    h: rect.height,
-                    beforeUrl: before
-                });
-            })(${jsStringLiteral(selector)})
-        """.trimIndent()
+        val prepareScript = clickPrepareScript(selector)
 
         val prepJson = wv.evaluateJavascriptSync(prepareScript) ?: "{}"
         val prep = parseEvalResult(prepJson) as? JsonObject
@@ -1335,19 +415,7 @@ class BrowserManager @Inject constructor(
 
         // 步骤 3：若物理点击未生效或元素尺寸为 0，回退到 JS dispatchEvent
         if (!nativeClicked) {
-            val fallbackScript = """
-                $selectorHelper
-                (function(sel){
-                    var el = __resolveSelector(sel);
-                    if(!el) return;
-                    var events = ['mouseover','mousedown','mouseup','click'];
-                    for(var i=0;i<events.length;i++){
-                        el.dispatchEvent(new MouseEvent(events[i],{
-                            view: window, bubbles: true, cancelable: true, buttons: 1
-                        }));
-                    }
-                })(${jsStringLiteral(selector)})
-            """.trimIndent()
+            val fallbackScript = clickFallbackScript(selector)
             wv.evaluateJavascriptSync(fallbackScript)
         }
 
@@ -1382,73 +450,13 @@ class BrowserManager @Inject constructor(
 
     suspend fun fillElement(selector: String, value: String, tabId: String? = null): String = withContext(Dispatchers.Main) {
         val tab = resolveTab(tabId)
-        val js = """
-            $selectorHelper
-            (function(sel, val){
-                var el = __resolveSelector(sel);
-                if(!el) return JSON.stringify({matched:false});
-                if(el.tagName === 'SELECT'){
-                    var opt = null;
-                    for(var i=0;i<el.options.length;i++){
-                        var o = el.options[i];
-                        if(o.value === val || (o.textContent||'').trim() === val){ opt = o; break; }
-                    }
-                    if(!opt) return JSON.stringify({matched:false, reason:'option-not-found'});
-                    el.value = opt.value;
-                    el.dispatchEvent(new Event('input', {bubbles:true}));
-                    el.dispatchEvent(new Event('change', {bubbles:true}));
-                    return JSON.stringify({matched:true, tag:'select', value:el.value});
-                }
-                var setter = Object.getOwnPropertyDescriptor(
-                    window.HTMLInputElement.prototype, 'value'
-                ) && Object.getOwnPropertyDescriptor(
-                    window.HTMLInputElement.prototype, 'value'
-                ).set || (Object.getOwnPropertyDescriptor(
-                    window.HTMLTextAreaElement.prototype, 'value'
-                ) && Object.getOwnPropertyDescriptor(
-                    window.HTMLTextAreaElement.prototype, 'value'
-                ).set);
-                if(setter){ setter.call(el, val); }
-                else { el.value = val; }
-                if(el._valueTracker){ el._valueTracker.setValue(''); }
-                el.dispatchEvent(new Event('input', {bubbles:true}));
-                el.dispatchEvent(new Event('change', {bubbles:true}));
-                return JSON.stringify({
-                    matched: true,
-                    tag: el.tagName ? el.tagName.toLowerCase() : null,
-                    type: el.type || null,
-                    value: el.value
-                });
-            })(${jsStringLiteral(selector)}, ${jsStringLiteral(value)})
-        """.trimIndent()
+        val js = fillScript(selector, value)
         tab.webView.evaluateJavascriptSync(js) ?: "{}"
     }
 
     suspend fun selectOption(selector: String, value: String, tabId: String? = null): String = withContext(Dispatchers.Main) {
         val tab = resolveTab(tabId)
-        val js = """
-            $selectorHelper
-            (function(sel, val){
-                var el = __resolveSelector(sel);
-                if(!el) return JSON.stringify({matched:false, reason:'not-found'});
-                if(el.tagName !== 'SELECT') return JSON.stringify({matched:false, reason:'not-select'});
-                var opt = null;
-                for(var i=0;i<el.options.length;i++){
-                    var o = el.options[i];
-                    if(o.value === val || (o.textContent||'').trim() === val){ opt = o; break; }
-                }
-                if(!opt) return JSON.stringify({matched:false, reason:'option-not-found'});
-                el.value = opt.value;
-                el.dispatchEvent(new Event('input', {bubbles:true}));
-                el.dispatchEvent(new Event('change', {bubbles:true}));
-                return JSON.stringify({
-                    matched: true,
-                    tag: 'select',
-                    value: el.value,
-                    text: (opt.textContent||'').trim()
-                });
-            })(${jsStringLiteral(selector)}, ${jsStringLiteral(value)})
-        """.trimIndent()
+        val js = selectOptionScript(selector, value)
         tab.webView.evaluateJavascriptSync(js) ?: "{}"
     }
 
@@ -1518,55 +526,14 @@ class BrowserManager @Inject constructor(
 
     suspend fun hoverElement(selector: String, tabId: String? = null): String = withContext(Dispatchers.Main) {
         val tab = resolveTab(tabId)
-        val js = """
-            $selectorHelper
-            (function(sel){
-                var el = __resolveSelector(sel);
-                if(!el) return JSON.stringify({matched:false});
-                var events = ['mouseenter','mouseover','mousemove'];
-                for(var i=0;i<events.length;i++){
-                    el.dispatchEvent(new MouseEvent(events[i],{
-                        view: window, bubbles: true, cancelable: true
-                    }));
-                }
-                return JSON.stringify({
-                    matched: true,
-                    tag: el.tagName ? el.tagName.toLowerCase() : null,
-                    text: (el.textContent || '').trim().substring(0, 100)
-                });
-            })(${jsStringLiteral(selector)})
-        """.trimIndent()
+        val js = hoverScript(selector)
         val result = tab.webView.evaluateJavascriptSync(js)
         result ?: "{}"
     }
 
     suspend fun pressKey(key: String, tabId: String? = null): Boolean = withContext(Dispatchers.Main) {
         val tab = resolveTab(tabId)
-        val js = """
-            (function(key){
-                var keyMap = {
-                    'Enter': {key:'Enter',code:'Enter',keyCode:13},
-                    'Escape': {key:'Escape',code:'Escape',keyCode:27},
-                    'Tab': {key:'Tab',code:'Tab',keyCode:9},
-                    'ArrowUp': {key:'ArrowUp',code:'ArrowUp',keyCode:38},
-                    'ArrowDown': {key:'ArrowDown',code:'ArrowDown',keyCode:40},
-                    'ArrowLeft': {key:'ArrowLeft',code:'ArrowLeft',keyCode:37},
-                    'ArrowRight': {key:'ArrowRight',code:'ArrowRight',keyCode:39},
-                    'Backspace': {key:'Backspace',code:'Backspace',keyCode:8},
-                    'Delete': {key:'Delete',code:'Delete',keyCode:46},
-                    ' ': {key:' ',code:'Space',keyCode:32}
-                };
-                var k = keyMap[key] || {key:key,code:key,keyCode:key.charCodeAt(0)};
-                var target = document.activeElement || document.body;
-                ['keydown','keypress','keyup'].forEach(function(type){
-                    target.dispatchEvent(new KeyboardEvent(type, {
-                        key: k.key, code: k.code, keyCode: k.keyCode,
-                        bubbles: true, cancelable: true
-                    }));
-                });
-                return true;
-            })(${jsStringLiteral(key)})
-        """.trimIndent()
+        val js = pressKeyScript(key)
         val result = tab.webView.evaluateJavascriptSync(js)
         result == "true"
     }
@@ -1583,23 +550,7 @@ class BrowserManager @Inject constructor(
             }
         }
 
-        val js = if (selector != null) {
-            """
-            $selectorHelper
-            (function(){
-                var el=__resolveSelector(${jsStringLiteral(selector)});
-                if(!el) return '';
-                var t=el.innerText;
-                if(t&&t.trim())return t;
-                var clone=el.cloneNode(true);
-                var junk=clone.querySelectorAll('script,style,noscript,template');
-                for(var i=0;i<junk.length;i++){junk[i].parentNode.removeChild(junk[i]);}
-                return clone.textContent||'';
-            })()
-            """.trimIndent()
-        } else {
-            "(function(){return document.body?document.body.innerText:''})()"
-        }
+        val js = if (selector != null) getTextBySelectorScript(selector) else BODY_TEXT_SCRIPT
 
         var result = wv.evaluateJavascriptSync(js)
         var text = unescapeJsString(result).trim()
@@ -1629,11 +580,7 @@ class BrowserManager @Inject constructor(
             }
         }
 
-        val js = if (selector != null) {
-            "$selectorHelper\n(function(){var el=__resolveSelector(${jsStringLiteral(selector)});return el?el.outerHTML:''})()"
-        } else {
-            "(function(){return document.documentElement?document.documentElement.outerHTML:''})()"
-        }
+        val js = if (selector != null) getHtmlBySelectorScript(selector) else DOCUMENT_HTML_SCRIPT
         val result = wv.evaluateJavascriptSync(js)
         val raw = unescapeJsString(result)
         if (raw.length > MAX_CONTENT_CHARS) raw.take(MAX_CONTENT_CHARS) + "\n\n[网页内容超长，已截断]" else raw
@@ -1641,137 +588,7 @@ class BrowserManager @Inject constructor(
 
     suspend fun getBackbone(maxDepth: Int = 15, tabId: String? = null): String = withContext(Dispatchers.Main) {
         val tab = resolveTab(tabId)
-        val js = """
-            (function(maxDepth, maxNodes){
-                var SKIP = {SCRIPT:1, STYLE:1, NOSCRIPT:1, TEMPLATE:1, LINK:1, META:1, HEAD:1};
-                var ROLE_BY_TAG = {
-                    A:'link', BUTTON:'button', TEXTAREA:'textbox', SELECT:'combobox', OPTION:'option',
-                    IMG:'img', H1:'heading', H2:'heading', H3:'heading', H4:'heading', H5:'heading', H6:'heading',
-                    UL:'list', OL:'list', LI:'listitem', DL:'list', DT:'term', DD:'definition',
-                    TABLE:'table', TR:'row', TD:'cell', TH:'columnheader',
-                    THEAD:'rowgroup', TBODY:'rowgroup', TFOOT:'rowgroup',
-                    NAV:'navigation', HEADER:'banner', FOOTER:'contentinfo', ASIDE:'complementary',
-                    MAIN:'main', FORM:'form', ARTICLE:'article', SECTION:'generic', DIALOG:'dialog',
-                    SUMMARY:'button', DETAILS:'group', FIGURE:'figure', FIGCAPTION:'caption',
-                    PROGRESS:'progressbar', P:'paragraph', BLOCKQUOTE:'blockquote',
-                    PRE:'code', CODE:'code', HR:'separator', IFRAME:'iframe',
-                    VIDEO:'video', AUDIO:'audio', OUTPUT:'status', TIME:'time'
-                };
-                var INPUT_ROLE = {
-                    text:'textbox', search:'searchbox', email:'textbox', tel:'textbox', url:'textbox',
-                    password:'textbox', number:'spinbutton', checkbox:'checkbox', radio:'radio',
-                    range:'slider', button:'button', submit:'button', reset:'button', file:'button', color:'button'
-                };
-                var CONTENT_NAME = {
-                    link:1, button:1, heading:1, cell:1, columnheader:1, rowheader:1, listitem:1,
-                    paragraph:1, menuitem:1, tab:1, option:1, term:1, definition:1, caption:1
-                };
-                var INTERACTIVE = {
-                    link:1, button:1, textbox:1, searchbox:1, checkbox:1, radio:1, combobox:1,
-                    slider:1, spinbutton:1, menuitem:1, tab:1, option:1, switch:1
-                };
-                var refs = {};
-                var refCount = 0;
-                var count = 0;
-                var budgetHit = false;
-
-                function norm(s){ return (s || '').replace(/\s+/g, ' ').trim(); }
-                function roleOf(el){
-                    var explicit = el.getAttribute('role');
-                    if (explicit) { var r = explicit.trim().split(/\s+/)[0]; if (r) return r; }
-                    var tag = el.tagName;
-                    if (tag === 'INPUT') return INPUT_ROLE[(el.type || 'text').toLowerCase()] || 'textbox';
-                    return ROLE_BY_TAG[tag] || 'generic';
-                }
-                function isVisible(el){
-                    if (el.hidden) return false;
-                    if (el.getAttribute('aria-hidden') === 'true') return false;
-                    if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return false;
-                    if (typeof el.checkVisibility === 'function') {
-                        try { return el.checkVisibility({ checkVisibilityCSS: true, checkOpacity: false }); } catch (e) {}
-                    }
-                    var cs = getComputedStyle(el);
-                    return cs.display !== 'none' && cs.visibility !== 'hidden';
-                }
-                function accessibleName(el, role){
-                    var lb = el.getAttribute('aria-labelledby');
-                    if (lb) {
-                        var parts = [];
-                        lb.trim().split(/\s+/).forEach(function(id){
-                            var r = document.getElementById(id);
-                            if (r) parts.push(r.textContent || '');
-                        });
-                        var byLabel = norm(parts.join(' '));
-                        if (byLabel) return byLabel;
-                    }
-                    var al = el.getAttribute('aria-label');
-                    if (al && norm(al)) return norm(al);
-                    var tag = el.tagName;
-                    if (tag === 'IMG') { var alt = el.getAttribute('alt'); if (alt && norm(alt)) return norm(alt); }
-                    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-                        var ph = el.getAttribute('placeholder');
-                        if (ph && norm(ph)) return norm(ph);
-                        if (el.id) {
-                            var lab = document.querySelector('label[for="' + el.id + '"]');
-                            if (lab && norm(lab.textContent)) return norm(lab.textContent);
-                        }
-                        if (el.value != null && norm(String(el.value))) return norm(String(el.value));
-                    }
-                    if (CONTENT_NAME[role]) { var t = norm(el.textContent); if (t) return t; }
-                    var ti = el.getAttribute('title');
-                    if (ti && norm(ti)) return norm(ti);
-                    if (el.childElementCount === 0) { var own = norm(el.textContent); if (own) return own; }
-                    return '';
-                }
-                function walk(el, depth){
-                    if (!el || !el.tagName) return [];
-                    var tag = el.tagName;
-                    if (SKIP[tag]) return [];
-                    if (!isVisible(el)) return [];
-                    var role = roleOf(el);
-                    if (depth > maxDepth) {
-                        return [{ role: role, truncated: true, childCount: el.children.length }];
-                    }
-                    if (count >= maxNodes) { budgetHit = true; return []; }
-                    var name = accessibleName(el, role);
-                    var kids = [];
-                    for (var i = 0; i < el.children.length; i++) {
-                        var sub = walk(el.children[i], depth + 1);
-                        for (var k = 0; k < sub.length; k++) kids.push(sub[k]);
-                    }
-                    if (role === 'generic' && !name) return kids;
-                    count++;
-                    var node = { role: role };
-                    if (name) node.name = name.substring(0, 200);
-                    if (role === 'generic' && el.childElementCount === 0) node.role = 'text';
-                    if (role === 'heading') { var lv = parseInt(tag.charAt(1), 10); if (lv) node.level = lv; }
-                    if (INTERACTIVE[role]) {
-                        refCount++;
-                        var ref = 'e' + refCount;
-                        refs[ref] = el;
-                        node.ref = ref;
-                    }
-                    if (el.getAttribute) {
-                        var href = el.getAttribute('href');
-                        if (href && (role === 'link' || role === 'menuitem' || role === 'tab')) node.url = href;
-                    }
-                    if ((tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT')
-                        && el.value != null && String(el.value)) node.value = String(el.value).substring(0, 200);
-                    if (tag === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) node.checked = !!el.checked;
-                    else if (el.getAttribute('aria-checked')) node.checked = el.getAttribute('aria-checked') === 'true';
-                    if (el.getAttribute('aria-expanded')) node.expanded = el.getAttribute('aria-expanded') === 'true';
-                    if (el.disabled || el.getAttribute('aria-disabled') === 'true') node.disabled = true;
-                    if (kids.length) node.children = kids;
-                    return [node];
-                }
-                window.__bicodeRefs = refs;
-                var out = { role: 'document' };
-                var top = walk(document.body, 0);
-                if (top.length) out.children = top;
-                if (budgetHit) out.budgetExceeded = true;
-                return JSON.stringify(out);
-            })($maxDepth, $MAX_BACKBONE_NODES)
-        """.trimIndent()
+        val js = backboneScript(maxDepth, MAX_BACKBONE_NODES)
         val result = tab.webView.evaluateJavascriptSync(js)
         unescapeJsString(result)
     }
@@ -1782,25 +599,25 @@ class BrowserManager @Inject constructor(
             condition == "domStable" -> waitForDomStable(tab, timeoutMs)
             condition.startsWith("text=") -> {
                 val text = condition.substring(5)
-                waitForCondition(tab, "var els=document.querySelectorAll('*');for(var i=0;i<els.length;i++){if(els[i].textContent.trim()===${jsStringLiteral(text)})return true;}return false;", timeoutMs)
+                waitForCondition(tab, waitTextScript(text), timeoutMs)
             }
             condition.startsWith("text*=") -> {
                 val text = condition.substring(6)
-                waitForCondition(tab, "return document.body&&document.body.innerText.includes(${jsStringLiteral(text)});", timeoutMs)
+                waitForCondition(tab, waitTextContainsScript(text), timeoutMs)
             }
             condition.startsWith("selector=") -> {
                 val sel = condition.substring(9)
-                waitForCondition(tab, "$selectorHelper\nreturn !!__resolveSelector(${jsStringLiteral(sel)});", timeoutMs)
+                waitForCondition(tab, waitSelectorScript(sel), timeoutMs)
             }
             else -> {
-                waitForCondition(tab, "$selectorHelper\nreturn !!__resolveSelector(${jsStringLiteral(condition)});", timeoutMs)
+                waitForCondition(tab, waitSelectorScript(condition), timeoutMs)
             }
         }
     }
 
     private suspend fun waitForCondition(tab: TabHolder, checkJs: String, timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
-        val wrapped = "(function(){try{$checkJs}catch(e){return false}})()"
+        val wrapped = conditionWrapperScript(checkJs)
         while (System.currentTimeMillis() < deadline) {
             val result = tab.webView.evaluateJavascriptSync(wrapped)
             if (result == "true") return true
@@ -1810,8 +627,7 @@ class BrowserManager @Inject constructor(
     }
 
     private suspend fun waitForDomStable(tab: TabHolder, timeoutMs: Long = 5_000): Boolean {
-        val sigJs = "(function(){var b=document.body||document.documentElement;" +
-            "return b?b.getElementsByTagName('*').length+':'+b.innerHTML.length:'0:0'})()"
+        val sigJs = DOM_STABLE_SIGNATURE_SCRIPT
         val deadline = System.currentTimeMillis() + timeoutMs
         var last = ""
         var stableSince = 0L
@@ -1833,25 +649,19 @@ class BrowserManager @Inject constructor(
     suspend fun scroll(selector: String? = null, x: Int? = null, y: Int? = null, tabId: String? = null): String =
         withContext(Dispatchers.Main) {
             val tab = resolveTab(tabId)
-            val beforeJs = "(function(){return JSON.stringify({y:window.scrollY||0,x:window.scrollX||0})})()"
+            val beforeJs = SCROLL_POSITION_BEFORE_SCRIPT
             val beforeResult = tab.webView.evaluateJavascriptSync(beforeJs)
             val before = unescapeJsString(beforeResult)
 
             val actionJs = when {
-                selector != null -> """
-                    $selectorHelper
-                    (function(){var el=__resolveSelector(${jsStringLiteral(selector)});
-                    if(!el) return false;
-                    el.scrollIntoView({behavior:'smooth',block:'center'});
-                    return true;})()
-                """.trimIndent()
-                x != null || y != null -> "(function(){window.scrollBy(${x ?: 0}, ${y ?: 0});return true;})()"
-                else -> "(function(){window.scrollTo(0,document.body?document.body.scrollHeight:0);return true;})()"
+                selector != null -> scrollToElementScript(selector)
+                x != null || y != null -> scrollByScript(x, y)
+                else -> SCROLL_TO_BOTTOM_SCRIPT
             }
             tab.webView.evaluateJavascriptSync(actionJs)
 
             delay(300)
-            val afterJs = "(function(){return JSON.stringify({y:window.scrollY||0,x:window.scrollX||0,atTop:(window.scrollY||0)===0,atBottom:(window.innerHeight+(window.scrollY||0))>=(document.body?document.body.scrollHeight:0)})})()"
+            val afterJs = SCROLL_POSITION_AFTER_SCRIPT
             val afterResult = tab.webView.evaluateJavascriptSync(afterJs)
             val after = unescapeJsString(afterResult)
 
@@ -1935,7 +745,7 @@ class BrowserManager @Inject constructor(
 
     suspend fun getViewportInfo(tabId: String? = null): String = withContext(Dispatchers.Main) {
         val tab = resolveTab(tabId)
-        val js = "(function(){return JSON.stringify({w:window.innerWidth,h:window.innerHeight,dpr:window.devicePixelRatio||1,scrollY:window.scrollY||0,scrollHeight:document.body?document.body.scrollHeight:0})})()"
+        val js = VIEWPORT_INFO_SCRIPT
         unescapeJsString(tab.webView.evaluateJavascriptSync(js))
     }
 
@@ -1985,11 +795,11 @@ class BrowserManager @Inject constructor(
     }
 
     private suspend fun currentHref(tab: TabHolder): String {
-        return unescapeJsString(tab.webView.evaluateJavascriptSync("(function(){return location.href})()"))
+        return unescapeJsString(tab.webView.evaluateJavascriptSync(CURRENT_HREF_SCRIPT))
     }
 
     private suspend fun syncTitle(tab: TabHolder) {
-        val raw = tab.webView.evaluateJavascriptSync("(function(){return document.title})()")
+        val raw = tab.webView.evaluateJavascriptSync(DOCUMENT_TITLE_SCRIPT)
         val title = raw?.trim()?.trim('"') ?: ""
         tab.title = title
         publishState()
@@ -2060,32 +870,5 @@ class BrowserManager @Inject constructor(
             i++
         }
         return true
-    }
-
-    private fun jsStringLiteral(s: String): String {
-        val sb = StringBuilder("'")
-        for (c in s) {
-            when (c) {
-                '\\' -> sb.append("\\\\")
-                '\'' -> sb.append("\\'")
-                '\n' -> sb.append("\\n")
-                '\r' -> sb.append("\\r")
-                '\t' -> sb.append("\\t")
-                else -> sb.append(c)
-            }
-        }
-        sb.append("'")
-        return sb.toString()
-    }
-
-    private fun unescapeJsString(s: String?): String {
-        if (s.isNullOrBlank()) return ""
-        var result = s.trim()
-        if (result.startsWith("\"") && result.endsWith("\"")) {
-            result = result.substring(1, result.length - 1)
-        }
-        return result
-            .replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t")
-            .replace("\\\"", "\"").replace("\\'", "'").replace("\\\\", "\\")
     }
 }
