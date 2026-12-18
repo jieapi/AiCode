@@ -76,6 +76,11 @@ jobs:
       - name: Check plugin manifests
         run: node scripts/check-plugin-manifests.mjs
 
+      # 源码体积预警：输出超过 1500 行的文件与 Top 20，仅提示不阻塞
+      # （行数不作 CI 门槛，见 CLAUDE.md「基本约定」）。
+      - name: Report large source files (non-blocking)
+        run: python3 scripts/check-file-growth.py
+
       # 镜像目录同步脚本的离线自测：锁住 Alpine/Ubuntu/Debian 三套解析器对上游格式的假设，
       # 上游改版式时在 PR 阶段就暴露，而不是等每日定时任务悄悄失败。
       - name: Self-test container image sync script
