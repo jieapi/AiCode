@@ -418,8 +418,11 @@ internal object LogViewerHelper {
         }
     }
 
-    /** 按 [AiLogBlock.byteRanges] 从文件精确读取单次交互正文。 */
-    /** @param truncatedNotice 单块超过 2MB 被截断时追加的提示；UI 调用方传本地化文案。 */
+    /**
+     * 按 [AiLogBlock.byteRanges] 从文件精确读取单次交互正文。
+     *
+     * @param truncatedNotice 单块超过 2MB 被截断时追加的提示；UI 调用方传本地化文案。
+     */
     fun readAiBlockDetail(
         file: File,
         block: AiLogBlock,

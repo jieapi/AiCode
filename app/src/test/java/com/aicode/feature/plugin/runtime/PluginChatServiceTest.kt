@@ -102,7 +102,7 @@ class PluginChatServiceTest {
         every { reasoning.get("provider", "model") } returns "high"
 
         val context = mockk<Context>(relaxed = true)
-        every { context.getString(R.string.chat_new_session_btn) } returns "New Chat"
+        every { context.getString(R.string.chat_default_session_title) } returns "New Chat"
         every { askUserQuestionManager.pendingQuestion } returns MutableStateFlow(null)
 
         return PluginChatService(

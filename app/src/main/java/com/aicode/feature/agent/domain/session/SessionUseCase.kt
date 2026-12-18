@@ -58,7 +58,7 @@ class SessionUseCase @Inject constructor(
         val now = System.currentTimeMillis()
         return ChatSessionEntity(
             id = UUID.randomUUID().toString(),
-            title = appContext.getString(R.string.chat_new_session_btn),
+            title = appContext.getString(R.string.chat_default_session_title),
             workspacePath = workspacePath,
             createdAt = now,
             updatedAt = now,
