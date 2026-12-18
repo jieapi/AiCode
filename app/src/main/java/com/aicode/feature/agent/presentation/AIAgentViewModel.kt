@@ -279,6 +279,10 @@ class AIAgentViewModel @Inject constructor(
     )
     @Volatile
     private var externalRawMessages: List<ExternalSessionMessage> = emptyList()
+
+    /** languageFlow 的最新语言 tag：快照/订阅发布路径据此投影占位文案，不依赖 Application 资源何时更新。 */
+    @Volatile
+    private var selectedLanguageTag: String? = null
     private var externalNextCursor: kotlinx.serialization.json.JsonElement? = null
     private var externalLoadJob: Job? = null
     @Volatile
@@ -2011,22 +2015,18 @@ class AIAgentViewModel @Inject constructor(
         // 快照并按新语言重新投影占位文案。本地轮次进行中则跳过：轮次结束的重取快照会按新语言投影。
         viewModelScope.launch {
             languageSettings.languageFlow.drop(1).distinctUntilChanged().collect { tag ->
+                // 先记住新语言：随后到达的快照/订阅发布路径（currentLocaleContext）按它投影，
+                // 不等 MainActivity 更新 Application 资源。
+                selectedLanguageTag = tag
                 val session = _activeExternalSession.value ?: return@collect
                 if (agentRunManager.isSessionRunning(session.id)) return@collect
-                val localeContext = if (tag.isNullOrBlank()) {
-                    val config = android.content.res.Configuration(context.resources.configuration)
-                    config.setLocale(java.util.Locale.getDefault())
-                    context.createConfigurationContext(config)
-                } else {
-                    // 用 collector 收到的 tag 构建，而非 getLanguageSync()：DataStore 已发出
-                    // 新值时同步 prefs 可能尚未写入，读它会取到旧语言。
-                    localeContextFor(tag)
-                }
+                // 用 collector 收到的 tag 构建，而非 getLanguageSync()：DataStore 已发出
+                // 新值时同步 prefs 可能尚未写入，读它会取到旧语言。
                 loadExternalMessagesPage(
                     session = session,
                     cursor = null,
                     appendOlder = false,
-                    localeContext = localeContext,
+                    localeContext = localeContextFor(tag),
                     startWatchAfterSnapshot = false
                 )
             }
@@ -2929,17 +2929,22 @@ class AIAgentViewModel @Inject constructor(
     /**
      * 按语言 tag 构建的配置上下文：语言切换后 Application 资源更新与 Activity recreate
      * 之间存在窗口期，直接用 application context 投影会取到旧语言的占位文案。
-     * tag 为空（跟随系统）时返回 application context。
+     * tag 为空（跟随系统）时按当前系统 locale 构建。
      */
     private fun localeContextFor(tag: String?): Context {
-        if (tag.isNullOrBlank()) return context
+        val locale = if (tag.isNullOrBlank()) {
+            java.util.Locale.getDefault()
+        } else {
+            java.util.Locale.forLanguageTag(tag)
+        }
         val config = android.content.res.Configuration(context.resources.configuration)
-        config.setLocale(java.util.Locale.forLanguageTag(tag))
+        config.setLocale(locale)
         return context.createConfigurationContext(config)
     }
 
-    /** 快照/订阅发布路径用：按当前已保存的语言 tag 投影附件占位文案。 */
-    private fun currentLocaleContext(): Context = localeContextFor(languageSettings.getLanguageSync())
+    /** 快照/订阅发布路径用：按 languageFlow 的最新值投影附件占位文案（首帧前回退到已保存的语言）。 */
+    private fun currentLocaleContext(): Context =
+        localeContextFor(selectedLanguageTag ?: languageSettings.getLanguageSync())
 
     private class ExternalWatchBudgetExceededException : Exception()
 
