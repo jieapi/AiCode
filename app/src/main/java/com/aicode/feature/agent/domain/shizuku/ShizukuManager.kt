@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import com.aicode.core.util.FileLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -348,8 +349,9 @@ class ShizukuManager @Inject constructor(
 
         val outReader = drain(process.inputStream, stdout).apply { start() }
         val errReader = drain(process.errorStream, stderr).apply { start() }
-        val finished = runCatching { process.waitForTimeout(timeoutMs.toLong(), "timeout") }
-            .getOrDefault(false)
+        val finished = runCatching {
+            process.waitForTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS.name)
+        }.getOrDefault(false)
         if (!finished) runCatching { process.destroy() }
         outReader.join(READER_JOIN_TIMEOUT_MS)
         errReader.join(READER_JOIN_TIMEOUT_MS)
