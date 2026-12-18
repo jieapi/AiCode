@@ -111,6 +111,11 @@ import androidx.compose.ui.res.stringResource
 import com.aicode.R
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsGroup
+import com.aicode.core.ui.SettingsGroupHeader
+import com.aicode.core.ui.SettingsRow
+import com.aicode.core.ui.settingsPageBackground
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

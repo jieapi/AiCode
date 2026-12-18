@@ -20,6 +20,9 @@ import com.aicode.feature.agent.domain.mcp.McpScope
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Edit3
 import compose.icons.feathericons.FileText
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsGroup
+import com.aicode.core.ui.SettingsRow
 
 /**
  * 「添加 MCP 服务器」底部弹层：顶部选作用域（全局 / 当前项目），下方两种添加方式——

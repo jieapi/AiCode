@@ -74,6 +74,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.CacheControl
 import okhttp3.Request
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsEmptyState
+import com.aicode.core.ui.SettingsGroup
+import com.aicode.core.ui.SettingsGroupHeader
+import com.aicode.core.ui.SettingsRow
+import com.aicode.core.ui.openUrl
 
 @Composable
 internal fun SponsorSectionHost(viewModel: SponsorViewModel) {

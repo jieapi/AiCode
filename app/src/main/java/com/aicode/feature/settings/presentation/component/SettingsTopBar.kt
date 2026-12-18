@@ -63,6 +63,7 @@ import com.aicode.feature.settings.presentation.SponsorViewModel
 import com.aicode.feature.settings.presentation.StorageViewModel
 import com.aicode.feature.settings.presentation.WorkspaceBucket
 import androidx.compose.runtime.getValue
+import com.aicode.core.ui.settingsPageBackground
 
 /** 插件包选择器接受的类型：部分文件管理器会把 .zip 报成 octet-stream。 */
 private val PluginPackageMimeTypes = arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")

@@ -58,11 +58,11 @@ import com.aicode.feature.credentials.domain.model.GitCredential
 import com.aicode.feature.credentials.presentation.CredentialViewModel
 import com.aicode.feature.credentials.presentation.QuickLoginUiState
 import com.aicode.feature.git.presentation.component.SectionHeader
-import com.aicode.feature.settings.presentation.component.SettingsDivider
-import com.aicode.feature.settings.presentation.component.SettingsEmptyState
-import com.aicode.feature.settings.presentation.component.SettingsGroup
-import com.aicode.feature.settings.presentation.component.SettingsRow
-import com.aicode.feature.settings.presentation.component.settingsPageBackground
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsEmptyState
+import com.aicode.core.ui.SettingsGroup
+import com.aicode.core.ui.SettingsRow
+import com.aicode.core.ui.settingsPageBackground
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.ChevronRight

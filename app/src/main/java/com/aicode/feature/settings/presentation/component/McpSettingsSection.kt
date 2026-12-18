@@ -59,6 +59,9 @@ import compose.icons.feathericons.Search
 import compose.icons.feathericons.Terminal
 import compose.icons.feathericons.Trash2
 import com.aicode.R
+import com.aicode.core.ui.LazyGroupItem
+import com.aicode.core.ui.ModelSearchField
+import com.aicode.core.ui.SettingsEmptyState
 
 /**
  * MCP 二级页：与提供商/默认模型一致的 iOS 分组列表。

@@ -50,6 +50,10 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.Eye
 import compose.icons.feathericons.EyeOff
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsGroup
+import com.aicode.core.ui.SettingsGroupHeader
+import com.aicode.core.ui.SettingsRow
 
 /** 默认测试目标：返回 204 的连通性端点，不依赖响应体格式。 */
 private const val DEFAULT_TEST_URL = "https://www.google.com"

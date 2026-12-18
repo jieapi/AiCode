@@ -44,11 +44,11 @@ import com.aicode.feature.editor.data.MAX_EDITOR_FONT_SIZE_SP
 import com.aicode.feature.editor.data.MIN_EDITOR_FONT_SIZE_SP
 import com.aicode.feature.editor.domain.model.EditorThemePreset
 import com.aicode.feature.editor.domain.model.paletteFor
-import com.aicode.feature.settings.presentation.component.SettingsDivider
-import com.aicode.feature.settings.presentation.component.SettingsGroup
-import com.aicode.feature.settings.presentation.component.SettingsGroupHeader
-import com.aicode.feature.settings.presentation.component.SettingsRow
-import com.aicode.feature.settings.presentation.component.settingsPageBackground
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsGroup
+import com.aicode.core.ui.SettingsGroupHeader
+import com.aicode.core.ui.SettingsRow
+import com.aicode.core.ui.settingsPageBackground
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.Check

@@ -46,7 +46,7 @@ import com.aicode.core.ui.ChevronRotationStyle
 import com.aicode.core.ui.ExpandableChevronIcon
 import com.aicode.feature.git.domain.model.GitFileChange
 import com.aicode.feature.git.domain.model.GitStatus
-import com.aicode.feature.settings.presentation.component.SettingsDivider
+import com.aicode.core.ui.SettingsDivider
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.GitBranch
 import compose.icons.feathericons.Minus
@@ -434,7 +434,7 @@ private fun GroupHeaderWithAction(
 
 /**
  * 懒加载列表中的分组行：把多行拼成一张卡片——首/末行保留圆角、中间行直角，非首行顶部补分隔线。
- * 观感与 [com.aicode.feature.settings.presentation.component.SettingsGroup] 一致，但每行是独立
+ * 观感与 [com.aicode.core.ui.SettingsGroup] 一致，但每行是独立
  * LazyColumn item，组内上千行时也只组合可见部分。
  */
 @Composable

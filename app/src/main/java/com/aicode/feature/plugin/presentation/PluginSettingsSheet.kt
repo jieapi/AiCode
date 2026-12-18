@@ -26,8 +26,8 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.ui.AdaptiveModalBottomSheet
 import com.aicode.core.ui.AppSwitch
 import com.aicode.core.ui.AppTextField
-import com.aicode.feature.settings.presentation.component.SettingsDivider
-import com.aicode.feature.settings.presentation.component.SettingsGroup
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsGroup
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

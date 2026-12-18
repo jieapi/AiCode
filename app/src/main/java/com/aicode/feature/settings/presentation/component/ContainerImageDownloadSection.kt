@@ -71,6 +71,9 @@ import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.HardDrive
 import java.io.File
 import kotlinx.coroutines.launch
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsGroup
+import com.aicode.core.ui.SettingsGroupHeader
 
 /** 字节数转可读体积；容器镜像下载与更新包下载共用（同包内 internal，避免各写一份）。 */
 internal fun formatBytes(bytes: Long): String = when {

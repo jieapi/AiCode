@@ -18,6 +18,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
 import androidx.compose.ui.res.stringResource
 import com.aicode.R
+import com.aicode.core.ui.settingsPageBackground
 
 /** 提供商类型选择底部弹窗，样式与主题选择弹窗一致。 */
 @OptIn(ExperimentalMaterial3Api::class)

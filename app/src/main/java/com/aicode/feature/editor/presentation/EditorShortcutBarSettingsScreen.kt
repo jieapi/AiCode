@@ -65,8 +65,8 @@ import com.aicode.feature.editor.domain.model.EditorShortcutActionKind
 import com.aicode.feature.editor.domain.model.EditorShortcutBarConfig
 import com.aicode.feature.editor.domain.model.EditorShortcutBarGroup
 import com.aicode.feature.editor.domain.model.EditorShortcutBarItem
-import com.aicode.feature.settings.presentation.component.SettingsDivider
-import com.aicode.feature.settings.presentation.component.settingsPageBackground
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.settingsPageBackground
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.Menu

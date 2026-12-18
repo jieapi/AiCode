@@ -64,6 +64,11 @@ import compose.icons.feathericons.HardDrive
 import compose.icons.feathericons.Server
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsGroup
+import com.aicode.core.ui.SettingsGroupHeader
+import com.aicode.core.ui.SettingsRow
+import com.aicode.core.ui.settingsLightMode
 
 /**
  * 容器镜像列表：空态（无容器且无插件后端）可一键恢复内置 Alpine；

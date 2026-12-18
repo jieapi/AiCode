@@ -24,8 +24,8 @@ import androidx.compose.ui.unit.dp
 import com.aicode.R
 import com.aicode.core.theme.Spacing
 import com.aicode.feature.plugin.domain.PluginContent
-import com.aicode.feature.settings.presentation.component.SettingsDivider
-import com.aicode.feature.settings.presentation.component.SettingsGroup
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsGroup
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Activity
 import compose.icons.feathericons.BookOpen

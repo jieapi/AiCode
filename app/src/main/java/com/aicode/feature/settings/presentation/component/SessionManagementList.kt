@@ -72,6 +72,8 @@ import compose.icons.feathericons.X
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.aicode.core.ui.ModelSearchField
+import com.aicode.core.ui.SettingsGroupHeader
 
 @Composable
 internal fun SessionManagementContent(

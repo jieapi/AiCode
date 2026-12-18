@@ -31,6 +31,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.min
+import com.aicode.core.ui.SettingsDivider
 
 private fun LlmCallRecordEntity.outputTokensPerSecond(): Double? {
     val ttfb = ttfbMillis ?: return null

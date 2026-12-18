@@ -15,7 +15,7 @@ import com.aicode.core.ui.EndDrawerState
 import com.aicode.core.ui.drawerWidth
 import com.aicode.feature.plugin.presentation.drawer.ProjectToolsDrawer
 import com.aicode.feature.plugin.presentation.drawer.ProjectToolsViewModel
-import com.aicode.feature.settings.presentation.component.settingsPageBackground
+import com.aicode.core.ui.settingsPageBackground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 

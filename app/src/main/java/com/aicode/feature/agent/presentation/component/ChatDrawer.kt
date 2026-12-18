@@ -54,10 +54,10 @@ import com.aicode.core.ui.SegmentedTabs
 import com.aicode.core.ui.SelectionActionDangerButton
 import com.aicode.core.ui.rememberImeBottomInset
 import com.aicode.core.ui.rememberSaveableListSelectionState
-import com.aicode.feature.settings.presentation.component.SettingsDivider
-import com.aicode.feature.settings.presentation.component.SettingsGroup
-import com.aicode.feature.settings.presentation.component.SettingsRow
-import com.aicode.feature.settings.presentation.component.settingsPageBackground
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsGroup
+import com.aicode.core.ui.SettingsRow
+import com.aicode.core.ui.settingsPageBackground
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.presentation.ExternalSessionUiMapper
 import com.aicode.feature.agent.presentation.AgentUIState

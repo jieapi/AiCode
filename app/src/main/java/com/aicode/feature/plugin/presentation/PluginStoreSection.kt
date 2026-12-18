@@ -45,9 +45,9 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.feature.plugin.data.index.PluginTags
 import com.aicode.feature.plugin.data.index.nextPluginStorePeriod
-import com.aicode.feature.settings.presentation.component.LazyGroupItem
-import com.aicode.feature.settings.presentation.component.ModelSearchField
-import com.aicode.feature.settings.presentation.component.SettingsEmptyState
+import com.aicode.core.ui.LazyGroupItem
+import com.aicode.core.ui.ModelSearchField
+import com.aicode.core.ui.SettingsEmptyState
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.CloudOff
 import compose.icons.feathericons.ShoppingBag

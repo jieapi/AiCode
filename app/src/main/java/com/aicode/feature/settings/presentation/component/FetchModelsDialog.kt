@@ -57,6 +57,11 @@ import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Plus
 import androidx.compose.ui.res.stringResource
 import com.aicode.R
+import com.aicode.core.ui.ModelSearchField
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsGroup
+import com.aicode.core.ui.SettingsGroupHeader
+import com.aicode.core.ui.settingsPageBackground
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

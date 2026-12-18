@@ -167,13 +167,6 @@ private fun ChangelogText(changelog: String) {
     )
 }
 
-/** 用隐式 Intent 打开浏览器，捕获异常避免崩溃。 */
-internal fun openUrl(context: android.content.Context, url: String) {
-    runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-    }
-}
-
 /**
  * 指定版本 tag 的 GitHub Release 页面地址；tag 为空时回退到最新正式版页面。
  *

@@ -43,6 +43,8 @@ import compose.icons.feathericons.AlertCircle
 import compose.icons.feathericons.Cpu
 import compose.icons.feathericons.FileText
 import compose.icons.feathericons.X
+import com.aicode.core.ui.ModelSearchField
+import com.aicode.core.ui.settingsPageBackground
 
 /**
  * 诊断工作台式日志页：

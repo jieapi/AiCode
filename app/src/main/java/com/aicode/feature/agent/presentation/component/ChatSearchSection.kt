@@ -29,8 +29,8 @@ import androidx.compose.ui.unit.dp
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.ThemeIcon
 import com.aicode.core.theme.semanticColors
-import com.aicode.feature.settings.presentation.component.ModelSearchField
-import com.aicode.feature.settings.presentation.component.SettingsDivider
+import com.aicode.core.ui.ModelSearchField
+import com.aicode.core.ui.SettingsDivider
 import com.aicode.feature.agent.presentation.ChatSearchHit
 import com.aicode.feature.agent.presentation.ChatSearchState
 import compose.icons.FeatherIcons

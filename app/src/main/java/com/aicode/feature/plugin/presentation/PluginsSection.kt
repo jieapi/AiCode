@@ -46,10 +46,10 @@ import com.aicode.core.ui.FloatingTabBar
 import com.aicode.core.ui.FloatingTabItem
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginMcpServer
-import com.aicode.feature.settings.presentation.component.LazyGroupItem
-import com.aicode.feature.settings.presentation.component.ModelSearchField
-import com.aicode.feature.settings.presentation.component.SettingsEmptyState
-import com.aicode.feature.settings.presentation.component.settingsPageBackground
+import com.aicode.core.ui.LazyGroupItem
+import com.aicode.core.ui.ModelSearchField
+import com.aicode.core.ui.SettingsEmptyState
+import com.aicode.core.ui.settingsPageBackground
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Code
 import compose.icons.feathericons.Package

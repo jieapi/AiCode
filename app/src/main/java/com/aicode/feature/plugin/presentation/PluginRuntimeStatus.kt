@@ -37,7 +37,7 @@ import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.feature.plugin.runtime.PluginRuntimeStatus
-import com.aicode.feature.settings.presentation.component.SettingsDivider
+import com.aicode.core.ui.SettingsDivider
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.Code

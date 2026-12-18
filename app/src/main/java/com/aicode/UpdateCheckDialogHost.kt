@@ -7,7 +7,7 @@ import com.aicode.feature.settings.presentation.SettingsViewModel
 import com.aicode.feature.settings.presentation.UpdateCheckUiState
 import com.aicode.feature.settings.presentation.component.UpdateCheckDialog
 import com.aicode.feature.settings.presentation.component.githubReleaseUrl
-import com.aicode.feature.settings.presentation.component.openUrl
+import com.aicode.core.ui.openUrl
 
 /**
  * 检查更新弹窗（全局宿主：自动检测与关于页手动检查共用，覆盖所有页面）。

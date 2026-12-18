@@ -42,6 +42,7 @@ import com.aicode.feature.settings.presentation.SponsorViewModel
 import com.aicode.feature.settings.presentation.StorageViewModel
 import com.aicode.feature.workspace.domain.model.Workspace
 import androidx.compose.runtime.getValue
+import com.aicode.core.ui.settingsPageBackground
 
 /** 路由层渲染早退分支（编辑器 / 插件页 / 备份等）所需的只读数据。 */
 internal data class SettingsRouterState(

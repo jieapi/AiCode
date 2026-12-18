@@ -5,7 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aicode.feature.settings.presentation.component.openUrl
+import com.aicode.core.ui.openUrl
 import com.aicode.feature.starprompt.domain.StarPromptCoordinator
 import com.aicode.feature.starprompt.domain.StarPromptUiGate
 import com.aicode.feature.starprompt.presentation.StarPromptDialog

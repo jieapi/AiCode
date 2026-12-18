@@ -36,8 +36,8 @@ import com.aicode.core.ui.AppTextField
 import com.aicode.feature.editor.domain.model.EditorShortcutAction
 import com.aicode.feature.editor.domain.model.EditorShortcutActionKind
 import com.aicode.feature.editor.domain.model.EditorShortcutBarItem
-import com.aicode.feature.settings.presentation.component.SettingsGroup
-import com.aicode.feature.settings.presentation.component.SettingsRow
+import com.aicode.core.ui.SettingsGroup
+import com.aicode.core.ui.SettingsRow
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import java.util.UUID

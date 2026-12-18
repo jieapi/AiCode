@@ -30,8 +30,8 @@ import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.AdaptiveModalBottomSheet
 import com.aicode.core.ui.SwipeToDeleteRow
 import com.aicode.feature.agent.domain.tool.browser.BrowserTabState
-import com.aicode.feature.settings.presentation.component.SettingsDivider
-import com.aicode.feature.settings.presentation.component.SettingsGroup
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsGroup
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Globe
 import compose.icons.feathericons.Plus

@@ -62,6 +62,7 @@ import com.aicode.feature.onboarding.domain.OnboardingStep
 import com.aicode.feature.settings.data.local.ProviderPreset
 import com.aicode.feature.workspace.domain.model.Workspace
 import androidx.compose.runtime.getValue
+import com.aicode.core.ui.settingsPageBackground
 
 /** 使用手册在线文档站地址。 */
 private const val USER_GUIDE_DOCS_URL = "https://aicode.murk.top"

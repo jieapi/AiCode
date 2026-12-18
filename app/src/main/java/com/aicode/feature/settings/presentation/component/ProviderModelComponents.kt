@@ -68,6 +68,7 @@ import compose.icons.feathericons.Check
 import compose.icons.feathericons.Copy
 import compose.icons.feathericons.Plus
 import kotlinx.coroutines.launch
+import com.aicode.core.ui.SettingsDivider
 
 private val ModelLogoSize = 40.dp
 private val ModelTestButtonWidth = 56.dp

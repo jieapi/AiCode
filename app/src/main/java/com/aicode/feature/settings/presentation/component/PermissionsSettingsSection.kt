@@ -48,6 +48,11 @@ import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Shield
 import compose.icons.feathericons.XCircle
 import kotlinx.coroutines.delay
+import com.aicode.core.ui.CollapsibleGroupHeader
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsGroup
+import com.aicode.core.ui.SettingsGroupHeader
+import com.aicode.core.ui.SettingsRow
 
 /**
  * 「工具授权」二级页：与设置页其它二级页一致的 iOS 分组列表。

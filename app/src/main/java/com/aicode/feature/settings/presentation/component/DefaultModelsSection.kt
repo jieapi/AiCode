@@ -73,6 +73,14 @@ import compose.icons.feathericons.Sliders
 import compose.icons.feathericons.Type
 import compose.icons.feathericons.Zap
 import kotlinx.coroutines.delay
+import com.aicode.core.ui.CollapsibleGroupHeader
+import com.aicode.core.ui.LazyGroupItem
+import com.aicode.core.ui.ModelSearchField
+import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.SettingsGroup
+import com.aicode.core.ui.SettingsGroupHeader
+import com.aicode.core.ui.SettingsRow
+import com.aicode.core.ui.settingsPageBackground
 
 /**
  * 默认模型二级页：集中管理应用中的默认/特定用途模型设置（如识图模型、压缩模型）。
