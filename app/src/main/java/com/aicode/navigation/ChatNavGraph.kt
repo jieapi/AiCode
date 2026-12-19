@@ -35,9 +35,9 @@ import com.aicode.feature.editor.presentation.EditorEditSessionRegistry
 import com.aicode.feature.onboarding.domain.OnboardingCoordinator
 import com.aicode.feature.onboarding.domain.OnboardingStep
 import com.aicode.feature.onboarding.domain.OnboardingUiState
+import com.aicode.core.plugin.PluginEntryContext
 import com.aicode.core.plugin.PluginPage
 import com.aicode.core.plugin.PluginUiEntry
-import com.aicode.feature.plugin.presentation.PluginEntryContext
 import com.aicode.feature.plugin.presentation.PluginTipBanner
 import com.aicode.feature.plugin.presentation.PluginsViewModel
 import com.aicode.feature.settings.presentation.SettingsViewModel

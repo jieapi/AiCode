@@ -3,7 +3,9 @@ package com.aicode.feature.plugin.presentation
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aicode.core.plugin.PluginEntryContext
 import com.aicode.core.plugin.PluginPage
+import com.aicode.core.plugin.PluginUiActionResult
 import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.feature.agent.domain.shizuku.ShizukuState
 import com.aicode.feature.plugin.domain.InstalledPlugin

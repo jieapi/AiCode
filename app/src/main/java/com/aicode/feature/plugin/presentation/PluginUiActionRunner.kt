@@ -2,6 +2,9 @@ package com.aicode.feature.plugin.presentation
 
 import android.content.Context
 import com.aicode.R
+import com.aicode.core.plugin.PluginEntryContext
+import com.aicode.core.plugin.PluginTextEdit
+import com.aicode.core.plugin.PluginUiActionResult
 import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.plugin.domain.PluginManager

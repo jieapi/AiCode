@@ -57,9 +57,9 @@ import com.aicode.feature.editor.domain.lsp.LspNavigationTarget
 import com.aicode.feature.editor.domain.lsp.LspPosition
 import com.aicode.feature.editor.domain.lsp.LspStatus
 import com.aicode.feature.editor.presentation.component.MarkdownPreviewWebView
+import com.aicode.core.plugin.PluginEntryContext
+import com.aicode.core.plugin.PluginTextEdit
 import com.aicode.core.plugin.PluginUiEntry
-import com.aicode.feature.plugin.presentation.PluginEntryContext
-import com.aicode.feature.plugin.presentation.PluginTextEdit
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.event.ScrollEvent
 import io.github.rosemoe.sora.event.SelectionChangeEvent

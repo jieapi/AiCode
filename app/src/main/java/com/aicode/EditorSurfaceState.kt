@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import com.aicode.feature.plugin.presentation.PluginEntryContext
+import com.aicode.core.plugin.PluginEntryContext
 
 /** 大屏右栏默认占宽比，以及拖拽分栏的上下限——两边都至少留 30% 宽度。 */
 internal const val DEFAULT_PANE_SPLIT = 0.5f

@@ -1,6 +1,6 @@
 package com.aicode.feature.editor.presentation
 
-import com.aicode.feature.plugin.presentation.PluginTextEdit
+import com.aicode.core.plugin.PluginTextEdit
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton

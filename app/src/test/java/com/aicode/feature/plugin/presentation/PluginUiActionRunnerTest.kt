@@ -1,5 +1,6 @@
 package com.aicode.feature.plugin.presentation
 
+import com.aicode.core.plugin.PluginTextEdit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

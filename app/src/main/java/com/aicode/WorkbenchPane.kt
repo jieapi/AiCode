@@ -17,9 +17,9 @@ import com.aicode.feature.browser.presentation.BrowserScreen
 import com.aicode.feature.browser.presentation.BrowserViewModel
 import com.aicode.feature.git.presentation.GitViewModel
 import com.aicode.feature.git.presentation.component.GitScreen
+import com.aicode.core.plugin.PluginEntryContext
 import com.aicode.core.plugin.PluginPage
 import com.aicode.core.plugin.PluginUiEntry
-import com.aicode.feature.plugin.presentation.PluginEntryContext
 import com.aicode.feature.plugin.presentation.PluginPageHost
 import com.aicode.feature.plugin.presentation.PluginsViewModel
 import com.aicode.feature.terminal.presentation.TerminalViewModel

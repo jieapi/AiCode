@@ -1,4 +1,4 @@
-package com.aicode.feature.plugin.presentation
+package com.aicode.core.plugin
 
 /**
  * 槽位入口的调用上下文；不同槽位按需填字段。

@@ -63,13 +63,13 @@ import com.aicode.feature.onboarding.domain.OnboardingCoordinator
 import com.aicode.feature.onboarding.domain.OnboardingStateHolder
 import com.aicode.feature.onboarding.presentation.LocalOnboardingTargetRegistry
 import com.aicode.feature.onboarding.presentation.OnboardingTargetRegistry
+import com.aicode.core.plugin.PluginEntryContext
 import com.aicode.core.plugin.PluginPage
+import com.aicode.core.plugin.PluginUiActionResult
 import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.core.plugin.PluginUiEntryKind
 import com.aicode.core.plugin.PluginUiSlots
-import com.aicode.feature.plugin.presentation.PluginEntryContext
 import com.aicode.feature.plugin.presentation.PluginPageHost
-import com.aicode.feature.plugin.presentation.PluginUiActionResult
 import com.aicode.feature.plugin.presentation.PluginsViewModel
 import com.aicode.feature.plugin.presentation.currentLanguageTag
 import com.aicode.feature.plugin.presentation.displayName

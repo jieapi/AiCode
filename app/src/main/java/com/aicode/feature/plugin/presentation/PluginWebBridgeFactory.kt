@@ -1,6 +1,7 @@
 package com.aicode.feature.plugin.presentation
 
 import android.content.Context
+import com.aicode.core.plugin.PluginEntryContext
 import com.aicode.core.plugin.PluginPage
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.agent.domain.session.AgentRunStateStore

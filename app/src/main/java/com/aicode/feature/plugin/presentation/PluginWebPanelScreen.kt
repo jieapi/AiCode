@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aicode.R
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
+import com.aicode.core.plugin.PluginEntryContext
 import com.aicode.core.plugin.PluginPage
 import java.util.concurrent.atomic.AtomicReference
 
