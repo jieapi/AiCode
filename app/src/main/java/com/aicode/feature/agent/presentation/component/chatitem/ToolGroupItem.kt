@@ -20,7 +20,7 @@ internal fun ToolGroupItem(state: ToolGroupItemState) {
         running = state.group.any { it.id in state.host.runningToolIds || it.isToolRunning(null) },
         expanded = state.expanded,
         onToggle = {
-            state.host.viewModel.setToolExpanded(state.itemKey, !state.expanded)
+            state.host.expansion.setToolExpanded(state.itemKey, !state.expanded)
             state.host.onToolItemToggled()
         }
     )

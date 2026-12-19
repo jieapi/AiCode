@@ -108,12 +108,12 @@ internal fun ChatDrawerBody(
     val agentStates by agentViewModel.agentStates.collectAsStateWithLifecycle()
     val awaitingPermissionSessionIds by agentViewModel.awaitingPermissionSessionIds.collectAsStateWithLifecycle()
     val subSessionsByParent by agentViewModel.subSessionsByParent.collectAsStateWithLifecycle()
-    val expandedPaths by agentViewModel.expandedPaths.collectAsStateWithLifecycle()
-    val expandingPath by agentViewModel.expandingPath.collectAsStateWithLifecycle()
-    val fileOpPaths by agentViewModel.fileOpPaths.collectAsStateWithLifecycle()
-    val browseState by agentViewModel.browseState.collectAsStateWithLifecycle()
-    val browseClipboard by agentViewModel.browseClipboard.collectAsStateWithLifecycle()
-    val pasteConflict by agentViewModel.pasteConflict.collectAsStateWithLifecycle()
+    val expandedPaths by agentViewModel.fileBrowse.expandedPaths.collectAsStateWithLifecycle()
+    val expandingPath by agentViewModel.fileBrowse.expandingPath.collectAsStateWithLifecycle()
+    val fileOpPaths by agentViewModel.fileBrowse.fileOpPaths.collectAsStateWithLifecycle()
+    val browseState by agentViewModel.fileBrowse.browseState.collectAsStateWithLifecycle()
+    val browseClipboard by agentViewModel.fileBrowse.browseClipboard.collectAsStateWithLifecycle()
+    val pasteConflict by agentViewModel.fileBrowse.pasteConflict.collectAsStateWithLifecycle()
     val chatSearchQuery by agentViewModel.chatSearchQuery.collectAsStateWithLifecycle()
     val chatSearchState by agentViewModel.chatSearchState.collectAsStateWithLifecycle()
 
@@ -171,57 +171,57 @@ internal fun ChatDrawerBody(
             clipboard = browseClipboard,
             pasteConflict = pasteConflict,
             workspaceName = currentWorkspace?.let { sidebarPreferences.alias(it.ref) ?: it.name }.orEmpty(),
-            onToggleExpand = { agentViewModel.toggleExpand(it) },
+            onToggleExpand = { agentViewModel.fileBrowse.toggleExpand(it) },
             onOpenFile = openTreeEntry,
             onRefreshBrowse = { agentViewModel.refreshBrowse() },
             onCreateFile = { parent, name ->
-                agentViewModel.createBrowseFile(parent, name) { ok ->
+                agentViewModel.fileBrowse.createBrowseFile(parent, name) { ok ->
                     if (!ok) toastFileOpFailed(context, R.string.file_browser_create_failed)
                 }
             },
             onCreateFolder = { parent, name ->
-                agentViewModel.createBrowseFolder(parent, name) { ok ->
+                agentViewModel.fileBrowse.createBrowseFolder(parent, name) { ok ->
                     if (!ok) toastFileOpFailed(context, R.string.file_browser_create_failed)
                 }
             },
             onRenameEntry = { path, newName ->
-                agentViewModel.renameBrowseEntry(path, newName) { ok ->
+                agentViewModel.fileBrowse.renameBrowseEntry(path, newName) { ok ->
                     if (!ok) toastFileOpFailed(context, R.string.file_browser_rename_failed)
                 }
             },
             onDeleteEntry = { path ->
-                agentViewModel.deleteBrowseEntry(path) { ok ->
+                agentViewModel.fileBrowse.deleteBrowseEntry(path) { ok ->
                     if (!ok) toastFileOpFailed(context, R.string.file_browser_delete_failed)
                 }
             },
             onCopyEntry = { path, name ->
-                agentViewModel.copyBrowseEntry(path, name)
+                agentViewModel.fileBrowse.copyBrowseEntry(path, name)
             },
             onCutEntry = { path, name ->
-                agentViewModel.cutBrowseEntry(path, name)
+                agentViewModel.fileBrowse.cutBrowseEntry(path, name)
             },
             onPasteEntry = { targetDir, onResult ->
-                agentViewModel.pasteBrowseEntry(targetDir, onResult)
+                agentViewModel.fileBrowse.pasteBrowseEntry(targetDir, onResult)
             },
-            onClearClipboard = { agentViewModel.clearBrowseClipboard() },
+            onClearClipboard = { agentViewModel.fileBrowse.clearBrowseClipboard() },
             onAddLocalFolder = { uri ->
-                agentViewModel.addLocalFolder(uri) { ok ->
+                agentViewModel.fileBrowse.addLocalFolder(uri) { ok ->
                     if (!ok) toastFileOpFailed(context, R.string.file_browser_add_folder_failed)
                 }
             },
-            onRemoveLocalFolder = { hostPath -> agentViewModel.removeLocalFolder(hostPath) },
+            onRemoveLocalFolder = { hostPath -> agentViewModel.fileBrowse.removeLocalFolder(hostPath) },
             onUploadFiles = { dir, uris ->
-                agentViewModel.uploadBrowseFiles(dir, uris) { ok ->
+                agentViewModel.fileBrowse.uploadBrowseFiles(dir, uris) { ok ->
                     if (!ok) toastFileOpFailed(context, R.string.file_browser_upload_failed)
                 }
             },
             onUploadFolder = { dir, uri ->
-                agentViewModel.uploadBrowseFolder(dir, uri) { ok ->
+                agentViewModel.fileBrowse.uploadBrowseFolder(dir, uri) { ok ->
                     if (!ok) toastFileOpFailed(context, R.string.file_browser_upload_failed)
                 }
             },
-            onPasteOverwrite = { agentViewModel.pasteBrowseEntryOverwrite() },
-            onCancelPasteOverwrite = { agentViewModel.clearPasteConflict() },
+            onPasteOverwrite = { agentViewModel.fileBrowse.pasteBrowseEntryOverwrite() },
+            onCancelPasteOverwrite = { agentViewModel.fileBrowse.clearPasteConflict() },
             onSelect = { session ->
                 val group = workspaceNavigation.groupForSession(session)
                 if (group != null) {

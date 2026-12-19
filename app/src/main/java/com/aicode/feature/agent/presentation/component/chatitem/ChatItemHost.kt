@@ -5,6 +5,7 @@ import com.aicode.feature.agent.presentation.AIAgentViewModel
 import com.aicode.feature.agent.domain.model.AgentUIMessage
 import com.aicode.feature.agent.presentation.ChatDisplayViewModel
 import com.aicode.feature.agent.presentation.RunningToolOutput
+import com.aicode.feature.agent.presentation.component.ChatExpansionState
 import com.aicode.feature.agent.presentation.component.TurnUsage
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.agent.domain.model.ChatDisplayText
@@ -15,6 +16,7 @@ import com.aicode.feature.agent.domain.model.ChatDisplayText
  */
 internal class ChatItemHost(
     val viewModel: AIAgentViewModel,
+    val expansion: ChatExpansionState,
     val markdownCache: MarkdownRenderCache,
     val taskDurations: Map<String, Long>,
     val turnUsages: Map<String, TurnUsage>,

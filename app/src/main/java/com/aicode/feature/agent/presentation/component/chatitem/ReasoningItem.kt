@@ -22,9 +22,9 @@ internal fun ReasoningItem(state: ReasoningItemState) {
         expandedOverride = host.reasoningOverrides[message.id],
         defaultExpanded = host.autoExpandReasoning,
         onExpandedChange = {
-            host.viewModel.setReasoningExpanded(message.id, it)
+            host.expansion.setReasoningExpanded(message.id, it)
             host.onToolItemToggled()
         },
-        scrollState = host.viewModel.reasoningScrollStates.getOrPut(message.id) { newReasoningScrollState() },
+        scrollState = host.expansion.reasoningScrollStates.getOrPut(message.id) { newReasoningScrollState() },
     )
 }

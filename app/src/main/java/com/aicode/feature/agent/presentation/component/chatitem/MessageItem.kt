@@ -70,12 +70,12 @@ internal fun MessageItem(state: MessageItemState) {
         onRewindClick = { host.viewModel.openRewindMenu(it) },
         onMoreClick = { host.onMessageMenu(it) },
         toolExpandedOverride = host.toolOverrides[message.id],
-        onToolExpandedChange = { isExpanded -> host.viewModel.setToolExpanded(message.id, isExpanded) },
+        onToolExpandedChange = { isExpanded -> host.expansion.setToolExpanded(message.id, isExpanded) },
         onToolToggle = host.onToolItemToggled,
         reasoningExpandedOverride = host.reasoningOverrides[message.id],
         reasoningDefaultExpanded = host.autoExpandReasoning,
         onReasoningExpandedChange = {
-            host.viewModel.setReasoningExpanded(message.id, it)
+            host.expansion.setReasoningExpanded(message.id, it)
             host.onToolItemToggled()
         },
         reasoningDurationMs = host.reasoningDurations[message.id],

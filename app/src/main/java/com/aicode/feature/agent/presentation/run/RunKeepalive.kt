@@ -4,8 +4,8 @@ import android.content.Context
 import android.os.PowerManager
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.terminal.domain.KeepalivePreferences
-import com.aicode.feature.terminal.domain.TerminalKeepaliveService
 import com.aicode.feature.terminal.domain.TerminalSessionManager
+import com.aicode.feature.terminal.service.TerminalKeepaliveService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

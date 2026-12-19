@@ -91,6 +91,10 @@ internal class LspDocumentSessionImpl(
 
     private val closed: Boolean get() = closedFlag.get()
 
+    private val serverSelection = LspServerSelection(context)
+    private val containerPreparation = LspContainerPreparation(context)
+    private val clientLaunch = LspClientLaunch(context)
+
     fun startSession() {
         if (closed) return
         if (document == null) {
@@ -633,13 +637,7 @@ internal class LspDocumentSessionImpl(
         installServerFailed = false
         installServerMessage = null
         val doc = document
-        if (doc == null) {
-            stopClientLocked(immediate = true)
-            selected = null
-            emitUnavailable()
-            return
-        }
-        if (!LspWorkspaceUris.validateLocalDocument(doc)) {
+        if (doc == null || !LspWorkspaceUris.validateLocalDocument(doc)) {
             stopClientLocked(immediate = true)
             selected = null
             emitUnavailable()
@@ -691,20 +689,25 @@ internal class LspDocumentSessionImpl(
         }
         activeProfile = profile
 
-        val pluginCandidates = runCatching { context.plugins.servers.first() }.getOrDefault(pluginServers)
-            .filter { candidate ->
-                candidate.matches(doc.relativePath) &&
-                    runCatching { context.plugins.isCurrent(candidate) }.getOrDefault(false)
-            }
-            .distinctBy { it.id }
-        pluginServers = pluginCandidates
-        cachedCandidates = pluginCandidates
-
-        if (LspWorkspaceUris.isTooLarge(readSnapshot().text)) {
-            stopClientLocked(immediate = true)
-            if (pluginCandidates.isEmpty()) {
+        // 阶段一：选服务器（插件候选 → 持久化选择 → 命令可用性）。
+        val selection = serverSelection.select(
+            doc = doc,
+            workspace = boundWorkspace,
+            profile = profile,
+            fallbackServers = pluginServers,
+            textTooLarge = LspWorkspaceUris.isTooLarge(readSnapshot().text)
+        )
+        pluginServers = selection.candidates
+        cachedCandidates = selection.candidates
+        val spec = when (val outcome = selection.outcome) {
+            LspServerSelection.Outcome.Unavailable -> {
+                stopClientLocked(immediate = true)
+                selected = null
                 emitUnavailable()
-            } else {
+                return
+            }
+            LspServerSelection.Outcome.TooLarge -> {
+                stopClientLocked(immediate = true)
                 emit(
                     LspStatus.TOO_LARGE,
                     server = null,
@@ -712,138 +715,86 @@ internal class LspDocumentSessionImpl(
                     diagnostics = emptyList(),
                     canPrepare = false
                 )
+                return
             }
-            return
-        }
-
-        if (pluginCandidates.isEmpty()) {
-            selected = null
-            stopClientLocked(immediate = true)
-            emitUnavailable()
-            return
-        }
-
-        val storedChoices = pluginCandidates.map { it.languageId }.distinct().mapNotNull { languageId ->
-            runCatching { context.choices.choiceFor(boundWorkspace.ref, languageId) }.getOrNull()
-        }
-        val validChoice = storedChoices
-            .firstOrNull { choice -> pluginCandidates.any { choice.matches(it) } }
-            ?.let { choice -> pluginCandidates.first { choice.matches(it) } }
-
-        if (validChoice == null) {
-            // 首次使用、插件升级/卸载或尚未确认：不自动沿用任何候选，交给用户重新确认。
-            selected = null
-            stopClientLocked(immediate = true)
-            emit(
-                LspStatus.CHOOSE_SERVER,
-                server = null,
-                candidates = pluginCandidates,
-                capabilities = null,
-                diagnostics = emptyList(),
-                canPrepare = canPrepare(profile)
-            )
-            return
-        }
-        selected = validChoice
-
-        val spec = requireNotNull(selected)
-        if (!selectionStillValidLocked(spec, doc)) {
-            selected = null
-            stopClientLocked(immediate = true)
-            if (pluginCandidates.isNotEmpty()) {
+            is LspServerSelection.Outcome.ChooseServer -> {
+                selected = null
+                stopClientLocked(immediate = true)
                 emit(
                     LspStatus.CHOOSE_SERVER,
                     server = null,
-                    candidates = pluginCandidates,
+                    candidates = outcome.candidates,
+                    capabilities = null,
+                    diagnostics = emptyList(),
+                    canPrepare = outcome.canPrepare
+                )
+                return
+            }
+            is LspServerSelection.Outcome.MissingCommand -> {
+                selected = outcome.spec
+                stopClientLocked(immediate = true)
+                emit(
+                    LspStatus.MISSING_COMMAND,
+                    server = outcome.spec,
+                    candidates = outcome.candidates,
+                    capabilities = null,
+                    diagnostics = emptyList(),
+                    canPrepare = outcome.canPrepare,
+                    canInstall = outcome.canInstall
+                )
+                return
+            }
+            is LspServerSelection.Outcome.Selected -> outcome.spec
+        }
+        selected = spec
+
+        // 阶段二：容器与前后台。
+        when (containerPreparation.evaluate(
+            profile = profile,
+            foreground = context.foreground.current(),
+            memoryPaused = pauseReason == LspPauseReason.MEMORY
+        )) {
+            LspContainerPreparation.Outcome.NeedsContainer -> {
+                stopClientLocked(immediate = true)
+                emit(
+                    LspStatus.NEEDS_CONTAINER,
+                    server = spec,
+                    candidates = selection.candidates,
                     capabilities = null,
                     diagnostics = emptyList(),
                     canPrepare = canPrepare(profile)
                 )
-            } else {
-                emitUnavailable()
+                return
             }
-            return
-        }
-        if (spec.command.isEmpty() || spec.command.firstOrNull().isNullOrBlank()) {
-            stopClientLocked(immediate = true)
-            emit(
-                LspStatus.MISSING_COMMAND,
-                server = spec,
-                candidates = pluginCandidates,
-                capabilities = null,
-                diagnostics = emptyList(),
-                canPrepare = canPrepare(profile),
-                canInstall = spec.install != null
-            )
-            return
-        }
-
-        val ready = runCatching { context.runtime.isReady(profile) }.getOrDefault(false)
-        if (!ready) {
-            stopClientLocked(immediate = true)
-            emit(
-                LspStatus.NEEDS_CONTAINER,
-                server = spec,
-                candidates = pluginCandidates,
-                capabilities = null,
-                diagnostics = emptyList(),
-                canPrepare = canPrepare(profile)
-            )
-            return
+            LspContainerPreparation.Outcome.Paused -> {
+                if (!context.foreground.current()) pauseReason = LspPauseReason.BACKGROUND
+                stopClientLocked(immediate = true)
+                emit(
+                    LspStatus.PAUSED,
+                    server = spec,
+                    candidates = selection.candidates,
+                    capabilities = null,
+                    diagnostics = emptyList(),
+                    canPrepare = false
+                )
+                return
+            }
+            LspContainerPreparation.Outcome.Ready -> Unit
         }
 
-        if (!context.foreground.current()) {
-            pauseReason = LspPauseReason.BACKGROUND
-            stopClientLocked(immediate = true)
-            emit(
-                LspStatus.PAUSED,
-                server = spec,
-                candidates = pluginCandidates,
-                capabilities = null,
-                diagnostics = emptyList(),
-                canPrepare = false
-            )
-            return
-        }
-        if (pauseReason == LspPauseReason.MEMORY) {
-            stopClientLocked(immediate = true)
-            emit(
-                LspStatus.PAUSED,
-                server = spec,
-                candidates = pluginCandidates,
-                capabilities = null,
-                diagnostics = emptyList(),
-                canPrepare = false
-            )
-            return
-        }
-
-        val key = LspProcessKey(
-            backendInstanceId = context.binding.instanceId,
-            backendEnvironmentKey = context.binding.environmentCacheKey,
-            workspaceRef = boundWorkspace.ref.stableKey,
-            workspacePath = boundWorkspace.path,
-            profileIdentity = profile.id,
-            maintenanceGeneration = context.runtime.maintenanceGeneration.value,
-            serverId = spec.id,
-            pluginRevision = spec.pluginRevision,
-            command = spec.command.joinToString("\u0000")
-        )
-
-        val existingClient = context.processHost.currentClient(ownerId)
-        if (existingClient != null && existingClient === currentClient && currentKey == key &&
-            !existingClient.terminated.isCompleted
-        ) {
+        // 阶段三：复用或启动 server。
+        val key = clientLaunch.processKey(boundWorkspace, profile, spec)
+        clientLaunch.reusableClient(ownerId, currentClient, currentKey, key)?.let { existing ->
             try {
                 val current = readSnapshot()
                 syncMutex.withLock {
-                    applySnapshotLocked(existingClient, current.text, current.textRevision)
+                    applySnapshotLocked(existing, current.text, current.textRevision)
                 }
                 emit(
                     LspStatus.READY,
                     server = spec,
-                    candidates = pluginCandidates,
-                    capabilities = existingClient.capabilities,
+                    candidates = selection.candidates,
+                    capabilities = existing.capabilities,
                     diagnostics = _state.value.diagnostics,
                     canPrepare = false
                 )
@@ -855,10 +806,10 @@ internal class LspDocumentSessionImpl(
                 emit(
                     LspStatus.FAILED,
                     server = spec,
-                    candidates = pluginCandidates,
+                    candidates = selection.candidates,
                     capabilities = null,
                     diagnostics = emptyList(),
-                    canPrepare = !ready
+                    canPrepare = false
                 )
             }
             return
@@ -871,83 +822,81 @@ internal class LspDocumentSessionImpl(
         emit(
             LspStatus.STARTING,
             server = spec,
-            candidates = pluginCandidates,
+            candidates = selection.candidates,
             capabilities = null,
             diagnostics = emptyList(),
             canPrepare = false
         )
-        val client = try {
-            context.processHost.acquire(ownerId, key) {
-                context.startClient(spec, profile, boundWorkspace.path)
-            }
-        } catch (t: Throwable) {
+        val startResult = try {
+            clientLaunch.start(ownerId, spec, profile, boundWorkspace.path, key)
+        } finally {
             startingServer = false
-            if (t is CancellationException) throw t
-            FileLogger.w(TAG, "启动 LSP server 失败: ${spec.id} (${t.javaClass.simpleName})")
-            val failure = classifyStartFailure(t, spec)
-            emit(
-                failure,
-                server = spec,
-                candidates = pluginCandidates,
-                capabilities = null,
-                diagnostics = emptyList(),
-                canPrepare = !ready,
-                canInstall = failure == LspStatus.MISSING_COMMAND && spec.install != null
-            )
-            return
         }
-        startingServer = false
+        val client = when (startResult) {
+            is LspClientLaunch.StartResult.Failed -> {
+                FileLogger.w(TAG, "启动 LSP server 失败: ${spec.id} (${startResult.errorName})")
+                emit(
+                    startResult.status,
+                    server = spec,
+                    candidates = selection.candidates,
+                    capabilities = null,
+                    diagnostics = emptyList(),
+                    canPrepare = false,
+                    canInstall = startResult.canInstall
+                )
+                return
+            }
+            is LspClientLaunch.StartResult.Started -> startResult.client
+        }
 
-        if (closed || !context.bindingAvailable() || !context.workspaceCurrent()) {
-            stopClientLocked(immediate = true)
-            selected = null
-            emitUnavailable()
-            return
-        }
-        if (!settingsEnabled) {
-            stopClientLocked(immediate = true)
-            emitDisabled()
-            return
-        }
-        if (context.runtime.maintenanceGeneration.value != key.maintenanceGeneration) {
-            pauseReason = LspPauseReason.MAINTENANCE
-            stopClientLocked(immediate = true)
-            emit(
-                LspStatus.PAUSED,
-                server = spec,
-                candidates = pluginCandidates,
-                capabilities = null,
-                diagnostics = emptyList(),
-                canPrepare = false
-            )
-            return
-        }
-        if (!context.foreground.current() || pauseReason == LspPauseReason.MEMORY ||
-            pauseReason == LspPauseReason.MAINTENANCE
-        ) {
-            stopClientLocked(immediate = true)
-            emit(
-                LspStatus.PAUSED,
-                server = spec,
-                candidates = pluginCandidates,
-                capabilities = null,
-                diagnostics = emptyList(),
-                canPrepare = false
-            )
-            return
-        }
-        if (!selectionStillValidLocked(spec, doc)) {
-            stopClientLocked(immediate = true)
-            selected = null
-            emit(
-                LspStatus.CHOOSE_SERVER,
-                server = null,
-                candidates = pluginCandidates,
-                capabilities = null,
-                diagnostics = emptyList(),
-                canPrepare = false
-            )
-            return
+        // 启动是长操作：完成前可能已切后台/关设置/撤销插件/切换工作区，必须复核再继续。
+        when (val check = clientLaunch.checkAfterStart(
+            closed = closed,
+            key = key,
+            settingsEnabled = settingsEnabled,
+            foreground = context.foreground.current(),
+            memoryPaused = pauseReason == LspPauseReason.MEMORY,
+            maintenancePaused = pauseReason == LspPauseReason.MAINTENANCE,
+            selectionValid = selectionStillValidLocked(spec, doc)
+        )) {
+            LspClientLaunch.PostStartCheck.Ok -> Unit
+            LspClientLaunch.PostStartCheck.Unavailable -> {
+                stopClientLocked(immediate = true)
+                selected = null
+                emitUnavailable()
+                return
+            }
+            LspClientLaunch.PostStartCheck.Disabled -> {
+                stopClientLocked(immediate = true)
+                emitDisabled()
+                return
+            }
+            is LspClientLaunch.PostStartCheck.Paused -> {
+                if (check.maintenance) pauseReason = LspPauseReason.MAINTENANCE
+                stopClientLocked(immediate = true)
+                emit(
+                    LspStatus.PAUSED,
+                    server = spec,
+                    candidates = selection.candidates,
+                    capabilities = null,
+                    diagnostics = emptyList(),
+                    canPrepare = false
+                )
+                return
+            }
+            LspClientLaunch.PostStartCheck.ChooseServer -> {
+                stopClientLocked(immediate = true)
+                selected = null
+                emit(
+                    LspStatus.CHOOSE_SERVER,
+                    server = null,
+                    candidates = selection.candidates,
+                    capabilities = null,
+                    diagnostics = emptyList(),
+                    canPrepare = false
+                )
+                return
+            }
         }
 
         currentClient = client
@@ -960,81 +909,97 @@ internal class LspDocumentSessionImpl(
 
         try {
             val snapshotToOpen = readSnapshot()
-            if (LspWorkspaceUris.isTooLarge(snapshotToOpen.text)) {
-                stopClientLocked(immediate = true)
-                emit(
-                    LspStatus.TOO_LARGE,
-                    server = null,
-                    capabilities = null,
-                    diagnostics = emptyList(),
-                    canPrepare = false
-                )
-                return
-            }
-            if (!context.bindingAvailable() || !context.workspaceCurrent()) {
-                stopClientLocked(immediate = true)
-                selected = null
-                emitUnavailable()
-                return
-            }
-            if (!settingsEnabled) {
-                stopClientLocked(immediate = true)
-                emitDisabled()
-                return
-            }
-            val openResult = context.processHost.openOrChange(
-                ownerId,
-                doc.serverUri,
-                spec.languageId,
-                snapshotToOpen.text
-            )
-            clientOpen = true
-            clientVersion = openResult.version
-            clientText = snapshotToOpen.text
-            clientRevision = snapshotToOpen.textRevision
-
-            // 打开期间 UI 可能又改了；发送任何 didChange 前复核上限/绑定/授权，不能把握手期间粘贴的超大文本送出去。
-            val after = readSnapshot()
-            if (LspWorkspaceUris.isTooLarge(after.text)) {
-                stopClientLocked(immediate = true)
-                emit(
-                    LspStatus.TOO_LARGE,
-                    server = null,
-                    capabilities = null,
-                    diagnostics = emptyList(),
-                    canPrepare = false
-                )
-                return
-            }
-            if (!context.bindingAvailable() || !context.workspaceCurrent()) {
-                stopClientLocked(immediate = true)
-                selected = null
-                emitUnavailable()
-                return
-            }
-            if (!settingsEnabled) {
-                stopClientLocked(immediate = true)
-                emitDisabled()
-                return
-            }
-            if (after.text != clientText || after.textRevision != clientRevision) {
-                if (!selectionStillValidLocked(spec, doc)) {
+            when (clientLaunch.checkBeforeOpen(
+                textTooLarge = LspWorkspaceUris.isTooLarge(snapshotToOpen.text),
+                settingsEnabled = settingsEnabled
+            )) {
+                LspClientLaunch.OpenCheck.Ok -> Unit
+                LspClientLaunch.OpenCheck.TooLarge -> {
                     stopClientLocked(immediate = true)
-                    selected = null
                     emit(
-                        LspStatus.CHOOSE_SERVER,
+                        LspStatus.TOO_LARGE,
                         server = null,
-                        candidates = pluginCandidates,
                         capabilities = null,
                         diagnostics = emptyList(),
                         canPrepare = false
                     )
                     return
                 }
-                val version = context.processHost.change(ownerId, doc.serverUri, after.text)
-                clientVersion = version
-                clientText = after.text
-                clientRevision = after.textRevision
+                LspClientLaunch.OpenCheck.Unavailable -> {
+                    stopClientLocked(immediate = true)
+                    selected = null
+                    emitUnavailable()
+                    return
+                }
+                LspClientLaunch.OpenCheck.Disabled -> {
+                    stopClientLocked(immediate = true)
+                    emitDisabled()
+                    return
+                }
+            }
+            clientVersion = clientLaunch.openDocument(ownerId, doc, spec, snapshotToOpen.text)
+            clientOpen = true
+            clientText = snapshotToOpen.text
+            clientRevision = snapshotToOpen.textRevision
+
+            // 打开期间 UI 可能又改了；发送任何 didChange 前复核上限/绑定/授权，不能把握手期间粘贴的超大文本送出去。
+            val after = readSnapshot()
+            when (clientLaunch.checkBeforeOpen(
+                textTooLarge = LspWorkspaceUris.isTooLarge(after.text),
+                settingsEnabled = settingsEnabled
+            )) {
+                LspClientLaunch.OpenCheck.Ok -> Unit
+                LspClientLaunch.OpenCheck.TooLarge -> {
+                    stopClientLocked(immediate = true)
+                    emit(
+                        LspStatus.TOO_LARGE,
+                        server = null,
+                        capabilities = null,
+                        diagnostics = emptyList(),
+                        canPrepare = false
+                    )
+                    return
+                }
+                LspClientLaunch.OpenCheck.Unavailable -> {
+                    stopClientLocked(immediate = true)
+                    selected = null
+                    emitUnavailable()
+                    return
+                }
+                LspClientLaunch.OpenCheck.Disabled -> {
+                    stopClientLocked(immediate = true)
+                    emitDisabled()
+                    return
+                }
+            }
+            when (val sync = clientLaunch.syncAfterOpen(
+                ownerId = ownerId,
+                doc = doc,
+                openedText = snapshotToOpen.text,
+                openedRevision = snapshotToOpen.textRevision,
+                afterText = after.text,
+                afterRevision = after.textRevision,
+                selectionValid = { selectionStillValidLocked(spec, doc) }
+            )) {
+                LspClientLaunch.SyncResult.UpToDate -> Unit
+                is LspClientLaunch.SyncResult.Changed -> {
+                    clientVersion = sync.version
+                    clientText = after.text
+                    clientRevision = after.textRevision
+                }
+                LspClientLaunch.SyncResult.ChooseServer -> {
+                    stopClientLocked(immediate = true)
+                    selected = null
+                    emit(
+                        LspStatus.CHOOSE_SERVER,
+                        server = null,
+                        candidates = selection.candidates,
+                        capabilities = null,
+                        diagnostics = emptyList(),
+                        canPrepare = false
+                    )
+                    return
+                }
             }
             // 启动是长操作：完成前可能已切后台/关设置/撤销插件/切换工作区，必须复核再显示 READY。
             if (client.terminated.isCompleted || context.processHost.currentClient(ownerId) !== client) {
@@ -1042,7 +1007,7 @@ internal class LspDocumentSessionImpl(
                 emit(
                     LspStatus.PAUSED,
                     server = spec,
-                    candidates = pluginCandidates,
+                    candidates = selection.candidates,
                     capabilities = null,
                     diagnostics = emptyList(),
                     canPrepare = false
@@ -1062,7 +1027,7 @@ internal class LspDocumentSessionImpl(
                 emit(
                     LspStatus.PAUSED,
                     server = spec,
-                    candidates = pluginCandidates,
+                    candidates = selection.candidates,
                     capabilities = null,
                     diagnostics = emptyList(),
                     canPrepare = false
@@ -1075,7 +1040,7 @@ internal class LspDocumentSessionImpl(
                 emit(
                     LspStatus.CHOOSE_SERVER,
                     server = null,
-                    candidates = pluginCandidates,
+                    candidates = selection.candidates,
                     capabilities = null,
                     diagnostics = emptyList(),
                     canPrepare = false
@@ -1085,7 +1050,7 @@ internal class LspDocumentSessionImpl(
             emit(
                 LspStatus.READY,
                 server = spec,
-                candidates = pluginCandidates,
+                candidates = selection.candidates,
                 capabilities = client.capabilities,
                 diagnostics = _state.value.diagnostics,
                 canPrepare = false
@@ -1102,7 +1067,7 @@ internal class LspDocumentSessionImpl(
             emit(
                 LspStatus.FAILED,
                 server = spec,
-                candidates = pluginCandidates,
+                candidates = selection.candidates,
                 capabilities = null,
                 diagnostics = emptyList(),
                 canPrepare = false
@@ -1375,31 +1340,6 @@ internal class LspDocumentSessionImpl(
 
     private fun canPrepare(profile: ContainerProfile): Boolean =
         runCatching { context.runtime.canPrepare(profile) }.getOrDefault(false)
-
-    private fun classifyStartFailure(t: Throwable, spec: LspServerSpec): LspStatus {
-        if (spec.command.isEmpty() || spec.command.firstOrNull().isNullOrBlank()) return LspStatus.MISSING_COMMAND
-        val runtimeFailure = generateSequence(t) { it.cause }
-            .filterIsInstance<LspRuntimeException>()
-            .firstOrNull()
-            ?.reason
-        if (runtimeFailure != null) return statusForRuntimeFailure(runtimeFailure)
-        val messages = generateSequence(t) { it.cause }
-            .mapNotNull { it.message }
-            .joinToString(" ")
-            .lowercase()
-        return when {
-            "unsupported" in messages -> LspStatus.UNAVAILABLE
-            "no such file" in messages ||
-                "not found" in messages ||
-                "command not found" in messages ||
-                "not installed" in messages ||
-                "missing" in messages -> LspStatus.MISSING_COMMAND
-            "container" in messages ||
-                "not ready" in messages ||
-                "not initialized" in messages -> LspStatus.NEEDS_CONTAINER
-            else -> LspStatus.FAILED
-        }
-    }
 
     private fun statusForRuntimeFailure(reason: LspRuntimeFailure): LspStatus = when (reason) {
         LspRuntimeFailure.UNSUPPORTED -> LspStatus.UNAVAILABLE

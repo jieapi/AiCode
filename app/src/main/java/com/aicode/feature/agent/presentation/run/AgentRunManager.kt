@@ -201,7 +201,7 @@ class AgentRunManager @Inject constructor(
 
     private val chatRequestConsumerId = UUID.randomUUID().toString()
 
-    private val goalController = GoalController(
+    private val goalCoordinator = GoalCoordinator(
         scope = scope,
         sessionUseCase = sessionUseCase,
         messagePersistenceUseCase = messagePersistenceUseCase,
@@ -545,15 +545,15 @@ class AgentRunManager @Inject constructor(
 
     /** /goal：管理指定会话的持续目标。 */
     fun setSessionGoal(sessionId: String, rawArgs: String, workspacePath: String = "") {
-        goalController.setSessionGoal(sessionId, rawArgs)
+        goalCoordinator.setSessionGoal(sessionId, rawArgs)
     }
 
     fun setGoalPaused(sessionId: String, paused: Boolean) {
-        goalController.setGoalPaused(sessionId, paused)
+        goalCoordinator.setGoalPaused(sessionId, paused)
     }
 
     fun clearGoal(sessionId: String) {
-        goalController.clearGoal(sessionId)
+        goalCoordinator.clearGoal(sessionId)
     }
 
     private fun launchResolvedCommand(
@@ -620,7 +620,7 @@ class AgentRunManager @Inject constructor(
 
                     override fun setSessionGoal(rawArgs: String) {
                         suspendAction = {
-                            goalController.handleSetSessionGoal(sessionId, rawArgs, workspacePath) { goalPrompt, root ->
+                            goalCoordinator.handleSetSessionGoal(sessionId, rawArgs, workspacePath) { goalPrompt, root ->
                                 followUp = { enqueueGoalTurn(sessionId, root, goalPrompt) }
                             }
                         }
@@ -735,7 +735,7 @@ class AgentRunManager @Inject constructor(
     }
 
     fun resetGoalEmptyTurns(sessionId: String) {
-        goalController.resetGoalEmptyTurns(sessionId)
+        goalCoordinator.resetGoalEmptyTurns(sessionId)
     }
 
     fun clearContextUsage(sessionId: String) = synchronized(sessionJobs) {
@@ -756,7 +756,7 @@ class AgentRunManager @Inject constructor(
         val jobs = sessionJobs.values.filter { it.isActive }
         agentNotificationCenter.clearAll()
         requestQueue.clearAll()
-        goalController.clearGoalEmptyTurns()
+        goalCoordinator.clearGoalEmptyTurns()
         val activeSubIds = subAgentEventBus.activeSubSessionIds.value.toList()
         activeSubIds.forEach { subAgentEventBus.release(it) }
         activeSubIds.forEach { id ->
@@ -1031,7 +1031,7 @@ class AgentRunManager @Inject constructor(
                 if (notificationSeqs.isEmpty() || agentNotificationCenter.peek(sessionId).none { it.seq in notificationSeqs }) {
                     flushPendingNotifications(sessionId)
                 }
-                if (turnSucceeded) runCatching { goalController.maybeQueueGoalContinuation(sessionId, isGoalTurn, collector.turnHadActivity) }
+                if (turnSucceeded) runCatching { goalCoordinator.maybeQueueGoalContinuation(sessionId, isGoalTurn, collector.turnHadActivity) }
                 processNextInQueue(sessionId)
             }
             if (activeSessionIds().isEmpty()) {

@@ -1,16 +1,12 @@
 package com.aicode.feature.agent.presentation
 
 import android.content.Context
-import android.net.Uri
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aicode.R
 import com.aicode.feature.agent.domain.command.SlashCommand
-import com.aicode.feature.agent.domain.command.SlashCommandContext
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry
 import com.aicode.feature.agent.domain.mention.FileMentionRepository
-import com.aicode.feature.agent.domain.mention.FileMentionState
 import com.aicode.feature.agent.domain.model.AgentAttachment
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMode
@@ -19,7 +15,6 @@ import com.aicode.feature.agent.domain.model.GoalStatus
 import com.aicode.feature.agent.domain.model.ReasoningEffort
 import com.aicode.feature.agent.domain.model.TodoItem
 import com.aicode.feature.agent.domain.permission.PermissionChoice
-import com.aicode.feature.agent.domain.skill.Skill
 import com.aicode.feature.agent.domain.session.AgentChatRequest
 import com.aicode.feature.agent.domain.session.external.ExternalSessionGroup
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
@@ -31,11 +26,13 @@ import com.aicode.feature.agent.domain.workflow.AgentWorkflowRegistry
 import com.aicode.feature.agent.domain.workflow.WorkflowDescriptor
 import com.aicode.feature.agent.presentation.approval.ApprovalCoordinator
 import com.aicode.feature.agent.presentation.browse.FileBrowseController
+import com.aicode.feature.agent.presentation.component.ChatExpansionState
 import com.aicode.feature.agent.presentation.component.PendingUploadAttachment
 import com.aicode.feature.agent.presentation.component.RewindOption
 import com.aicode.feature.agent.presentation.external.ExternalSessionController
 import com.aicode.feature.agent.presentation.history.ChatHistoryCoordinator
 import com.aicode.feature.agent.presentation.input.ChatDraftStore
+import com.aicode.feature.agent.presentation.input.MentionController
 import com.aicode.feature.agent.presentation.run.AgentRunManager
 import com.aicode.feature.agent.presentation.session.SessionCoordinator
 import com.aicode.feature.execution.domain.ContainerSettings
@@ -54,12 +51,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -104,7 +98,7 @@ class AIAgentViewModel @Inject constructor(
     private val approvals: ApprovalCoordinator,
     private val drafts: ChatDraftStore,
     @param:ApplicationContext private val context: Context
-) : ViewModel(), SlashCommandContext {
+) : ViewModel() {
 
     val currentSessionId: StateFlow<String?> = sessionCoordinator.currentSessionId
 
@@ -219,62 +213,8 @@ class AIAgentViewModel @Inject constructor(
         drafts.removeAttachmentAt(id, index)
     }
 
-    /**
-     * 工具调用（分组头与单条工具卡片）的手动展开态：key = 分组 key（`toolgroup:<组内首条消息 id>`）
-     * 或单条消息 id。
-     *
-     * 放在 ViewModel 而不是组合里：窄窗下打开设置 / 终端 / Git / 编辑器都是全屏路由，聊天页整棵
-     * 组合被 dispose，`remember` 的 map 与按 message.id 的 remember 会一起丢——展开过的工具
-     * 一离开视线（滚出屏幕被回收、切页返回）就缩回默认态。这里按 App 进程的内存保留，
-     * 会话间互不影响（key 取消息 id，全局唯一），不落盘。
-     */
-    val toolExpansionOverrides = mutableStateMapOf<String, Boolean>()
-
-    /** 记录一次手动展开/收起（取值由调用方按当前可见态取反后传入）。 */
-    fun setToolExpanded(key: String, expanded: Boolean) {
-        toolExpansionOverrides[key] = expanded
-    }
-
-    /**
-     * 整轮任务折叠（外层「执行中 / 已完成」头）的手动展开态：key = `turn:<轮首消息 id>`。
-     *
-     * 与 [toolExpansionOverrides] 同款：按 App 进程内存保留、不落盘。没记录时按「末轮运行中默认展开、
-     * 其余默认收起」推默认值（见 AIChatPanel.buildChatItems 的 activeTurnKey）；一旦用户手动点过，
-     * 就以其选择为准，任务完成自动收起也不会覆盖它。
-     */
-    val turnExpansionOverrides = mutableStateMapOf<String, Boolean>()
-
-    val turnMessageKeys: MutableMap<String, MutableMap<String, String>> =
-        object : LinkedHashMap<String, MutableMap<String, String>>(16, 0.75f, true) {
-            override fun removeEldestEntry(
-                eldest: MutableMap.MutableEntry<String, MutableMap<String, String>>?
-            ): Boolean = size > MAX_CACHED_TURN_KEY_SESSIONS
-        }
-
-    /** 记录一次整轮折叠的手动展开/收起。 */
-    fun setTurnExpanded(key: String, expanded: Boolean) {
-        turnExpansionOverrides[key] = expanded
-    }
-
-    /**
-     * 思考过程展开态的手动选择：key = 助手消息 id。与 [toolExpansionOverrides] 同款（进程内存、不落盘），
-     * 使思考卡片划出视口回收、切页返回后仍保持展开/收起。
-     */
-    val reasoningExpansionOverrides = mutableStateMapOf<String, Boolean>()
-    val reasoningScrollStates: MutableMap<String, androidx.compose.foundation.lazy.LazyListState> =
-        object : LinkedHashMap<String, androidx.compose.foundation.lazy.LazyListState>(32, 0.75f, true) {
-            override fun removeEldestEntry(
-                eldest: MutableMap.MutableEntry<String, androidx.compose.foundation.lazy.LazyListState>?
-            ): Boolean = size > MAX_REASONING_SCROLL_STATES
-        }
-
-    /** 记录一次思考卡片的展开/收起。 */
-    fun setReasoningExpanded(messageId: String, expanded: Boolean) {
-        reasoningExpansionOverrides[messageId] = expanded
-    }
-
-    /** 思考过程耗时（毫秒）：key = 助手消息 id。记录流式思考的实际耗时，供落库后的卡片展示一位小数秒数。 */
-    val reasoningDurations = mutableStateMapOf<String, Long>()
+    /** 聊天列表的进程内展开态与思考耗时（见 [ChatExpansionState]）。 */
+    internal val chatExpansion = ChatExpansionState()
 
     /** 容器初始化实时进度（解压/部署/装包），AI 页底部气泡展示。 */
     val containerInit: StateFlow<ContainerInitState> = containerEngine.initProgress
@@ -354,6 +294,7 @@ class AIAgentViewModel @Inject constructor(
         history.loadMore(sid, messagesState.value)
     }
 
+    /** 侧栏文件树的控制器；调用方直接读它的状态与方法。 */
     val fileBrowse = FileBrowseController(
         context = context,
         fileAccess = fileAccess,
@@ -365,45 +306,8 @@ class AIAgentViewModel @Inject constructor(
         scope = viewModelScope
     )
 
-    val expandedPaths: StateFlow<Set<String>> get() = fileBrowse.expandedPaths
-    val expandingPath: StateFlow<String?> get() = fileBrowse.expandingPath
-    val fileOpPaths: StateFlow<Set<String>> get() = fileBrowse.fileOpPaths
-    val browseState: StateFlow<FileBrowseState> get() = fileBrowse.browseState
-    val browseClipboard: StateFlow<BrowseClipboard?> get() = fileBrowse.browseClipboard
-    val pasteConflict: StateFlow<Pair<String, String>?> get() = fileBrowse.pasteConflict
-
+    /** 侧栏可见性变化时整树刷新（AppNavigation 调用）。 */
     fun refreshBrowse() = fileBrowse.refreshBrowse()
-
-    fun addLocalFolder(uri: Uri, onResult: (Boolean) -> Unit) = fileBrowse.addLocalFolder(uri, onResult)
-
-    fun removeLocalFolder(hostPath: String) = fileBrowse.removeLocalFolder(hostPath)
-
-    fun toggleExpand(path: String) = fileBrowse.toggleExpand(path)
-
-    fun createBrowseFile(parent: String, name: String, onResult: (Boolean) -> Unit) =
-        fileBrowse.createBrowseFile(parent, name, onResult)
-
-    fun createBrowseFolder(parent: String, name: String, onResult: (Boolean) -> Unit) = fileBrowse.createBrowseFolder(parent, name, onResult)
-
-    fun renameBrowseEntry(path: String, newName: String, onResult: (Boolean) -> Unit) = fileBrowse.renameBrowseEntry(path, newName, onResult)
-
-    fun deleteBrowseEntry(path: String, onResult: (Boolean) -> Unit) = fileBrowse.deleteBrowseEntry(path, onResult)
-
-    fun copyBrowseEntry(path: String, name: String) = fileBrowse.copyBrowseEntry(path, name)
-
-    fun cutBrowseEntry(path: String, name: String) = fileBrowse.cutBrowseEntry(path, name)
-
-    fun clearBrowseClipboard() = fileBrowse.clearBrowseClipboard()
-
-    fun pasteBrowseEntry(targetDir: String, onResult: (Boolean) -> Unit) = fileBrowse.pasteBrowseEntry(targetDir, onResult)
-
-    fun pasteBrowseEntryOverwrite() = fileBrowse.pasteBrowseEntryOverwrite()
-
-    fun clearPasteConflict() = fileBrowse.clearPasteConflict()
-
-    fun uploadBrowseFiles(targetDir: String, uris: List<Uri>, onResult: (Boolean) -> Unit) = fileBrowse.uploadBrowseFiles(targetDir, uris, onResult)
-
-    fun uploadBrowseFolder(targetDir: String, treeUri: Uri, onResult: (Boolean) -> Unit) = fileBrowse.uploadBrowseFolder(targetDir, treeUri, onResult)
 
     /**
      * 当前会话完整信息（根会话与子会话通用；null 表示尚未解析出会话）。
@@ -577,11 +481,6 @@ class AIAgentViewModel @Inject constructor(
         return remoteTerminalSessionManager.tabs.value.any { it.workspaceRef == ref }
     }
 
-    private companion object {
-        const val MAX_CACHED_TURN_KEY_SESSIONS = 8
-        const val MAX_REASONING_SCROLL_STATES = 24
-    }
-
     init {
         viewModelScope.launch(Dispatchers.IO) { drafts.restoreAttachmentDrafts() }
 
@@ -610,7 +509,7 @@ class AIAgentViewModel @Inject constructor(
         }
         viewModelScope.launch {
             agentRunManager.reasoningDurationEvents.collect { event ->
-                reasoningDurations[event.messageId] = event.durationMs
+                chatExpansion.reasoningDurations[event.messageId] = event.durationMs
             }
         }
     }
@@ -799,42 +698,12 @@ class AIAgentViewModel @Inject constructor(
         viewModelScope.launch { sessionCoordinator.setProviderModel(sid, providerId, model) }
     }
 
-    /** 输入框 `@` 文件引用菜单状态。 */
-    private val _fileMentionState = MutableStateFlow<FileMentionState>(FileMentionState.Idle)
-    val fileMentionState: StateFlow<FileMentionState> = _fileMentionState.asStateFlow()
-
-    private var fileMentionJob: Job? = null
-
-    /**
-     * 打开 `@` 菜单：当前无清单时拉取一次；一次 `@` 会话内（[dismissFileMention] 前）不重复拉取。
-     */
-    fun requestFileMention() {
-        val current = _fileMentionState.value
-        if (current is FileMentionState.Ready || current is FileMentionState.Loading) return
-        fileMentionJob?.cancel()
-        _fileMentionState.value = FileMentionState.Loading
-        fileMentionJob = viewModelScope.launch {
-            val result = fileMentionRepository.loadFiles(sessionCoordinator.currentWorkspace.value)
-            _fileMentionState.value = when (result) {
-                is FileMentionRepository.LoadResult.Success -> FileMentionState.Ready(result.files)
-                FileMentionRepository.LoadResult.Unavailable -> FileMentionState.Unavailable
-                is FileMentionRepository.LoadResult.Failed -> FileMentionState.Error(result.message)
-            }
-        }
-    }
-
-    /** 关闭 `@` 菜单：丢弃清单，下次打开重新拉取，保证拿到最新文件列表。 */
-    fun dismissFileMention() {
-        fileMentionJob?.cancel()
-        fileMentionJob = null
-        _fileMentionState.value = FileMentionState.Idle
-    }
-
-    /** 在已就绪的清单里匹配当前查询；未就绪返回空。 */
-    fun matchFileMentions(query: String): List<String> {
-        val files = (_fileMentionState.value as? FileMentionState.Ready)?.files ?: return emptyList()
-        return fileMentionRepository.match(files, query)
-    }
+    /** 输入框 `@` 文件引用菜单状态机。 */
+    val fileMention = MentionController(
+        fileMentionRepository = fileMentionRepository,
+        currentWorkspace = sessionCoordinator.currentWorkspace,
+        scope = viewModelScope
+    )
 
     /** 暴露给 UI：输入框 `/` 菜单展示的命令列表（内置命令 + 已启用技能）。 */
     val slashCommands: StateFlow<List<SlashCommand>> get() = slashCommandRegistry.commands
@@ -842,40 +711,6 @@ class AIAgentViewModel @Inject constructor(
     /** 重新扫描技能并刷新命令菜单；进入 `/` 菜单时调用，反映技能的增删改。 */
     fun refreshSlashCommands() {
         viewModelScope.launch { slashCommandRegistry.refresh(force = true) }
-    }
-
-    /** /init —— 触发 agent 回合，分析代码库并生成/改进项目规则文件。 */
-    override fun initProject(prompt: String) {
-        val sid = currentSessionId.value ?: return
-        enqueueAgentRequest(
-            request = prompt,
-            projectRoot = sessionCoordinator.currentWorkspace.value,
-            targetSessionId = sid,
-            isAutoTrigger = true
-        )
-    }
-
-    /** 技能触发 —— 把技能正文作为本轮指令执行。 */
-    override fun runSkill(skill: Skill, args: String) {
-        val sid = currentSessionId.value ?: return
-        enqueueAgentRequest(
-            request = SlashCommandRegistry.buildSkillPrompt(skill, args),
-            projectRoot = sessionCoordinator.currentWorkspace.value,
-            targetSessionId = sid,
-            isAutoTrigger = true
-        )
-    }
-
-    /** /usage —— 以 Markdown 表格输出今日与累计的调用次数、token 用量与预估费用。 */
-    override fun showUsage() {
-        val sid = currentSessionId.value ?: return
-        agentRunManager.showUsage(sid)
-    }
-
-    /** /goal —— 管理当前会话的持续目标。 */
-    override fun setSessionGoal(rawArgs: String) {
-        val sid = currentSessionId.value ?: return
-        agentRunManager.setSessionGoal(sid, rawArgs, sessionCoordinator.currentWorkspace.value)
     }
 
     /** UI：暂停/恢复当前会话的 goal 自主循环。 */
@@ -888,12 +723,6 @@ class AIAgentViewModel @Inject constructor(
     fun clearGoal() {
         val sid = currentSessionId.value ?: return
         agentRunManager.clearGoal(sid)
-    }
-
-    /** /compress —— 手动触发当前会话的上下文压缩。 */
-    override fun compactCurrentSession() {
-        val sid = currentSessionId.value ?: return
-        agentRunManager.compactSession(sid)
     }
 
     /** 用户批准计划，唤醒 workflow 继续在 BUILD 模式执行（绑定请求 id，见 [ApprovalCoordinator.approvePlan]）。 */

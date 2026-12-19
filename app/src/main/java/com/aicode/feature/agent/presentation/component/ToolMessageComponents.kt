@@ -122,7 +122,7 @@ private val ToolSectionFadeHeight = 24.dp
  * [liveOutput] 非空时进入「实时输出」模式：显示逐行累积输出。
  *
  * 展开态由 [expandedOverride] + [onExpandedChange] 受控（宿主持久化，见
- * [com.aicode.feature.agent.presentation.AIAgentViewModel.toolExpansionOverrides]）：
+ * [ChatExpansionState.toolExpansionOverrides]）：
  * 从前用 `remember(message.id)` 存在这里，item 滚出视口被 LazyColumn 回收、或全屏路由
  * 把整棵聊天组合 dispose 后就会缩回默认态。null 表示用户还没手动开关过——此时**默认收起**，
  * 所有工具（含差异卡、待办卡）一视同仁，看细节要点开。

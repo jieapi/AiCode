@@ -701,7 +701,7 @@ internal fun ReasoningBubble(
     sessionKey: String? = null,
     /** 思考仍在进行中：折叠行的预览取最后一行（跟着滚动），见上方 KDoc。 */
     live: Boolean = false,
-    /** 展开态的外部覆盖（宿主持久化，见 [AIAgentViewModel.reasoningExpansionOverrides]）；null = 用内部状态。 */
+    /** 展开态的外部覆盖（宿主持久化，见 [ChatExpansionState.reasoningExpansionOverrides]）；null = 用内部状态。 */
     expandedOverride: Boolean? = null,
     /** 没有外部覆盖时的初始展开态，取自「思考自动展开」偏好。 */
     defaultExpanded: Boolean = false,

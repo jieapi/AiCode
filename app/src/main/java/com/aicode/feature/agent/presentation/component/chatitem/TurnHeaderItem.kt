@@ -19,7 +19,7 @@ internal fun TurnHeaderItem(state: TurnHeaderItemState) {
         durationMs = header.endMessageId?.let { state.host.taskDurations[it] },
         expanded = header.expanded,
         onToggle = {
-            state.host.viewModel.setTurnExpanded(header.key, !header.expanded)
+            state.host.expansion.setTurnExpanded(header.key, !header.expanded)
             state.host.onToolItemToggled()
         }
     )

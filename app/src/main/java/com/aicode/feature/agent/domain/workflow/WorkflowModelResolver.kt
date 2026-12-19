@@ -16,6 +16,30 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * 会话绑定 provider 的解析规则（纯函数，UI 与 [WorkflowModelResolver] 共用）：
+ * provider 须启用且已填 apiKey；[boundModel] 为空时沿用 provider 自己的模型，
+ * 不在模型列表中时视为绑定失效返回 null。
+ */
+internal fun boundProviderConfig(config: AIProviderConfig?, boundModel: String?): AIProviderConfig? {
+    val provider = config?.takeIf { it.isEnabled && it.hasUsableApiKey } ?: return null
+    if (boundModel.isNullOrBlank()) return provider
+    return provider.models.takeIf { boundModel in it }?.let { provider.copy(selectedModel = boundModel) }
+}
+
+/**
+ * 全局默认 provider 的展示回退（纯函数，UI 使用）：provider 须启用且已填 apiKey；
+ * 默认模型在其列表中时绑定该模型，否则沿用 provider 自己的模型。
+ */
+internal fun defaultProviderFallback(config: AIProviderConfig?, defaultModel: String): AIProviderConfig? {
+    val provider = config?.takeIf { it.isEnabled && it.hasUsableApiKey } ?: return null
+    return if (defaultModel.isNotBlank() && defaultModel in provider.models) {
+        provider.copy(selectedModel = defaultModel)
+    } else {
+        provider
+    }
+}
+
+/**
  * 工作流的模型解析：按「本轮指定 → 会话绑定 → 全局默认」的优先级找出当前生效的 provider 配置，
  * 为聊天、压缩、标题生成各自创建独立的 [AIProvider] 实例，并提供模型能力元数据（上下文窗口、视觉支持等）。
  */
@@ -69,11 +93,7 @@ class WorkflowModelResolver @Inject constructor(
                 if (config == null && PluginProviderIds.isPluginId(boundProviderId)) {
                     throw IllegalStateException("插件提供商已被删除，或提供它的插件已停用/卸载，请重新选择模型")
                 }
-                if (config != null && config.isEnabled && config.hasUsableApiKey) {
-                    // 绑定的模型可能已被移出该 provider 的模型列表，此时绑定失效、继续往下回退默认模型
-                    if (boundModel.isNullOrBlank()) return config
-                    if (boundModel in config.models) return config.copy(selectedModel = boundModel)
-                }
+                boundProviderConfig(config, boundModel)?.let { return it }
             }
         }
         // 回退：新会话默认模型（主页空会话中选择后记忆）；未设置则返回 null，由调用方报错引导。
@@ -84,8 +104,9 @@ class WorkflowModelResolver @Inject constructor(
             if (config == null && PluginProviderIds.isPluginId(defaultProviderId)) {
                 throw IllegalStateException("默认插件提供商已被删除，或提供它的插件已停用/卸载，请重新选择模型")
             }
-            if (config != null && config.isEnabled && config.hasUsableApiKey && defaultModel in config.models) {
-                return config.copy(selectedModel = defaultModel)
+            val fallback = defaultProviderFallback(config, defaultModel)
+            if (fallback != null && defaultModel in fallback.models) {
+                return fallback
             }
         }
         return null

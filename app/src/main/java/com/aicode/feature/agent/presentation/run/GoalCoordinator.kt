@@ -16,11 +16,11 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * /goal 的持续目标控制器：目标文本、暂停/恢复/清除与轮次结束后的续跑判定。
+ * /goal 的持续目标协调器：目标文本、暂停/恢复/清除与轮次结束后的续跑判定。
  *
  * 运行上下文解析、拒绝运行与续跑入队仍由 [AgentRunManager] 执行，这里只经构造时注入的回调进入。
  */
-internal class GoalController(
+internal class GoalCoordinator(
     private val scope: CoroutineScope,
     private val sessionUseCase: SessionUseCase,
     private val messagePersistenceUseCase: MessagePersistenceUseCase,

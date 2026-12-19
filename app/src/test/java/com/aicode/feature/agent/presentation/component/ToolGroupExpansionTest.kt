@@ -11,10 +11,10 @@ import org.junit.Test
 /**
  * 连续工具调用分组的展开判定 + 整轮任务折叠。
  *
- * 分组展开与否 = **上层持久化的手动选择**（[AIAgentViewModel.toolExpansionOverrides]，按 [toolGroupKey] 取）：
+ * 分组展开与否 = **上层持久化的手动选择**（[ChatExpansionState.toolExpansionOverrides]，按 [toolGroupKey] 取）：
  * 没有手动记录就一律收起——工具调用统一默认不展开。
  *
- * 整轮折叠（最外层）只认 [AIAgentViewModel.turnExpansionOverrides]；没记录时「末轮运行中默认展开、
+ * 整轮折叠（最外层）只认 [ChatExpansionState.turnExpansionOverrides]；没记录时「末轮运行中默认展开、
  * 其余默认收起」，任务收工由 activeTurnKey 归 null 自动收起。
  *
  * 构建时过程项归入 [ChatRenderItem.turnProcess]，随后展开为独立列表项，保持追加与分页前后的布局结构稳定。
