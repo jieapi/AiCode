@@ -2,7 +2,7 @@ package com.aicode.feature.settings.domain.service
 
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.execution.domain.CommandEngine
-import com.aicode.feature.settings.data.repository.ProviderKeyRotator
+import com.aicode.feature.agent.domain.provider.ProviderKeyRotator
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.AdaptiveCardAction
 import com.aicode.feature.agent.domain.provider.model.AdaptiveCardElement

@@ -23,7 +23,7 @@ import com.aicode.feature.agent.domain.tool.ToolParameter
 import com.aicode.feature.agent.domain.tool.ToolPermissionPolicy
 import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.agent.data.repository.ImageGenModelSettingsRepository
-import com.aicode.feature.settings.data.repository.ProviderKeyRotator
+import com.aicode.feature.agent.domain.provider.ProviderKeyRotator
 import com.aicode.feature.agent.domain.provider.model.ProviderKey
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.agent.domain.repository.AIProviderRepository

@@ -1,4 +1,4 @@
-package com.aicode.feature.settings.data.repository
+package com.aicode.feature.agent.domain.provider
 
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.KeyRotationStrategy
