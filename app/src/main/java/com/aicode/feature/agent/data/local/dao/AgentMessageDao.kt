@@ -9,6 +9,8 @@ import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicode.feature.agent.domain.model.AgentMessageUiRow
 import com.aicode.feature.agent.domain.model.ChatSearchMatch
 import com.aicode.feature.agent.domain.model.ScopedChatSearchMatch
+import com.aicode.feature.agent.domain.model.SessionMessageCount
+import com.aicode.feature.agent.domain.model.SessionStorageUsage
 import com.aicode.feature.agent.domain.model.UserMessageAnchor
 import kotlinx.coroutines.flow.Flow
 
@@ -381,16 +383,3 @@ interface AgentMessageDao {
     suspend fun sessionStorageUsage(limit: Int): List<SessionStorageUsage>
 }
 
-/** 单个会话的消息条数投影（[AgentMessageDao.getSessionMessageCountsFlow] 的投影）。 */
-data class SessionMessageCount(
-    val sessionId: String,
-    val messageCount: Int
-)
-
-/** 单个会话的消息占用估算（[AgentMessageDao.sessionStorageUsage] 的投影）。 */
-data class SessionStorageUsage(
-    val sessionId: String,
-    val title: String?,
-    val messageCount: Int,
-    val bytes: Long
-)

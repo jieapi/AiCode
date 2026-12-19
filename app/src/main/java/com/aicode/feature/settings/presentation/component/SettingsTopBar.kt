@@ -53,12 +53,10 @@ import androidx.activity.result.ActivityResultLauncher
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.execution.domain.DownloadedImageRecord
 import com.aicode.feature.settings.presentation.LogViewerUiState
-import com.aicode.feature.settings.presentation.SessionDetailState
 import com.aicode.feature.settings.presentation.SettingsLogViewer
 import com.aicode.feature.settings.presentation.SponsorUiState
 import com.aicode.feature.settings.presentation.SponsorViewModel
 import com.aicode.feature.settings.presentation.StorageViewModel
-import com.aicode.feature.settings.presentation.WorkspaceBucket
 import androidx.compose.runtime.getValue
 import com.aicode.core.ui.settingsPageBackground
 
@@ -72,7 +70,7 @@ internal data class SettingsTopBarState(
     val parentSection: SettingsSection?,
     val selectedPlugin: InstalledPlugin?,
     val currentDevProject: PluginDevProjectRef?,
-    val sessionDetailState: SessionDetailState?,
+    val sessionDetailTitle: String?,
     val providers: List<AIProviderConfig>,
     val mcpEntries: List<McpServerEntry>,
     val mcpReloading: Boolean,
@@ -81,7 +79,7 @@ internal data class SettingsTopBarState(
     val subAgents: List<SubAgentUiEntry>,
     val logViewerState: LogViewerUiState,
     val sponsorState: SponsorUiState?,
-    val sessionBuckets: List<WorkspaceBucket>,
+    val sessionSelectAllEnabled: Boolean,
     val pluginLanguageTag: String,
     val storageViewModel: StorageViewModel?,
     val sponsorViewModel: SponsorViewModel?,
@@ -117,7 +115,7 @@ internal fun SettingsTopBar(state: SettingsTopBarState, ui: SettingsUiState) {
                         } else if (current == SettingsSection.PluginPage) {
                             activePluginPage?.title?.resolve(pluginLanguageTag) ?: stringResource(current.titleRes)
                         } else if (current == SettingsSection.SessionDetail) {
-                            sessionDetailState?.session?.title ?: stringResource(current.titleRes)
+                            sessionDetailTitle ?: stringResource(current.titleRes)
                         } else if (expanded && current == SettingsSection.Menu) {
                             // 大屏左栏顶部已经写着「设置」，右栏空态不再重复
                             ""
@@ -537,7 +535,7 @@ internal fun SettingsTopBar(state: SettingsTopBarState, ui: SettingsUiState) {
                         SettingsSection.SessionManagement -> {
                             SelectionToggleAction(
                                 selectionFor(SettingsSection.SessionManagement),
-                                enabled = sessionBuckets.any { it.sessions.isNotEmpty() }
+                                enabled = sessionSelectAllEnabled
                             )
                         }
                         else -> {}

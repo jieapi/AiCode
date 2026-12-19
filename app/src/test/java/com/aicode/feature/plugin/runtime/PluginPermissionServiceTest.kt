@@ -1,7 +1,7 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
-import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicode.feature.agent.domain.model.ChatSession
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.permission.PermissionChoice
 import com.aicode.feature.agent.domain.tool.PendingToolPermission
 import com.aicode.feature.agent.domain.tool.ToolPermissionManager
@@ -45,17 +45,17 @@ class PluginPermissionServiceTest {
     private val workspace = mockk<WorkspaceRepository> {
         every { current } returns this@PluginPermissionServiceTest.workspaces
     }
-    private val session = ChatSessionEntity("local", "Local", 0, 0, workspacePath = "/project")
-    private val otherWorkspaceSession = ChatSessionEntity("other", "Other", 0, 0, workspacePath = "/other")
-    private val sessionFlow = MutableStateFlow<ChatSessionEntity?>(session)
-    private val dao = mockk<ChatSessionDao> {
+    private val session = ChatSession(id = "local", title = "Local", createdAt = 0, updatedAt = 0, workspacePath = "/project")
+    private val otherWorkspaceSession = ChatSession(id = "other", title = "Other", createdAt = 0, updatedAt = 0, workspacePath = "/other")
+    private val sessionFlow = MutableStateFlow<ChatSession?>(session)
+    private val sessions = mockk<ChatSessionRepository> {
         coEvery { getById(any()) } returns null
         coEvery { getById("local") } returns session
         coEvery { getById("other") } returns otherWorkspaceSession
         every { getByIdFlow("local") } returns sessionFlow
     }
     private val externalSessionStore = ExternalSessionStore()
-    private val service = PluginPermissionService(manager, workspace, dao, permissions, externalSessionStore)
+    private val service = PluginPermissionService(manager, workspace, sessions, permissions, externalSessionStore)
     private fun params(sessionId: String = "local") = buildJsonObject {
         put("sessionId", sessionId)
         put("requestId", "r1")

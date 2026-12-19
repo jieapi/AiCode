@@ -1,9 +1,12 @@
 package com.aicode.feature.settings.presentation
 
 import com.aicode.R
-import com.aicode.feature.agent.data.local.dao.RecentCallRecord
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.CallSummary
+import com.aicode.feature.agent.domain.model.DayCallStats
+import com.aicode.feature.agent.domain.model.ModelCallStats
+import com.aicode.feature.agent.domain.model.ProviderCallStats
+import com.aicode.feature.agent.domain.model.RecentCallRecord
 import com.aicode.feature.agent.domain.provider.model.ModelTestResult
 import com.aicode.feature.agent.domain.skill.SkillImportReport
 import com.aicode.feature.agent.domain.skill.SkillSaveError
@@ -116,9 +119,9 @@ enum class TokenStatsPeriod(val labelRes: Int, val startMillis: (Long) -> Long) 
 data class TokenStatsUiState(
     val period: TokenStatsPeriod = TokenStatsPeriod.LAST_7_DAYS,
     val summary: CallSummary? = null,
-    val trend: List<com.aicode.feature.agent.data.local.dao.DayCallStats> = emptyList(),
-    val providers: List<com.aicode.feature.agent.data.local.dao.ProviderCallStats> = emptyList(),
-    val models: List<com.aicode.feature.agent.data.local.dao.ModelCallStats> = emptyList(),
+    val trend: List<DayCallStats> = emptyList(),
+    val providers: List<ProviderCallStats> = emptyList(),
+    val models: List<ModelCallStats> = emptyList(),
     val recentCalls: List<RecentCallRecord> = emptyList(),
     /** 调用明细当前页（0 起）。 */
     val callsPage: Int = 0,

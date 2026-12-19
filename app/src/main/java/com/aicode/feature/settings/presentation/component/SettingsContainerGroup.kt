@@ -1,6 +1,8 @@
 package com.aicode.feature.settings.presentation.component
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aicode.core.util.LogLevel
 import com.aicode.feature.settings.presentation.SettingsViewModel
 import com.aicode.feature.execution.domain.ContainerImageEntry
@@ -50,13 +52,16 @@ internal fun SettingsContainerGroupBody(
     with(state) {
         with(ui) {
             when (current) {
-                SettingsSection.Container -> ContainerSection(
+                SettingsSection.Container -> {
+                    val imageImporting by viewModel.imageImporting.collectAsStateWithLifecycle()
+                    ContainerSection(
                     profiles = containerProfiles,
                     activeProfileId = activeProfileId,
                     defaultContainerId = defaultContainerId,
                     osMap = containerOsMap,
                     showAddSheetExternal = showContainerAddSheet,
                     onDismissAddSheet = { showContainerAddSheet = false },
+                    importing = imageImporting,
                     onSelect = { viewModel.setActiveContainerProfile(it) },
                     pluginBackends = pluginExecutionBackends,
                     activeBackendId = activeBackendId,
@@ -78,20 +83,25 @@ internal fun SettingsContainerGroupBody(
                         viewModel.reorderContainerProfiles(fromIndex, toIndex)
                     }
                 )
-                SettingsSection.ContainerDownloads -> ContainerImageDownloadSection(
-                    catalog = imageCatalog,
-                    imageVersions = imageVersions,
-                    state = imageDownload,
-                    downloadedImages = downloadedImages,
-                    sourceUnavailableIds = sourceUnavailableIds,
-                    selectedSourceName = viewModel.sourceDisplayName(selectedImageSource, languageTag),
-                    selection = selectionFor(SettingsSection.ContainerDownloads),
-                    onDownload = { entry -> viewModel.startContainerImageDownload(entry, selectedImageSource) },
-                    onCancel = { viewModel.cancelContainerImageDownload() },
-                    onImport = { entryId, fileUri -> viewModel.importDownloadedImage(entryId, fileUri) },
-                    onDelete = { entryId -> viewModel.deleteDownloadedImage(entryId) },
-                    onBatchDelete = { ids -> viewModel.deleteDownloadedImages(ids) }
-                )
+                }
+                SettingsSection.ContainerDownloads -> {
+                    val downloadedIdsWithFile by viewModel.downloadedIdsWithFile.collectAsStateWithLifecycle()
+                    ContainerImageDownloadSection(
+                        catalog = imageCatalog,
+                        imageVersions = imageVersions,
+                        state = imageDownload,
+                        downloadedImages = downloadedImages,
+                        downloadedIdsWithFile = downloadedIdsWithFile,
+                        sourceUnavailableIds = sourceUnavailableIds,
+                        selectedSourceName = viewModel.sourceDisplayName(selectedImageSource, languageTag),
+                        selection = selectionFor(SettingsSection.ContainerDownloads),
+                        onDownload = { entry -> viewModel.startContainerImageDownload(entry, selectedImageSource) },
+                        onCancel = { viewModel.cancelContainerImageDownload() },
+                        onImport = { entryId, fileUri -> viewModel.importDownloadedImage(entryId, fileUri) },
+                        onDelete = { entryId -> viewModel.deleteDownloadedImage(entryId) },
+                        onBatchDelete = { ids -> viewModel.deleteDownloadedImages(ids) }
+                    )
+                }
                 SettingsSection.Proxy -> ProxySection(
                     config = proxyConfig,
                     testState = proxyTestState,

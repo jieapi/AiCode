@@ -1,7 +1,6 @@
 package com.aicode.feature.settings.presentation.component
 
 import android.content.Context
-import android.net.Uri
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -11,6 +10,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,11 +25,9 @@ import com.aicode.core.theme.Spacing
 import com.aicode.feature.execution.domain.ContainerProfile
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
-import com.aicode.feature.execution.domain.RootfsSource
 import com.aicode.feature.execution.domain.ExecutionMode
 import com.aicode.feature.settings.presentation.ContainerResetUiState
 import com.aicode.feature.workspace.domain.model.RemoteConnection
-import java.io.File
 
 /**
  * 容器镜像二级页：所有容器（含内置 Alpine）统一管理——列表单选切换、编辑、重置、左滑删除；
@@ -46,6 +44,8 @@ internal fun ContainerSection(
     osMap: Map<String, String> = emptyMap(),
     showAddSheetExternal: Boolean = false,
     onDismissAddSheet: () -> Unit = {},
+    /** 正在把所选镜像复制进私有目录；为 true 时弹窗保持打开并禁用确认按钮。 */
+    importing: Boolean = false,
     onSelect: (String) -> Unit,
     pluginBackends: List<ExecutionBackend> = emptyList(),
     activeBackendId: String = ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID,
@@ -87,11 +87,22 @@ internal fun ContainerSection(
         onReorder = onReorder
     )
 
+    var awaitingImport by remember { mutableStateOf(false) }
+    LaunchedEffect(awaitingImport, importing) {
+        if (awaitingImport && !importing) {
+            awaitingImport = false
+            showAddSheetInternal = false
+            editingProfile = null
+            onDismissAddSheet()
+        }
+    }
+
     if (showAddSheet) {
         ProfileEditSheet(
             initial = null,
             defaultContainerId = defaultContainerId,
             remoteConnections = remoteConnections,
+            importing = importing,
             onDismiss = {
                 showAddSheetInternal = false
                 onDismissAddSheet()
@@ -105,8 +116,7 @@ internal fun ContainerSection(
                 }
                 onSaveCustom(final)
                 if (setDefault) onSetDefaultContainer(final.id)
-                showAddSheetInternal = false
-                onDismissAddSheet()
+                awaitingImport = true
             }
         )
     }
@@ -116,6 +126,7 @@ internal fun ContainerSection(
             initial = editing,
             defaultContainerId = defaultContainerId,
             remoteConnections = remoteConnections,
+            importing = importing,
             onDismiss = { editingProfile = null },
             onReset = { pendingReset = editing },
             onConfirm = { profile, setDefault ->
@@ -128,7 +139,7 @@ internal fun ContainerSection(
                         onSetDefaultContainer(ContainerProfile.BUILTIN_ID)
                     }
                 }
-                editingProfile = null
+                awaitingImport = true
             }
         )
     }
@@ -140,7 +151,6 @@ internal fun ContainerSection(
             text = { Text(stringResource(R.string.container_delete_confirm, deleting.name, deleteHint(context, deleting))) },
             confirmButton = {
                 TextButton(onClick = {
-                    deleteImageCopy(deleting)
                     onDeleteProfile(deleting)
                     deletingProfile = null
                 }) { Text(stringResource(R.string.common_delete)) }
@@ -217,18 +227,4 @@ private fun deleteHint(context: Context, profile: ContainerProfile): String = wh
     profile.isBuiltin -> context.getString(R.string.container_builtin_restorable)
     profile.mode == ExecutionMode.REMOTE_SSH -> ""
     else -> context.getString(R.string.container_rootfs_will_be_cleared)
-}
-
-/**
- * 删除 profile 时清理其私有目录镜像副本（仅清理 rootfs_images/ 下的 file uri 副本）。
- * 跳过 `download_` 前缀的副本——那是「下载镜像」页下载的镜像文件，删除容器不应连带清掉，
- * 否则下载页记录还在但文件没了；手动导入的副本（import_*）照旧清理。
- */
-private fun deleteImageCopy(profile: ContainerProfile) {
-    val src = profile.rootfsSource as? RootfsSource.LocalFile ?: return
-    if (!src.uri.startsWith("file://")) return
-    runCatching {
-        val file = File(Uri.parse(src.uri).path ?: return)
-        if (file.parentFile?.name == "rootfs_images" && !file.name.startsWith("download_")) file.delete()
-    }
 }

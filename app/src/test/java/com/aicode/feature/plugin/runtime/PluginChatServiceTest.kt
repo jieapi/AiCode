@@ -2,12 +2,12 @@ package com.aicode.feature.plugin.runtime
 
 import android.content.Context
 import com.aicode.R
-import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
-import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
-import com.aicode.feature.agent.data.local.entity.toEntity
+import com.aicode.feature.agent.domain.model.AgentMessageRecord
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.ChatSession
+import com.aicode.feature.agent.domain.model.MessageRole
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
+import com.aicode.feature.agent.domain.repository.MessageRepository
 import com.aicode.feature.agent.domain.session.AgentChatRequest
 import com.aicode.feature.agent.domain.session.AgentChatRequestBus
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
@@ -68,18 +68,18 @@ class PluginChatServiceTest {
         mode = mode
     )
 
-    private fun message(id: String, timestamp: Long, content: String = id) = AgentMessageEntity(
+    private fun message(id: String, timestamp: Long, content: String = id) = AgentMessageRecord(
         id = id,
         sessionId = "session-1",
-        role = "user",
+        role = MessageRole.USER,
         content = content,
         timestamp = timestamp
     )
 
     private fun service(
         bus: AgentChatRequestBus = AgentChatRequestBus(),
-        sessionDao: ChatSessionDao = mockk(relaxed = true),
-        messageDao: AgentMessageDao = mockk(relaxed = true),
+        sessionRepository: ChatSessionRepository = mockk(relaxed = true),
+        messageRepository: MessageRepository = mockk(relaxed = true),
         sessionUseCase: SessionUseCase = mockk(relaxed = true),
         runStateStore: AgentRunStateStore = AgentRunStateStore(),
         toolPermissionManager: ToolPermissionManager = mockk(relaxed = true),
@@ -112,8 +112,8 @@ class PluginChatServiceTest {
             pluginManager = pluginManager,
             workspaceRepository = workspaceRepository,
             sessionUseCase = sessionUseCase,
-            chatSessionDao = sessionDao,
-            agentMessageDao = messageDao,
+            chatSessionRepository = sessionRepository,
+            messageRepository = messageRepository,
             defaultModelSettingsRepository = defaultModel,
             modelReasoningEffortRepository = reasoning,
             requestBus = bus,
@@ -171,19 +171,19 @@ class PluginChatServiceTest {
 
     @Test
     fun ambiguousLegacySessionIsNotExposedToPlugin() = runTest {
-        val sessionDao = mockk<ChatSessionDao>(relaxed = true)
+        val sessionRepository = mockk<ChatSessionRepository>(relaxed = true)
         val sessionUseCase = mockk<SessionUseCase>(relaxed = true)
         val ref = Workspace("project", workspacePath).ref
         coEvery { sessionUseCase.getSessionById("session-1") } returns session()
-        coEvery { sessionDao.hasConflictingWorkspaceOnPath(workspacePath, ref.backendInstanceId, ref.workspaceId) } returns true
-        val service = service(sessionDao = sessionDao, sessionUseCase = sessionUseCase)
+        coEvery { sessionRepository.hasConflictingWorkspaceOnPath(workspacePath, ref.backendInstanceId, ref.workspaceId) } returns true
+        val service = service(sessionRepository = sessionRepository, sessionUseCase = sessionUseCase)
 
         val error = runCatching {
             service.getSession(pluginId, buildJsonObject { put("sessionId", "session-1") })
         }.exceptionOrNull()
         assertEquals("SESSION_FORBIDDEN", (error as PluginHostException).code)
         service.listSessions(pluginId, buildJsonObject {})
-        coVerify(exactly = 0) { sessionDao.getRootSessionsByWorkspaceOnce(any()) }
+        coVerify(exactly = 0) { sessionRepository.getRootSessionsByWorkspaceOnce(any()) }
     }
 
     @Test
@@ -252,12 +252,12 @@ class PluginChatServiceTest {
 
     @Test
     fun listMessages_returnsChronologicalPage() = runTest {
-        val messageDao = mockk<AgentMessageDao>(relaxed = true)
-        coEvery { messageDao.getMessagesPageDescending("session-1", null, null, 51) } returns
+        val messageRepository = mockk<MessageRepository>(relaxed = true)
+        coEvery { messageRepository.getMessagesPageDescending("session-1", null, null, 51) } returns
             listOf(message("m2", 2), message("m1", 1))
         val sessionUseCase = mockk<SessionUseCase>(relaxed = true)
         coEvery { sessionUseCase.getSessionById("session-1") } returns session()
-        val service = service(messageDao = messageDao, sessionUseCase = sessionUseCase)
+        val service = service(messageRepository = messageRepository, sessionUseCase = sessionUseCase)
 
         val result = service.listMessages(pluginId, buildJsonObject {
             put("sessionId", "session-1")
@@ -270,14 +270,14 @@ class PluginChatServiceTest {
 
     @Test
     fun listSessions_excludesSubagentsByDefault() = runTest {
-        val sessionDao = mockk<ChatSessionDao>(relaxed = true)
-        coEvery { sessionDao.getRootSessionsByWorkspaceOnce(workspacePath) } returns listOf(session().toEntity())
-        val service = service(sessionDao = sessionDao)
+        val sessionRepository = mockk<ChatSessionRepository>(relaxed = true)
+        coEvery { sessionRepository.getRootSessionsByWorkspaceOnce(workspacePath) } returns listOf(session())
+        val service = service(sessionRepository = sessionRepository)
 
         service.listSessions(pluginId, buildJsonObject {})
 
-        coVerify { sessionDao.getRootSessionsByWorkspaceOnce(workspacePath) }
-        coVerify(exactly = 0) { sessionDao.getAllSessionsByWorkspaceOnce(any()) }
+        coVerify { sessionRepository.getRootSessionsByWorkspaceOnce(workspacePath) }
+        coVerify(exactly = 0) { sessionRepository.getAllSessionsByWorkspaceOnce(any()) }
     }
 
     @Test

@@ -1,8 +1,10 @@
 package com.aicode.feature.settings.presentation.section
 
-import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
+import com.aicode.feature.agent.domain.model.DayCallStats
+import com.aicode.feature.agent.domain.model.ModelCallStats
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.ProviderType
+import com.aicode.feature.agent.domain.repository.LlmCallRecordRepository
 import com.aicode.feature.settings.domain.service.ModelCostCalculator
 import com.aicode.feature.settings.presentation.TokenStatsPeriod
 import com.aicode.feature.settings.presentation.TokenStatsUiState
@@ -22,7 +24,7 @@ import javax.inject.Inject
 @ViewModelScoped
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class TokenStatsStateHolder @Inject constructor(
-    private val llmCallRecordDao: LlmCallRecordDao,
+    private val llmCallRecordRepository: LlmCallRecordRepository,
     private val modelCostCalculator: ModelCostCalculator,
     providerHolder: ProviderSettingsStateHolder
 ) : SectionStateHolder() {
@@ -79,14 +81,14 @@ class TokenStatsStateHolder @Inject constructor(
                 combine(
                     combine(
                         if (period == TokenStatsPeriod.TODAY) {
-                            llmCallRecordDao.getHourStats(start, tz, filterProviderId, filterModel)
+                            llmCallRecordRepository.getHourStats(start, tz, filterProviderId, filterModel)
                         } else {
-                            llmCallRecordDao.getDayStats(start, tz, filterProviderId, filterModel)
+                            llmCallRecordRepository.getDayStats(start, tz, filterProviderId, filterModel)
                         },
-                        llmCallRecordDao.getSummary(start, filterProviderId, filterModel)
+                        llmCallRecordRepository.getSummary(start, filterProviderId, filterModel)
                     ) { rawTrend, summary -> rawTrend to summary },
                     combine(
-                        llmCallRecordDao.getProviderStats(start, filterProviderId, filterModel),
+                        llmCallRecordRepository.getProviderStats(start, filterProviderId, filterModel),
                         _providerStatsPage
                     ) { list, page ->
                         val total = list.size
@@ -97,7 +99,7 @@ class TokenStatsStateHolder @Inject constructor(
                     },
                     combine(
                         combine(
-                            llmCallRecordDao.getModelStats(start, filterProviderId, filterModel),
+                            llmCallRecordRepository.getModelStats(start, filterProviderId, filterModel),
                             _modelStatsPage
                         ) { list, page ->
                             val total = list.size
@@ -107,25 +109,25 @@ class TokenStatsStateHolder @Inject constructor(
                             ModelStatsPaging(paged, safePage, total)
                         },
                         // 总费用必须带渠道聚合：自定义单价按渠道存储，丢渠道就会取错价。
-                        llmCallRecordDao.getModelProviderCostStats(start, filterProviderId, filterModel)
+                        llmCallRecordRepository.getModelProviderCostStats(start, filterProviderId, filterModel)
                     ) { modelPaging, costStats -> modelPaging to costStats },
                     // 明细分页：页号或总数变化时重查当前页，其余聚合不重复计算
                     combine(
                         _tokenStatsPage,
-                        llmCallRecordDao.getCallsCount(
+                        llmCallRecordRepository.getCallsCount(
                             start, filterProviderId, filterModel, query.callKind, query.callStatus
                         )
                     ) { page, total -> page to total }
                         .flatMapLatest { (page, total) ->
-                            llmCallRecordDao.getRecentCalls(
+                            llmCallRecordRepository.getRecentCalls(
                                 start, CALLS_PAGE_SIZE, page * CALLS_PAGE_SIZE,
                                 filterProviderId, filterModel, query.callKind, query.callStatus
                             ).map { calls -> Triple(calls, total, page) }
                         },
                     // 可选筛选选项列表（全局不限过滤条件时的渠道与模型列表）
                     combine(
-                        llmCallRecordDao.getProviderStats(start),
-                        llmCallRecordDao.getModelStats(start),
+                        llmCallRecordRepository.getProviderStats(start),
+                        llmCallRecordRepository.getModelStats(start),
                         providers
                     ) { allProviders, allModels, configuredProviders ->
                         val providerList = (allProviders.mapNotNull { p ->
@@ -140,7 +142,7 @@ class TokenStatsStateHolder @Inject constructor(
                     val trend = padTrend(period, rawTrend, tz)
                     val costs = withContext(Dispatchers.Default) {
                         val perCall = calls.associate {
-                            it.record.id to callCostUsd(it.record.providerId, it.record.model, it.record.inputTokens.toLong(), it.record.cachedInputTokens.toLong(), it.record.outputTokens.toLong(), it.record.cacheCreationTokens.toLong())
+                            it.id to callCostUsd(it.providerId, it.model, it.inputTokens.toLong(), it.cachedInputTokens.toLong(), it.outputTokens.toLong(), it.cacheCreationTokens.toLong())
                         }
                         val periodTotal = costStats.sumOf { s ->
                             callCostUsd(s.providerId, s.model, s.inputTokens, s.cachedInputTokens, s.outputTokens, s.cacheCreationTokens) ?: 0.0
@@ -276,7 +278,7 @@ class TokenStatsStateHolder @Inject constructor(
     /** 清空全部调用记录（Token 统计页右上角重置）；Room Flow 自动把各聚合刷新为空。 */
     fun resetTokenStats() {
         viewModelScope.launch {
-            llmCallRecordDao.deleteAll()
+            llmCallRecordRepository.deleteAll()
             _filterProviderId.value = null
             _filterModel.value = null
             _filterCallKind.value = null
@@ -289,7 +291,7 @@ class TokenStatsStateHolder @Inject constructor(
 }
 
 private data class ModelStatsPaging(
-    val paged: List<com.aicode.feature.agent.data.local.dao.ModelCallStats>,
+    val paged: List<ModelCallStats>,
     val page: Int,
     val total: Int
 )
@@ -308,9 +310,9 @@ private data class TokenStatsQuery(
  */
 private fun padTrend(
     period: TokenStatsPeriod,
-    trend: List<com.aicode.feature.agent.data.local.dao.DayCallStats>,
+    trend: List<DayCallStats>,
     tzOffsetMillis: Long
-): List<com.aicode.feature.agent.data.local.dao.DayCallStats> {
+): List<DayCallStats> {
     if (trend.isEmpty()) return emptyList()
     val now = System.currentTimeMillis()
     val byDay = trend.associateBy { it.day }
@@ -324,6 +326,6 @@ private fun padTrend(
     }
     if (startIndex > endIndex) return trend
     return (startIndex..endIndex).map { index ->
-        byDay[index] ?: com.aicode.feature.agent.data.local.dao.DayCallStats(index, 0, 0, 0, 0, 0, null, null)
+        byDay[index] ?: DayCallStats(index, 0, 0, 0, 0, 0, null, null)
     }
 }

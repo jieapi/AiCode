@@ -1,6 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.permission.PermissionChoice
 import com.aicode.feature.agent.domain.tool.PendingToolPermission
 import com.aicode.feature.agent.domain.tool.ToolPermissionManager
@@ -31,7 +31,7 @@ import kotlinx.serialization.json.put
 class PluginPermissionService @Inject constructor(
     private val pluginManager: PluginManager,
     private val workspaceRepository: WorkspaceRepository,
-    private val sessions: ChatSessionDao,
+    private val sessions: ChatSessionRepository,
     private val permissions: ToolPermissionManager,
     private val externalSessionStore: ExternalSessionStore
 ) {

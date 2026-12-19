@@ -5,7 +5,7 @@ import android.content.Intent
 import com.aicode.R
 import com.aicode.core.util.AILogger
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 
 internal class SettingsLogViewer(
     private val context: Context,
-    private val chatSessionDao: ChatSessionDao,
+    private val chatSessionRepository: ChatSessionRepository,
     private val scope: CoroutineScope
 ) {
     private val _logViewerState = MutableStateFlow(LogViewerUiState())
@@ -386,7 +386,7 @@ internal class SettingsLogViewer(
     ): LogViewerUiState {
         val rawFiles = AILogger.listLogFiles().sortedByDescending { it.lastModified() }
         val sessionTitles = runCatching {
-            chatSessionDao.getAllOnce().associate { it.id to it.title }
+            chatSessionRepository.getAllOnce().associate { it.id to it.title }
         }.getOrDefault(emptyMap())
 
         val files = rawFiles.map { file ->

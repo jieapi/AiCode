@@ -1,61 +1,17 @@
 package com.aicode.feature.agent.data.local.dao
 
 import androidx.room.Dao
-import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
 import com.aicode.feature.agent.domain.model.CallSummary
+import com.aicode.feature.agent.domain.model.DayCallStats
+import com.aicode.feature.agent.domain.model.ModelCallStats
 import com.aicode.feature.agent.domain.model.ModelProviderCostStats
+import com.aicode.feature.agent.domain.model.ProviderCallStats
+import com.aicode.feature.agent.domain.model.RecentCallRecord
 import kotlinx.coroutines.flow.Flow
-
-/** 按天（本地时区）聚合的单日调用统计，供趋势图使用。day 为本地时区下的 epoch 天序号。 */
-data class DayCallStats(
-    val day: Long,
-    val inputTokens: Long,
-    val outputTokens: Long,
-    val cachedInputTokens: Long,
-    val calls: Int,
-    val errors: Int,
-    val avgTtfbMillis: Double?,
-    val avgDurationMillis: Double?,
-    val retryCount: Long = 0,
-    val cancelled: Int = 0
-)
-
-/** 按渠道（provider）聚合的调用统计，供渠道排行使用。 */
-data class ProviderCallStats(
-    val providerId: String?,
-    val providerName: String?,
-    val calls: Int,
-    val inputTokens: Long,
-    val outputTokens: Long,
-    val cachedInputTokens: Long,
-    val errors: Int,
-    val retryCount: Long = 0
-)
-
-/** 按模型聚合的调用统计，供模型排行使用。 */
-data class ModelCallStats(
-    val model: String?,
-    val calls: Int,
-    val inputTokens: Long,
-    val outputTokens: Long,
-    val cachedInputTokens: Long,
-    /** 写入缓存的 token 数之和（Anthropic cache_creation），按单独单价计入费用估算。 */
-    val cacheCreationTokens: Long,
-    val avgTtfbMillis: Double?,
-    val avgDurationMillis: Double?,
-    val errors: Int,
-    val retryCount: Long = 0
-)
-
-/** 调用明细分页记录：单次调用 + 渠道名（LEFT JOIN ai_providers 取，渠道被删除后仍显示）。 */
-data class RecentCallRecord(
-    @Embedded val record: LlmCallRecordEntity,
-    val providerName: String?
-)
 
 @Dao
 interface LlmCallRecordDao {

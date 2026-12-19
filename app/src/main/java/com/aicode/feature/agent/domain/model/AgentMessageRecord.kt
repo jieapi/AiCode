@@ -60,6 +60,28 @@ data class AgentMessageRecord(
     val attachments: List<AgentAttachment>
         get() = attachmentsJson?.let { runCatching { json.decodeFromString<List<AgentAttachment>>(it) }.getOrNull() }.orEmpty()
 
+    /** 投影到 UI 行（不含持久化专属字段），再由行转成 [AgentUIMessage]。 */
+    fun toUiRow(): AgentMessageUiRow = AgentMessageUiRow(
+        id = id,
+        role = role.name,
+        content = content,
+        timestamp = timestamp,
+        toolName = toolName,
+        toolArgs = toolArgs,
+        isError = isError,
+        reasoning = reasoning,
+        attachmentsJson = attachmentsJson,
+        isCompactionMarker = isCompactionMarker,
+        isContextSummary = isContextSummary,
+        inputTokens = inputTokens,
+        outputTokens = outputTokens,
+        cachedInputTokens = cachedInputTokens,
+        ttfbMillis = ttfbMillis,
+        generationWindowMillis = generationWindowMillis
+    )
+
+    fun toUiMessage(): AgentUIMessage = toUiRow().toUIMessage()
+
     private companion object {
         val json = Json { ignoreUnknownKeys = true }
     }

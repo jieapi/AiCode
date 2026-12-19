@@ -1,4 +1,4 @@
-package com.aicode.feature.settings.presentation.component
+package com.aicode.feature.agent.presentation.sessionmgmt.component
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -62,12 +62,12 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.AppTextField
 import com.aicode.core.ui.dialogTextFieldColors
+import com.aicode.core.workspace.model.Workspace
 import com.aicode.feature.agent.domain.model.AgentUIMessage
 import com.aicode.feature.agent.domain.model.MessageRole
-import com.aicode.feature.settings.presentation.SessionDetailState
-import com.aicode.feature.settings.presentation.SessionManagementViewModel
-import com.aicode.feature.settings.presentation.WorkspaceBucket
-import com.aicode.core.workspace.model.Workspace
+import com.aicode.feature.agent.presentation.sessionmgmt.SessionDetailState
+import com.aicode.feature.agent.presentation.sessionmgmt.SessionManagementViewModel
+import com.aicode.feature.agent.presentation.sessionmgmt.WorkspaceBucket
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Copy
 import compose.icons.feathericons.Download

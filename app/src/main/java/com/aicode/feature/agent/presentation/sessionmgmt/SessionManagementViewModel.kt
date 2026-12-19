@@ -1,24 +1,24 @@
-package com.aicode.feature.settings.presentation
+package com.aicode.feature.agent.presentation.sessionmgmt
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
-import com.aicode.feature.execution.domain.ExecutionBackendRegistry
-import com.aicode.feature.agent.domain.model.ChatSession
-import com.aicode.feature.agent.domain.session.SessionSelectionStore
-import com.aicode.feature.agent.domain.session.SessionUseCase
-import com.aicode.feature.agent.presentation.AgentUIState
-import com.aicode.feature.agent.domain.model.AgentUIMessage
-import com.aicode.feature.agent.presentation.run.AgentRunManager
-import com.aicode.feature.backup.domain.BackupManager
-import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.core.workspace.model.WorkspaceType
+import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
+import com.aicode.feature.agent.domain.model.AgentUIMessage
+import com.aicode.feature.agent.domain.model.ChatSession
+import com.aicode.feature.agent.domain.repository.MessageRepository
+import com.aicode.feature.agent.domain.session.SessionSelectionStore
+import com.aicode.feature.agent.domain.session.SessionUseCase
+import com.aicode.feature.agent.presentation.AgentUIState
+import com.aicode.feature.agent.presentation.run.AgentRunManager
+import com.aicode.feature.backup.domain.BackupManager
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -36,9 +36,9 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class SessionScopeFilter {
@@ -109,7 +109,7 @@ data class MoveSessionsOutcome(
 class SessionManagementViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val sessionUseCase: SessionUseCase,
-    private val agentMessageDao: AgentMessageDao,
+    private val messageRepository: MessageRepository,
     private val workspaceRepository: WorkspaceRepository,
     private val agentRunManager: AgentRunManager,
     private val checkpointManager: CheckpointManager,
@@ -143,7 +143,7 @@ class SessionManagementViewModel @Inject constructor(
     private val allSessions = sessionUseCase.getAllStandardSessionsFlow()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val messageCounts: StateFlow<Map<String, Int>> = agentMessageDao.getSessionMessageCountsFlow()
+    val messageCounts: StateFlow<Map<String, Int>> = messageRepository.getSessionMessageCountsFlow()
         .map { rows -> rows.associate { it.sessionId to it.messageCount } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
@@ -230,7 +230,7 @@ class SessionManagementViewModel @Inject constructor(
                     val nameByRoot = buckets.flatMap { bucket -> bucket.sessions.map { it.id to bucket.name } }.toMap()
                     val parents = allSessions.value.associate { it.id to it.parentId }
                     val matches = withContext(Dispatchers.IO) {
-                        agentMessageDao.searchAllWorkspaces(escapeLike(keyword), SEARCH_LIMIT)
+                        messageRepository.searchAllWorkspaces(escapeLike(keyword), SEARCH_LIMIT)
                     }
                     emit(
                         matches.map { m ->
@@ -267,10 +267,10 @@ class SessionManagementViewModel @Inject constructor(
                     val rootId = session.parentId ?: session.id
                     val bucket = buckets.firstOrNull { bucket -> bucket.sessions.any { it.id == rootId } }
                     val subs = entities.filter { it.parentId == sid }
-                    agentMessageDao.getMessagesBySession(sid).map { rows ->
+                    messageRepository.getMessagesBySession(sid).map { rows ->
                         val uiMessages = rows
                             .filterNot { it.isCompacted || it.isContextSummary || it.isCompactionMarker }
-                            .map { it.toUIMessage() }
+                            .map { it.toUiMessage() }
                         SessionDetailState(
                             session = session,
                             bucket = bucket,

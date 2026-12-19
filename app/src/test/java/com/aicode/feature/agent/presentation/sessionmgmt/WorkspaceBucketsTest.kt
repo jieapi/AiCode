@@ -1,4 +1,4 @@
-package com.aicode.feature.settings.presentation
+package com.aicode.feature.agent.presentation.sessionmgmt
 
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.core.workspace.model.Workspace

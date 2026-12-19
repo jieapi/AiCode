@@ -25,15 +25,14 @@ import com.aicode.R
 import com.aicode.core.theme.Spacing
 import com.aicode.core.ui.formatTokenCount
 import com.aicode.core.util.formatCostUsd
-import com.aicode.feature.agent.data.local.dao.RecentCallRecord
-import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
+import com.aicode.feature.agent.domain.model.RecentCallRecord
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.min
 import com.aicode.core.ui.SettingsDivider
 
-private fun LlmCallRecordEntity.outputTokensPerSecond(): Double? {
+private fun RecentCallRecord.outputTokensPerSecond(): Double? {
     val ttfb = ttfbMillis ?: return null
     val duration = durationMillis ?: return null
     val generationMillis = duration - ttfb
@@ -54,7 +53,7 @@ internal fun CallRecordsTable(
     Column {
         calls.forEachIndexed { index, call ->
             if (index > 0) SettingsDivider()
-            CallRecordRow(call, costs[call.record.id])
+            CallRecordRow(call, costs[call.id])
         }
         StatsPaginationBar(
             page = page,
@@ -67,7 +66,7 @@ internal fun CallRecordsTable(
 
 @Composable
 private fun CallRecordRow(call: RecentCallRecord, cost: Double?) {
-    val record = call.record
+    val record = call
     val statusColor = when (record.status) {
         "error" -> ERROR_COLOR
         "cancelled" -> CANCELLED_COLOR
@@ -162,7 +161,7 @@ private fun formatCallTime(epochMillis: Long): String =
     SimpleDateFormat("yyyy/M/d HH:mm", Locale.getDefault()).format(Date(epochMillis))
 
 /** 单次调用缓存命中率：缓存输入 / 总输入（inputTokens 含缓存命中部分，各 provider 适配器已统一该口径）。 */
-private fun formatRecordCacheHitRate(call: LlmCallRecordEntity): String {
+private fun formatRecordCacheHitRate(call: RecentCallRecord): String {
     if (call.inputTokens <= 0) return "-"
     val rate = min(call.cachedInputTokens * 100.0 / call.inputTokens, 100.0)
     return String.format(Locale.getDefault(), "%.1f%%", rate)

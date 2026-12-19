@@ -1,4 +1,4 @@
-package com.aicode.feature.settings.presentation.component
+package com.aicode.feature.agent.presentation.sessionmgmt.component
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -58,13 +58,15 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.FloatingSelectionBar
 import com.aicode.core.ui.ListSelectionState
+import com.aicode.core.ui.ModelSearchField
 import com.aicode.core.ui.SegmentedTabs
 import com.aicode.core.ui.SelectionActionButton
 import com.aicode.core.ui.SelectionActionDangerButton
+import com.aicode.core.ui.SettingsGroupHeader
 import com.aicode.feature.agent.domain.model.ChatSession
-import com.aicode.feature.settings.presentation.SessionMessageSearchHit
-import com.aicode.feature.settings.presentation.SessionScopeFilter
-import com.aicode.feature.settings.presentation.WorkspaceBucket
+import com.aicode.feature.agent.presentation.sessionmgmt.SessionMessageSearchHit
+import com.aicode.feature.agent.presentation.sessionmgmt.SessionScopeFilter
+import com.aicode.feature.agent.presentation.sessionmgmt.WorkspaceBucket
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronRight
@@ -72,8 +74,6 @@ import compose.icons.feathericons.X
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import com.aicode.core.ui.ModelSearchField
-import com.aicode.core.ui.SettingsGroupHeader
 
 @Composable
 internal fun SessionManagementContent(

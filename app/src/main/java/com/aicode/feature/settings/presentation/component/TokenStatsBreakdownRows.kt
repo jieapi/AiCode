@@ -28,8 +28,8 @@ import com.aicode.R
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.formatTokenCount
-import com.aicode.feature.agent.data.local.dao.ModelCallStats
-import com.aicode.feature.agent.data.local.dao.ProviderCallStats
+import com.aicode.feature.agent.domain.model.ModelCallStats
+import com.aicode.feature.agent.domain.model.ProviderCallStats
 import java.util.Locale
 
 /**

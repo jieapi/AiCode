@@ -10,9 +10,9 @@ import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicode.feature.agent.data.local.entity.toEntity
 import com.aicode.feature.agent.data.repository.RoomChatSessionRepository
 import com.aicode.feature.agent.data.repository.RoomMessageRepository
-import com.aicode.feature.settings.presentation.WorkspaceBucketSource
-import com.aicode.feature.settings.presentation.buildWorkspaceBuckets
-import com.aicode.feature.settings.presentation.classifyOfflineWorkspacePath
+import com.aicode.feature.agent.presentation.sessionmgmt.WorkspaceBucketSource
+import com.aicode.feature.agent.presentation.sessionmgmt.buildWorkspaceBuckets
+import com.aicode.feature.agent.presentation.sessionmgmt.classifyOfflineWorkspacePath
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.core.workspace.model.WorkspaceType

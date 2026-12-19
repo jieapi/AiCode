@@ -1,4 +1,4 @@
-package com.aicode.feature.settings.presentation.component
+package com.aicode.feature.agent.presentation.sessionmgmt.component
 
 import android.net.Uri
 import android.widget.Toast
@@ -26,11 +26,11 @@ import com.aicode.R
 import com.aicode.core.ui.AppTextField
 import com.aicode.core.ui.ListSelectionState
 import com.aicode.core.ui.dialogTextFieldColors
-import com.aicode.feature.agent.domain.model.ChatSession
-import com.aicode.feature.settings.presentation.MoveSessionsOutcome
-import com.aicode.feature.settings.presentation.SessionManagementViewModel
-import com.aicode.feature.settings.presentation.WorkspaceBucket
 import com.aicode.core.workspace.model.Workspace
+import com.aicode.feature.agent.domain.model.ChatSession
+import com.aicode.feature.agent.presentation.sessionmgmt.MoveSessionsOutcome
+import com.aicode.feature.agent.presentation.sessionmgmt.SessionManagementViewModel
+import com.aicode.feature.agent.presentation.sessionmgmt.WorkspaceBucket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

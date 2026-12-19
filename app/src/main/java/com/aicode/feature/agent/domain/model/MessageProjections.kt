@@ -90,3 +90,17 @@ data class UserMessageAnchor(
     val timestamp: Long,
     val content: String
 )
+
+/** 单个会话的消息占用估算（[com.aicode.feature.agent.domain.repository.MessageRepository.sessionStorageUsage] 的投影）。 */
+data class SessionStorageUsage(
+    val sessionId: String,
+    val title: String?,
+    val messageCount: Int,
+    val bytes: Long
+)
+
+/** 单个会话的消息条数投影（会话管理页按会话显示消息数）。 */
+data class SessionMessageCount(
+    val sessionId: String,
+    val messageCount: Int
+)

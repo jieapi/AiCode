@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -105,6 +106,10 @@ class ContainerSettingsStateHolder @Inject constructor(
     private val _downloadedImages = MutableStateFlow<Map<String, DownloadedImageRecord>>(emptyMap())
     val downloadedImages: StateFlow<Map<String, DownloadedImageRecord>> = _downloadedImages.asStateFlow()
 
+    /** 已下载且文件仍在磁盘上的条目 id；文件被手动清掉的记录不参与删除与多选。 */
+    lateinit var downloadedIdsWithFile: StateFlow<Set<String>>
+        private set
+
     /** 当前选中源下无下载 URL 的镜像 id（如腾讯云不提供 Ubuntu），UI 据此禁用下载按钮。 */
     private val _sourceUnavailableIds = MutableStateFlow<Set<String>>(emptySet())
     val sourceUnavailableIds: StateFlow<Set<String>> = _sourceUnavailableIds.asStateFlow()
@@ -118,6 +123,10 @@ class ContainerSettingsStateHolder @Inject constructor(
 
     private val _containerImageDownload = MutableStateFlow<ContainerImageDownloadUiState>(ContainerImageDownloadUiState.Idle)
     val containerImageDownload: StateFlow<ContainerImageDownloadUiState> = _containerImageDownload.asStateFlow()
+
+    /** 保存 / 编辑容器时正在把所选镜像文件复制进私有目录；弹窗据此禁用确认按钮并显示进度文案。 */
+    private val _imageImporting = MutableStateFlow(false)
+    val imageImporting: StateFlow<Boolean> = _imageImporting.asStateFlow()
 
     /** 正在重置的容器（含已删条目数），为 null 说明不在重置。UI 据此弹进度框。 */
     private val _containerReset = MutableStateFlow<ContainerResetUiState?>(null)
@@ -194,6 +203,15 @@ class ContainerSettingsStateHolder @Inject constructor(
                 _downloadedImages.value = records.associateBy { it.entryId }
             }
         }
+        // 文件存在性要走磁盘，放到 IO 线程算；Composable 只读结果，不在主线程查文件。
+        downloadedIdsWithFile = _downloadedImages
+            .map { records ->
+                records.values.filter { record ->
+                    Uri.parse(record.fileUri).path?.let { java.io.File(it).exists() } == true
+                }.map { it.entryId }.toSet()
+            }
+            .flowOn(Dispatchers.IO)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
         // 当前源下不可用的镜像集合（源切换后自动更新）
         viewModelScope.launch {
             combine(_imageCatalog, _selectedImageSource) { entries, sourceId ->
@@ -370,11 +388,44 @@ class ContainerSettingsStateHolder @Inject constructor(
         }
     }
 
-    /** 保存（新增/覆盖）自定义容器 profile。 */
+    /** 保存（新增/覆盖）自定义容器 profile：content uri 的镜像先复制进私有目录，落库的是副本 file uri。 */
     fun saveCustomContainerProfile(profile: ContainerProfile) {
         viewModelScope.launch {
-            containerSettingsRepository.upsertCustomProfile(profile)
+            _imageImporting.value = true
+            try {
+                containerSettingsRepository.upsertCustomProfile(withPrivateImageCopy(profile, null))
+            } finally {
+                _imageImporting.value = false
+            }
         }
+    }
+
+    /**
+     * 把 content uri 的镜像文件复制进私有目录（rootfs_images/），返回 rootfsSource 换成副本 file uri 的 profile；
+     * 已是 file uri 或复制失败时原样返回。
+     */
+    private suspend fun withPrivateImageCopy(profile: ContainerProfile, profileId: String?): ContainerProfile {
+        val source = profile.rootfsSource as? RootfsSource.LocalFile ?: return profile
+        val copied = withContext(Dispatchers.IO) { copyImageToPrivate(source.uri, profileId) }
+        return if (copied == null) profile else profile.copy(rootfsSource = RootfsSource.LocalFile(copied))
+    }
+
+    /**
+     * 把所选镜像文件复制一份到 App 私有目录（rootfs_images/）保存副本，返回副本 file uri；
+     * 已是 file uri（私有副本或历史数据）时不复制直接返回原值；复制失败返回 null（调用方回退原 uri）。
+     */
+    private fun copyImageToPrivate(uriString: String, profileId: String?): String? {
+        if (uriString.startsWith("file://")) return uriString
+        val uri = Uri.parse(uriString)
+        return runCatching {
+            val ext = uri.lastPathSegment?.substringAfterLast('.', "")?.let { ".$it" } ?: ""
+            val destDir = java.io.File(context.filesDir, "rootfs_images").apply { mkdirs() }
+            val dest = java.io.File(destDir, "import_${profileId ?: System.currentTimeMillis()}$ext")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                dest.outputStream().use { output -> input.copyTo(output) }
+            } ?: return null
+            Uri.fromFile(dest).toString()
+        }.getOrNull()
     }
 
     /**
@@ -397,19 +448,29 @@ class ContainerSettingsStateHolder @Inject constructor(
     /** 编辑自定义 profile：覆盖配置；若镜像来源变了则删旧 rootfs 触发重新解压。 */
     fun editCustomContainerProfile(profile: ContainerProfile) {
         viewModelScope.launch {
-            // 镜像来源变化 = reimport：整个清理+保存过程都挡住 LSP 新进程，避免旧 ty 进程钉在旧 rootfs。
-            withLspMaintenance {
-                val old = _customProfiles.value.firstOrNull { it.id == profile.id }
-                if (_activeProfileId.value == profile.id && old != profile) {
-                    executionBackendSwitchCoordinator.cleanup(executionBackendRegistry.currentBackend())
-                }
-                val oldUri = (old?.rootfsSource as? RootfsSource.LocalFile)?.uri
-                val newUri = (profile.rootfsSource as? RootfsSource.LocalFile)?.uri
-                if (old != null && oldUri != newUri) {
-                    cleanRootfsWithProgress(profile)
-                }
-                containerSettingsRepository.upsertCustomProfile(profile)
+            _imageImporting.value = true
+            try {
+                editCustomContainerProfileLocked(profile)
+            } finally {
+                _imageImporting.value = false
             }
+        }
+    }
+
+    private suspend fun editCustomContainerProfileLocked(profile: ContainerProfile) {
+        // 镜像来源变化 = reimport：整个清理+保存过程都挡住 LSP 新进程，避免旧 ty 进程钉在旧 rootfs。
+        withLspMaintenance {
+            val imported = withPrivateImageCopy(profile, profile.id)
+            val old = _customProfiles.value.firstOrNull { it.id == profile.id }
+            if (_activeProfileId.value == profile.id && old != imported) {
+                executionBackendSwitchCoordinator.cleanup(executionBackendRegistry.currentBackend())
+            }
+            val oldUri = (old?.rootfsSource as? RootfsSource.LocalFile)?.uri
+            val newUri = (imported.rootfsSource as? RootfsSource.LocalFile)?.uri
+            if (old != null && oldUri != newUri) {
+                cleanRootfsWithProgress(imported)
+            }
+            containerSettingsRepository.upsertCustomProfile(imported)
         }
     }
 
@@ -418,6 +479,7 @@ class ContainerSettingsStateHolder @Inject constructor(
         viewModelScope.launch {
             // 删除 profile/rootfs 期间终止并挡住 LSP，防止旧进程在目录删除后继续持有 fd。
             withLspMaintenance {
+                withContext(Dispatchers.IO) { deleteImageCopy(profile) }
                 if (_activeProfileId.value == profile.id) {
                     executionBackendSwitchCoordinator.cleanup(executionBackendRegistry.currentBackend())
                 }
@@ -434,6 +496,20 @@ class ContainerSettingsStateHolder @Inject constructor(
                     applyProfile(remaining.firstOrNull()?.id ?: ContainerProfile.BUILTIN_ID)
                 }
             }
+        }
+    }
+
+    /**
+     * 删除 profile 时清理其私有目录镜像副本（仅清理 rootfs_images/ 下的 file uri 副本）。
+     * 跳过 `download_` 前缀的副本——那是「下载镜像」页下载的镜像文件，删除容器不应连带清掉，
+     * 否则下载页记录还在但文件没了；手动导入的副本（import_*）照旧清理。
+     */
+    private fun deleteImageCopy(profile: ContainerProfile) {
+        val src = profile.rootfsSource as? RootfsSource.LocalFile ?: return
+        if (!src.uri.startsWith("file://")) return
+        runCatching {
+            val file = java.io.File(Uri.parse(src.uri).path ?: return)
+            if (file.parentFile?.name == "rootfs_images" && !file.name.startsWith("download_")) file.delete()
         }
     }
 

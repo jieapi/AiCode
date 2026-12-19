@@ -42,7 +42,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,10 +71,6 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.HardDrive
 import compose.icons.feathericons.RefreshCw
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 添加/编辑镜像的 ModalBottomSheet：顶部标签切换本地镜像 / 远程 SSH（仅添加时可选，编辑时锁定——
@@ -92,6 +87,8 @@ internal fun ProfileEditSheet(
     remoteConnections: List<RemoteConnection>,
     onDismiss: () -> Unit,
     onReset: (() -> Unit)? = null,
+    /** 正在把所选镜像复制进私有目录：禁用确认按钮并显示进度文案（复制在 StateHolder 的 IO 线程进行）。 */
+    importing: Boolean = false,
     onConfirm: (ContainerProfile, Boolean) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -100,8 +97,6 @@ internal fun ProfileEditSheet(
     val flingFix = rememberSheetFlingFix(sheetState)
     val localScrollState = rememberScrollState()
     val remoteScrollState = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    var importing by remember { mutableStateOf(false) }
     // SFTP 通道才适合 SSH exec（FTP/LOCAL 不走 sshj）
     val sshConnections = remoteConnections.filter { it.protocol == RemoteProtocol.SFTP }
     // 编辑内置 Alpine 时保持 Asset 来源（可选导入覆盖）
@@ -428,34 +423,26 @@ internal fun ProfileEditSheet(
             Spacer(modifier = Modifier.size(Spacing.xs))
             Button(
                 onClick = {
-                    importing = true
-                    scope.launch {
-                        val finalUri = pickedUri?.let { uri ->
-                            withContext(Dispatchers.IO) { copyImageToPrivate(context, uri, initial?.id) }
-                                ?: pickedUri
-                        } ?: pickedUri
-                        importing = false
-                        val profile = buildProfile(
-                            initial = initial,
-                            mode = mode,
-                            name = name,
-                            shellPath = shellPath,
-                            bindings = bindingsList
-                                .filter { it.first.isNotBlank() && it.second.isNotBlank() }
-                                .map { (local, container) -> "${local.trim()}:${container.trim()}" },
-                            args = argsList.map { it.trim() }.filter { it.isNotEmpty() },
-                            env = envList
-                                .map { it.first.trim() to it.second }
-                                .filter { it.first.isNotEmpty() }
-                                .toMap(),
-                            pickedUri = finalUri,
-                            selectedConnId = selectedConnId,
-                            remotePath = remotePath,
-                            runtime = if (useTawcroot) ContainerRuntime.TAWCROOT else ContainerRuntime.PROOT
-                        )
-                        if (profile != null) {
-                            onConfirm(profile, setAsDefault && profile.mode == ExecutionMode.LOCAL_PROOT)
-                        }
+                    val profile = buildProfile(
+                        initial = initial,
+                        mode = mode,
+                        name = name,
+                        shellPath = shellPath,
+                        bindings = bindingsList
+                            .filter { it.first.isNotBlank() && it.second.isNotBlank() }
+                            .map { (local, container) -> "${local.trim()}:${container.trim()}" },
+                        args = argsList.map { it.trim() }.filter { it.isNotEmpty() },
+                        env = envList
+                            .map { it.first.trim() to it.second }
+                            .filter { it.first.isNotEmpty() }
+                            .toMap(),
+                        pickedUri = pickedUri,
+                        selectedConnId = selectedConnId,
+                        remotePath = remotePath,
+                        runtime = if (useTawcroot) ContainerRuntime.TAWCROOT else ContainerRuntime.PROOT
+                    )
+                    if (profile != null) {
+                        onConfirm(profile, setAsDefault && profile.mode == ExecutionMode.LOCAL_PROOT)
                     }
                 },
                 enabled = !importing && canConfirm(mode, pickedUri, initialAsset, selectedConnId, sshConnections),
@@ -542,24 +529,6 @@ private fun canConfirm(
 ): Boolean = when (mode) {
     ExecutionMode.LOCAL_PROOT -> pickedUri != null || initialAsset != null
     ExecutionMode.REMOTE_SSH -> sshConnections.isNotEmpty() && selectedConnId.isNotBlank()
-}
-
-/**
- * 把所选镜像文件复制一份到 App 私有目录（rootfs_images/）保存副本，返回副本 file uri；
- * 已是 file uri（私有副本或历史数据）时不复制直接返回原值；复制失败返回 null（调用方回退原 uri）。
- */
-private fun copyImageToPrivate(context: Context, uriString: String, profileId: String?): String? {
-    if (uriString.startsWith("file://")) return uriString
-    val uri = Uri.parse(uriString)
-    return runCatching {
-        val ext = uri.lastPathSegment?.substringAfterLast('.', "")?.let { ".$it" } ?: ""
-        val destDir = File(context.filesDir, "rootfs_images").apply { mkdirs() }
-        val dest = File(destDir, "import_${profileId ?: System.currentTimeMillis()}$ext")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            dest.outputStream().use { output -> input.copyTo(output) }
-        } ?: return null
-        Uri.fromFile(dest).toString()
-    }.getOrNull()
 }
 
 /** 查询所选镜像文件的显示名：content uri 用 OpenableColumns，file uri 回退路径末段。 */

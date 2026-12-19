@@ -26,13 +26,13 @@ import com.aicode.feature.settings.presentation.SubAgentUiEntry
 import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.feature.settings.plugin.PluginDevProjectRef
 import com.aicode.feature.settings.plugin.PluginSettingsController
+import com.aicode.feature.settings.plugin.SessionManagementController
 import com.aicode.feature.onboarding.domain.OnboardingStep
 import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.execution.domain.DownloadedImageRecord
 import com.aicode.feature.settings.presentation.LogViewerUiState
-import com.aicode.feature.settings.presentation.SessionManagementViewModel
 import com.aicode.feature.settings.presentation.SettingsLogViewer
 import com.aicode.feature.settings.presentation.SkillSaveState
 import com.aicode.feature.settings.presentation.SubAgentSaveState
@@ -235,12 +235,15 @@ internal fun SettingsSectionContent(
                         val sponsorViewModel: com.aicode.feature.settings.presentation.SponsorViewModel? =
                             if (current == SettingsSection.Sponsor) androidx.hilt.navigation.compose.hiltViewModel() else null
                         val sponsorState = sponsorViewModel?.uiState?.collectAsStateWithLifecycle()?.value
-                        val sessionManagementViewModel: com.aicode.feature.settings.presentation.SessionManagementViewModel? =
+                        val sessionManagementController: SessionManagementController? =
                             if (current == SettingsSection.SessionManagement || current == SettingsSection.SessionDetail) {
-                                androidx.hilt.navigation.compose.hiltViewModel()
+                                androidx.hilt.navigation.compose
+                                    .hiltViewModel<com.aicode.feature.settings.presentation.SessionManagementContributionViewModel>()
+                                    .contribution
+                                    .rememberController()
                             } else null
-                        val sessionDetailState = sessionManagementViewModel?.detailState?.collectAsStateWithLifecycle()?.value
-                        val sessionBuckets = sessionManagementViewModel?.allBuckets?.collectAsStateWithLifecycle()?.value.orEmpty()
+                        val sessionDetailTitle = sessionManagementController?.detailSessionTitle()
+                        val sessionSelectAllEnabled = sessionManagementController?.hasSessions() == true
                         Scaffold(
                             containerColor = settingsPageBackground(),
                             topBar = {
@@ -253,7 +256,7 @@ internal fun SettingsSectionContent(
                                         currentDevProject = pluginDevProjects.firstOrNull {
                                             it.dirName == selectedDevProject?.dirName
                                         } ?: selectedDevProject,
-                                        sessionDetailState = sessionDetailState,
+                                        sessionDetailTitle = sessionDetailTitle,
                                         providers = providers,
                                         mcpEntries = mcpEntries,
                                         mcpReloading = mcpReloading,
@@ -262,7 +265,7 @@ internal fun SettingsSectionContent(
                                         subAgents = subAgents,
                                         logViewerState = logViewerState,
                                         sponsorState = sponsorState,
-                                        sessionBuckets = sessionBuckets,
+                                        sessionSelectAllEnabled = sessionSelectAllEnabled,
                                         pluginLanguageTag = pluginLanguageTag,
                                         storageViewModel = storageViewModel,
                                         sponsorViewModel = sponsorViewModel,
@@ -320,9 +323,8 @@ internal fun SettingsSectionContent(
                                     SettingsSection.Storage ->
                                         storageViewModel?.let { StorageSectionHost(viewModel = it) }
                                     SettingsSection.SessionManagement ->
-                                        sessionManagementViewModel?.let { vm ->
-                                            SessionManagementSectionHost(
-                                                viewModel = vm,
+                                        sessionManagementController?.let { controller ->
+                                            controller.ManagementSection(
                                                 selection = selectionFor(SettingsSection.SessionManagement),
                                                 onOpenDetail = { section = SettingsSection.SessionDetail },
                                                 onOpenInChat = onOpenSessionInWorkspace,
@@ -332,9 +334,8 @@ internal fun SettingsSectionContent(
                                             )
                                         }
                                     SettingsSection.SessionDetail ->
-                                        sessionManagementViewModel?.let { vm ->
-                                            SessionDetailSectionHost(
-                                                viewModel = vm,
+                                        sessionManagementController?.let { controller ->
+                                            controller.DetailSection(
                                                 onOpenInChat = onOpenSessionInWorkspace,
                                                 onFollowMovedSession = onFollowMovedSession,
                                                 onStopAllAndCloseTerminal = onStopAllAndCloseTerminal,

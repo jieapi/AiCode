@@ -5,13 +5,17 @@ import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.data.local.database.AgentDatabase
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicode.feature.agent.data.local.entity.toEntity
+import com.aicode.feature.agent.domain.model.ChatSearchMatch
+import com.aicode.feature.agent.domain.model.SessionMessageCount
 import com.aicode.feature.agent.domain.model.AgentMessageRecord
 import com.aicode.feature.agent.domain.model.AgentMessageUiRow
 import com.aicode.feature.agent.domain.model.ScopedChatSearchMatch
+import com.aicode.feature.agent.domain.model.SessionStorageUsage
 import com.aicode.feature.agent.domain.model.UserMessageAnchor
 import com.aicode.feature.agent.domain.repository.MessageRepository
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.callbackFlow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -97,6 +101,24 @@ class RoomMessageRepository @Inject constructor(
 
     override suspend fun countMessagesFromTimestamp(sessionId: String, timestamp: Long): Int =
         dao.countMessagesFromTimestamp(sessionId, timestamp)
+
+    override suspend fun getMessagesPageDescending(
+        sessionId: String,
+        before: Long?,
+        after: Long?,
+        limit: Int
+    ): List<AgentMessageRecord> = dao.getMessagesPageDescending(sessionId, before, after, limit).toDomainList()
+
+    override suspend fun sessionStorageUsage(limit: Int): List<SessionStorageUsage> =
+        dao.sessionStorageUsage(limit)
+
+    override fun getSessionMessageCountsFlow(): Flow<List<SessionMessageCount>> = dao.getSessionMessageCountsFlow()
+
+    override suspend fun searchAllWorkspaces(escapedQuery: String, limit: Int): List<ChatSearchMatch> =
+        dao.searchAllWorkspaces(escapedQuery, limit)
+
+    override fun getMessagesBySession(sessionId: String): Flow<List<AgentMessageRecord>> =
+        dao.getMessagesBySession(sessionId).map { it.toDomainList() }
 
     private fun List<AgentMessageEntity>.toDomainList(): List<AgentMessageRecord> =
         map { it.toDomain() }

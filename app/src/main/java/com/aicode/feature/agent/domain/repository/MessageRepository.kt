@@ -2,7 +2,10 @@ package com.aicode.feature.agent.domain.repository
 
 import com.aicode.feature.agent.domain.model.AgentMessageRecord
 import com.aicode.feature.agent.domain.model.AgentMessageUiRow
+import com.aicode.feature.agent.domain.model.ChatSearchMatch
 import com.aicode.feature.agent.domain.model.ScopedChatSearchMatch
+import com.aicode.feature.agent.domain.model.SessionMessageCount
+import com.aicode.feature.agent.domain.model.SessionStorageUsage
 import com.aicode.feature.agent.domain.model.UserMessageAnchor
 import kotlinx.coroutines.flow.Flow
 
@@ -79,4 +82,22 @@ interface MessageRepository {
 
     /** 指定会话中时间戳不早于 [timestamp] 的消息条数（含并列时间戳），供定位时确定所需分页上限。 */
     suspend fun countMessagesFromTimestamp(sessionId: String, timestamp: Long): Int
+
+    /**
+     * 按时间倒序读取一页消息，供插件只读会话内容。
+     * [before] / [after] 为空表示不设该边界；返回按 timestamp 倒序，调用方需要时可再反转。
+     */
+    suspend fun getMessagesPageDescending(sessionId: String, before: Long?, after: Long?, limit: Int): List<AgentMessageRecord>
+
+    /** 各会话消息正文占用的估算字节数（降序取前 [limit] 个），供存储空间页拆解「聊天记录」构成。 */
+    suspend fun sessionStorageUsage(limit: Int): List<SessionStorageUsage>
+
+    /** 各会话的消息条数，随消息表变化。 */
+    fun getSessionMessageCountsFlow(): Flow<List<SessionMessageCount>>
+
+    /** 跨全部工作区搜索消息（供会话管理页），[escapedQuery] 为已转义的 LIKE 模式。 */
+    suspend fun searchAllWorkspaces(escapedQuery: String, limit: Int): List<ChatSearchMatch>
+
+    /** 某会话的全部消息记录，随消息表变化（供会话详情页）。 */
+    fun getMessagesBySession(sessionId: String): Flow<List<AgentMessageRecord>>
 }

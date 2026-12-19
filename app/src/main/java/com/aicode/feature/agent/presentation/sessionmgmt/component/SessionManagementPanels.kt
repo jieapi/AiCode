@@ -1,4 +1,4 @@
-package com.aicode.feature.settings.presentation.component
+package com.aicode.feature.agent.presentation.sessionmgmt.component
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,10 +37,10 @@ import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.AdaptiveModalBottomSheet
-import com.aicode.feature.agent.domain.model.ChatSession
-import com.aicode.feature.settings.presentation.WorkspaceBucket
-import com.aicode.feature.settings.presentation.WorkspaceBucketSource
 import com.aicode.core.workspace.model.Workspace
+import com.aicode.feature.agent.domain.model.ChatSession
+import com.aicode.feature.agent.presentation.sessionmgmt.WorkspaceBucket
+import com.aicode.feature.agent.presentation.sessionmgmt.WorkspaceBucketSource
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowRight
 import compose.icons.feathericons.Check

@@ -356,6 +356,8 @@ class SettingsViewModel @Inject constructor(
     val imageSourceOptions: StateFlow<List<String>> get() = containerHolder.imageSourceOptions
     val selectedImageSource: StateFlow<String> get() = containerHolder.selectedImageSource
     val downloadedImages: StateFlow<Map<String, DownloadedImageRecord>> get() = containerHolder.downloadedImages
+    val downloadedIdsWithFile: StateFlow<Set<String>> get() = containerHolder.downloadedIdsWithFile
+    val imageImporting: StateFlow<Boolean> get() = containerHolder.imageImporting
     val sourceUnavailableIds: StateFlow<Set<String>> get() = containerHolder.sourceUnavailableIds
     val imageVersions: StateFlow<Map<String, String>> get() = containerHolder.imageVersions
     val containerImageDownload: StateFlow<ContainerImageDownloadUiState> get() = containerHolder.containerImageDownload

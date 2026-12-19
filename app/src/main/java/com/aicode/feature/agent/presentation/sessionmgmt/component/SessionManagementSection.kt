@@ -1,10 +1,10 @@
-package com.aicode.feature.settings.presentation.component
+package com.aicode.feature.agent.presentation.sessionmgmt.component
 
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import com.aicode.core.ui.ListSelectionState
-import com.aicode.feature.settings.presentation.SessionManagementViewModel
 import com.aicode.core.workspace.model.Workspace
+import com.aicode.feature.agent.presentation.sessionmgmt.SessionManagementViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

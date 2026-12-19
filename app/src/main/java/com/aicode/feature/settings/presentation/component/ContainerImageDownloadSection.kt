@@ -1,6 +1,5 @@
 package com.aicode.feature.settings.presentation.component
 
-import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -69,7 +68,6 @@ import com.aicode.feature.settings.presentation.ContainerImageDownloadUiState
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.HardDrive
-import java.io.File
 import kotlinx.coroutines.launch
 import com.aicode.core.ui.SettingsDivider
 import com.aicode.core.ui.SettingsGroup
@@ -105,6 +103,7 @@ internal fun ContainerImageDownloadSection(
     imageVersions: Map<String, String>,
     state: ContainerImageDownloadUiState,
     downloadedImages: Map<String, DownloadedImageRecord>,
+    downloadedIdsWithFile: Set<String>,
     sourceUnavailableIds: Set<String>,
     selectedSourceName: String,
     selection: ListSelectionState,
@@ -120,14 +119,8 @@ internal fun ContainerImageDownloadSection(
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
     // 只显示当前源下可用的镜像；切源后列表自动过滤
     val visibleCatalog = catalog.filter { it.id !in sourceUnavailableIds }
-    // 只有「已下载且文件在」的条目能删，也就只有它们参与多选。
-    val downloadableIds = remember(visibleCatalog, downloadedImages) {
-        visibleCatalog.filter { entry ->
-            downloadedImages[entry.id]?.let { record ->
-                File(Uri.parse(record.fileUri).path ?: "").exists()
-            } == true
-        }.map { it.id }
-    }
+    // 只有「已下载且文件在」的条目能删，也就只有它们参与多选；文件存在性由 StateHolder 在 IO 线程判定。
+    val downloadableIds = visibleCatalog.filter { it.id in downloadedIdsWithFile }.map { it.id }
 
     // 删完 / 换源后剔除已消失的选中项；没有可删条目就退出多选。
     LaunchedEffect(downloadableIds, selection.isActive) {
@@ -162,7 +155,6 @@ internal fun ContainerImageDownloadSection(
                     visibleCatalog.forEachIndexed { index, entry ->
                         if (index > 0) SettingsDivider()
                         val record = downloadedImages[entry.id]
-                        val fileExists = record?.let { File(Uri.parse(it.fileUri).path ?: "").exists() } == true
                         // 展示版本以运行时探测值为准（Debian 的补丁号靠它），「有新版」比对也用同一个值
                         val resolvedVersion = imageVersions[entry.id] ?: entry.version
                         DownloadImageRow(
@@ -171,7 +163,7 @@ internal fun ContainerImageDownloadSection(
                             eol = entry.eolStatus(),
                             hasNewerVersion = hasNewerVersion(record?.effectiveVersion(), resolvedVersion),
                             state = state,
-                            isDownloaded = record != null && fileExists,
+                            isDownloaded = entry.id in downloadedIdsWithFile,
                             onOpenDetail = { detailEntry = entry },
                             onDelete = { deleteEntry = entry },
                             selectionMode = selection.isActive,
@@ -226,6 +218,7 @@ internal fun ContainerImageDownloadSection(
             ),
             state = state,
             record = downloadedImages[entry.id],
+            isDownloaded = entry.id in downloadedIdsWithFile,
             sourceUnavailable = entry.id in sourceUnavailableIds,
             sourceName = selectedSourceName,
             onDownload = { onDownload(entry) },
@@ -443,6 +436,7 @@ private fun ImageDetailSheet(
     hasNewerVersion: Boolean,
     state: ContainerImageDownloadUiState,
     record: DownloadedImageRecord?,
+    isDownloaded: Boolean,
     sourceUnavailable: Boolean,
     sourceName: String,
     onDownload: () -> Unit,
@@ -451,8 +445,6 @@ private fun ImageDetailSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState()
-    val fileExists = record?.let { File(Uri.parse(it.fileUri).path ?: "").exists() } == true
-    val isDownloaded = record != null && fileExists
     val downloading = state as? ContainerImageDownloadUiState.Downloading
     val isDownloading = downloading?.entryId == entry.id
     val error = (state as? ContainerImageDownloadUiState.Error)?.takeIf { it.entryId == entry.id }

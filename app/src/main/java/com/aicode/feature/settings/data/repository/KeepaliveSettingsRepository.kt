@@ -22,7 +22,7 @@ private val Context.keepaliveDataStore by preferencesDataStore(
  * 持久化「后台保活常驻通知」开关。默认关闭——必须由用户在设置页手动开启并授予通知权限。
  *
  * 开启后由 [com.aicode.AIEditorApp] 监听本开关，启动
- * [com.aicode.feature.terminal.domain.TerminalKeepaliveService] 的常驻前台通知，
+ * [com.aicode.feature.terminal.service.TerminalKeepaliveService] 的常驻前台通知，
  * 使 App 进程在后台保持存活。DataStore 用法与 [LogSettingsRepository] 一致。
  */
 @Singleton
