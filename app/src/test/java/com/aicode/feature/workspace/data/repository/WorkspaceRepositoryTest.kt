@@ -18,7 +18,7 @@ import com.aicode.feature.agent.di.BrowserBackendSwitchListener
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceState
 import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
-import com.aicode.feature.plugin.domain.LocalizedText
+import com.aicode.core.plugin.LocalizedText
 import com.aicode.feature.plugin.domain.PluginExecutionBackendCapabilitiesRef
 import com.aicode.feature.plugin.domain.PluginExecutionBackendDefinition
 import com.aicode.feature.plugin.domain.PluginExecutionBackendHandlersRef
