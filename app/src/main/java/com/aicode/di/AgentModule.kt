@@ -12,7 +12,6 @@ import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
 import com.aicode.feature.agent.data.local.dao.TodoItemDao
 import com.aicode.feature.backup.data.local.dao.BackupTargetDao
 import com.aicode.feature.settings.data.local.dao.AIProviderDao
-import com.aicode.feature.settings.domain.repository.AIProviderRepository
 import com.aicode.feature.agent.data.local.database.AgentDatabase
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.agent.data.remote.anthropic.AnthropicApi
@@ -47,13 +46,8 @@ import com.aicode.feature.agent.domain.tool.subagent.TaskTool
 import com.aicode.feature.agent.domain.tool.subagent.MessageParentTool
 import com.aicode.feature.agent.domain.subagent.SubAgentEventBus
 import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
-import com.aicode.feature.agent.domain.provider.ProviderInstanceFactory
 import com.aicode.feature.agent.domain.workflow.AgentWorkflow
-import com.aicode.feature.agent.domain.tool.ToolPermissionManager
-import com.aicode.feature.agent.domain.permission.ToolPermissionPolicyEngine
 import com.aicode.feature.agent.domain.tool.ToolRegistry
-import com.aicode.feature.agent.domain.tool.ToolOutputStore
-import com.aicode.feature.settings.data.remote.ModelMetadataService
 import com.aicode.feature.terminal.domain.DelegatingTerminalSessionProvider
 import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionManager
@@ -84,25 +78,24 @@ import javax.inject.Singleton
 
 import com.aicode.core.db.MigrationLoader
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
 import com.aicode.feature.agent.domain.notification.AgentEventInjector
 import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicode.feature.agent.domain.notification.DefaultAgentEventInjector
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
-import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.tool.mcp.ManageMcpTool
 import com.aicode.feature.agent.domain.tool.memory.MemoryTool
-import com.aicode.feature.agent.domain.tool.mode.PlanApprovalManager
 import com.aicode.feature.agent.domain.tool.mode.PlanModeTool
 import com.aicode.feature.agent.domain.tool.goal.GoalStatusTool
 import com.aicode.feature.agent.domain.tool.search.WebFetchTool
 import com.aicode.feature.agent.domain.tool.search.WebSearchTool
 import com.aicode.feature.agent.domain.tool.browser.BrowserTool
-import com.aicode.feature.agent.domain.workflow.ContextCompactor
+import com.aicode.feature.agent.domain.workflow.AgentModeTransitions
+import com.aicode.feature.agent.domain.workflow.LlmCallRecorder
+import com.aicode.feature.agent.domain.workflow.LlmRequestPipeline
+import com.aicode.feature.agent.domain.workflow.RunCompactor
 import com.aicode.feature.agent.domain.workflow.StatefulAgentWorkflow
-import com.aicode.feature.settings.data.repository.CompactionModelSettingsRepository
-import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
-import com.aicode.feature.settings.data.repository.TitleModelSettingsRepository
+import com.aicode.feature.agent.domain.workflow.ToolCallPipeline
+import com.aicode.feature.agent.domain.workflow.WorkflowModelResolver
 import com.aicode.feature.workspace.data.local.dao.RemoteConnectionDao
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 
@@ -432,54 +425,28 @@ object AgentModule {
     @Provides
     @Singleton
     fun provideAgentWorkflow(
-        toolRegistry: ToolRegistry,
-        aiProviderRepository: AIProviderRepository,
-        providerInstanceFactory: ProviderInstanceFactory,
         promptProvider: SystemPromptProvider,
-        permissionManager: ToolPermissionManager,
-        policyEngine: ToolPermissionPolicyEngine,
-        contextCompactor: ContextCompactor,
-        planApprovalManager: PlanApprovalManager,
-        toolOutputStore: ToolOutputStore,
-        modelMetadataService: ModelMetadataService,
-        compactionModelSettingsRepository: CompactionModelSettingsRepository,
-        titleModelSettingsRepository: TitleModelSettingsRepository,
-        defaultModelSettingsRepository: DefaultModelSettingsRepository,
-        sessionUseCase: SessionUseCase,
+        modelResolver: WorkflowModelResolver,
+        runCompactor: RunCompactor,
+        llmRequestPipeline: LlmRequestPipeline,
+        toolCallPipeline: ToolCallPipeline,
+        modeTransitions: AgentModeTransitions,
         messagePersistenceUseCase: MessagePersistenceUseCase,
-        checkpointManager: CheckpointManager,
-        llmCallRecordDao: LlmCallRecordDao,
         agentNotificationCenter: AgentNotificationCenter,
-        eventInjector: AgentEventInjector,
-        fileAccess: FileAccessProvider,
-        pluginHookDispatcher: com.aicode.feature.agent.domain.hook.AgentHookDispatcher,
-        observationEvents: com.aicode.feature.agent.domain.session.ChatObservationEvents,
-        @ApplicationContext context: Context
+        callRecorder: LlmCallRecorder,
+        pluginHookDispatcher: com.aicode.feature.agent.domain.hook.AgentHookDispatcher
     ): AgentWorkflow {
         return StatefulAgentWorkflow(
-            toolRegistry,
-            aiProviderRepository,
-            providerInstanceFactory,
             promptProvider,
-            permissionManager,
-            policyEngine,
-            contextCompactor,
-            planApprovalManager,
-            toolOutputStore,
-            modelMetadataService,
-            compactionModelSettingsRepository,
-            titleModelSettingsRepository,
-            defaultModelSettingsRepository,
-            sessionUseCase,
+            modelResolver,
+            runCompactor,
+            llmRequestPipeline,
+            toolCallPipeline,
+            modeTransitions,
             messagePersistenceUseCase,
-            checkpointManager,
-            llmCallRecordDao,
             agentNotificationCenter,
-            eventInjector,
-            fileAccess,
             pluginHookDispatcher,
-            observationEvents,
-            context
+            callRecorder
         )
     }
 }

@@ -55,7 +55,7 @@ internal data class ToolRunResult(
     val images: List<AgentImage> = emptyList()
 )
 
-internal data class LlmCallResult(
+data class LlmCallResult(
     val state: AgentSessionState,
     val baselineEstimate: Int,
     val baselineUsage: Int,
@@ -74,6 +74,17 @@ data class ToolBatchResult(
     /** 仅 sendFile 等展示型工具：随结果附带的文件卡片元数据，供 UI 渲染，不回放进模型上下文。 */
     val attachments: List<AgentAttachment> = emptyList(),
     val images: List<AgentImage> = emptyList()
+)
+
+/**
+ * 一次运行在 hook 端口上的身份：会话、运行 id、作用域（main / subagent）与子代理名，
+ * 贯穿运行级、请求级、压缩与工具级 hook 派发；没有可信会话时 [sessionId] 为 null。
+ */
+data class RunHookContext(
+    val sessionId: String?,
+    val runId: String,
+    val scope: String,
+    val agentName: String?
 )
 
 /** 需要在外部环境中执行的副作用 (SideEffect) */

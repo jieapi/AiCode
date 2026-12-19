@@ -58,41 +58,60 @@ class StatefulAgentWorkflowTest {
     private val metadata = mockk<ModelMetadataService>()
     private val compactionSettings = mockk<CompactionModelSettingsRepository>()
     private val defaultSettings = mockk<DefaultModelSettingsRepository>()
+    private val titleSettings = mockk<com.aicode.feature.settings.data.repository.TitleModelSettingsRepository>(relaxed = true)
     private val provider = mockk<AIProvider>(relaxed = true)
     private val context = AgentContext(null, null, "/workspace", null)
     private val hooks = mockk<com.aicode.feature.agent.domain.hook.AgentHookDispatcher>(relaxed = true)
     private val checkpoints = mockk<com.aicode.feature.agent.domain.checkpoint.CheckpointManager>(relaxed = true)
     private val outputStore = mockk<com.aicode.feature.agent.domain.tool.ToolOutputStore>(relaxed = true)
     private val policy = mockk<com.aicode.feature.agent.domain.permission.ToolPermissionPolicyEngine>(relaxed = true)
+    private val permissionManager = mockk<com.aicode.feature.agent.domain.tool.ToolPermissionManager>(relaxed = true)
     private val sessions = mockk<com.aicode.feature.agent.domain.session.SessionUseCase>(relaxed = true)
+    private val persistence = mockk<com.aicode.feature.agent.domain.session.MessagePersistenceUseCase>(relaxed = true)
+    private val callRecords = mockk<com.aicode.feature.agent.data.local.dao.LlmCallRecordDao>(relaxed = true)
+    private val fileAccess = mockk<com.aicode.core.workspace.FileAccessProvider>(relaxed = true)
     private val planApprovalManager = mockk<com.aicode.feature.agent.domain.tool.mode.PlanApprovalManager>(relaxed = true)
     private val notificationCenter = mockk<com.aicode.feature.agent.domain.notification.AgentNotificationCenter>(relaxed = true)
     private val eventInjector = mockk<com.aicode.feature.agent.domain.notification.AgentEventInjector>(relaxed = true)
     private val observations = mockk<com.aicode.feature.plugin.runtime.PluginObservationEvents>(relaxed = true)
-    private val workflow = StatefulAgentWorkflow(
-        toolRegistry = tools,
+    private val appContext = mockk<android.content.Context>(relaxed = true)
+    private val modelResolver = WorkflowModelResolver(
         aiProviderRepository = providers,
         providerFactory = factory,
-        promptProvider = prompts,
-        permissionManager = mockk(relaxed = true),
+        sessionUseCase = sessions,
+        defaultModelSettingsRepository = defaultSettings,
+        compactionModelSettingsRepository = compactionSettings,
+        titleModelSettingsRepository = titleSettings,
+        modelMetadataService = metadata
+    )
+    private val callRecorder = LlmCallRecorder(callRecords)
+    private val modeTransitions = AgentModeTransitions(promptProvider = prompts, appContext = appContext)
+    private val runCompactor = RunCompactor(compactor, modelResolver, persistence, hooks)
+    private val llmPipeline = LlmRequestPipeline(runCompactor, modelResolver, hooks, persistence, fileAccess, callRecorder)
+    private val toolPipeline = ToolCallPipeline(
+        toolRegistry = tools,
+        permissionManager = permissionManager,
         policyEngine = policy,
-        contextCompactor = compactor,
+        pluginHookDispatcher = hooks,
         planApprovalManager = planApprovalManager,
         toolOutputStore = outputStore,
-        modelMetadataService = metadata,
-        compactionModelSettingsRepository = compactionSettings,
-        titleModelSettingsRepository = mockk(relaxed = true),
-        defaultModelSettingsRepository = defaultSettings,
-        sessionUseCase = sessions,
-        messagePersistenceUseCase = mockk(relaxed = true),
         checkpointManager = checkpoints,
-        llmCallRecordDao = mockk(relaxed = true),
         agentNotificationCenter = notificationCenter,
         eventInjector = eventInjector,
-        fileAccess = mockk(relaxed = true),
-        pluginHookDispatcher = hooks,
         observationEvents = observations,
-        appContext = mockk(relaxed = true)
+        modeTransitions = modeTransitions
+    )
+    private val workflow = StatefulAgentWorkflow(
+        promptProvider = prompts,
+        modelResolver = modelResolver,
+        runCompactor = runCompactor,
+        llmPipeline = llmPipeline,
+        toolPipeline = toolPipeline,
+        modeTransitions = modeTransitions,
+        messagePersistenceUseCase = persistence,
+        agentNotificationCenter = notificationCenter,
+        pluginHookDispatcher = hooks,
+        callRecorder = callRecorder
     )
 
     @Before
