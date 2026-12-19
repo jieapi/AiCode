@@ -2,7 +2,7 @@ package com.aicode.feature.agent.presentation.run
 
 import android.content.Context
 import com.aicode.R
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.subagent.SubAgentEventType
@@ -25,7 +25,7 @@ internal class RoomTurnCollector(
     private val stream: RunStreamState,
     private val tracker: TurnReasoningTracker,
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
-    private val chatSessionDao: ChatSessionDao,
+    private val chatSessionRepository: ChatSessionRepository,
     private val startPendingTitle: () -> Unit,
     private val onSubAgentEvent: suspend (SubAgentEventType, String?) -> Unit,
     private val onCompleted: suspend () -> Unit
@@ -127,9 +127,9 @@ internal class RoomTurnCollector(
         if (event.inputTokens > 0 || event.outputTokens > 0) {
             stream.emitLlmCall(sessionId, event.inputTokens, event.outputTokens, event.cachedInputTokens)
             runCatching {
-                chatSessionDao.addTokenUsage(sessionId, event.inputTokens, event.outputTokens)
+                chatSessionRepository.addTokenUsage(sessionId, event.inputTokens, event.outputTokens)
                 if (event.inputTokens > 0) {
-                    chatSessionDao.updateLastInputTokens(sessionId, event.inputTokens)
+                    chatSessionRepository.updateLastInputTokens(sessionId, event.inputTokens)
                 }
             }
         } else {

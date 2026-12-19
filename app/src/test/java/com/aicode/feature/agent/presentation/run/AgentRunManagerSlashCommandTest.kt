@@ -4,9 +4,7 @@ import android.content.Context
 import com.aicode.R
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.data.local.dao.CallSummary
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
-import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
 import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
 import com.aicode.feature.agent.domain.command.CompressCommandHandler
 import com.aicode.feature.agent.domain.command.GoalCommandHandler
@@ -20,9 +18,11 @@ import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.AgentMode
+import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.model.GoalStatus
 import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.session.AgentChatRequestBus
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
@@ -77,7 +77,7 @@ class AgentRunManagerSlashCommandTest {
     private val workflowRegistry = AgentWorkflowRegistry(agentWorkflow)
     private val toolRegistry = mockk<ToolRegistry>(relaxed = true)
     private val agentMessageDao = mockk<AgentMessageDao>(relaxed = true)
-    private val chatSessionDao = mockk<ChatSessionDao>(relaxed = true)
+    private val chatSessionRepository = mockk<ChatSessionRepository>(relaxed = true)
     private val llmCallRecordDao = mockk<LlmCallRecordDao>(relaxed = true)
     private val aiProviderRepository = mockk<AIProviderRepository>(relaxed = true)
     private val modelCostCalculator = mockk<ModelCostCalculator>(relaxed = true)
@@ -139,7 +139,7 @@ class AgentRunManagerSlashCommandTest {
         every { agentNotificationCenter.peek(any()) } returns emptyList()
         every { agentWorkflow.executeEvents(any(), any(), any()) } returns emptyFlow()
 
-        coEvery { sessionUseCase.getSessionById(sessionId) } returns ChatSessionEntity(
+        coEvery { sessionUseCase.getSessionById(sessionId) } returns ChatSession(
             id = sessionId,
             title = "测试会话",
             workspacePath = workspace,
@@ -147,7 +147,7 @@ class AgentRunManagerSlashCommandTest {
             updatedAt = 1L,
             providerId = "p1",
             model = "m1",
-            mode = AgentMode.BUILD.name
+            mode = AgentMode.BUILD
         )
         coEvery { messagePersistenceUseCase.buildHistory(any(), any()) } returns emptyList()
 
@@ -190,7 +190,7 @@ class AgentRunManagerSlashCommandTest {
         manager = AgentRunManager(
             workflowRegistry = workflowRegistry,
             agentMessageDao = agentMessageDao,
-            chatSessionDao = chatSessionDao,
+            chatSessionRepository = chatSessionRepository,
             toolPermissionManager = toolPermissionManager,
             sessionUseCase = sessionUseCase,
             messagePersistenceUseCase = messagePersistenceUseCase,
@@ -233,10 +233,10 @@ class AgentRunManagerSlashCommandTest {
             val b = a.copy(name = "B", path = "/projects/B", id = "b")
             for (checkout in listOf(a, b)) {
                 every { workspaceRepository.resolveWorkspace(checkout.ref) } returns checkout
-                coEvery { sessionUseCase.getSessionById(checkout.id) } returns ChatSessionEntity(
+                coEvery { sessionUseCase.getSessionById(checkout.id) } returns ChatSession(
                     id = checkout.id, title = checkout.name, workspacePath = checkout.path,
                     createdAt = 1L, updatedAt = 1L, providerId = "p1", model = "m1",
-                    backendInstanceId = checkout.instanceId, workspaceId = checkout.id
+                    workspaceRef = checkout.ref
                 )
             }
             val aStarted = CompletableDeferred<Pair<WorkspaceRef?, String>>()
@@ -349,8 +349,8 @@ class AgentRunManagerSlashCommandTest {
             manager.withSessionRewind(sessionId) { manager.estimateRewoundContext(sessionId).join() }
             assertEquals(history, contexts.single().history)
             assertEquals(RewindContextUsage.Ready(estimate, null, workspace), manager.rewindContextUsages.value[sessionId])
-            coVerify(exactly = 0) { chatSessionDao.updateLastInputTokens(any(), any()) }
-            coVerify(exactly = 0) { chatSessionDao.addTokenUsage(any(), any(), any()) }
+            coVerify(exactly = 0) { chatSessionRepository.updateLastInputTokens(any(), any()) }
+            coVerify(exactly = 0) { chatSessionRepository.addTokenUsage(any(), any(), any()) }
 
             coEvery { agentWorkflow.estimateContextUsage(any(), any()) } coAnswers {
                 computing.complete(Unit)
@@ -557,7 +557,7 @@ class AgentRunManagerSlashCommandTest {
                 any<suspend (com.aicode.feature.agent.domain.workflow.AgentEvent) -> Unit>()
             )
         } returns true
-        coEvery { sessionUseCase.getSessionById(sessionId) } returns ChatSessionEntity(
+        coEvery { sessionUseCase.getSessionById(sessionId) } returns ChatSession(
             id = sessionId,
             title = "测试会话",
             workspacePath = workspace,
@@ -565,7 +565,7 @@ class AgentRunManagerSlashCommandTest {
             updatedAt = 1L,
             providerId = "p1",
             model = "m1",
-            mode = AgentMode.BUILD.name,
+            mode = AgentMode.BUILD,
             workflowId = pluginWorkflowId
         )
 

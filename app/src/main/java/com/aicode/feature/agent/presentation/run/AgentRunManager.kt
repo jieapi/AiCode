@@ -6,7 +6,6 @@ import com.aicode.core.util.FileLogger
 import com.aicode.core.util.toUserMessage
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.domain.command.SlashCommandContext
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry.ResolvedCommand
@@ -20,6 +19,7 @@ import com.aicode.feature.agent.domain.notification.AgentNotificationKind
 import com.aicode.feature.agent.domain.notification.NotificationOutcome
 import com.aicode.feature.agent.domain.notification.PendingNotification
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.skill.Skill
 import com.aicode.feature.agent.domain.session.AgentChatRequest
 import com.aicode.feature.agent.domain.session.AgentChatRequestBus
@@ -92,7 +92,7 @@ sealed interface RewindContextUsage {
 class AgentRunManager @Inject constructor(
     private val workflowRegistry: AgentWorkflowRegistry,
     private val agentMessageDao: AgentMessageDao,
-    private val chatSessionDao: ChatSessionDao,
+    private val chatSessionRepository: ChatSessionRepository,
     private val toolPermissionManager: ToolPermissionManager,
     private val sessionUseCase: SessionUseCase,
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
@@ -934,7 +934,7 @@ class AgentRunManager @Inject constructor(
             stream = stream,
             tracker = tracker,
             messagePersistenceUseCase = messagePersistenceUseCase,
-            chatSessionDao = chatSessionDao,
+            chatSessionRepository = chatSessionRepository,
             startPendingTitle = ::startPendingTitle,
             onSubAgentEvent = { type, detail -> notifyParentSubAgent(sessionId, type, detail) },
             onCompleted = { runNotifier.notifyCompletedInBackground(modelRequest) }
@@ -1063,7 +1063,7 @@ class AgentRunManager @Inject constructor(
 
     /**
      * 外部会话单轮执行：复用保活、`sessionJobs` 互斥与取消、`agentStates`、流式内容、工具进度与
-     * `AgentWorkflowRegistry` 路由，但不写入 Room 数据库（`chatSessionDao` / `agentMessageDao` / `checkpointManager`）。
+     * `AgentWorkflowRegistry` 路由，但不写入 Room 数据库（`chatSessionRepository` / `agentMessageDao` / `checkpointManager`）。
      */
     fun launchExternalTurn(
         externalSessionId: String,

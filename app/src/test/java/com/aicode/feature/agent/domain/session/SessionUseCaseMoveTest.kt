@@ -7,6 +7,8 @@ import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.data.local.database.AgentDatabase
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
+import com.aicode.feature.agent.data.local.entity.toEntity
+import com.aicode.feature.agent.data.repository.RoomChatSessionRepository
 import com.aicode.feature.settings.presentation.WorkspaceBucketSource
 import com.aicode.feature.settings.presentation.buildWorkspaceBuckets
 import com.aicode.feature.settings.presentation.classifyOfflineWorkspacePath
@@ -46,7 +48,7 @@ class SessionUseCaseMoveTest {
         ).allowMainThreadQueries().build()
         sessions = db.chatSessionDao()
         messages = db.agentMessageDao()
-        useCase = SessionUseCase(sessions, messages)
+        useCase = SessionUseCase(RoomChatSessionRepository(sessions), messages)
     }
 
     @After
@@ -54,19 +56,19 @@ class SessionUseCaseMoveTest {
 
     @Test
     fun moveRootSessionMovesChildrenPreservesTimestampsAndPin() = runTest {
-        val root = useCase.newSessionEntity(wsA).copy(
+        val root = useCase.newSession(wsA).copy(
             id = "root-1",
             title = "Alpha task",
             updatedAt = 12345L,
             isPinned = true
         )
-        val child = useCase.newSubSessionEntity("sub", root.id, root, "explore").copy(
+        val child = useCase.newSubSession("sub", root.id, root, "explore").copy(
             id = "sub-1",
             updatedAt = 12346L
         )
-        val stayInA = useCase.newSessionEntity(wsA).copy(id = "stay-a", updatedAt = 99999L)
-        val existingInB = useCase.newSessionEntity(wsB).copy(id = "exist-b", updatedAt = 50000L)
-        sessions.upsertAll(listOf(root, child, stayInA, existingInB))
+        val stayInA = useCase.newSession(wsA).copy(id = "stay-a", updatedAt = 99999L)
+        val existingInB = useCase.newSession(wsB).copy(id = "exist-b", updatedAt = 50000L)
+        sessions.upsertAll(listOf(root, child, stayInA, existingInB).map { it.toEntity() })
         listOf(root, child, stayInA, existingInB).forEach { s ->
             messages.insert(AgentMessageEntity("msg-${s.id}", s.id, "USER", "hello ${s.id}", s.updatedAt))
         }
@@ -90,11 +92,11 @@ class SessionUseCaseMoveTest {
 
     @Test
     fun moveIgnoresSubSessionsSameWorkspaceAndScopedWorkspaceRefSessions() = runTest {
-        val rootA = useCase.newSessionEntity(wsA).copy(id = "root-a")
-        val subA = useCase.newSubSessionEntity("sub", rootA.id, rootA, "explore").copy(id = "sub-a")
-        val alreadyInB = useCase.newSessionEntity(wsB).copy(id = "already-b")
-        val refSession = useCase.newSessionEntity(WorkspaceRef("plugin", "w1"), wsA).copy(id = "ref-a")
-        sessions.upsertAll(listOf(rootA, subA, alreadyInB, refSession))
+        val rootA = useCase.newSession(wsA).copy(id = "root-a")
+        val subA = useCase.newSubSession("sub", rootA.id, rootA, "explore").copy(id = "sub-a")
+        val alreadyInB = useCase.newSession(wsB).copy(id = "already-b")
+        val refSession = useCase.newSession(WorkspaceRef("plugin", "w1"), wsA).copy(id = "ref-a")
+        sessions.upsertAll(listOf(rootA, subA, alreadyInB, refSession).map { it.toEntity() })
 
         val moved = useCase.moveSessionsToWorkspace(
             listOf(subA.id, alreadyInB.id, refSession.id, "missing-id"),
@@ -108,9 +110,9 @@ class SessionUseCaseMoveTest {
 
     @Test
     fun movingEmptySessionRecyclesRedundantEmptyInTargetWhileKeepingPreferred() = runTest {
-        val movedEmpty = useCase.newSessionEntity(wsA).copy(id = "empty-a", updatedAt = 100L)
-        val targetEmpty = useCase.newSessionEntity(wsB).copy(id = "empty-b", updatedAt = 200L)
-        sessions.upsertAll(listOf(movedEmpty, targetEmpty))
+        val movedEmpty = useCase.newSession(wsA).copy(id = "empty-a", updatedAt = 100L)
+        val targetEmpty = useCase.newSession(wsB).copy(id = "empty-b", updatedAt = 200L)
+        sessions.upsertAll(listOf(movedEmpty, targetEmpty).map { it.toEntity() })
 
         val moved = useCase.moveSessionsToWorkspace(
             sessionIds = listOf(movedEmpty.id),
@@ -127,10 +129,10 @@ class SessionUseCaseMoveTest {
     fun refMoveRewritesRootChildPathAndRefWithinTransaction() = runTest {
         val refA = WorkspaceRef("builtin:local-proot", "alpha-id")
         val refB = WorkspaceRef("builtin:local-proot", "beta-id")
-        val root = useCase.newSessionEntity(refA, wsA).copy(id = "ref-root", updatedAt = 100L)
-        val child = useCase.newSubSessionEntity("sub", root.id, root, "explore").copy(id = "ref-child")
-        val stay = useCase.newSessionEntity(refA, wsA).copy(id = "ref-stay")
-        sessions.upsertAll(listOf(root, child, stay))
+        val root = useCase.newSession(refA, wsA).copy(id = "ref-root", updatedAt = 100L)
+        val child = useCase.newSubSession("sub", root.id, root, "explore").copy(id = "ref-child")
+        val stay = useCase.newSession(refA, wsA).copy(id = "ref-stay")
+        sessions.upsertAll(listOf(root, child, stay).map { it.toEntity() })
         messages.insert(AgentMessageEntity("m-root", root.id, "USER", "hello", 1L))
 
         val moved = useCase.moveSessionsToWorkspace(
@@ -153,9 +155,9 @@ class SessionUseCaseMoveTest {
     @Test
     fun explicitOfflineTargetCanMoveBoundSessionAndChildrenToLegacyPath() = runTest {
         val refA = WorkspaceRef("builtin:local-proot", "alpha-id")
-        val root = useCase.newSessionEntity(refA, wsA).copy(id = "bound-root")
-        val child = useCase.newSubSessionEntity("sub", root.id, root, "explore").copy(id = "bound-child")
-        sessions.upsertAll(listOf(root, child))
+        val root = useCase.newSession(refA, wsA).copy(id = "bound-root")
+        val child = useCase.newSubSession("sub", root.id, root, "explore").copy(id = "bound-child")
+        sessions.upsertAll(listOf(root, child).map { it.toEntity() })
         messages.insert(AgentMessageEntity("m-bound", root.id, "USER", "hello", 1L))
 
         val ignored = useCase.moveSessionsToWorkspace(
@@ -182,9 +184,9 @@ class SessionUseCaseMoveTest {
     @Test
     fun searchAllWorkspacesIncludesRefBoundSessions() = runTest {
         val ref = WorkspaceRef("plugin", "workspace-1")
-        val bound = useCase.newSessionEntity(ref, wsA).copy(id = "bound", title = "Bound")
-        val legacy = useCase.newSessionEntity(wsRemote).copy(id = "legacy", title = "Legacy")
-        sessions.upsertAll(listOf(bound, legacy))
+        val bound = useCase.newSession(ref, wsA).copy(id = "bound", title = "Bound")
+        val legacy = useCase.newSession(wsRemote).copy(id = "legacy", title = "Legacy")
+        sessions.upsertAll(listOf(bound, legacy).map { it.toEntity() })
         messages.insertAll(
             listOf(
                 AgentMessageEntity("m-bound", bound.id, "USER", "bound target keyword", 200L),
@@ -200,9 +202,9 @@ class SessionUseCaseMoveTest {
 
     @Test
     fun searchAllWorkspacesAndMessageCountsIncludeRemoteSessions() = runTest {
-        val a1 = useCase.newSessionEntity(wsA).copy(id = "a1", title = "Local Alpha", updatedAt = 100L)
-        val r1 = useCase.newSessionEntity(wsRemote).copy(id = "r1", title = "Remote Cloud", updatedAt = 300L)
-        sessions.upsertAll(listOf(a1, r1))
+        val a1 = useCase.newSession(wsA).copy(id = "a1", title = "Local Alpha", updatedAt = 100L)
+        val r1 = useCase.newSession(wsRemote).copy(id = "r1", title = "Remote Cloud", updatedAt = 300L)
+        sessions.upsertAll(listOf(a1, r1).map { it.toEntity() })
         messages.insertAll(
             listOf(
                 AgentMessageEntity("m1", a1.id, "USER", "alpha target keyword", 101L),
@@ -212,8 +214,8 @@ class SessionUseCaseMoveTest {
             )
         )
 
-        val allEntities = useCase.getAllStandardSessionsFlow().first()
-        assertEquals(listOf("r1", "a1"), allEntities.map { it.id })
+        val allSessions = useCase.getAllStandardSessionsFlow().first()
+        assertEquals(listOf("r1", "a1"), allSessions.map { it.id })
 
         val hits = messages.searchAllWorkspaces("target", 10)
         assertEquals(listOf("m2", "m1"), hits.map { it.messageId })
@@ -230,9 +232,9 @@ class SessionUseCaseMoveTest {
         val projectsRoot = "/data/user/0/com.aicode/files/projects"
         val currentWs = Workspace(name = "alpha", path = "$projectsRoot/alpha", type = WorkspaceType.INTERNAL)
         val otherLocal = Workspace(name = "beta", path = "$projectsRoot/beta", type = WorkspaceType.INTERNAL)
-        val sCurrent = useCase.newSessionEntity(currentWs.path).copy(id = "s-cur", updatedAt = 10L).toDomain()
-        val sRemote = useCase.newSessionEntity(wsRemote).copy(id = "s-rem", updatedAt = 500L).toDomain()
-        val sExtOffline = useCase.newSessionEntity("/storage/emulated/0/Docs").copy(id = "s-ext", updatedAt = 200L).toDomain()
+        val sCurrent = useCase.newSession(currentWs.path).copy(id = "s-cur", updatedAt = 10L)
+        val sRemote = useCase.newSession(wsRemote).copy(id = "s-rem", updatedAt = 500L)
+        val sExtOffline = useCase.newSession("/storage/emulated/0/Docs").copy(id = "s-ext", updatedAt = 200L)
 
         val buckets = buildWorkspaceBuckets(
             workspaces = listOf(otherLocal, currentWs),

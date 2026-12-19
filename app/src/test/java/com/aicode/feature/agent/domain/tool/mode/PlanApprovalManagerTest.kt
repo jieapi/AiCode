@@ -1,6 +1,6 @@
 package com.aicode.feature.agent.domain.tool.mode
 
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.plugin.runtime.PluginObservationEvents
 import io.mockk.Called
 import io.mockk.mockk
@@ -21,8 +21,8 @@ class PlanApprovalManagerTest {
 
     @Test
     fun cancelledRequest_oldIdDoesNotApproveReplacement() = runTest {
-        val dao = mockk<ChatSessionDao>()
-        val manager = PlanApprovalManager(dao, PluginObservationEvents { null })
+        val sessionRepository = mockk<ChatSessionRepository>()
+        val manager = PlanApprovalManager(sessionRepository, PluginObservationEvents { null })
         val old = async { manager.awaitApproval("Review plan", sessionId = null) }
         runCurrent()
         val oldId = requireNotNull(manager.pendingApproval.value).id
@@ -44,13 +44,13 @@ class PlanApprovalManagerTest {
         manager.resolve(replacementRequest.id, PlanApprovalChoice.APPROVE)
         assertEquals(PlanApprovalChoice.APPROVE, replacement.await())
         assertNull(manager.pendingApproval.value)
-        verify { dao wasNot Called }
+        verify { sessionRepository wasNot Called }
     }
 
     @Test
     fun multipleSessions_resolvedIdDoesNotAffectNextQueueHead() = runTest {
-        val dao = mockk<ChatSessionDao>()
-        val manager = PlanApprovalManager(dao, PluginObservationEvents { null })
+        val sessionRepository = mockk<ChatSessionRepository>()
+        val manager = PlanApprovalManager(sessionRepository, PluginObservationEvents { null })
         val first = async { manager.awaitApproval("First plan", sessionId = "s1") }
         runCurrent()
         val firstRequest = requireNotNull(manager.pendingApproval.value)
@@ -75,6 +75,6 @@ class PlanApprovalManagerTest {
         manager.resolve(secondRequest.id, PlanApprovalChoice.APPROVE)
         assertEquals(PlanApprovalChoice.APPROVE, second.await())
         assertNull(manager.pendingApproval.value)
-        verify { dao wasNot Called }
+        verify { sessionRepository wasNot Called }
     }
 }

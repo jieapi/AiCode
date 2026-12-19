@@ -2,12 +2,12 @@ package com.aicode.feature.agent.domain.session
 
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
-import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
 import com.aicode.feature.agent.domain.model.AgentMode
+import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.model.GoalStatus
 import com.aicode.feature.agent.domain.model.ReasoningEffort
 import com.aicode.feature.agent.domain.model.MessageRole
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.core.workspace.model.WorkspaceRef
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -17,7 +17,7 @@ import javax.inject.Singleton
 
 @Singleton
 class SessionUseCase @Inject constructor(
-    private val chatSessionDao: ChatSessionDao,
+    private val chatSessionRepository: ChatSessionRepository,
     private val agentMessageDao: AgentMessageDao
 ) {
     companion object {
@@ -46,14 +46,14 @@ class SessionUseCase @Inject constructor(
         }.onFailure { FileLogger.e(TAG, "回收残留执行中工具行失败", it) }
     }
 
-    fun newSessionEntity(
+    fun newSession(
         workspacePath: String,
         providerId: String? = null,
         model: String? = null,
         reasoningEffort: String = ReasoningEffort.MEDIUM.name
-    ): ChatSessionEntity {
+    ): ChatSession {
         val now = System.currentTimeMillis()
-        return ChatSessionEntity(
+        return ChatSession(
             id = UUID.randomUUID().toString(),
             title = "新会话",
             workspacePath = workspacePath,
@@ -61,47 +61,44 @@ class SessionUseCase @Inject constructor(
             updatedAt = now,
             providerId = providerId,
             model = model,
-            reasoningEffort = reasoningEffort
+            reasoningEffort = runCatching { ReasoningEffort.valueOf(reasoningEffort) }.getOrDefault(ReasoningEffort.MEDIUM)
         )
     }
 
-    fun newSessionEntity(
+    fun newSession(
         workspaceRef: WorkspaceRef,
         workspacePath: String,
         providerId: String? = null,
         model: String? = null,
         reasoningEffort: String = ReasoningEffort.MEDIUM.name
-    ): ChatSessionEntity = newSessionEntity(workspacePath, providerId, model, reasoningEffort).copy(
-        backendInstanceId = workspaceRef.backendInstanceId,
-        workspaceId = workspaceRef.workspaceId
-    )
+    ): ChatSession = newSession(workspacePath, providerId, model, reasoningEffort).copy(workspaceRef = workspaceRef)
 
     fun getSessionsOfWorkspace(workspaceRef: WorkspaceRef) =
-        chatSessionDao.getAllSessionsByWorkspaceRef(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
+        chatSessionRepository.getAllSessionsByWorkspaceRef(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
 
     fun getRootSessionsOfWorkspace(workspaceRef: WorkspaceRef) =
-        chatSessionDao.getRootSessionsByWorkspaceRef(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
+        chatSessionRepository.getRootSessionsByWorkspaceRef(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
 
     suspend fun deleteSessionsByWorkspace(workspaceRef: WorkspaceRef): Int {
-        val sessions = chatSessionDao.getAllSessionsByWorkspaceRefOnce(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
+        val sessions = chatSessionRepository.getAllSessionsByWorkspaceRefOnce(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
         if (sessions.isEmpty()) return 0
         sessions.forEach { agentMessageDao.deleteBySession(it.id) }
-        chatSessionDao.deleteByWorkspaceRef(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
+        chatSessionRepository.deleteByWorkspaceRef(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
         return sessions.size
     }
 
-    suspend fun getFirstSessionOfWorkspace(workspaceRef: WorkspaceRef): ChatSessionEntity? =
-        chatSessionDao.getRootSessionsByWorkspaceRefOnce(workspaceRef.backendInstanceId, workspaceRef.workspaceId).firstOrNull()
+    suspend fun getFirstSessionOfWorkspace(workspaceRef: WorkspaceRef): ChatSession? =
+        chatSessionRepository.getRootSessionsByWorkspaceRefOnce(workspaceRef.backendInstanceId, workspaceRef.workspaceId).firstOrNull()
 
-    suspend fun getMostRecentSessionOfWorkspace(workspaceRef: WorkspaceRef): ChatSessionEntity? =
-        chatSessionDao.getLatestRootSessionByWorkspaceRef(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
+    suspend fun getMostRecentSessionOfWorkspace(workspaceRef: WorkspaceRef): ChatSession? =
+        chatSessionRepository.getLatestRootSessionByWorkspaceRef(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
 
-    suspend fun getEmptySessionOfWorkspace(workspaceRef: WorkspaceRef): ChatSessionEntity? =
-        chatSessionDao.getEmptyRootSessionByWorkspaceRef(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
+    suspend fun getEmptySessionOfWorkspace(workspaceRef: WorkspaceRef): ChatSession? =
+        chatSessionRepository.getEmptyRootSessionByWorkspaceRef(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
 
     suspend fun recycleEmptySessions(workspaceRef: WorkspaceRef, keepId: String? = null): Int {
         var count = 0
-        chatSessionDao.getRootSessionsByWorkspaceRefOnce(workspaceRef.backendInstanceId, workspaceRef.workspaceId).forEach { session ->
+        chatSessionRepository.getRootSessionsByWorkspaceRefOnce(workspaceRef.backendInstanceId, workspaceRef.workspaceId).forEach { session ->
             if (session.id != keepId && !agentMessageDao.hasMessages(session.id)) {
                 deleteSession(session.id)
                 count++
@@ -110,12 +107,12 @@ class SessionUseCase @Inject constructor(
         return count
     }
 
-    suspend fun getLegacySessionsByWorkspace(workspacePath: String): List<ChatSessionEntity> =
-        chatSessionDao.getLegacySessionsByWorkspaceOnce(workspacePath)
+    suspend fun getLegacySessionsByWorkspace(workspacePath: String): List<ChatSession> =
+        chatSessionRepository.getLegacySessionsByWorkspaceOnce(workspacePath)
 
     suspend fun claimLegacySessions(sessionIds: List<String>, workspaceRef: WorkspaceRef): Int {
         if (sessionIds.isEmpty()) return 0
-        return chatSessionDao.claimLegacySessions(sessionIds, workspaceRef.backendInstanceId, workspaceRef.workspaceId)
+        return chatSessionRepository.claimLegacySessions(sessionIds, workspaceRef.backendInstanceId, workspaceRef.workspaceId)
     }
 
     fun deriveTitle(request: String): String {
@@ -128,43 +125,43 @@ class SessionUseCase @Inject constructor(
     suspend fun deleteSession(id: String): List<String> {
         val deleted = mutableListOf(id)
         // 递归收集子会话（v1 仅一层，循环即可）
-        chatSessionDao.getSubSessionsByParentOnce(id).forEach { child ->
+        chatSessionRepository.getSubSessionsByParentOnce(id).forEach { child ->
             agentMessageDao.deleteBySession(child.id)
-            chatSessionDao.delete(child.id)
+            chatSessionRepository.delete(child.id)
             deleted.add(child.id)
         }
         agentMessageDao.deleteBySession(id)
-        chatSessionDao.delete(id)
+        chatSessionRepository.delete(id)
         return deleted
     }
 
     /** 删除某工作区下的全部会话（含子代理会话）及其消息，返回删除的会话数。 */
     suspend fun deleteSessionsByWorkspace(workspacePath: String): Int {
-        val sessions = chatSessionDao.getAllSessionsByWorkspaceOnce(workspacePath)
+        val sessions = chatSessionRepository.getAllSessionsByWorkspaceOnce(workspacePath)
         if (sessions.isEmpty()) return 0
         sessions.forEach { session -> agentMessageDao.deleteBySession(session.id) }
-        chatSessionDao.deleteByWorkspace(workspacePath)
+        chatSessionRepository.deleteByWorkspace(workspacePath)
         return sessions.size
     }
 
-    suspend fun getFirstSessionOfWorkspace(workspacePath: String): ChatSessionEntity? {
-        return chatSessionDao.getRootSessionsByWorkspaceOnce(workspacePath).firstOrNull()
+    suspend fun getFirstSessionOfWorkspace(workspacePath: String): ChatSession? {
+        return chatSessionRepository.getRootSessionsByWorkspaceOnce(workspacePath).firstOrNull()
     }
 
     /** 工作区里最近更新的根会话（忽略置顶），供启动时进入最近会话。 */
-    suspend fun getMostRecentSessionOfWorkspace(workspacePath: String): ChatSessionEntity? {
-        return chatSessionDao.getLatestRootSessionByWorkspace(workspacePath)
+    suspend fun getMostRecentSessionOfWorkspace(workspacePath: String): ChatSession? {
+        return chatSessionRepository.getLatestRootSessionByWorkspace(workspacePath)
     }
 
     /** 工作区下可复用的空会话（从未发送过消息的根会话，取最近更新的一个），供「新建会话」直接切过去。 */
-    suspend fun getEmptySessionOfWorkspace(workspacePath: String): ChatSessionEntity? {
-        return chatSessionDao.getEmptyRootSessionByWorkspace(workspacePath)
+    suspend fun getEmptySessionOfWorkspace(workspacePath: String): ChatSession? {
+        return chatSessionRepository.getEmptyRootSessionByWorkspace(workspacePath)
     }
 
     /** 回收工作区下多余的空会话（从未发送过消息），保留 [keepId]；保证列表最多一个空会话。 */
     suspend fun recycleEmptySessions(workspacePath: String, keepId: String? = null): Int {
         var count = 0
-        chatSessionDao.getRootSessionsByWorkspaceOnce(workspacePath).forEach { session ->
+        chatSessionRepository.getRootSessionsByWorkspaceOnce(workspacePath).forEach { session ->
             if (session.id != keepId && !agentMessageDao.hasMessages(session.id)) {
                 deleteSession(session.id)
                 count++
@@ -183,23 +180,22 @@ class SessionUseCase @Inject constructor(
      * @param reasoningEffort 覆盖思考强度；null 表示继承父会话
      * @param mode 覆盖运行模式；null 表示继承父会话（只能往更严的方向收，不能放大，见 [resolveChildMode]）
      */
-    fun newSubSessionEntity(
+    fun newSubSession(
         title: String,
         parentId: String,
-        parent: ChatSessionEntity,
+        parent: ChatSession,
         subagentType: String,
         providerId: String? = null,
         model: String? = null,
-        reasoningEffort: String? = null,
+        reasoningEffort: ReasoningEffort? = null,
         mode: AgentMode? = null
-    ): ChatSessionEntity {
+    ): ChatSession {
         val now = System.currentTimeMillis()
-        return ChatSessionEntity(
+        return ChatSession(
             id = UUID.randomUUID().toString(),
             title = title,
             workspacePath = parent.workspacePath,
-            backendInstanceId = parent.backendInstanceId,
-            workspaceId = parent.workspaceId,
+            workspaceRef = parent.workspaceRef,
             createdAt = now,
             updatedAt = now,
             // 默认继承父会话 mode：权限引擎按会话 mode 判定写拦截，默认 BUILD 会让 PLAN
@@ -217,63 +213,61 @@ class SessionUseCase @Inject constructor(
      * 子会话实际生效的模式：默认继承父会话；自定义子代理的定义可覆盖，但只能更严、不能更宽。
      *
      * 若允许放大，PLAN 下派一个 `mode: build` 的子代理就能直接改文件——这正是业界把
-     * 「子代理不继承父权限」列为安全漏洞的原因。父会话 mode 值异常时按继承处理。
+     * 「子代理不继承父权限」列为安全漏洞的原因。
      */
-    internal fun resolveChildMode(requested: AgentMode?, parentMode: String): String {
-        val parent = runCatching { AgentMode.valueOf(parentMode) }.getOrNull() ?: return parentMode
-        return (requested ?: parent).limitedBy(parent).name
-    }
+    internal fun resolveChildMode(requested: AgentMode?, parent: AgentMode): AgentMode =
+        (requested ?: parent).limitedBy(parent)
 
-    suspend fun upsertSession(entity: ChatSessionEntity) {
-        chatSessionDao.upsert(entity)
+    suspend fun upsertSession(session: ChatSession) {
+        chatSessionRepository.upsert(session)
     }
 
     suspend fun updateTitle(sessionId: String, title: String) {
-        chatSessionDao.updateTitle(sessionId, title)
+        chatSessionRepository.updateTitle(sessionId, title)
     }
 
     suspend fun updatePinned(sessionId: String, pinned: Boolean) {
-        chatSessionDao.updatePinned(sessionId, pinned)
+        chatSessionRepository.updatePinned(sessionId, pinned)
     }
 
     suspend fun touch(sessionId: String, timestamp: Long) {
-        chatSessionDao.touch(sessionId, timestamp)
+        chatSessionRepository.touch(sessionId, timestamp)
     }
 
-    suspend fun getSessionById(id: String): ChatSessionEntity? {
-        return chatSessionDao.getById(id)
+    suspend fun getSessionById(id: String): ChatSession? {
+        return chatSessionRepository.getById(id)
     }
 
-    suspend fun getSessionById(id: String, workspaceRef: WorkspaceRef): ChatSessionEntity? {
-        return chatSessionDao.getByIdAndWorkspaceRef(id, workspaceRef.backendInstanceId, workspaceRef.workspaceId)
+    suspend fun getSessionById(id: String, workspaceRef: WorkspaceRef): ChatSession? {
+        return chatSessionRepository.getByIdAndWorkspaceRef(id, workspaceRef.backendInstanceId, workspaceRef.workspaceId)
     }
 
     suspend fun updateMode(sessionId: String, mode: String): AgentMode? {
         val newMode = AgentMode.entries.firstOrNull { it.name == mode } ?: return null
-        return chatSessionDao.changeMode(sessionId, newMode)
+        return chatSessionRepository.changeMode(sessionId, newMode)
     }
 
-    suspend fun changeProviderModel(sessionId: String, providerId: String, model: String): ChatSessionEntity? =
-        chatSessionDao.changeProviderModel(sessionId, providerId, model)
+    suspend fun changeProviderModel(sessionId: String, providerId: String, model: String): ChatSession? =
+        chatSessionRepository.changeProviderModel(sessionId, providerId, model)
 
     suspend fun updateProviderModel(sessionId: String, providerId: String?, model: String?) {
-        chatSessionDao.updateProviderModel(sessionId, providerId, model)
+        chatSessionRepository.updateProviderModel(sessionId, providerId, model)
     }
 
     suspend fun updateReasoningEffort(sessionId: String, effort: String) {
-        chatSessionDao.updateReasoningEffort(sessionId, effort)
+        chatSessionRepository.updateReasoningEffort(sessionId, effort)
     }
 
     suspend fun updateFastMode(sessionId: String, enabled: Boolean) {
-        chatSessionDao.updateFastMode(sessionId, enabled)
+        chatSessionRepository.updateFastMode(sessionId, enabled)
     }
 
     suspend fun updateWorkflow(id: String, workflowId: String?, workflowState: String? = null) {
-        chatSessionDao.updateWorkflow(id, workflowId, workflowState)
+        chatSessionRepository.updateWorkflow(id, workflowId, workflowState)
     }
 
     suspend fun updateWorkflowState(id: String, workflowState: String?) {
-        chatSessionDao.updateWorkflowState(id, workflowState)
+        chatSessionRepository.updateWorkflowState(id, workflowState)
     }
 
     /**
@@ -283,31 +277,31 @@ class SessionUseCase @Inject constructor(
     suspend fun setGoal(sessionId: String, goal: String?, startInputTokens: Int, startOutputTokens: Int) {
         val trimmed = goal?.trim()?.takeIf { it.isNotEmpty() }
         if (trimmed == null) {
-            chatSessionDao.updateGoal(sessionId, null, null, 0, 0)
+            chatSessionRepository.updateGoal(sessionId, null, null, 0, 0)
         } else {
-            chatSessionDao.updateGoal(sessionId, trimmed, GoalStatus.ACTIVE.name, startInputTokens, startOutputTokens)
+            chatSessionRepository.updateGoal(sessionId, trimmed, GoalStatus.ACTIVE, startInputTokens, startOutputTokens)
         }
     }
 
     suspend fun updateGoalStatus(sessionId: String, status: GoalStatus?) {
-        chatSessionDao.updateGoalStatus(sessionId, status?.name)
+        chatSessionRepository.updateGoalStatus(sessionId, status)
     }
 
     suspend fun incrementGoalTurn(sessionId: String) {
-        chatSessionDao.incrementGoalTurn(sessionId)
+        chatSessionRepository.incrementGoalTurn(sessionId)
     }
 
     suspend fun isSessionEmpty(sessionId: String): Boolean {
         return !agentMessageDao.hasMessages(sessionId)
     }
 
-    fun getAllStandardSessionsFlow(): Flow<List<ChatSessionEntity>> =
-        chatSessionDao.getAllStandardSessionsFlow()
+    fun getAllStandardSessionsFlow(): Flow<List<ChatSession>> =
+        chatSessionRepository.getAllStandardSessionsFlow()
 
-    fun getAllSessionsByWorkspaces(workspacePaths: List<String>): Flow<List<ChatSessionEntity>> {
+    fun getAllSessionsByWorkspaces(workspacePaths: List<String>): Flow<List<ChatSession>> {
         val paths = workspacePaths.filter { it.isNotBlank() }.distinct()
         if (paths.isEmpty()) return flowOf(emptyList())
-        return chatSessionDao.getAllSessionsByWorkspaces(paths)
+        return chatSessionRepository.getAllSessionsByWorkspaces(paths)
     }
 
     /**
@@ -318,7 +312,7 @@ class SessionUseCase @Inject constructor(
      * 此时空会话回收覆盖目标 ref 与同路径 legacy 记录（调用方需保证该路径在当前后端无歧义）。
      * 目标是离线 legacy 路径（[targetWorkspaceRef] 为 null）时，默认只迁移原本就是 legacy 的会话；
      * Settings 显式选择离线 bucket 时传 [allowBoundSessionsToLegacyTarget] = true，会把源会话（含子会话）清空 ref 后落到纯 path 目标。
-     * 返回实际迁移的根会话实体列表（迁移前快照）。
+     * 返回实际迁移的根会话列表（迁移前快照）。
      */
     suspend fun moveSessionsToWorkspace(
         sessionIds: Collection<String>,
@@ -326,10 +320,10 @@ class SessionUseCase @Inject constructor(
         preferredEmptyId: String? = null,
         targetWorkspaceRef: WorkspaceRef? = null,
         allowBoundSessionsToLegacyTarget: Boolean = false
-    ): List<ChatSessionEntity> {
+    ): List<ChatSession> {
         if (sessionIds.isEmpty() || targetWorkspacePath.isBlank()) return emptyList()
         val movable = sessionIds.distinct().mapNotNull { id ->
-            val session = chatSessionDao.getById(id) ?: return@mapNotNull null
+            val session = chatSessionRepository.getById(id) ?: return@mapNotNull null
             if (session.parentId != null) return@mapNotNull null
             when {
                 targetWorkspaceRef != null -> session.takeUnless {
@@ -339,26 +333,24 @@ class SessionUseCase @Inject constructor(
                     it.workspacePath == targetWorkspacePath
                 }
                 else -> session.takeIf {
-                    it.backendInstanceId == null &&
-                        it.workspaceId == null &&
-                        it.workspacePath != targetWorkspacePath
+                    it.workspaceRef == null && it.workspacePath != targetWorkspacePath
                 }
             }
         }
         if (movable.isEmpty()) return emptyList()
         val movableIds = movable.map { it.id }
         when {
-            targetWorkspaceRef != null -> chatSessionDao.moveSessionsToWorkspaceRef(
+            targetWorkspaceRef != null -> chatSessionRepository.moveSessionsToWorkspaceRef(
                 movableIds,
                 targetWorkspacePath,
                 targetWorkspaceRef.backendInstanceId,
                 targetWorkspaceRef.workspaceId
             )
-            allowBoundSessionsToLegacyTarget -> chatSessionDao.moveSessionsToLegacyWorkspace(
+            allowBoundSessionsToLegacyTarget -> chatSessionRepository.moveSessionsToLegacyWorkspace(
                 movableIds,
                 targetWorkspacePath
             )
-            else -> chatSessionDao.moveSessionsToWorkspace(movableIds, targetWorkspacePath)
+            else -> chatSessionRepository.moveSessionsToWorkspace(movableIds, targetWorkspacePath)
         }
         val movedEmptyIds = movable.filter { !agentMessageDao.hasMessages(it.id) }.map { it.id }
         if (movedEmptyIds.isNotEmpty()) {
@@ -379,7 +371,7 @@ class SessionUseCase @Inject constructor(
         keepId: String?
     ): Int {
         var count = 0
-        chatSessionDao.getEmptyRootSessionsByWorkspaceRefOrLegacy(
+        chatSessionRepository.getEmptyRootSessionsByWorkspaceRefOrLegacy(
             workspaceRef.backendInstanceId,
             workspaceRef.workspaceId,
             workspacePath

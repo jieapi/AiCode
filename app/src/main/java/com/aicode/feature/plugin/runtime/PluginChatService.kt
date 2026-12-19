@@ -7,6 +7,7 @@ import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
 import com.aicode.feature.agent.domain.model.AgentMode
+import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.model.ReasoningEffort
 import com.aicode.feature.agent.domain.permission.PermissionChoice
 import com.aicode.feature.agent.domain.session.AgentChatRequest
@@ -48,9 +49,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-internal fun ChatSessionEntity.belongsToPluginWorkspace(workspace: Workspace): Boolean =
+internal fun ChatSession.belongsToPluginWorkspace(workspace: Workspace): Boolean =
     workspaceRef?.let { it == workspace.ref } ?: (
-        backendInstanceId == null && workspaceId == null && workspacePath.trimEnd('/') == workspace.path.trimEnd('/')
+        workspacePath.trimEnd('/') == workspace.path.trimEnd('/')
     )
 
 /**
@@ -100,7 +101,7 @@ class PluginChatService @Inject constructor(
             throw PluginHostException("WORKSPACE_UNAVAILABLE", "workspace changed during the request")
         }
         return buildJsonObject {
-            put("sessions", JsonArray(sessions.map { sessionJson(it) }))
+            put("sessions", JsonArray(sessions.map { sessionJson(it.toDomain()) }))
         }
     }
 
@@ -119,13 +120,13 @@ class PluginChatService @Inject constructor(
         } else {
             ReasoningEffort.MEDIUM.name
         }
-        val session = sessionUseCase.newSessionEntity(
+        val session = sessionUseCase.newSession(
             workspaceRef = workspace.ref,
             workspacePath = workspace.path,
             providerId = providerId,
             model = model,
             reasoningEffort = effort
-        ).copy(title = title, mode = mode.name)
+        ).copy(title = title, mode = mode)
         sessionUseCase.upsertSession(session)
         pluginObservations.sessionCreated(session.id, source = "plugin", workspaceRef = workspace.ref)
         return buildJsonObject {
@@ -454,7 +455,7 @@ class PluginChatService @Inject constructor(
         workspaceRepository.activeWorkspace()?.takeIf { it.path.isNotBlank() }
             ?: throw PluginHostException("WORKSPACE_UNAVAILABLE", "no active workspace")
 
-    private suspend fun requireSession(sessionId: String, workspace: Workspace): ChatSessionEntity {
+    private suspend fun requireSession(sessionId: String, workspace: Workspace): ChatSession {
         if (sessionId.isBlank()) throw paramInvalid("missing sessionId")
         val session = sessionUseCase.getSessionById(sessionId)
             ?: throw PluginHostException("SESSION_NOT_FOUND", "session not found: $sessionId")
@@ -510,20 +511,20 @@ class PluginChatService @Inject constructor(
     private fun paramInvalid(message: String): PluginHostException =
         PluginHostException("PARAM_INVALID", message)
 
-    private fun sessionJson(session: ChatSessionEntity): JsonObject = buildJsonObject {
+    private fun sessionJson(session: ChatSession): JsonObject = buildJsonObject {
         put("id", session.id)
         put("title", session.title)
         put("createdAt", session.createdAt)
         put("updatedAt", session.updatedAt)
-        put("mode", session.mode.lowercase())
+        put("mode", session.mode.name.lowercase())
         put("isPinned", session.isPinned)
         session.parentId?.let { put("parentId", it) }
         session.subagentType?.let { put("subagentType", it) }
         session.providerId?.let { put("providerId", it) }
         session.model?.let { put("model", it) }
         session.goal?.let { put("goal", it) }
-        session.goalStatus?.let { put("goalStatus", it.lowercase()) }
-        put("reasoningEffort", session.reasoningEffort.lowercase())
+        session.goalStatus?.let { put("goalStatus", it.name.lowercase()) }
+        put("reasoningEffort", session.reasoningEffort.name.lowercase())
         put("totalInputTokens", session.totalInputTokens)
         put("totalOutputTokens", session.totalOutputTokens)
         put("lastInputTokens", session.lastInputTokens)

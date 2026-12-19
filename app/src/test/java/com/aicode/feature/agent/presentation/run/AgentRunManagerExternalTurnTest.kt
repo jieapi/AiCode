@@ -2,11 +2,11 @@ package com.aicode.feature.agent.presentation.run
 
 import android.content.Context
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
 import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.agent.domain.model.AgentContext
@@ -60,7 +60,7 @@ class AgentRunManagerExternalTurnTest {
     private val workflowRegistry = AgentWorkflowRegistry(defaultWorkflow)
     private val toolRegistry = mockk<ToolRegistry>(relaxed = true)
     private val agentMessageDao = mockk<AgentMessageDao>(relaxed = true)
-    private val chatSessionDao = mockk<ChatSessionDao>(relaxed = true)
+    private val chatSessionRepository = mockk<ChatSessionRepository>(relaxed = true)
     private val llmCallRecordDao = mockk<LlmCallRecordDao>(relaxed = true)
     private val aiProviderRepository = mockk<AIProviderRepository>(relaxed = true)
     private val modelCostCalculator = mockk<ModelCostCalculator>(relaxed = true)
@@ -129,7 +129,7 @@ class AgentRunManagerExternalTurnTest {
         manager = AgentRunManager(
             workflowRegistry = workflowRegistry,
             agentMessageDao = agentMessageDao,
-            chatSessionDao = chatSessionDao,
+            chatSessionRepository = chatSessionRepository,
             toolPermissionManager = toolPermissionManager,
             sessionUseCase = sessionUseCase,
             messagePersistenceUseCase = messagePersistenceUseCase,
@@ -271,7 +271,7 @@ class AgentRunManagerExternalTurnTest {
 
         verify(exactly = 0) { defaultWorkflow.executeEvents(any(), any(), any()) }
         verify {
-            chatSessionDao wasNot Called
+            chatSessionRepository wasNot Called
             agentMessageDao wasNot Called
             checkpointManager wasNot Called
             messagePersistenceUseCase wasNot Called
@@ -359,7 +359,7 @@ class AgentRunManagerExternalTurnTest {
         assertTrue(manager.runningTools.value[stopSessionId].isNullOrEmpty())
 
         verify {
-            chatSessionDao wasNot Called
+            chatSessionRepository wasNot Called
             agentMessageDao wasNot Called
             checkpointManager wasNot Called
             messagePersistenceUseCase wasNot Called

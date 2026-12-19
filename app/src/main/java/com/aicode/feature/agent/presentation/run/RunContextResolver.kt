@@ -45,8 +45,6 @@ class RunContextResolver @Inject constructor(
             val bound = workspace.copy(backendId = backend.id, instanceId = backend.instanceId)
             return RunContext(backend, bound, browserTokenFor(bound))
         }
-        // 只缺一个字段的“半截 ref”说明会话已有环境身份，不能降级成 legacy path。
-        if (session.backendInstanceId != null || session.workspaceId != null) return null
         if (session.workspacePath.isBlank()) return null
         val backend = executionBackendRegistry.currentBackend()
         val workspace = workspaceRepository.resolveLegacyRunWorkspace(session.workspacePath) ?: return null

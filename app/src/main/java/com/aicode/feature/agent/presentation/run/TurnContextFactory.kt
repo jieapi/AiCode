@@ -1,10 +1,10 @@
 package com.aicode.feature.agent.presentation.run
 
-import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.AgentMode
+import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.model.GoalStatus
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.SessionUseCase
@@ -96,7 +96,7 @@ class TurnContextFactory @Inject constructor(
     }
 
     /** 会话未绑定模型时回退到「新会话默认模型」。 */
-    suspend fun effectiveRoomModel(session: ChatSessionEntity): Pair<String?, String?> {
+    suspend fun effectiveRoomModel(session: ChatSession): Pair<String?, String?> {
         if (session.providerId.isNullOrBlank() || session.model.isNullOrBlank()) {
             val providerId = defaultModelSettingsRepository.getDefaultProviderId().takeIf { it.isNotBlank() }
             val model = defaultModelSettingsRepository.getDefaultModel().takeIf { it.isNotBlank() }
@@ -106,7 +106,7 @@ class TurnContextFactory @Inject constructor(
     }
 
     /** 子代理会话按 subagentType 解析定义（含已禁用的）。 */
-    suspend fun resolveAgentDefinition(session: ChatSessionEntity?): AgentDefinition? =
+    suspend fun resolveAgentDefinition(session: ChatSession?): AgentDefinition? =
         withContext(Dispatchers.IO) {
             session?.takeIf { it.parentId != null }?.subagentType?.let { agentDefinitionRepository.findIncludingDisabled(it) }
         }
@@ -127,7 +127,7 @@ class TurnContextFactory @Inject constructor(
     internal suspend fun forRoomTurn(
         sessionId: String,
         runId: String,
-        session: ChatSessionEntity?,
+        session: ChatSession?,
         isSub: Boolean,
         history: List<AgentMessage>,
         request: String,
@@ -140,10 +140,9 @@ class TurnContextFactory @Inject constructor(
         inputAttachments: List<AgentAttachment>,
         persistence: TurnPersistence
     ): PreparedTurnContext {
-        val sessionDomain = session?.toDomain()
-        val mode = sessionDomain?.mode ?: AgentMode.BUILD
+        val mode = session?.mode ?: AgentMode.BUILD
         val agentDefinition = resolveAgentDefinition(session)
-        val goalActive = sessionDomain?.goalStatus == GoalStatus.ACTIVE
+        val goalActive = session?.goalStatus == GoalStatus.ACTIVE
         val context = AgentContext(
             currentFile = currentFile,
             selectedCode = selectedCode,
@@ -155,11 +154,11 @@ class TurnContextFactory @Inject constructor(
             inputMessageId = userMsgId,
             lastInputTokens = session?.lastInputTokens ?: 0,
             mode = mode,
-            modeBeforePlan = sessionDomain?.modeBeforePlan,
-            goal = sessionDomain?.goal,
-            goalStatus = sessionDomain?.goalStatus,
-            reasoningEffort = sessionDomain?.reasoningEffort?.apiValue,
-            fastMode = sessionDomain?.fastMode ?: false,
+            modeBeforePlan = session?.modeBeforePlan,
+            goal = session?.goal,
+            goalStatus = session?.goalStatus,
+            reasoningEffort = session?.reasoningEffort?.apiValue,
+            fastMode = session?.fastMode ?: false,
             agentDefinition = agentDefinition,
             browserWorkspaceToken = browserToken,
             turn = WorkflowTurnContext(
@@ -224,11 +223,10 @@ class TurnContextFactory @Inject constructor(
 
     /** 回滚后估算上下文用量：以重放后的历史为输入，不绑定持久化。 */
     internal suspend fun forEstimate(
-        session: ChatSessionEntity,
+        session: ChatSession,
         history: List<AgentMessage>,
         workspacePath: String
     ): PreparedTurnContext {
-        val domain = session.toDomain()
         val definition = resolveAgentDefinition(session)
         val (providerId, model) = effectiveRoomModel(session)
         val context = AgentContext(
@@ -238,9 +236,9 @@ class TurnContextFactory @Inject constructor(
             language = null,
             history = history,
             sessionId = session.id,
-            mode = domain.mode,
-            goal = domain.goal,
-            goalStatus = domain.goalStatus,
+            mode = session.mode,
+            goal = session.goal,
+            goalStatus = session.goalStatus,
             agentDefinition = definition,
             turn = WorkflowTurnContext(
                 runId = "",
@@ -248,25 +246,24 @@ class TurnContextFactory @Inject constructor(
                 providerId = providerId,
                 model = model,
                 workflowState = session.workflowState,
-                permissionMode = domain.mode,
+                permissionMode = session.mode,
                 persistence = TurnPersistence.Noop
             )
         )
         return PreparedTurnContext(
             context,
-            toolsForRoomSession(definition, session.parentId != null, domain.goalStatus == GoalStatus.ACTIVE),
-            domain.goalStatus == GoalStatus.ACTIVE
+            toolsForRoomSession(definition, session.parentId != null, session.goalStatus == GoalStatus.ACTIVE),
+            session.goalStatus == GoalStatus.ACTIVE
         )
     }
 
     fun forCompaction(
-        session: ChatSessionEntity?,
+        session: ChatSession?,
         sessionId: String,
         workspacePath: String,
         persistence: TurnPersistence
     ): AgentContext {
-        val sessionDomain = session?.toDomain()
-        val mode = sessionDomain?.mode ?: AgentMode.BUILD
+        val mode = session?.mode ?: AgentMode.BUILD
         return AgentContext(
             currentFile = null,
             selectedCode = null,
@@ -287,12 +284,12 @@ class TurnContextFactory @Inject constructor(
     }
 
     fun forTitle(
-        session: ChatSessionEntity?,
+        session: ChatSession?,
         sessionId: String,
         workspacePath: String,
         persistence: TurnPersistence
     ): AgentContext {
-        val mode = session?.toDomain()?.mode ?: AgentMode.BUILD
+        val mode = session?.mode ?: AgentMode.BUILD
         return AgentContext(
             currentFile = null,
             selectedCode = null,

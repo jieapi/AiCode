@@ -5,7 +5,6 @@ import com.aicode.R
 import com.aicode.core.util.FileLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.ReasoningEffort
@@ -29,6 +28,7 @@ import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.agent.domain.repository.AIProviderRepository
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.data.repository.SubagentTierSettingsRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
@@ -63,7 +63,7 @@ import javax.inject.Inject
  */
 class TaskTool @Inject constructor(
     private val sessionUseCase: SessionUseCase,
-    private val chatSessionDao: ChatSessionDao,
+    private val chatSessionRepository: ChatSessionRepository,
     private val agentMessageDao: AgentMessageDao,
     private val eventBus: SubAgentEventBus,
     private val agentDefinitionRepository: AgentDefinitionRepository,
@@ -316,7 +316,7 @@ class TaskTool @Inject constructor(
                     enabledProviderIds = enabledProviderIds,
                     tierSelections = tierSelections
                 )
-                val subSession = sessionUseCase.newSubSessionEntity(
+                val subSession = sessionUseCase.newSubSession(
                     title = spec.description,
                     parentId = parentSessionId,
                     parent = parentSession,
@@ -324,7 +324,7 @@ class TaskTool @Inject constructor(
                     providerId = modelBinding.providerId,
                     model = modelBinding.model,
                     reasoningEffort = definition?.reasoningEffort?.let { effort ->
-                        ReasoningEffort.entries.firstOrNull { it.apiValue == effort }?.name
+                        ReasoningEffort.entries.firstOrNull { it.apiValue == effort }
                     },
                     mode = definition?.mode
                 )
@@ -610,18 +610,18 @@ class TaskTool @Inject constructor(
     /** 列出当前会话的全部子代理。 */
     private suspend fun listSubagents(context: AgentContext): ToolResult {
         val parentSessionId = context.sessionId ?: return ToolResult.Error("缺少会话上下文", "NO_SESSION")
-        val subs = chatSessionDao.getSubSessionsByParentOnce(parentSessionId)
+        val subs = chatSessionRepository.getSubSessionsByParentOnce(parentSessionId)
         val activeIds = eventBus.activeSubSessionIds.value
         val maxRunning = generalSettingsRepository.subagentMaxRunning()
 
         val jsonArray = buildJsonArray {
-            subs.forEach { entity ->
+            subs.forEach { sub ->
                 addJsonObject {
-                    put("id", entity.id)
-                    put("title", entity.title)
-                    put("state", if (entity.id in activeIds) "running" else "completed")
-                    put("createdAt", entity.createdAt)
-                    put("updatedAt", entity.updatedAt)
+                    put("id", sub.id)
+                    put("title", sub.title)
+                    put("state", if (sub.id in activeIds) "running" else "completed")
+                    put("createdAt", sub.createdAt)
+                    put("updatedAt", sub.updatedAt)
                 }
             }
         }

@@ -114,3 +114,5 @@ data class ChatSessionEntity(
         )
     }
 }
+
+fun ChatSession.toEntity(): ChatSessionEntity = ChatSessionEntity.fromDomain(this)

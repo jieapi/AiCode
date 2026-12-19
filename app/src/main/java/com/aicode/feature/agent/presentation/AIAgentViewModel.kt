@@ -295,12 +295,12 @@ class AIAgentViewModel @Inject constructor(
         sessionCoordinator.ensureCurrentSelection()
     }
 
-    private val backendSessionEntities = sessionCoordinator.entities()
+    private val backendSessions = sessionCoordinator.allSessions()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** 侧边栏按当前执行后端的工作区分组，组内为根会话。 */
     val workspaceSessionGroups: StateFlow<List<WorkspaceSessionGroup>> =
-        sessionCoordinator.groups(backendSessionEntities)
+        sessionCoordinator.groups(backendSessions)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val sessions: StateFlow<List<ChatSession>> = sessionCoordinator.sessions(workspaceSessionGroups)
@@ -308,7 +308,7 @@ class AIAgentViewModel @Inject constructor(
 
     /** 所有根会话的子代理，按父会话 id 分组，供侧边栏会话行就地展开。 */
     val subSessionsByParent: StateFlow<Map<String, List<ChatSession>>> =
-        sessionCoordinator.subSessions(backendSessionEntities)
+        sessionCoordinator.subSessions(backendSessions)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     // ── 聊天记录全局搜索（限当前后端可见工作区）──
@@ -569,7 +569,7 @@ class AIAgentViewModel @Inject constructor(
 
     /** 删除工作区前的占用检查：该 ref 下仍有运行/排队会话或打开的终端标签时阻止删除。 */
     fun isWorkspaceBusy(ref: WorkspaceRef, workspacePath: String): Boolean {
-        val ids = sessionCoordinator.sessionIdsInWorkspace(ref, workspacePath, backendSessionEntities.value)
+        val ids = sessionCoordinator.sessionIdsInWorkspace(ref, workspacePath, backendSessions.value)
         if (ids.any { agentRunManager.isSessionRunning(it) }) return true
         if (ids.any { it in agentRunManager.runningCommandSessions.value }) return true
         if (ids.any { agentRunManager.queuedRequests.value[it].orEmpty().isNotEmpty() }) return true

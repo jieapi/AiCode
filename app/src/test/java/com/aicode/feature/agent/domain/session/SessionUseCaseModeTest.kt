@@ -1,9 +1,9 @@
 package com.aicode.feature.agent.domain.session
 
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
-import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
 import com.aicode.feature.agent.domain.model.AgentMode
+import com.aicode.feature.agent.domain.model.ChatSession
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -17,59 +17,53 @@ import org.junit.Test
 class SessionUseCaseModeTest {
 
     private val useCase = SessionUseCase(
-        chatSessionDao = mockk<ChatSessionDao>(relaxed = true),
+        chatSessionRepository = mockk<ChatSessionRepository>(relaxed = true),
         agentMessageDao = mockk<AgentMessageDao>(relaxed = true)
     )
 
     @Test
     fun child_inheritsParentModeWhenDefinitionSaysNothing() {
-        assertEquals("PLAN", useCase.resolveChildMode(null, "PLAN"))
-        assertEquals("BUILD", useCase.resolveChildMode(null, "BUILD"))
-        assertEquals("AUTO", useCase.resolveChildMode(null, "AUTO"))
+        assertEquals(AgentMode.PLAN, useCase.resolveChildMode(null, AgentMode.PLAN))
+        assertEquals(AgentMode.BUILD, useCase.resolveChildMode(null, AgentMode.BUILD))
+        assertEquals(AgentMode.AUTO, useCase.resolveChildMode(null, AgentMode.AUTO))
     }
 
     /** PLAN 父会话下，定义写的 BUILD/AUTO 一律降级为 PLAN——这是要堵的那条绕过路径。 */
     @Test
     fun child_cannotWidenBeyondPlanParent() {
-        assertEquals("PLAN", useCase.resolveChildMode(AgentMode.BUILD, "PLAN"))
-        assertEquals("PLAN", useCase.resolveChildMode(AgentMode.AUTO, "PLAN"))
+        assertEquals(AgentMode.PLAN, useCase.resolveChildMode(AgentMode.BUILD, AgentMode.PLAN))
+        assertEquals(AgentMode.PLAN, useCase.resolveChildMode(AgentMode.AUTO, AgentMode.PLAN))
     }
 
     /** BUILD 父会话下可以收窄到 PLAN，但不能放宽到 AUTO。 */
     @Test
     fun child_canNarrowButNotWidenFromBuildParent() {
-        assertEquals("PLAN", useCase.resolveChildMode(AgentMode.PLAN, "BUILD"))
-        assertEquals("BUILD", useCase.resolveChildMode(AgentMode.BUILD, "BUILD"))
-        assertEquals("BUILD", useCase.resolveChildMode(AgentMode.AUTO, "BUILD"))
+        assertEquals(AgentMode.PLAN, useCase.resolveChildMode(AgentMode.PLAN, AgentMode.BUILD))
+        assertEquals(AgentMode.BUILD, useCase.resolveChildMode(AgentMode.BUILD, AgentMode.BUILD))
+        assertEquals(AgentMode.BUILD, useCase.resolveChildMode(AgentMode.AUTO, AgentMode.BUILD))
     }
 
     /** AUTO 父会话权限最宽，子代理可自由收窄（AUTO 下弹授权窗反而会打扰用户）。 */
     @Test
     fun child_canNarrowFromAutoParent() {
-        assertEquals("PLAN", useCase.resolveChildMode(AgentMode.PLAN, "AUTO"))
-        assertEquals("BUILD", useCase.resolveChildMode(AgentMode.BUILD, "AUTO"))
-        assertEquals("AUTO", useCase.resolveChildMode(AgentMode.AUTO, "AUTO"))
+        assertEquals(AgentMode.PLAN, useCase.resolveChildMode(AgentMode.PLAN, AgentMode.AUTO))
+        assertEquals(AgentMode.BUILD, useCase.resolveChildMode(AgentMode.BUILD, AgentMode.AUTO))
+        assertEquals(AgentMode.AUTO, useCase.resolveChildMode(AgentMode.AUTO, AgentMode.AUTO))
     }
 
-    /** 库里存了非法 mode 值时不做猜测，按原值继承（上层权限引擎会按 BUILD 兜底）。 */
+    /** 端到端：创建子会话时确实写入了压平后的 mode。 */
     @Test
-    fun child_keepsRawParentModeWhenUnparsable() {
-        assertEquals("UNKNOWN", useCase.resolveChildMode(AgentMode.AUTO, "UNKNOWN"))
-    }
-
-    /** 端到端：创建子会话实体时确实写入了压平后的 mode。 */
-    @Test
-    fun newSubSessionEntity_persistsClampedMode() {
-        val parent = ChatSessionEntity(
+    fun newSubSession_persistsClampedMode() {
+        val parent = ChatSession(
             id = "p1",
             title = "parent",
             workspacePath = "~/workspace",
             createdAt = 0,
             updatedAt = 0,
-            mode = AgentMode.PLAN.name
+            mode = AgentMode.PLAN
         )
 
-        val child = useCase.newSubSessionEntity(
+        val child = useCase.newSubSession(
             title = "sub",
             parentId = "p1",
             parent = parent,
@@ -77,6 +71,6 @@ class SessionUseCaseModeTest {
             mode = AgentMode.BUILD
         )
 
-        assertEquals("PLAN", child.mode)
+        assertEquals(AgentMode.PLAN, child.mode)
     }
 }

@@ -75,7 +75,7 @@ class AgentToolTest {
     fun taskTool_tasksParameter_hasCorrectItemsSchema() {
         val taskTool = TaskTool(
             sessionUseCase = mockk(relaxed = true),
-            chatSessionDao = mockk(relaxed = true),
+            chatSessionRepository = mockk(relaxed = true),
             agentMessageDao = mockk(relaxed = true),
             eventBus = mockk(relaxed = true),
             agentDefinitionRepository = mockk(relaxed = true),

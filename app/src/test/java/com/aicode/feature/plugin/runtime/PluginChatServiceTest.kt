@@ -5,8 +5,9 @@ import com.aicode.R
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
-import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicode.feature.agent.data.local.entity.toEntity
 import com.aicode.feature.agent.domain.model.AgentMode
+import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.session.AgentChatRequest
 import com.aicode.feature.agent.domain.session.AgentChatRequestBus
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
@@ -22,6 +23,7 @@ import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.agent.data.repository.ModelReasoningEffortRepository
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.Workspace
+import com.aicode.core.workspace.model.WorkspaceRef
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -56,8 +58,8 @@ class PluginChatServiceTest {
     private fun session(
         id: String = "session-1",
         workspace: String = workspacePath,
-        mode: String = AgentMode.BUILD.name
-    ) = ChatSessionEntity(
+        mode: AgentMode = AgentMode.BUILD
+    ) = ChatSession(
         id = id,
         title = "会话",
         createdAt = 1L,
@@ -128,14 +130,14 @@ class PluginChatServiceTest {
         val sessionUseCase = mockk<SessionUseCase>(relaxed = true)
         val ref = Workspace("project", workspacePath).ref
         every {
-            sessionUseCase.newSessionEntity(
+            sessionUseCase.newSession(
                 ref,
                 workspacePath,
                 "provider",
                 "model",
                 "high"
             )
-        } returns session().copy(backendInstanceId = ref.backendInstanceId, workspaceId = ref.workspaceId)
+        } returns session().copy(workspaceRef = ref)
         val observations = mockk<PluginObservationEvents>(relaxed = true)
         var committed = false
         coEvery { sessionUseCase.upsertSession(any()) } coAnswers { committed = true }
@@ -149,7 +151,7 @@ class PluginChatServiceTest {
         assertEquals("New Chat", created["title"]!!.jsonPrimitive.content)
         assertEquals("plan", created["mode"]!!.jsonPrimitive.content)
         coVerify {
-            sessionUseCase.upsertSession(match { it.workspaceRef == ref && it.workspacePath == workspacePath && it.mode == AgentMode.PLAN.name })
+            sessionUseCase.upsertSession(match { it.workspaceRef == ref && it.workspacePath == workspacePath && it.mode == AgentMode.PLAN })
         }
         verify(exactly = 1) { observations.sessionCreated("session-1", "plugin", Workspace("project", workspacePath).ref) }
     }
@@ -157,7 +159,7 @@ class PluginChatServiceTest {
     @Test
     fun getSession_rejectsAnotherBackendInstanceEvenWhenPathMatches() = runTest {
         val sessionUseCase = mockk<SessionUseCase>()
-        val other = session().copy(backendInstanceId = "other-backend", workspaceId = workspacePath)
+        val other = session().copy(workspaceRef = WorkspaceRef("other-backend", workspacePath))
         coEvery { sessionUseCase.getSessionById(other.id) } returns other
         val service = service(sessionUseCase = sessionUseCase)
 
@@ -269,7 +271,7 @@ class PluginChatServiceTest {
     @Test
     fun listSessions_excludesSubagentsByDefault() = runTest {
         val sessionDao = mockk<ChatSessionDao>(relaxed = true)
-        coEvery { sessionDao.getRootSessionsByWorkspaceOnce(workspacePath) } returns listOf(session())
+        coEvery { sessionDao.getRootSessionsByWorkspaceOnce(workspacePath) } returns listOf(session().toEntity())
         val service = service(sessionDao = sessionDao)
 
         service.listSessions(pluginId, buildJsonObject {})

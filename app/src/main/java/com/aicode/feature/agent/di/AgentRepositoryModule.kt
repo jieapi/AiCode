@@ -1,8 +1,10 @@
 package com.aicode.feature.agent.di
 
 import com.aicode.feature.agent.data.repository.RoomCheckpointRepository
+import com.aicode.feature.agent.data.repository.RoomChatSessionRepository
 import com.aicode.feature.agent.data.repository.RoomTodoRepository
 import com.aicode.feature.agent.domain.repository.CheckpointRepository
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.repository.TodoRepository
 import dagger.Binds
 import dagger.Module
@@ -19,4 +21,7 @@ abstract class AgentRepositoryModule {
 
     @Binds
     abstract fun bindCheckpointRepository(impl: RoomCheckpointRepository): CheckpointRepository
+
+    @Binds
+    abstract fun bindChatSessionRepository(impl: RoomChatSessionRepository): ChatSessionRepository
 }

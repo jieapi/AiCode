@@ -140,23 +140,22 @@ class SessionManagementViewModel @Inject constructor(
     private val currentSelection = sessionSelectionStore.selection
         .stateIn(viewModelScope, SharingStarted.Eagerly, null to null)
 
-    private val allSessionEntities = sessionUseCase.getAllStandardSessionsFlow()
+    private val allSessions = sessionUseCase.getAllStandardSessionsFlow()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val messageCounts: StateFlow<Map<String, Int>> = agentMessageDao.getSessionMessageCountsFlow()
         .map { rows -> rows.associate { it.sessionId to it.messageCount } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    val subSessionsByParent: StateFlow<Map<String, List<ChatSession>>> = allSessionEntities
+    val subSessionsByParent: StateFlow<Map<String, List<ChatSession>>> = allSessions
         .map { list ->
             list.filter { it.parentId != null }
-                .map { it.toDomain() }
                 .groupBy { it.parentId!! }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     val activeOrQueuedSessionIds: StateFlow<Set<String>> = combine(
-        allSessionEntities,
+        allSessions,
         agentRunManager.agentStates,
         agentRunManager.queuedRequests
     ) { entities, states, queued ->
@@ -176,12 +175,12 @@ class SessionManagementViewModel @Inject constructor(
     val allBuckets: StateFlow<List<WorkspaceBucket>> = combine(
         workspaceRepository.workspaces,
         workspaceRepository.current,
-        allSessionEntities
+        allSessions
     ) { workspaces, currentWs, entities ->
         buildWorkspaceBuckets(
             workspaces = workspaces,
             currentWorkspace = currentWs,
-            rootSessions = entities.filter { it.parentId == null }.map { it.toDomain() },
+            rootSessions = entities.filter { it.parentId == null },
             projectsRootPath = projectsRootPath
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -229,7 +228,7 @@ class SessionManagementViewModel @Inject constructor(
             } else {
                 flow {
                     val nameByRoot = buckets.flatMap { bucket -> bucket.sessions.map { it.id to bucket.name } }.toMap()
-                    val parents = allSessionEntities.value.associate { it.id to it.parentId }
+                    val parents = allSessions.value.associate { it.id to it.parentId }
                     val matches = withContext(Dispatchers.IO) {
                         agentMessageDao.searchAllWorkspaces(escapeLike(keyword), SEARCH_LIMIT)
                     }
@@ -254,20 +253,20 @@ class SessionManagementViewModel @Inject constructor(
 
     val detailState: StateFlow<SessionDetailState> = combine(
         selectedSessionId,
-        allSessionEntities,
+        allSessions,
         allBuckets
     ) { sid, entities, buckets -> Triple(sid, entities, buckets) }
         .flatMapLatest { (sid, entities, buckets) ->
             if (sid.isNullOrBlank()) {
                 flowOf(SessionDetailState())
             } else {
-                val session = entities.firstOrNull { it.id == sid }?.toDomain()
+                val session = entities.firstOrNull { it.id == sid }
                 if (session == null) {
                     flowOf(SessionDetailState())
                 } else {
                     val rootId = session.parentId ?: session.id
                     val bucket = buckets.firstOrNull { bucket -> bucket.sessions.any { it.id == rootId } }
-                    val subs = entities.filter { it.parentId == sid }.map { it.toDomain() }
+                    val subs = entities.filter { it.parentId == sid }
                     agentMessageDao.getMessagesBySession(sid).map { rows ->
                         val uiMessages = rows
                             .filterNot { it.isCompacted || it.isContextSummary || it.isCompactionMarker }
@@ -308,8 +307,8 @@ class SessionManagementViewModel @Inject constructor(
 
     private fun activeSessionId(current: Workspace, saved: Pair<String?, String?>): String? {
         val id = saved.first ?: return null
-        val entity = allSessionEntities.value.firstOrNull { it.id == id } ?: return null
-        return id.takeIf { entity.workspaceRef?.let { it == current.ref } ?: (saved.second == current.path && entity.workspacePath == current.path) }
+        val session = allSessions.value.firstOrNull { it.id == id } ?: return null
+        return id.takeIf { session.workspaceRef?.let { it == current.ref } ?: (saved.second == current.path && session.workspacePath == current.path) }
     }
 
     fun moveNeedsSwitchConfirmation(sessionIds: Collection<String>, targetBucket: WorkspaceBucket): Boolean {
@@ -317,7 +316,7 @@ class SessionManagementViewModel @Inject constructor(
         val current = workspaceRepository.current.value ?: return false
         val activeId = activeSessionId(current, currentSelection.value) ?: return false
         return target.available && needsSwitchConfirmation(target) &&
-            (activeId in sessionIds || allSessionEntities.value.any { it.id == activeId && it.parentId in sessionIds })
+            (activeId in sessionIds || allSessions.value.any { it.id == activeId && it.parentId in sessionIds })
     }
 
     fun needsSwitchConfirmation(targetWorkspace: Workspace): Boolean {
@@ -326,7 +325,7 @@ class SessionManagementViewModel @Inject constructor(
             current.backendId == ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
         ) return false
         val rootIds = allBuckets.value.firstOrNull { it.ref == current.ref }?.sessions.orEmpty().map { it.id }.toSet()
-        val ids = allSessionEntities.value.filter { it.id in rootIds || it.parentId in rootIds }.map { it.id }
+        val ids = allSessions.value.filter { it.id in rootIds || it.parentId in rootIds }.map { it.id }
         return agentRunManager.hasActiveSessions(ids)
     }
 
@@ -362,7 +361,7 @@ class SessionManagementViewModel @Inject constructor(
         val follows = activeId != null &&
             targetWs != null &&
             targetWs.ref != current?.ref &&
-            (activeId in movableIds || allSessionEntities.value.any { it.id == activeId && it.parentId in movableIds })
+            (activeId in movableIds || allSessions.value.any { it.id == activeId && it.parentId in movableIds })
 
         val preferredEmptyId = activeId?.takeIf { it in movableIds }
         val moved = sessionUseCase.moveSessionsToWorkspace(

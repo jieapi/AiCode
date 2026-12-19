@@ -1,6 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.plugin.domain.PluginHook
 import com.aicode.feature.plugin.domain.PluginHookEvents
@@ -38,9 +38,9 @@ class PluginHookDispatcherLifecycleTest : PluginHookDispatcherTestBase() {
         every { workspaces.committedSelection } returns committed
         every { workspaces.activeWorkspace() } answers { current.value }
         val sessions = mockk<SessionUseCase>()
-        val session = ChatSessionEntity("s1", "Test", 0, 0, a.path, backendInstanceId = a.instanceId, workspaceId = a.id)
+        val session = ChatSession("s1", "Test", 0, 0, a.path, workspaceRef = a.ref)
         coEvery { sessions.getSessionById(session.id) } returns session
-        coEvery { sessions.getSessionById("legacy") } returns session.copy(id = "legacy", backendInstanceId = null, workspaceId = null)
+        coEvery { sessions.getSessionById("legacy") } returns session.copy(id = "legacy", workspaceRef = null)
         val observations = PluginObservationEvents { current.value?.ref }
         val events = mutableListOf<PluginObservationEvents.PageEvent>()
         backgroundScope.launch { observations.pageChanges.collect { events.add(it) } }

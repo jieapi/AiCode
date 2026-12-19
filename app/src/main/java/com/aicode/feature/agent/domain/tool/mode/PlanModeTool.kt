@@ -3,10 +3,10 @@ package com.aicode.feature.agent.domain.tool.mode
 import android.content.Context
 import com.aicode.R
 import dagger.hilt.android.qualifiers.ApplicationContext
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.GoalStatus
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.tool.AbstractContextualTool
 import com.aicode.feature.agent.domain.tool.ParameterType
 import com.aicode.feature.agent.domain.tool.PendingToolPermission
@@ -24,7 +24,7 @@ import javax.inject.Inject
  * 让 AI 进入或退出 PLAN（计划）模式。退出时恢复到进入 PLAN 之前的模式（见 [AgentContext.modeBeforePlan]）。
  */
 class PlanModeTool @Inject constructor(
-    private val chatSessionDao: ChatSessionDao,
+    private val chatSessionRepository: ChatSessionRepository,
     @param:ApplicationContext private val appContext: Context
 ) : AbstractContextualTool() {
 
@@ -75,11 +75,11 @@ class PlanModeTool @Inject constructor(
         val sessionId = context.sessionId
             ?: return ToolResult.Error(appContext.getString(R.string.plan_mode_session_required), "NO_SESSION")
 
-        val sessionEntity = chatSessionDao.getById(sessionId)
+        val session = chatSessionRepository.getById(sessionId)
             ?: return ToolResult.Error(appContext.getString(R.string.plan_mode_session_missing), "SESSION_NOT_FOUND")
 
         // goal 自主循环进行中禁用 PLAN：该模式的退出需人工审查（[PlanApprovalManager]），与自主循环冲突。
-        if (sessionEntity.goalStatus == GoalStatus.ACTIVE.name) {
+        if (session.goalStatus == GoalStatus.ACTIVE) {
             return ToolResult.Error(
                 appContext.getString(R.string.plan_mode_goal_active),
                 "GOAL_ACTIVE"
@@ -89,19 +89,17 @@ class PlanModeTool @Inject constructor(
         // 进入 PLAN 时记下当时的模式，退出时恢复到它：从 AUTO 进入 PLAN 的规划往返结束后应回到 AUTO，
         // 而不是一律落回 BUILD。该字段只在处于 PLAN 时被读取，每次进入 PLAN 都会覆写，因此无需在退出时清理。
         val effectiveMode: AgentMode
-        val modeBeforePlan: String?
+        val modeBeforePlan: AgentMode?
         if (entering) {
             effectiveMode = AgentMode.PLAN
-            modeBeforePlan = context.mode.name
+            modeBeforePlan = context.mode
         } else {
-            effectiveMode = sessionEntity.modeBeforePlan
-                ?.let { runCatching { AgentMode.valueOf(it) }.getOrNull() }
-                ?: AgentMode.BUILD
-            modeBeforePlan = sessionEntity.modeBeforePlan
+            effectiveMode = session.modeBeforePlan ?: AgentMode.BUILD
+            modeBeforePlan = session.modeBeforePlan
         }
 
         // 保存到数据库。UI 层通过 flow 监听，会自动更新外观与后续流程的上下文。
-        chatSessionDao.upsert(sessionEntity.copy(mode = effectiveMode.name, modeBeforePlan = modeBeforePlan))
+        chatSessionRepository.upsert(session.copy(mode = effectiveMode, modeBeforePlan = modeBeforePlan))
 
         return ToolResult.Success(
             JsonPrimitive(

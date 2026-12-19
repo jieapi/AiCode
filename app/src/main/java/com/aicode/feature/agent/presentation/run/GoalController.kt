@@ -1,14 +1,14 @@
 package com.aicode.feature.agent.presentation.run
 
-import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
-import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.agent.domain.model.AgentMode
+import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.model.GoalStatus
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.model.MessageRole
+import com.aicode.feature.execution.domain.BackendExecutionContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -120,7 +120,7 @@ internal class GoalController(
     suspend fun maybeQueueGoalContinuation(sessionId: String, isGoalTurn: Boolean, hadActivity: Boolean) {
         val session = sessionUseCase.getSessionById(sessionId) ?: return
         val goal = session.goal?.takeIf { it.isNotBlank() } ?: return
-        if (session.goalStatus != GoalStatus.ACTIVE.name) return
+        if (session.goalStatus != GoalStatus.ACTIVE) return
         if (hasQueuedRequests(sessionId)) return
         if (isGoalTurn) {
             if (hadActivity) {
@@ -156,12 +156,10 @@ internal class GoalController(
         enqueueGoalTurn(sessionId, session.workspacePath, buildGoalPrompt(goal, session.goalTurnCount + 1))
     }
 
-    private fun goalSummary(session: ChatSessionEntity): String {
+    private fun goalSummary(session: ChatSession): String {
         val goal = session.goal?.takeIf { it.isNotBlank() }
             ?: return "当前会话未设定目标。用 `/goal <目标>` 设定后，AI 会自主循环推进直到达成、受阻或预算耗尽。"
-        val status = session.goalStatus
-            ?.let { runCatching { GoalStatus.valueOf(it) }.getOrNull() }
-            ?: GoalStatus.ACTIVE
+        val status = session.goalStatus ?: GoalStatus.ACTIVE
         val statusLabel = when (status) {
             GoalStatus.ACTIVE -> "进行中"
             GoalStatus.PAUSED -> "已暂停"
@@ -174,7 +172,7 @@ internal class GoalController(
 
     private suspend fun setGoalText(
         sid: String,
-        session: ChatSessionEntity,
+        session: ChatSession,
         text: String,
         onStartTurn: (prompt: String, workspacePath: String) -> Unit
     ) {
@@ -183,7 +181,7 @@ internal class GoalController(
         resetGoalEmptyTurns(sid)
         val workspaceRef = observationEvents.captureWorkspaceRef()
         sessionUseCase.setGoal(sid, goalText, session.totalInputTokens, session.totalOutputTokens)
-        if (runCatching { AgentMode.valueOf(session.mode) }.getOrNull() == AgentMode.PLAN) {
+        if (session.mode == AgentMode.PLAN) {
             sessionUseCase.updateMode(sid, AgentMode.BUILD.name)?.let { previous ->
                 observationEvents.modeChanged(sid, previous.name, AgentMode.BUILD.name, source = "goal", workspaceRef = workspaceRef)
             }

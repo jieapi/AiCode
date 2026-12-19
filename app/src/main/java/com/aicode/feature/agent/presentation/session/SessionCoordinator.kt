@@ -6,9 +6,7 @@ import com.aicode.core.util.FileLogger
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
-import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
 import com.aicode.feature.agent.domain.mcp.McpManager
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.ChatSession
@@ -19,6 +17,7 @@ import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicode.feature.agent.domain.notification.NotificationOutcome
 import com.aicode.feature.agent.domain.notification.PendingNotification
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.repository.TodoRepository
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.SessionSelectionStore
@@ -65,7 +64,7 @@ import javax.inject.Inject
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionCoordinator @Inject constructor(
-    private val chatSessionDao: ChatSessionDao,
+    private val chatSessionRepository: ChatSessionRepository,
     private val agentMessageDao: AgentMessageDao,
     private val todoRepository: TodoRepository,
     private val sessionUseCase: SessionUseCase,
@@ -272,11 +271,11 @@ class SessionCoordinator @Inject constructor(
         }
 
     /** 属于指定工作区（含其 legacy 唯一路径）的会话 id，供删除工作区前的占用检查。 */
-    fun sessionIdsInWorkspace(workspaceRef: WorkspaceRef, workspacePath: String, entities: List<ChatSessionEntity>): List<String> {
+    fun sessionIdsInWorkspace(workspaceRef: WorkspaceRef, workspacePath: String, sessions: List<ChatSession>): List<String> {
         val scope = currentQueryScope()
             ?: buildQueryScope(workspaceRepository.workspaces.value, WorkspaceFocus(workspaceRef, workspacePath))
             ?: return emptyList()
-        return entities.filter { scope.belongsTo(it, workspaceRef, workspacePath) }.map { it.id }
+        return sessions.filter { scope.belongsTo(it, workspaceRef, workspacePath) }.map { it.id }
     }
 
     suspend fun hasSession(sessionId: String): Boolean = sessionUseCase.getSessionById(sessionId) != null
@@ -298,24 +297,23 @@ class SessionCoordinator @Inject constructor(
             when {
                 ext != null -> flowOf(externalSession(ext))
                 id == null -> flowOf(null)
-                else -> chatSessionDao.getByIdFlow(id).map { it?.toDomain() }
+                else -> chatSessionRepository.getByIdFlow(id)
             }
         }
 
     private fun WorkspaceQueryScope.belongsTo(
-        entity: ChatSessionEntity,
+        session: ChatSession,
         ref: WorkspaceRef?,
         path: String
-    ): Boolean = (ref != null && entity.workspaceRef == ref) ||
-        (entity.backendInstanceId == null && entity.workspaceId == null &&
-            entity.workspacePath == path && path in legacyPaths)
+    ): Boolean = (ref != null && session.workspaceRef == ref) ||
+        (session.workspaceRef == null && session.workspacePath == path && path in legacyPaths)
 
     private fun WorkspaceQueryScope.legacyIn(): List<String> = legacyPaths.ifEmpty { listOf(LEGACY_NONE_PATH) }
 
     /** 当前后端可见工作区的根会话快照，供启动/切区选择最近、空会话。 */
-    private suspend fun workspaceSessionsSnapshot(focus: WorkspaceFocus): List<ChatSessionEntity> {
+    private suspend fun workspaceSessionsSnapshot(focus: WorkspaceFocus): List<ChatSession> {
         val scope = buildQueryScope(workspaceRepository.workspaces.value, focus) ?: return emptyList()
-        return chatSessionDao.getAllSessionsByBackendWorkspacesOnce(
+        return chatSessionRepository.getAllSessionsByBackendWorkspacesOnce(
             scope.instanceId,
             scope.workspaceIds,
             scope.legacyIn()
@@ -323,20 +321,20 @@ class SessionCoordinator @Inject constructor(
     }
 
     /** 指定会话是否属于目标工作区（根/子代理均可）；legacy 仅在路径无歧义时通过。 */
-    private suspend fun sessionInWorkspace(focus: WorkspaceFocus, sessionId: String): ChatSessionEntity? {
+    private suspend fun sessionInWorkspace(focus: WorkspaceFocus, sessionId: String): ChatSession? {
         val scope = buildQueryScope(workspaceRepository.workspaces.value, focus) ?: return null
-        val entity = chatSessionDao.getById(sessionId) ?: return null
-        return entity.takeIf { scope.belongsTo(it, focus.ref, focus.path) }
+        val session = chatSessionRepository.getById(sessionId) ?: return null
+        return session.takeIf { scope.belongsTo(it, focus.ref, focus.path) }
     }
 
     /** 每个工作区首次进入时回收多余空会话；避免重复扫描覆盖运行中的新会话。 */
     private val recycledWorkspaceKeys = mutableSetOf<String>()
 
     /** 当前后端所有可见工作区的会话（root + 子代理）。 */
-    fun entities(): Flow<List<ChatSessionEntity>> = queryScope()
+    fun allSessions(): Flow<List<ChatSession>> = queryScope()
         .flatMapLatest { scope ->
             if (scope == null) flowOf(emptyList())
-            else chatSessionDao.getAllSessionsByBackendWorkspaces(
+            else chatSessionRepository.getAllSessionsByBackendWorkspaces(
                 scope.instanceId,
                 scope.workspaceIds,
                 scope.legacyIn()
@@ -345,10 +343,10 @@ class SessionCoordinator @Inject constructor(
         .onEach { _isLoadingSessions.value = false }
 
     /** 侧边栏按当前执行后端的工作区分组，组内为根会话。 */
-    fun groups(entities: Flow<List<ChatSessionEntity>>): Flow<List<WorkspaceSessionGroup>> =
-        combine(workspaceRepository.workspaces, _workspaceFocus, entities) { workspaces, focus, sessionEntities ->
+    fun groups(sessions: Flow<List<ChatSession>>): Flow<List<WorkspaceSessionGroup>> =
+        combine(workspaceRepository.workspaces, _workspaceFocus, sessions) { workspaces, focus, sessionList ->
             val scope = buildQueryScope(workspaces, focus)
-            val roots = sessionEntities.filter { it.parentId == null }
+            val roots = sessionList.filter { it.parentId == null }
             val focusInstance = focus.ref?.backendInstanceId
             val visibleWorkspaces = if (focusInstance == null) workspaces
             else workspaces.filter { it.ref.backendInstanceId == focusInstance }
@@ -363,7 +361,6 @@ class SessionCoordinator @Inject constructor(
                     available = ws.available,
                     sessions = if (scope == null) emptyList() else roots
                         .filter { scope.belongsTo(it, ws.ref, ws.path) }
-                        .map { it.toDomain() }
                 )
             }
         }
@@ -375,10 +372,10 @@ class SessionCoordinator @Inject constructor(
         }
 
     /** 所有根会话的子代理，按父会话 id 分组，供侧边栏会话行就地展开。 */
-    fun subSessions(entities: Flow<List<ChatSessionEntity>>): Flow<Map<String, List<ChatSession>>> =
-        entities.map { list ->
+    fun subSessions(sessions: Flow<List<ChatSession>>): Flow<Map<String, List<ChatSession>>> =
+        sessions.map { list ->
             list.filter { it.parentId != null }
-                .groupBy({ it.parentId!! }, { it.toDomain() })
+                .groupBy { it.parentId!! }
         }
 
     /** 订阅当前工作区：首屏按配置决定是立即落地还是等调用方配置后再落地。 */
@@ -463,7 +460,7 @@ class SessionCoordinator @Inject constructor(
             if (staleEmptyIds.isNotEmpty()) {
                 scope.launch(Dispatchers.IO) {
                     staleEmptyIds.forEach { id ->
-                        val family = listOf(id) + chatSessionDao.getSubSessionsByParentOnce(id).map { it.id }
+                        val family = listOf(id) + chatSessionRepository.getSubSessionsByParentOnce(id).map { it.id }
                         val busy = family.any { sessionId ->
                             agentRunManager.isSessionRunning(sessionId) ||
                                 sessionId in agentRunManager.runningCommandSessions.value ||
@@ -603,7 +600,7 @@ class SessionCoordinator @Inject constructor(
             val target = agentMessageDao.getMessageById(messageId) ?: return
             if (target.sessionId != sourceId) return
             if (target.isCompactionMarker || target.isContextSummary) return
-            val source = chatSessionDao.getById(sourceId) ?: return
+            val source = chatSessionRepository.getById(sourceId) ?: return
 
             val copied = trimIncompleteTurnTail(
                 agentMessageDao.getMessagesBySessionOnce(sourceId).filter { it.timestamp <= target.timestamp }
@@ -626,7 +623,7 @@ class SessionCoordinator @Inject constructor(
                 parentId = null,
                 subagentType = null
             )
-            chatSessionDao.upsert(fork)
+            chatSessionRepository.upsert(fork)
             agentMessageDao.insertAll(
                 copied.map { it.copy(id = UUID.randomUUID().toString(), sessionId = fork.id) }
             )
@@ -674,7 +671,7 @@ class SessionCoordinator @Inject constructor(
     suspend fun setReasoningEffort(sessionId: String, effort: ReasoningEffort) {
         sessionUseCase.updateReasoningEffort(sessionId, effort.name)
         // 同步记忆到模型级默认档位，供后续新建会话沿用
-        val s = sessionUseCase.getSessionById(sessionId)?.toDomain()
+        val s = sessionUseCase.getSessionById(sessionId)
         val pid = s?.providerId
         val model = s?.model
         if (!pid.isNullOrBlank() && !model.isNullOrBlank()) {
@@ -745,7 +742,7 @@ class SessionCoordinator @Inject constructor(
      * 创建新会话并按「新会话默认模型」绑定 provider/model；未设置默认时回退全局 active provider。
      * 所有新建会话的入口（冷启动、新建、删除兜底、ensureSession）都走这里。
      */
-    private suspend fun createSession(workspaceRef: WorkspaceRef, workspacePath: String): ChatSessionEntity {
+    private suspend fun createSession(workspaceRef: WorkspaceRef, workspacePath: String): ChatSession {
         val providerId = defaultModelSettingsRepository.getDefaultProviderId().takeIf { it.isNotBlank() }
         val model = defaultModelSettingsRepository.getDefaultModel().takeIf { it.isNotBlank() }
         val effort = if (providerId != null && model != null) {
@@ -753,7 +750,7 @@ class SessionCoordinator @Inject constructor(
         } else {
             ReasoningEffort.MEDIUM.name
         }
-        return sessionUseCase.newSessionEntity(
+        return sessionUseCase.newSession(
             workspaceRef = workspaceRef,
             workspacePath = workspacePath,
             providerId = providerId,

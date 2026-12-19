@@ -1,9 +1,9 @@
 package com.aicode.feature.agent.presentation.run
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
 import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
 import com.aicode.feature.agent.domain.model.AgentImage
+import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.SessionUseCase
@@ -21,7 +21,7 @@ import javax.inject.Singleton
 
 /** Room 会话一轮开跑前的准备结果。 */
 internal data class RoomTurnSetup(
-    val session: ChatSessionEntity?,
+    val session: ChatSession?,
     val turn: PreparedTurnContext,
     /** 首轮标题生成：等第一段可见内容到达后再启动，避免为空回复浪费一次调用。 */
     val pendingTitleRequest: (() -> Unit)?
@@ -41,7 +41,7 @@ class RoomTurnPreparer @Inject constructor(
     private val turnContextFactory: TurnContextFactory
 ) {
     /** 会话未绑定模型时写入「新会话默认模型」；返回补齐前的会话快照供后续步骤使用。 */
-    suspend fun bindDefaultModel(sessionId: String): ChatSessionEntity? {
+    suspend fun bindDefaultModel(sessionId: String): ChatSession? {
         val currentSession = sessionUseCase.getSessionById(sessionId)
         if (currentSession != null && (currentSession.providerId.isNullOrBlank() || currentSession.model.isNullOrBlank())) {
             val (providerId, model) = turnContextFactory.effectiveRoomModel(currentSession)
@@ -57,7 +57,7 @@ class RoomTurnPreparer @Inject constructor(
         sessionId: String,
         runContext: RunContext,
         runId: String,
-        currentSession: ChatSessionEntity?,
+        currentSession: ChatSession?,
         request: String,
         modelRequest: String,
         currentFile: String?,
@@ -129,11 +129,11 @@ class RoomTurnPreparer @Inject constructor(
         messagePersistenceUseCase.invalidateHistory(sessionId)
         sessionUseCase.touch(sessionId, messagePersistenceUseCase.nextTimestamp())
 
-        val sessionEntity = sessionUseCase.getSessionById(sessionId)
+        val session = sessionUseCase.getSessionById(sessionId)
         val turn = turnContextFactory.forRoomTurn(
             sessionId = sessionId,
             runId = runId,
-            session = sessionEntity,
+            session = session,
             isSub = currentSession?.parentId != null,
             history = history,
             request = request,
@@ -147,7 +147,7 @@ class RoomTurnPreparer @Inject constructor(
             persistence = turnContextFactory.roomPersistence(sessionId)
         )
         return RoomTurnSetup(
-            session = sessionEntity,
+            session = session,
             turn = turn,
             pendingTitleRequest = pendingTitleRequest
         )

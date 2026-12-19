@@ -1,8 +1,8 @@
 package com.aicode.feature.agent.domain.tool.goal
 
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.GoalStatus
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.tool.AbstractContextualTool
 import com.aicode.feature.agent.domain.tool.ParameterType
 import com.aicode.feature.agent.domain.tool.ToolCapability
@@ -23,7 +23,7 @@ import javax.inject.Inject
  * - `action=blocked`：受阻、需要用户介入（reason 说明原因），停止自主循环。
  */
 class GoalStatusTool @Inject constructor(
-    private val chatSessionDao: ChatSessionDao
+    private val chatSessionRepository: ChatSessionRepository
 ) : AbstractContextualTool() {
 
     override val name = "goalStatus"
@@ -66,17 +66,17 @@ class GoalStatusTool @Inject constructor(
 
         val sessionId = context.sessionId
             ?: return ToolResult.Error("未关联会话 ID，无法更新目标状态", "NO_SESSION")
-        val sessionEntity = chatSessionDao.getById(sessionId)
+        val session = chatSessionRepository.getById(sessionId)
             ?: return ToolResult.Error("找不到会话记录", "SESSION_NOT_FOUND")
 
-        if (sessionEntity.goal.isNullOrBlank()) {
+        if (session.goal.isNullOrBlank()) {
             return ToolResult.Error("当前会话未设定目标，无需更新状态", "NO_GOAL")
         }
-        if (sessionEntity.goalStatus != GoalStatus.ACTIVE.name) {
+        if (session.goalStatus != GoalStatus.ACTIVE) {
             return ToolResult.Error("当前目标不是激活状态，无需更新", "GOAL_NOT_ACTIVE")
         }
 
-        chatSessionDao.updateGoalStatus(sessionId, targetStatus.name)
+        chatSessionRepository.updateGoalStatus(sessionId, targetStatus)
 
         val message = when (targetStatus) {
             GoalStatus.COMPLETED -> "已将目标标记为「已完成」，自主循环结束。" +
