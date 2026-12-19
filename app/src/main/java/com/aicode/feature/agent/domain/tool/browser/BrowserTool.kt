@@ -11,6 +11,8 @@ import com.aicode.feature.agent.domain.tool.ToolCapability
 import com.aicode.feature.agent.domain.tool.ToolParameter
 import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.model.BrowserWorkspaceToken
+import com.aicode.core.workspace.model.StaleBrowserWorkspaceException
 import android.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

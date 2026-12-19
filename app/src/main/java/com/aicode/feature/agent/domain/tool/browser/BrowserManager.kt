@@ -17,6 +17,9 @@ import android.widget.FrameLayout
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.model.BrowserWorkspaceState
+import com.aicode.core.workspace.model.BrowserWorkspaceToken
+import com.aicode.core.workspace.model.StaleBrowserWorkspaceException
 import com.aicode.feature.execution.domain.PathHomeResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred

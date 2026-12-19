@@ -1,5 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
+import com.aicode.core.workspace.model.BrowserWorkspaceToken
 import com.aicode.feature.execution.domain.BackendCapabilities
 import com.aicode.feature.execution.domain.BuiltinLocalProotBackend
 import com.aicode.feature.execution.domain.BuiltinRemoteSshBackend
@@ -29,7 +30,6 @@ import com.aicode.feature.agent.domain.tool.ToolPermissionManager
 import com.aicode.feature.agent.domain.tool.ToolPermissionPolicy
 import com.aicode.feature.agent.domain.tool.ToolRegistry
 import com.aicode.feature.agent.domain.tool.ToolResult
-import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceToken
 import com.aicode.feature.plugin.data.PluginShizukuPermissionRepository
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginContent

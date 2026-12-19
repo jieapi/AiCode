@@ -1,6 +1,5 @@
-package com.aicode.feature.agent.domain.tool.browser
+package com.aicode.core.workspace.model
 
-import com.aicode.core.workspace.model.WorkspaceRef
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException

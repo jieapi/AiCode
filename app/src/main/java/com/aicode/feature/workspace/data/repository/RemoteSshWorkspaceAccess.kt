@@ -5,8 +5,8 @@ import com.aicode.feature.execution.domain.ConnectionState
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.execution.domain.RemoteSshConnection
-import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
 import com.aicode.feature.execution.domain.PathHomeResolver
+import com.aicode.feature.workspace.domain.CredentialInjectSettings
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceType
 import kotlinx.coroutines.CancellationException
@@ -21,7 +21,7 @@ internal class RemoteSshWorkspaceAccess(
     private val executionBackendRegistry: ExecutionBackendRegistry,
     private val remoteSshConnection: RemoteSshConnection,
     private val pathHomeResolver: PathHomeResolver,
-    private val credentialInjectSettings: CredentialInjectSettingsRepository
+    private val credentialInjectSettings: CredentialInjectSettings
 ) : WorkspaceAccess {
 
     /** 等待 SSH 连接进入 CONNECTED 或 FAILED；后端实例在等待期间变化时抛取消异常。 */

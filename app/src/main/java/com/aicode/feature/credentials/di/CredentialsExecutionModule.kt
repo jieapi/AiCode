@@ -1,8 +1,10 @@
 package com.aicode.feature.credentials.di
 
+import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
 import com.aicode.feature.credentials.domain.repository.CredentialRepository
 import com.aicode.feature.execution.domain.SshCredentialSource
 import com.aicode.feature.execution.domain.SshGitCredential
+import com.aicode.feature.workspace.domain.CredentialInjectSettings
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -23,6 +25,17 @@ class RepositorySshCredentialSource @Inject constructor(
         }
 }
 
+/** 把「自动注入凭证」的服务器开关按 workspace 端口暴露。 */
+@Singleton
+class RepositoryCredentialInjectSettings @Inject constructor(
+    private val repository: CredentialInjectSettingsRepository
+) : CredentialInjectSettings {
+
+    override fun serverKey(host: String, port: Int): String = repository.serverKey(host, port)
+
+    override fun isAutoInjectEnabled(serverKey: String): Boolean = repository.isAutoInjectEnabled(serverKey)
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object CredentialsExecutionModule {
@@ -30,4 +43,8 @@ object CredentialsExecutionModule {
     @Provides
     @Singleton
     fun provideSshCredentialSource(impl: RepositorySshCredentialSource): SshCredentialSource = impl
+
+    @Provides
+    @Singleton
+    fun provideCredentialInjectSettings(impl: RepositoryCredentialInjectSettings): CredentialInjectSettings = impl
 }

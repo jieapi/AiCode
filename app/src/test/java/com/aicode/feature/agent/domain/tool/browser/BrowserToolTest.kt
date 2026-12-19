@@ -6,6 +6,8 @@ import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.model.BrowserWorkspaceToken
+import com.aicode.core.workspace.model.StaleBrowserWorkspaceException
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every

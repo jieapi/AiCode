@@ -9,7 +9,6 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.aicode.core.datastore.preferencesCorruptionHandler
 import com.aicode.R
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.execution.domain.ActiveWorkspacePathSource
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.ExecutionBackend
@@ -17,17 +16,18 @@ import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.execution.domain.RemoteConnectionConfig
 import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.execution.domain.WorkspaceDiscoveryMode
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.session.SessionUseCase
-import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceState
-import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceToken
-import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
 import com.aicode.feature.plugin.runtime.PluginExecutionBackendAdapter
-import com.aicode.feature.plugin.runtime.PluginWorkspaceRegistry
 import com.aicode.feature.execution.domain.PathHomeResolver
+import com.aicode.feature.workspace.domain.CredentialInjectSettings
+import com.aicode.feature.workspace.domain.PluginWorkspaceSource
 import com.aicode.feature.workspace.domain.UriPathResolver
 import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.feature.workspace.domain.uniqueName
 import com.aicode.feature.workspace.domain.WorkspaceRemovalSettings
+import com.aicode.core.workspace.model.BrowserWorkspaceState
+import com.aicode.core.workspace.model.BrowserWorkspaceToken
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.feature.workspace.domain.model.WorkspaceSidebarPreferences
 import com.aicode.core.workspace.model.WorkspaceType
@@ -82,13 +82,13 @@ class WorkspaceRepositoryImpl internal constructor(
     private val context: Context,
     private val executionBackendRegistry: ExecutionBackendRegistry,
     private val browserWorkspaceState: BrowserWorkspaceState,
-    private val pluginWorkspaceRegistry: PluginWorkspaceRegistry,
+    private val pluginWorkspaceSource: PluginWorkspaceSource,
     private val remoteSshConnection: RemoteSshConnection,
     private val pathHomeResolver: PathHomeResolver,
     private val sessionUseCase: SessionUseCase,
-    private val chatSessionDao: ChatSessionDao,
+    private val chatSessionRepository: ChatSessionRepository,
     private val generalSettingsRepository: WorkspaceRemovalSettings,
-    private val credentialInjectSettings: CredentialInjectSettingsRepository,
+    private val credentialInjectSettings: CredentialInjectSettings,
     private val scope: CoroutineScope
 ) : WorkspaceRepository {
     @Inject
@@ -96,22 +96,22 @@ class WorkspaceRepositoryImpl internal constructor(
         @ApplicationContext context: Context,
         executionBackendRegistry: ExecutionBackendRegistry,
         browserWorkspaceState: BrowserWorkspaceState,
-        pluginWorkspaceRegistry: PluginWorkspaceRegistry,
+        pluginWorkspaceSource: PluginWorkspaceSource,
         remoteSshConnection: RemoteSshConnection,
         pathHomeResolver: PathHomeResolver,
         sessionUseCase: SessionUseCase,
-        chatSessionDao: ChatSessionDao,
+        chatSessionRepository: ChatSessionRepository,
         generalSettingsRepository: WorkspaceRemovalSettings,
-        credentialInjectSettings: CredentialInjectSettingsRepository
+        credentialInjectSettings: CredentialInjectSettings
     ) : this(
         context = context,
         executionBackendRegistry = executionBackendRegistry,
         browserWorkspaceState = browserWorkspaceState,
-        pluginWorkspaceRegistry = pluginWorkspaceRegistry,
+        pluginWorkspaceSource = pluginWorkspaceSource,
         remoteSshConnection = remoteSshConnection,
         pathHomeResolver = pathHomeResolver,
         sessionUseCase = sessionUseCase,
-        chatSessionDao = chatSessionDao,
+        chatSessionRepository = chatSessionRepository,
         generalSettingsRepository = generalSettingsRepository,
         credentialInjectSettings = credentialInjectSettings,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -301,7 +301,7 @@ class WorkspaceRepositoryImpl internal constructor(
             }
         }
         scope.launch {
-            pluginWorkspaceRegistry.workspacesByBackend
+            pluginWorkspaceSource.workspacesByBackend
                 .drop(1)
                 .collect {
                     try {
@@ -579,10 +579,10 @@ class WorkspaceRepositoryImpl internal constructor(
         val backend = operation.backend
         val discovered = when (backend.capabilities.workspaceDiscovery) {
             WorkspaceDiscoveryMode.SCAN -> scanWorkspacesFor(backend)
-            WorkspaceDiscoveryMode.REGISTER -> pluginWorkspaceRegistry.workspacesFor(backend.id)
+            WorkspaceDiscoveryMode.REGISTER -> pluginWorkspaceSource.workspacesFor(backend.id)
             WorkspaceDiscoveryMode.HYBRID -> {
                 val scanned = scanWorkspacesFor(backend)
-                val registered = pluginWorkspaceRegistry.workspacesFor(backend.id)
+                val registered = pluginWorkspaceSource.workspacesFor(backend.id)
                 mergeWorkspaces(scanned, registered)
             }
         }
@@ -741,7 +741,7 @@ class WorkspaceRepositoryImpl internal constructor(
                     ?: return null
                 checkCurrent(operation)
                 if (backend.capabilities.workspaceDiscovery == WorkspaceDiscoveryMode.REGISTER) {
-                    pluginWorkspaceRegistry.upsert(backend.id, listOf(created))
+                    pluginWorkspaceSource.upsert(backend.id, listOf(created))
                 }
                 refreshWorkspaces(operation)
                 FileLogger.i(TAG, "新建工作区(插件): ${created.name} (${backend.id})")
@@ -839,7 +839,7 @@ class WorkspaceRepositoryImpl internal constructor(
             it.instanceId == target.instanceId && it.path.trimEnd('/') == target.path.trimEnd('/')
         }.distinctBy { it.ref }
         if (samePath.size > 1) return
-        if (chatSessionDao.hasConflictingWorkspaceOnPath(target.path, target.instanceId, target.id)) return
+        if (chatSessionRepository.hasConflictingWorkspaceOnPath(target.path, target.instanceId, target.id)) return
         sessionUseCase.deleteSessionsByWorkspace(target.path)
     }
 
@@ -884,7 +884,7 @@ class WorkspaceRepositoryImpl internal constructor(
                 if (backend.capabilities.workspaceDiscovery == WorkspaceDiscoveryMode.REGISTER ||
                     backend.capabilities.workspaceDiscovery == WorkspaceDiscoveryMode.HYBRID
                 ) {
-                    pluginWorkspaceRegistry.remove(backend.id, listOf(target.id))
+                    pluginWorkspaceSource.remove(backend.id, listOf(target.id))
                 }
                 deleteWorkspaceSessions(target)
             }
@@ -1065,7 +1065,7 @@ class WorkspaceRepositoryImpl internal constructor(
         // 避免把旧插件环境的 WorkspaceRef 当成可运行上下文。
         val active = activeBackend()
         if (ref.backendInstanceId != active.instanceId) return null
-        return pluginWorkspaceRegistry.workspacesFor(ref.backendInstanceId)
+        return pluginWorkspaceSource.workspacesFor(ref.backendInstanceId)
             .firstOrNull { it.id == ref.workspaceId }
             ?.copy(backendId = ref.backendInstanceId, instanceId = ref.backendInstanceId)
     }
@@ -1090,7 +1090,7 @@ class WorkspaceRepositoryImpl internal constructor(
      */
     override suspend fun resolveLegacyRunWorkspace(path: String): Workspace? {
         val workspace = resolveLegacyWorkspace(path) ?: return null
-        if (chatSessionDao.hasConflictingWorkspaceOnPath(
+        if (chatSessionRepository.hasConflictingWorkspaceOnPath(
                 workspace.path,
                 workspace.instanceId,
                 workspace.id

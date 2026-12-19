@@ -75,8 +75,14 @@ interface ChatSessionRepository {
 
     suspend fun claimLegacySessions(sessionIds: List<String>, backendInstanceId: String, workspaceId: String): Int
 
+    /** 同路径是否存在已绑定到其他 workspace/后端实例的会话，供 legacy 准入 fail-closed。 */
+    suspend fun hasConflictingWorkspaceOnPath(path: String, instanceId: String, id: String): Boolean
+
     /** 指定父会话的全部子会话（子代理），按最近更新降序。 */
     suspend fun getSubSessionsByParentOnce(parentId: String): List<ChatSession>
+
+    /** 全部会话的一次性快照。 */
+    suspend fun getAllOnce(): List<ChatSession>
 
     suspend fun getById(id: String): ChatSession?
 

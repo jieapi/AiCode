@@ -113,8 +113,16 @@ class RoomChatSessionRepository @Inject constructor(
         workspaceId: String
     ): Int = dao.claimLegacySessions(sessionIds, backendInstanceId, workspaceId)
 
+    override suspend fun hasConflictingWorkspaceOnPath(
+        path: String,
+        instanceId: String,
+        id: String
+    ): Boolean = dao.hasConflictingWorkspaceOnPath(path, instanceId, id)
+
     override suspend fun getSubSessionsByParentOnce(parentId: String): List<ChatSession> =
         dao.getSubSessionsByParentOnce(parentId).toDomainList()
+
+    override suspend fun getAllOnce(): List<ChatSession> = dao.getAllOnce().toDomainList()
 
     override suspend fun getById(id: String): ChatSession? = dao.getById(id)?.toDomain()
 

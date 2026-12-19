@@ -14,12 +14,11 @@ import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.workspace.domain.LocalFileAccess
 import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.di.BrowserBackendSwitchListener
+import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.session.SessionUseCase
-import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceState
-import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
 import com.aicode.core.plugin.LocalizedText
+import com.aicode.core.workspace.model.BrowserWorkspaceState
 import com.aicode.feature.plugin.domain.PluginExecutionBackendCapabilitiesRef
 import com.aicode.feature.plugin.domain.PluginExecutionBackendDefinition
 import com.aicode.feature.plugin.domain.PluginExecutionBackendHandlersRef
@@ -28,10 +27,12 @@ import com.aicode.feature.plugin.runtime.BinaryResult
 import com.aicode.feature.plugin.runtime.PluginExecutionBackendAdapter
 import com.aicode.feature.plugin.runtime.PluginRuntimeManager
 import com.aicode.feature.plugin.runtime.PluginWorkspaceRegistry
+import com.aicode.feature.plugin.runtime.PluginWorkspaceSourceImpl
 import com.aicode.feature.execution.domain.PathHomeResolver
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.core.workspace.model.WorkspaceType
+import com.aicode.feature.workspace.domain.CredentialInjectSettings
 import com.aicode.feature.workspace.domain.WorkspaceRemovalSettings
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -84,9 +85,9 @@ class WorkspaceRepositoryTest {
     private lateinit var remoteSshConnection: RemoteSshConnection
     private lateinit var pathHomeResolver: PathHomeResolver
     private lateinit var sessionUseCase: SessionUseCase
-    private lateinit var chatSessionDao: ChatSessionDao
+    private lateinit var chatSessionRepository: ChatSessionRepository
     private lateinit var generalSettingsRepository: WorkspaceRemovalSettings
-    private lateinit var credentialInjectSettings: CredentialInjectSettingsRepository
+    private lateinit var credentialInjectSettings: CredentialInjectSettings
     private lateinit var browserState: BrowserWorkspaceState
     private lateinit var repoScope: CoroutineScope
 
@@ -121,7 +122,7 @@ class WorkspaceRepositoryTest {
             every { expandHome(any()) } answers { firstArg() }
         }
         sessionUseCase = mockk(relaxed = true)
-        chatSessionDao = mockk(relaxed = true) {
+        chatSessionRepository = mockk(relaxed = true) {
             coEvery { hasConflictingWorkspaceOnPath(any(), any(), any()) } returns false
         }
         generalSettingsRepository = mockk(relaxed = true) {
@@ -140,11 +141,11 @@ class WorkspaceRepositoryTest {
         context = context,
         executionBackendRegistry = backendRegistry,
         browserWorkspaceState = browserState,
-        pluginWorkspaceRegistry = pluginWorkspaceRegistry,
+        pluginWorkspaceSource = PluginWorkspaceSourceImpl(pluginWorkspaceRegistry),
         remoteSshConnection = remoteSshConnection,
         pathHomeResolver = pathHomeResolver,
         sessionUseCase = sessionUseCase,
-        chatSessionDao = chatSessionDao,
+        chatSessionRepository = chatSessionRepository,
         generalSettingsRepository = generalSettingsRepository,
         credentialInjectSettings = credentialInjectSettings,
         scope = repoScope

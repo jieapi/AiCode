@@ -1,9 +1,9 @@
 package com.aicode.feature.agent.presentation.run
 
+import com.aicode.core.workspace.model.BrowserWorkspaceToken
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.feature.agent.domain.session.SessionUseCase
-import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceToken
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry

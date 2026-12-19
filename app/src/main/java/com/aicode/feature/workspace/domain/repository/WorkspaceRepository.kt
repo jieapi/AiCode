@@ -1,9 +1,9 @@
 package com.aicode.feature.workspace.domain.repository
 
 import android.net.Uri
+import com.aicode.core.workspace.model.BrowserWorkspaceToken
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
-import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceToken
 import com.aicode.feature.execution.domain.ActiveWorkspacePathSource
 import com.aicode.feature.workspace.domain.model.WorkspaceSidebarPreferences
 import kotlinx.coroutines.flow.Flow

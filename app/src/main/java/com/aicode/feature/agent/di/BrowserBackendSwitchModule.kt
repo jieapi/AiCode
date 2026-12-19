@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.di
 
+import com.aicode.core.workspace.model.BrowserWorkspaceState
 import com.aicode.core.workspace.model.WorkspaceRef
-import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceState
 import com.aicode.feature.execution.domain.BackendSwitchListener
 import dagger.Binds
 import dagger.Module

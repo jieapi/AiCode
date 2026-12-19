@@ -17,6 +17,7 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import com.aicode.R
 import com.aicode.core.util.FileLogger
+import com.aicode.core.workspace.model.BrowserWorkspaceToken
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
