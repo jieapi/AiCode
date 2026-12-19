@@ -64,7 +64,7 @@ import com.aicode.feature.plugin.domain.PluginInstallOrigin
 import com.aicode.core.plugin.PluginPage
 import com.aicode.feature.plugin.domain.PluginStatus
 import com.aicode.feature.plugin.runtime.PluginDependencyUiState
-import com.aicode.feature.settings.presentation.component.McpPill
+import com.aicode.feature.agent.presentation.component.McpPill
 import com.aicode.core.ui.SettingsDivider
 import com.aicode.core.ui.SettingsGroup
 import com.aicode.core.ui.SettingsGroupHeader

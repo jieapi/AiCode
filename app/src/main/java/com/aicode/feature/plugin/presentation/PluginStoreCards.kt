@@ -48,7 +48,7 @@ import com.aicode.core.ui.decodeSampledBitmap
 import com.aicode.feature.agent.presentation.component.MarkdownContent
 import com.aicode.feature.plugin.data.index.PluginReleaseNote
 import com.aicode.feature.plugin.data.index.PluginStoreRankSlot
-import com.aicode.feature.settings.presentation.component.McpPill
+import com.aicode.feature.agent.presentation.component.McpPill
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Code

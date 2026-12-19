@@ -24,14 +24,12 @@ import com.aicode.feature.settings.presentation.SettingsViewModel
 import com.aicode.feature.settings.presentation.SkillUiEntry
 import com.aicode.feature.settings.presentation.SubAgentUiEntry
 import com.aicode.core.plugin.PluginUiEntry
-import com.aicode.feature.plugin.presentation.PluginDevProject
-import com.aicode.feature.plugin.presentation.PluginPageHost
-import com.aicode.feature.plugin.presentation.PluginsViewModel
+import com.aicode.feature.settings.plugin.PluginDevProjectRef
+import com.aicode.feature.settings.plugin.PluginSettingsController
 import com.aicode.feature.onboarding.domain.OnboardingStep
 import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import com.aicode.feature.plugin.domain.InstalledPlugin
-import com.aicode.feature.plugin.runtime.PluginRuntimeStatus
 import com.aicode.feature.execution.data.DownloadedImageRecord
 import com.aicode.feature.settings.presentation.LogViewerUiState
 import com.aicode.feature.settings.presentation.SessionManagementViewModel
@@ -47,7 +45,7 @@ import com.aicode.core.ui.settingsPageBackground
 /** 路由层渲染早退分支（编辑器 / 插件页 / 备份等）所需的只读数据。 */
 internal data class SettingsRouterState(
     val viewModel: SettingsViewModel,
-    val pluginsViewModel: PluginsViewModel,
+    val pluginController: PluginSettingsController,
     val logViewer: SettingsLogViewer,
     val pluginZipLauncher: ActivityResultLauncher<Array<String>>,
     val onNavigateBack: () -> Unit,
@@ -66,10 +64,9 @@ internal data class SettingsRouterState(
     val subAgents: List<SubAgentUiEntry>,
     val skillSaveState: SkillSaveState,
     val subAgentSaveState: SubAgentSaveState,
-    val pluginRuntimeStatus: PluginRuntimeStatus?,
     val logViewerState: LogViewerUiState,
     val plugins: List<InstalledPlugin>,
-    val pluginDevProjects: List<PluginDevProject>,
+    val pluginDevProjects: List<PluginDevProjectRef>,
     val onStopAllAndCloseTerminal: () -> Unit,
     val onOpenSessionInWorkspace: (Workspace, String) -> Unit,
     val onFollowMovedSession: (Workspace, String) -> Unit,
@@ -191,10 +188,8 @@ internal fun SettingsSectionContent(
                         // 不渲染大屏「从左侧选择」占位，避免返回瞬间闪一下空态。
                         if (expanded) SettingsDetailPlaceholder()
                     } else {
-                        PluginPageHost(
+                        pluginController.PageHost(
                             page = page,
-                            languageTag = pluginLanguageTag,
-                            pluginsViewModel = pluginsViewModel,
                             onClose = {
                                 activePluginPage = null
                                 section = SettingsSection.Menu
@@ -225,7 +220,7 @@ internal fun SettingsSectionContent(
                         SettingsSection.SubAgentDetail -> "SubAgentDetail:${selectedSubAgent?.name.orEmpty()}"
                         SettingsSection.PluginDetail -> "PluginDetail:${selectedPluginId.orEmpty()}"
                         SettingsSection.PluginStoreDetail ->
-                            "PluginStoreDetail:${selectedStoreItem?.source?.id.orEmpty()}:${selectedStoreItem?.plugin?.id.orEmpty()}"
+                            "PluginStoreDetail:${selectedStoreItem?.sourceId.orEmpty()}:${selectedStoreItem?.pluginId.orEmpty()}"
                         SettingsSection.PluginDevDetail -> "PluginDevDetail:${selectedDevProject?.dirName.orEmpty()}"
                         SettingsSection.PluginPage -> "PluginPage:${activePluginPage?.key.orEmpty()}"
                         SettingsSection.PromptDetail -> "PromptDetail:${selectedPrompt?.number ?: 0}"
@@ -265,7 +260,6 @@ internal fun SettingsSectionContent(
                                         downloadedImages = downloadedImages,
                                         skills = skills,
                                         subAgents = subAgents,
-                                        pluginRuntimeStatus = pluginRuntimeStatus,
                                         logViewerState = logViewerState,
                                         sponsorState = sponsorState,
                                         sessionBuckets = sessionBuckets,
@@ -273,7 +267,7 @@ internal fun SettingsSectionContent(
                                         storageViewModel = storageViewModel,
                                         sponsorViewModel = sponsorViewModel,
                                         viewModel = viewModel,
-                                        pluginsViewModel = pluginsViewModel,
+                                        pluginController = pluginController,
                                         logViewer = logViewer,
                                         pluginZipLauncher = pluginZipLauncher,
                                         onNavigateBack = onNavigateBack

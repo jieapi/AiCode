@@ -5,7 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aicode.feature.settings.presentation.SettingsViewModel
-import com.aicode.feature.plugin.presentation.displayName
+import com.aicode.feature.settings.plugin.PluginSettingsController
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.settings.data.repository.AppThemeMode
 import com.aicode.feature.settings.data.repository.AppearanceConfiguration
@@ -25,6 +25,7 @@ internal data class SettingsAppearanceState(
     val themePackSelection: ThemePackSelection,
     val appearance: AppearanceConfiguration,
     val plugins: List<InstalledPlugin>,
+    val pluginController: PluginSettingsController,
     val pluginLanguageTag: String,
     val terminalSettings: TerminalSettings
 )
@@ -54,7 +55,7 @@ internal fun SettingsAppearanceGroupBody(
                     val themes by viewModel.availableThemePacks.collectAsStateWithLifecycle()
                     val loaded by viewModel.themePacksLoaded.collectAsStateWithLifecycle()
                     val pluginNames = remember(plugins, pluginLanguageTag) {
-                        plugins.filter { it.manifest != null }.associate { it.id to it.displayName(pluginLanguageTag) }
+                        plugins.filter { it.manifest != null }.associate { it.id to pluginController.displayName(it, pluginLanguageTag) }
                     }
                     LaunchedEffect(viewModel) { viewModel.loadThemePacks() }
                     ThemePackSettingsSection(

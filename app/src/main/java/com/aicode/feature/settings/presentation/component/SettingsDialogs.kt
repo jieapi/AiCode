@@ -41,10 +41,7 @@ import com.aicode.feature.agent.presentation.component.MarkdownContent
 import com.aicode.feature.settings.presentation.SettingsViewModel
 import com.aicode.feature.settings.presentation.SkillImportState
 import com.aicode.feature.agent.domain.skill.SkillImportError
-import com.aicode.feature.plugin.presentation.PluginSettingsSheet
-import com.aicode.feature.plugin.presentation.PluginImportHost
-import com.aicode.feature.plugin.presentation.PluginsViewModel
-import com.aicode.feature.plugin.presentation.displayName
+import com.aicode.feature.settings.plugin.PluginSettingsController
 import compose.icons.feathericons.Info
 import androidx.activity.result.ActivityResultLauncher
 import com.aicode.feature.plugin.domain.InstalledPlugin
@@ -59,7 +56,7 @@ import androidx.compose.runtime.setValue
 /** 根级弹层 / 底部弹层渲染所需的只读数据。 */
 internal data class SettingsDialogsState(
     val viewModel: SettingsViewModel,
-    val pluginsViewModel: PluginsViewModel,
+    val pluginController: PluginSettingsController,
     val logViewer: SettingsLogViewer,
     val mcpAuthState: McpAuthUiState,
     val mcpImportState: McpImportUiState,
@@ -73,9 +70,6 @@ internal data class SettingsDialogsState(
     val languageTag: String?,
     val imageSourceOptions: List<String>,
     val selectedImageSource: String,
-    val pluginDevMode: Boolean,
-    val pluginIndexSourceText: String,
-    val pluginDownloadMirror: String,
     val containerAnnouncementText: String,
     val promptsAnnouncementText: String,
     val skillFileLauncher: ActivityResultLauncher<Array<String>>,
@@ -372,7 +366,7 @@ internal fun SettingsRootDialogs(state: SettingsDialogsState, ui: SettingsUiStat
 
             SkillImportResultDialog(state = skillImportState, onDismiss = { viewModel.clearSkillImportState() })
 
-            PluginImportHost(viewModel = pluginsViewModel)
+            pluginController.ImportHost()
 
             if (showPluginUninstallConfirm) {
                 selectedPlugin?.let { plugin ->
@@ -380,13 +374,13 @@ internal fun SettingsRootDialogs(state: SettingsDialogsState, ui: SettingsUiStat
                         onDismissRequest = { showPluginUninstallConfirm = false },
                         title = { Text(stringResource(R.string.plugins_uninstall_confirm_title)) },
                         text = {
-                            Text(stringResource(R.string.plugins_uninstall_confirm_message, plugin.displayName(pluginLanguageTag)))
+                            Text(stringResource(R.string.plugins_uninstall_confirm_message, pluginController.displayName(plugin, pluginLanguageTag)))
                         },
                         confirmButton = {
                             TextButton(
                                 onClick = {
                                     showPluginUninstallConfirm = false
-                                    pluginsViewModel.uninstall(plugin.id)
+                                    pluginController.uninstall(plugin.id)
                                 }
                             ) { Text(stringResource(R.string.common_delete)) }
                         },
@@ -400,19 +394,7 @@ internal fun SettingsRootDialogs(state: SettingsDialogsState, ui: SettingsUiStat
             }
 
             if (showPluginSettingsSheet && section == SettingsSection.Plugins) {
-                PluginSettingsSheet(
-                    devMode = pluginDevMode,
-                    devRootPath = pluginsViewModel.devRootPath,
-                    indexSourceText = pluginIndexSourceText,
-                    downloadMirror = pluginDownloadMirror,
-                    onSetIndexSourceText = pluginsViewModel::setIndexSourceText,
-                    onSetDownloadMirror = pluginsViewModel::setDownloadMirror,
-                    onSetDevMode = pluginsViewModel::setDevMode,
-                    onDismiss = {
-                        pluginsViewModel.savePluginSettings()
-                        showPluginSettingsSheet = false
-                    }
-                )
+                pluginController.SettingsSheet(onDismiss = { showPluginSettingsSheet = false })
             }
 
             subAgentToDelete?.let { target ->

@@ -33,29 +33,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aicode.core.theme.ThemePackSlot
-import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.pageEnter
 import com.aicode.core.ui.pageExit
 import com.aicode.R
 import com.aicode.feature.settings.presentation.SettingsViewModel
-import com.aicode.core.util.FileLogger
 import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.core.plugin.PluginUiSlots
-import com.aicode.feature.plugin.presentation.PluginThemeTokens
-import com.aicode.feature.plugin.presentation.PluginWebBridgeInstaller
-import com.aicode.feature.plugin.presentation.PluginWebViewCache
-import com.aicode.feature.plugin.presentation.PluginWebViewFactory
-import com.aicode.feature.plugin.presentation.PluginsViewModel
-import com.aicode.feature.plugin.presentation.currentLanguageTag
-import com.aicode.feature.plugin.presentation.displayName
-import kotlinx.coroutines.delay
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
 import com.aicode.feature.onboarding.domain.OnboardingStep
@@ -243,34 +231,18 @@ fun SettingsScreen(
     val skillZipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.importSkillsFromZip(uri, ui.skillImportScope)
     }
-    // 插件的导入流程状态都在 PluginsViewModel 里；这里只记当前打开详情的插件。
-    val pluginsViewModel: PluginsViewModel = androidx.hilt.navigation.compose.hiltViewModel()
-    val plugins by pluginsViewModel.plugins.collectAsStateWithLifecycle()
-    val pluginsLoaded by pluginsViewModel.loaded.collectAsStateWithLifecycle()
-    val pluginsRefreshing by pluginsViewModel.refreshing.collectAsStateWithLifecycle()
-    val pluginDependencyStates by pluginsViewModel.dependencyStates.collectAsStateWithLifecycle()
-    val pluginLanguageServerInstallStates by
-        pluginsViewModel.languageServerInstallStates.collectAsStateWithLifecycle()
-    val shizukuGrantedPluginIds by pluginsViewModel.shizukuGrantedPluginIds.collectAsStateWithLifecycle()
-    val overlayGrantedPluginIds by pluginsViewModel.overlayGrantedPluginIds.collectAsStateWithLifecycle()
-    val backupGrantedPluginIds by pluginsViewModel.backupGrantedPluginIds.collectAsStateWithLifecycle()
-    val chatDisplayGrants by pluginsViewModel.chatDisplayGrants.collectAsStateWithLifecycle()
-    val shizukuState by pluginsViewModel.shizukuState.collectAsStateWithLifecycle()
-    val pluginDevMode by pluginsViewModel.devMode.collectAsStateWithLifecycle()
-    val pluginDevProjects by pluginsViewModel.devProjects.collectAsStateWithLifecycle()
-    val pluginDevRefreshing by pluginsViewModel.devRefreshing.collectAsStateWithLifecycle()
-    val pluginIndexSourceText by pluginsViewModel.indexSourceText.collectAsStateWithLifecycle()
-    val pluginDownloadMirror by pluginsViewModel.downloadMirror.collectAsStateWithLifecycle()
-    val pluginImportState by pluginsViewModel.importState.collectAsStateWithLifecycle()
-    val pluginRuntimeStatus by pluginsViewModel.runtimeStatus.collectAsStateWithLifecycle()
-    val currentDevProject = pluginDevProjects.firstOrNull { it.dirName == ui.selectedDevProject?.dirName }
-        ?: ui.selectedDevProject
+    // 插件的导入流程状态都在插件侧；这里只记当前打开详情的插件。
+    val pluginController = viewModel.pluginSettings.rememberController()
+    val plugins by pluginController.plugins.collectAsStateWithLifecycle()
+    val pluginsLoaded by pluginController.loaded.collectAsStateWithLifecycle()
+    val backupGrantedPluginIds by pluginController.backupGrantedPluginIds.collectAsStateWithLifecycle()
+    val pluginDevProjects = pluginController.devProjects()
     val selectedPlugin = plugins.firstOrNull { it.id == ui.selectedPluginId }
     val pluginLanguageTag = currentLanguageTag()
     // 直接从插件快照算入口，不走 PluginManager.ensureLoaded：组合期间不能同步读盘。
     val pluginPages = remember(plugins, pluginLanguageTag) {
         plugins.filter { it.isActive }
-            .sortedBy { it.displayName(pluginLanguageTag) }
+            .sortedBy { pluginController.displayName(it, pluginLanguageTag) }
             .flatMap { plugin ->
                 plugin.content.uiEntries.mapNotNull { entry ->
                     entry.page?.copy(pluginVersion = plugin.record.version)
@@ -280,72 +252,15 @@ fun SettingsScreen(
     // 备份页「选择导出数据」组末尾的插件数据选项。
     val backupDataEntries: List<PluginUiEntry> = remember(plugins, pluginLanguageTag) {
         plugins.filter { it.isActive }
-            .sortedBy { it.displayName(pluginLanguageTag) }
+            .sortedBy { pluginController.displayName(it, pluginLanguageTag) }
             .flatMap { plugin ->
                 plugin.content.uiEntries.filter { it.slot == PluginUiSlots.BACKUP_DATA }
             }
     }
     val pluginZipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) pluginsViewModel.import(uri)
+        if (uri != null) pluginController.import(uri)
     }
-    // 进入设置后预热最近打开的插件页：提前创建 WebView，打开入口时直接 attach。
-    // 设置页首帧之后再执行，避免 Chromium 拉起阻塞进入动画。
-    // 不在这里加载页面：此时 WebView 还没挂到窗口，0×0 视口会让页面按错误尺寸完成首次布局
-    // （vh 等视口单位会被固定成 0），加载交给页面挂载后的 PluginPageHost。
-    val pluginThemeDark = PluginThemeTokens.isDark(MaterialTheme.colorScheme)
-    val pluginThemeFontScale = LocalConfiguration.current.fontScale
-    val pluginColorScheme = MaterialTheme.colorScheme
-    val pluginSemanticColors = MaterialTheme.semanticColors
-    val pluginThemeVariables = remember(pluginColorScheme, pluginSemanticColors, pluginThemeFontScale) {
-        PluginThemeTokens.variables(pluginColorScheme, pluginSemanticColors, pluginThemeFontScale)
-    }
-    val pluginThemeBackground = MaterialTheme.semanticColors.pageBackground.toArgb()
-    // 仅当本次会话实际打开过插件页（lastPageKey 非空）且缓存因内存回收被清空时才按需预热，
-    // 避免用户每次仅进设置改开关或看日志就白白拉起 Chromium WebView 进程。
-    LaunchedEffect(pluginsLoaded, pluginPages) {
-        val lastKey = PluginWebViewCache.lastPageKey ?: return@LaunchedEffect
-        if (!pluginsLoaded || pluginPages.isEmpty() || PluginWebViewCache.hasCachedWebView) return@LaunchedEffect
-        val target = pluginPages.firstOrNull { it.cacheKey == lastKey } ?: return@LaunchedEffect
-        delay(200)
-        // 预热等待期间用户可能已打开插件页，此时不要再替换掉正在显示的实例。
-        if (PluginWebViewCache.hasCachedWebView) return@LaunchedEffect
-        runCatching {
-            val webView = PluginWebViewFactory.create(
-                context = context,
-                page = target,
-                dark = pluginThemeDark,
-                backgroundColor = pluginThemeBackground,
-                themeVariables = { pluginThemeVariables },
-                onPageFinished = { view ->
-                    PluginWebViewCache.markLoaded(target.cacheKey, PluginWebViewFactory.pageUrl(target), view)
-                    view.evaluateJavascript(PluginThemeTokens.applyScript(pluginThemeVariables), null)
-                },
-                onMainFrameError = {},
-                onRenderProcessGone = { dead -> PluginWebViewCache.evictView(dead) }
-            )
-            val bridge = pluginsViewModel.createWebBridge(
-                page = target,
-                pluginVersion = target.pluginVersion,
-                languageTag = pluginLanguageTag,
-                theme = { if (pluginThemeDark) "dark" else "light" },
-                onClosePage = {},
-                post = { script ->
-                    runCatching { webView.evaluateJavascript(script, null) }
-                }
-            )
-            PluginWebBridgeInstaller.install(webView, bridge) { message ->
-                bridge.postMessage(message)
-            }
-            PluginWebViewCache.put(target.cacheKey, webView)
-            PluginWebViewCache.putBridge(target.cacheKey, bridge)
-        }.onFailure { e ->
-            FileLogger.w("SettingsScreen", "插件页预热失败", e)
-        }
-    }
-    // 离开设置页时及时释放未挂载的插件页缓存，降低回到对话页后后台 Chromium 内存常驻。
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose { PluginWebViewCache.trimIdle() }
-    }
+    pluginController.PrewarmLastPage(loaded = pluginsLoaded, pages = pluginPages)
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val expanded = maxWidth >= SettingsTwoPaneMinWidth
 
@@ -495,7 +410,7 @@ fun SettingsScreen(
     }
     val routerState = SettingsRouterState(
         viewModel = viewModel,
-        pluginsViewModel = pluginsViewModel,
+        pluginController = pluginController,
         logViewer = logViewer,
         pluginZipLauncher = pluginZipLauncher,
         onNavigateBack = onNavigateBack,
@@ -514,7 +429,6 @@ fun SettingsScreen(
         subAgents = subAgents,
         skillSaveState = skillSaveState,
         subAgentSaveState = subAgentSaveState,
-        pluginRuntimeStatus = pluginRuntimeStatus,
         logViewerState = logViewerState,
         plugins = plugins,
         pluginDevProjects = pluginDevProjects,
@@ -536,6 +450,7 @@ fun SettingsScreen(
             themePackSelection = themePackSelection,
             appearance = appearance,
             plugins = plugins,
+            pluginController = pluginController,
             pluginLanguageTag = pluginLanguageTag,
             terminalSettings = terminalSettings
         ),
@@ -599,24 +514,8 @@ fun SettingsScreen(
             subAgentDeleting = subAgentDeleting
         ),
         plugins = SettingsPluginsState(
-            pluginsViewModel = pluginsViewModel,
-            plugins = plugins,
-            pluginsLoaded = pluginsLoaded,
-            pluginDevMode = pluginDevMode,
-            pluginDevProjects = pluginDevProjects,
-            pluginDevRefreshing = pluginDevRefreshing,
-            pluginsRefreshing = pluginsRefreshing,
-            pluginDependencyStates = pluginDependencyStates,
-            pluginLanguageServerInstallStates = pluginLanguageServerInstallStates,
-            shizukuGrantedPluginIds = shizukuGrantedPluginIds,
-            shizukuState = shizukuState,
-            overlayGrantedPluginIds = overlayGrantedPluginIds,
-            backupGrantedPluginIds = backupGrantedPluginIds,
-            chatDisplayGrants = chatDisplayGrants,
-            pluginImportState = pluginImportState,
-            pluginLanguageTag = pluginLanguageTag,
-            selectedPlugin = selectedPlugin,
-            currentDevProject = currentDevProject
+            pluginController = pluginController,
+            selectedPlugin = selectedPlugin
         ),
         container = SettingsContainerState(
             viewModel = viewModel,
@@ -703,7 +602,7 @@ fun SettingsScreen(
     SettingsRootDialogs(
         state = SettingsDialogsState(
             viewModel = viewModel,
-            pluginsViewModel = pluginsViewModel,
+            pluginController = pluginController,
             logViewer = logViewer,
             mcpAuthState = mcpAuthState,
             mcpImportState = mcpImportState,
@@ -717,9 +616,6 @@ fun SettingsScreen(
             languageTag = languageTag,
             imageSourceOptions = imageSourceOptions,
             selectedImageSource = selectedImageSource,
-            pluginDevMode = pluginDevMode,
-            pluginIndexSourceText = pluginIndexSourceText,
-            pluginDownloadMirror = pluginDownloadMirror,
             containerAnnouncementText = containerAnnouncementText,
             promptsAnnouncementText = promptsAnnouncementText,
             skillFileLauncher = skillFileLauncher,

@@ -58,7 +58,6 @@ import com.aicode.core.ui.MARKDOWN_MAX_EDGE
 import com.aicode.core.ui.THUMBNAIL_MAX_EDGE
 import com.aicode.core.ui.decodeSampledBitmap
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.plugin.presentation.currentLanguageTag
 import com.aicode.feature.settings.data.remote.SponsorMethod
 import com.aicode.feature.settings.data.remote.SponsorUser
 import com.aicode.feature.settings.presentation.SponsorUiState

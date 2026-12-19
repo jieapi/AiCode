@@ -31,7 +31,7 @@ import com.aicode.core.ui.AppSwitch
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginInstallOrigin
 import com.aicode.feature.plugin.domain.PluginStatus
-import com.aicode.feature.settings.presentation.component.McpPill
+import com.aicode.feature.agent.presentation.component.McpPill
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
 

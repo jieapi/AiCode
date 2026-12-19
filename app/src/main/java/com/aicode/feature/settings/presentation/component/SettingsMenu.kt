@@ -23,7 +23,7 @@ import com.aicode.feature.settings.data.repository.BackgroundSettingsRepository
 import com.aicode.core.plugin.PluginPage
 import com.aicode.core.plugin.PluginUiSlots
 import com.aicode.core.ui.pluginPageIcon
-import com.aicode.feature.plugin.presentation.currentLanguageTag
+import com.aicode.feature.agent.presentation.component.McpPill
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.BarChart2
 import compose.icons.feathericons.Book

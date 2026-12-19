@@ -37,6 +37,7 @@ import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.BatchDeleteConfirmDialog
+import com.aicode.feature.agent.presentation.component.McpPill
 import com.aicode.core.ui.FloatingSelectionBar
 import com.aicode.core.ui.ListSelectionState
 import com.aicode.core.ui.SelectionActionButton

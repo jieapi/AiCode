@@ -30,10 +30,8 @@ import com.aicode.feature.settings.presentation.SkillUiEntry
 import com.aicode.feature.agent.domain.skill.SkillScope
 import com.aicode.feature.agent.domain.subagent.AgentDefinitionScope
 import com.aicode.feature.settings.presentation.SubAgentUiEntry
-import com.aicode.feature.plugin.presentation.PluginDevProject
-import com.aicode.feature.plugin.presentation.PluginRuntimeStatusAction
-import com.aicode.feature.plugin.presentation.PluginsViewModel
-import com.aicode.feature.plugin.presentation.displayName
+import com.aicode.feature.settings.plugin.PluginDevProjectRef
+import com.aicode.feature.settings.plugin.PluginSettingsController
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.Download
@@ -53,7 +51,6 @@ import com.aicode.feature.onboarding.domain.OnboardingStep
 import com.aicode.feature.onboarding.presentation.onboardingTarget
 import androidx.activity.result.ActivityResultLauncher
 import com.aicode.feature.plugin.domain.InstalledPlugin
-import com.aicode.feature.plugin.runtime.PluginRuntimeStatus
 import com.aicode.feature.execution.data.DownloadedImageRecord
 import com.aicode.feature.settings.presentation.LogViewerUiState
 import com.aicode.feature.settings.presentation.SessionDetailState
@@ -74,7 +71,7 @@ internal data class SettingsTopBarState(
     val expanded: Boolean,
     val parentSection: SettingsSection?,
     val selectedPlugin: InstalledPlugin?,
-    val currentDevProject: PluginDevProject?,
+    val currentDevProject: PluginDevProjectRef?,
     val sessionDetailState: SessionDetailState?,
     val providers: List<AIProviderConfig>,
     val mcpEntries: List<McpServerEntry>,
@@ -82,7 +79,6 @@ internal data class SettingsTopBarState(
     val downloadedImages: Map<String, DownloadedImageRecord>,
     val skills: List<SkillUiEntry>,
     val subAgents: List<SubAgentUiEntry>,
-    val pluginRuntimeStatus: PluginRuntimeStatus?,
     val logViewerState: LogViewerUiState,
     val sponsorState: SponsorUiState?,
     val sessionBuckets: List<WorkspaceBucket>,
@@ -90,7 +86,7 @@ internal data class SettingsTopBarState(
     val storageViewModel: StorageViewModel?,
     val sponsorViewModel: SponsorViewModel?,
     val viewModel: SettingsViewModel,
-    val pluginsViewModel: PluginsViewModel,
+    val pluginController: PluginSettingsController,
     val logViewer: SettingsLogViewer,
     val pluginZipLauncher: ActivityResultLauncher<Array<String>>,
     val onNavigateBack: () -> Unit
@@ -110,9 +106,10 @@ internal fun SettingsTopBar(state: SettingsTopBarState, ui: SettingsUiState) {
                         } else if (current == SettingsSection.SubAgentDetail) {
                             selectedSubAgent?.name ?: stringResource(current.titleRes)
                         } else if (current == SettingsSection.PluginDetail) {
-                            selectedPlugin?.displayName(pluginLanguageTag) ?: stringResource(current.titleRes)
+                            selectedPlugin?.let { pluginController.displayName(it, pluginLanguageTag) }
+                                ?: stringResource(current.titleRes)
                         } else if (current == SettingsSection.PluginStoreDetail) {
-                            selectedStoreItem?.plugin?.name?.resolve(pluginLanguageTag)
+                            selectedStoreItem?.name?.resolve(pluginLanguageTag)
                                 ?: stringResource(current.titleRes)
                         } else if (current == SettingsSection.PluginDevDetail) {
                             currentDevProject?.let { it.name?.resolve(pluginLanguageTag) ?: it.dirName }
@@ -296,10 +293,7 @@ internal fun SettingsTopBar(state: SettingsTopBarState, ui: SettingsUiState) {
                             }
                         }
                         SettingsSection.Plugins -> {
-                            PluginRuntimeStatusAction(
-                                status = pluginRuntimeStatus,
-                                onRefresh = pluginsViewModel::refreshRuntimeStatus
-                            )
+                            pluginController.RuntimeStatusAction()
                             IconButton(onClick = { showPluginSettingsSheet = true }) {
                                 Icon(
                                     FeatherIcons.Settings,

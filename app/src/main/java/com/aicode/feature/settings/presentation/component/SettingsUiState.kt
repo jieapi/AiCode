@@ -13,8 +13,8 @@ import com.aicode.feature.settings.presentation.SkillUiEntry
 import com.aicode.feature.agent.domain.skill.SkillScope
 import com.aicode.feature.settings.presentation.SubAgentUiEntry
 import com.aicode.core.plugin.PluginPage
-import com.aicode.feature.plugin.presentation.PluginDevProject
-import com.aicode.feature.plugin.presentation.PluginStoreItem
+import com.aicode.feature.settings.plugin.PluginDevProjectRef
+import com.aicode.feature.settings.plugin.PluginStoreItemRef
 import kotlinx.coroutines.launch
 import com.aicode.feature.settings.data.local.ProviderPreset
 import android.content.Context
@@ -59,8 +59,8 @@ internal class SettingsUiState(
     var showSkillAddSheet by mutableStateOf(false)
     var skillImportScope by mutableStateOf(SkillScope.GLOBAL)
     var selectedPluginId by mutableStateOf<String?>(null)
-    var selectedStoreItem by mutableStateOf<PluginStoreItem?>(null)
-    var selectedDevProject by mutableStateOf<PluginDevProject?>(null)
+    var selectedStoreItem by mutableStateOf<PluginStoreItemRef?>(null)
+    var selectedDevProject by mutableStateOf<PluginDevProjectRef?>(null)
     var showPluginSettingsSheet by mutableStateOf(false)
     var showPluginUninstallConfirm by mutableStateOf(false)
     var activePluginPage by mutableStateOf<PluginPage?>(null)

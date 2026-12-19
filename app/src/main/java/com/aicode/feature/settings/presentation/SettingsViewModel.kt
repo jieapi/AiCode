@@ -101,6 +101,7 @@ import com.aicode.feature.settings.presentation.section.ProxySettingsStateHolder
 import com.aicode.feature.settings.presentation.section.SkillsAndSubAgentsStateHolder
 import com.aicode.feature.settings.presentation.section.TokenStatsStateHolder
 import com.aicode.feature.settings.presentation.section.UpdateCheckStateHolder
+import com.aicode.feature.settings.plugin.PluginSettingsContribution
 import com.aicode.feature.terminal.data.repository.TerminalSettings
 import com.aicode.feature.terminal.data.repository.TerminalSettingsRepository
 import com.aicode.feature.workspace.domain.model.RemoteConnection
@@ -166,7 +167,8 @@ class SettingsViewModel @Inject constructor(
     providerDashboardRunner: ProviderDashboardRunner,
     terminalSettingsRepository: TerminalSettingsRepository,
     proxySettingsRepository: ProxySettingsRepository,
-    lspLocalRuntime: LspLocalRuntime
+    lspLocalRuntime: LspLocalRuntime,
+    pluginSettings: PluginSettingsContribution
 ) : ViewModel() {
     private val generalHolder = GeneralSettingsStateHolder(
         context = context,
@@ -276,6 +278,8 @@ class SettingsViewModel @Inject constructor(
         toolSafetySettingsRepository = toolSafetySettingsRepository,
         viewModelScope = viewModelScope
     )
+
+    val pluginSettings: PluginSettingsContribution = pluginSettings
 
     // ── 终端 / 外观 ──
 
