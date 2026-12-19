@@ -7,8 +7,6 @@ import android.util.Base64
 import com.aicode.R
 import com.aicode.core.util.FileLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
-import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
-import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMessage
@@ -23,10 +21,12 @@ import com.aicode.feature.agent.domain.tool.ToolCapability
 import com.aicode.feature.agent.domain.tool.ToolParameter
 import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.agent.domain.workflow.ContextTokenEstimator
+import com.aicode.feature.agent.domain.workflow.LlmCallStats
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.agent.data.repository.VisionModelSettingsRepository
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.repository.AIProviderRepository
+import com.aicode.feature.agent.domain.repository.LlmCallRecordRepository
 import com.aicode.core.workspace.FileAccessProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
@@ -54,7 +54,7 @@ class ViewImageTool @Inject constructor(
     private val visionModelSettingsRepository: VisionModelSettingsRepository,
     private val modelMetadataService: ModelMetadataSource,
     private val sessionUseCase: SessionUseCase,
-    private val llmCallRecordDao: LlmCallRecordDao,
+    private val llmCallRecordRepository: LlmCallRecordRepository,
     private val providerFactory: ProviderFactory,
     @param:ApplicationContext private val appContext: Context
 ) : AbstractContextualTool() {
@@ -242,9 +242,9 @@ class ViewImageTool @Inject constructor(
                 }
             )
             runCatching {
-                llmCallRecordDao.insert(
-                    LlmCallRecordEntity(
-                        sessionId = sessionId,
+                llmCallRecordRepository.record(
+                    sessionId,
+                    LlmCallStats(
                         providerId = provider.providerId.ifBlank { null },
                         model = provider.model,
                         kind = "vision",

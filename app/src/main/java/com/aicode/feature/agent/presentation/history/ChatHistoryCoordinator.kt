@@ -1,9 +1,9 @@
 package com.aicode.feature.agent.presentation.history
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.data.local.dao.UserMessageAnchor
 import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
+import com.aicode.feature.agent.domain.model.UserMessageAnchor
+import com.aicode.feature.agent.domain.repository.MessageRepository
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.agent.domain.model.AgentAttachment
@@ -42,7 +42,7 @@ import javax.inject.Inject
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class ChatHistoryCoordinator @Inject constructor(
-    private val agentMessageDao: AgentMessageDao,
+    private val messageRepository: MessageRepository,
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
     private val checkpointRepository: CheckpointRepository,
     private val checkpointManager: CheckpointManager,
@@ -72,7 +72,7 @@ class ChatHistoryCoordinator @Inject constructor(
     val pendingScrollMessage: StateFlow<Pair<String, String>?> = _pendingScrollMessage.asStateFlow()
 
     /**
-     * 当前会话的消息状态：外部会话直接透传插件给出的消息，本地会话走 Room/AgentMessageDao 分页流。
+     * 当前会话的消息状态：外部会话直接透传插件给出的消息，本地会话走 Room 分页流。
      */
     fun messages(
         currentSessionId: StateFlow<String?>,
@@ -92,7 +92,7 @@ class ChatHistoryCoordinator @Inject constructor(
             } else if (id == null) {
                 flowOf(ChatMessagesState(null, emptyList(), loaded = false))
             } else {
-                agentMessageDao.getMessagesBySessionPaged(id, limit).map { list ->
+                messageRepository.getMessagesBySessionPaged(id, limit).map { list ->
                     ChatMessagesState(
                         sessionId = id,
                         messages = list.asSequence()
@@ -128,7 +128,7 @@ class ChatHistoryCoordinator @Inject constructor(
                     flow {
                         emit(ChatSearchState(query = query, loading = true))
                         val hits = withContext(Dispatchers.IO) {
-                            agentMessageDao.searchInBackendWorkspaces(
+                            messageRepository.searchInBackendWorkspaces(
                                 scope.instanceId,
                                 scope.workspaceIds,
                                 scope.legacyPaths.ifEmpty { listOf(LEGACY_NONE_PATH) },
@@ -166,7 +166,7 @@ class ChatHistoryCoordinator @Inject constructor(
         if (ext != null) null else id
     }
         .flatMapLatest { id ->
-            if (id == null) flowOf(emptyList()) else agentMessageDao.getUserMessageAnchors(id)
+            if (id == null) flowOf(emptyList()) else messageRepository.getUserMessageAnchors(id)
         }
 
     fun updateChatSearchQuery(query: String) {
@@ -202,9 +202,9 @@ class ChatHistoryCoordinator @Inject constructor(
     /** 搜索命中跳转：先把分页上限抬到足以包含目标消息，再登记待定位消息。 */
     suspend fun reveal(sessionId: String, messageId: String, currentSessionId: StateFlow<String?>) {
         val needed = withContext(Dispatchers.IO) {
-            val message = agentMessageDao.getMessageById(messageId)?.takeIf { it.sessionId == sessionId }
+            val message = messageRepository.getMessageById(messageId)?.takeIf { it.sessionId == sessionId }
                 ?: return@withContext null
-            agentMessageDao.countMessagesFromTimestamp(sessionId, message.timestamp) + messageLimitMargin
+            messageRepository.countMessagesFromTimestamp(sessionId, message.timestamp) + messageLimitMargin
         } ?: return
         if (currentSessionId.value != sessionId) return
         raiseLimitTo(sessionId, needed)
@@ -217,7 +217,7 @@ class ChatHistoryCoordinator @Inject constructor(
      */
     suspend fun revealAnchor(sessionId: String, messageId: String, timestamp: Long) {
         val needed = withContext(Dispatchers.IO) {
-            agentMessageDao.countMessagesFromTimestamp(sessionId, timestamp)
+            messageRepository.countMessagesFromTimestamp(sessionId, timestamp)
         } + messageLimitMargin
         raiseLimitTo(sessionId, needed)
         _pendingScrollMessage.value = sessionId to messageId
@@ -259,11 +259,11 @@ class ChatHistoryCoordinator @Inject constructor(
     /** 删除消息；删的是用户消息时连同其后的整轮一起删除。 */
     suspend fun deleteMessage(messageId: String) {
         try {
-            val msg = agentMessageDao.getMessageById(messageId)
-            if (msg != null && msg.role == MessageRole.USER.name) {
-                agentMessageDao.deleteMessagesAfterTimestamp(msg.sessionId, msg.timestamp)
+            val msg = messageRepository.getMessageById(messageId)
+            if (msg != null && msg.role == MessageRole.USER) {
+                messageRepository.deleteMessagesAfterTimestamp(msg.sessionId, msg.timestamp)
             }
-            agentMessageDao.deleteMessageById(messageId)
+            messageRepository.deleteMessageById(messageId)
         } catch (e: Exception) {
             FileLogger.e(TAG, "删除消息失败", e)
         }
@@ -305,7 +305,7 @@ class ChatHistoryCoordinator @Inject constructor(
     ) {
         dismissRewindMenu()
         agentRunManager.withSessionRewind(sessionId) {
-            val target = agentMessageDao.getMessageById(messageId) ?: return@withSessionRewind
+            val target = messageRepository.getMessageById(messageId) ?: return@withSessionRewind
             if (target.sessionId != sessionId || target.isCompactionMarker || target.isContextSummary) return@withSessionRewind
             checkpointManager.setActiveCheckpointId(sessionId, null)
 
@@ -320,7 +320,7 @@ class ChatHistoryCoordinator @Inject constructor(
                 messagePersistenceUseCase.rewindConversation(sessionId, target.timestamp)
                 agentRunManager.estimateRewoundContext(sessionId)
                 if (currentSessionId.value == sessionId && !isExternalActive()) {
-                    onFillPrompt(target.content, target.toUIMessage().attachments)
+                    onFillPrompt(target.content, target.attachments)
                 }
             }
         }

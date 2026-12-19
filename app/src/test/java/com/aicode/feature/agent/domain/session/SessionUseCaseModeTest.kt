@@ -1,9 +1,9 @@
 package com.aicode.feature.agent.domain.session
 
-import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.repository.ChatSessionRepository
+import com.aicode.feature.agent.domain.repository.MessageRepository
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -18,7 +18,7 @@ class SessionUseCaseModeTest {
 
     private val useCase = SessionUseCase(
         chatSessionRepository = mockk<ChatSessionRepository>(relaxed = true),
-        agentMessageDao = mockk<AgentMessageDao>(relaxed = true)
+        messageRepository = mockk<MessageRepository>(relaxed = true)
     )
 
     @Test

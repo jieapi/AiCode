@@ -9,6 +9,7 @@ import com.aicode.feature.agent.data.local.entity.CheckpointEntity
 import com.aicode.feature.agent.data.local.entity.CheckpointFileSnapshotEntity
 import com.aicode.feature.agent.data.local.entity.toEntity
 import com.aicode.feature.agent.data.repository.RoomChatSessionRepository
+import com.aicode.feature.agent.data.repository.RoomMessageRepository
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.DETACHED_FILE_SNAPSHOT
 import com.aicode.feature.agent.domain.session.SessionUseCase
@@ -44,7 +45,7 @@ class ChatSessionWorkspaceRefTest {
         ).allowMainThreadQueries().build()
         sessions = db.chatSessionDao()
         messages = db.agentMessageDao()
-        useCase = SessionUseCase(RoomChatSessionRepository(sessions), messages)
+        useCase = SessionUseCase(RoomChatSessionRepository(sessions), RoomMessageRepository(messages, db))
     }
 
     @After

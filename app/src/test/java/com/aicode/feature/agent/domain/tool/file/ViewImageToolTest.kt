@@ -95,7 +95,7 @@ class ViewImageToolTest {
                     ModelMetadata(id = provider.defaultModel, contextTokens = 4096, supportsVision = true)
             },
             sessionUseCase = mockk(),
-            llmCallRecordDao = mockk(),
+            llmCallRecordRepository = mockk(),
             providerFactory = mockk<ProviderFactory> {
                 coEvery { create(any(), any()) } returns mockk<AIProvider>(relaxed = true)
             },

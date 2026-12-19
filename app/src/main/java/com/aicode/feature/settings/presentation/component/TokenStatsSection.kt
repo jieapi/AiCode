@@ -38,7 +38,7 @@ import com.aicode.core.theme.TokenStatsPalette
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.formatTokenCount
 import com.aicode.core.util.formatCostUsd
-import com.aicode.feature.agent.data.local.dao.CallSummary
+import com.aicode.feature.agent.domain.model.CallSummary
 import com.aicode.feature.settings.presentation.TokenStatsPeriod
 import com.aicode.feature.settings.presentation.TokenStatsUiState
 import java.util.Locale

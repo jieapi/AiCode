@@ -6,6 +6,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
+import com.aicode.feature.agent.domain.model.CallSummary
+import com.aicode.feature.agent.domain.model.ModelProviderCostStats
 import kotlinx.coroutines.flow.Flow
 
 /** 按天（本地时区）聚合的单日调用统计，供趋势图使用。day 为本地时区下的 epoch 天序号。 */
@@ -47,34 +49,6 @@ data class ModelCallStats(
     val avgDurationMillis: Double?,
     val errors: Int,
     val retryCount: Long = 0
-)
-
-/**
- * 按「渠道 + 模型」聚合的用量，专供周期总费用估算。
- * 单价由渠道（自定义元数据以「提供商ID:模型名」为键）与模型共同决定，
- * 只按模型聚合会丢掉渠道维度、算不到自定义单价。
- */
-data class ModelProviderCostStats(
-    val providerId: String?,
-    val model: String?,
-    val inputTokens: Long,
-    val cachedInputTokens: Long,
-    val outputTokens: Long,
-    val cacheCreationTokens: Long
-)
-
-/** 当前周期的整体汇总，供概览卡片使用。 */
-data class CallSummary(
-    val calls: Int,
-    val inputTokens: Long,
-    val outputTokens: Long,
-    val cachedInputTokens: Long,
-    val cacheCreationTokens: Long,
-    val errors: Int,
-    val avgTtfbMillis: Double?,
-    val avgDurationMillis: Double?,
-    val retryCount: Long = 0,
-    val outputTokensPerSecond: Double? = null
 )
 
 /** 调用明细分页记录：单次调用 + 渠道名（LEFT JOIN ai_providers 取，渠道被删除后仍显示）。 */

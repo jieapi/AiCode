@@ -1,8 +1,8 @@
 package com.aicode.feature.agent.domain.session
 
-import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.repository.ChatSessionRepository
+import com.aicode.feature.agent.domain.repository.MessageRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -25,32 +25,32 @@ class SessionUseCaseWorkspaceDeletionTest {
     @Test
     fun deleteSessionsByWorkspace_deletesMessagesThenSessions() = runTest {
         val sessionRepository = mockk<ChatSessionRepository>(relaxed = true)
-        val messageDao = mockk<AgentMessageDao>(relaxed = true)
+        val messageRepository = mockk<MessageRepository>(relaxed = true)
         coEvery { sessionRepository.getAllSessionsByWorkspaceOnce("/ws/a") } returns listOf(
             session("root", "/ws/a"),
             session("sub", "/ws/a", parentId = "root")
         )
 
-        val useCase = SessionUseCase(sessionRepository, messageDao)
+        val useCase = SessionUseCase(sessionRepository, messageRepository)
         val deleted = useCase.deleteSessionsByWorkspace("/ws/a")
 
         assertEquals(2, deleted)
-        coVerify(exactly = 1) { messageDao.deleteBySession("root") }
-        coVerify(exactly = 1) { messageDao.deleteBySession("sub") }
+        coVerify(exactly = 1) { messageRepository.deleteBySession("root") }
+        coVerify(exactly = 1) { messageRepository.deleteBySession("sub") }
         coVerify(exactly = 1) { sessionRepository.deleteByWorkspace("/ws/a") }
     }
 
     @Test
     fun deleteSessionsByWorkspace_noSessions_skipsDeletion() = runTest {
         val sessionRepository = mockk<ChatSessionRepository>(relaxed = true)
-        val messageDao = mockk<AgentMessageDao>(relaxed = true)
+        val messageRepository = mockk<MessageRepository>(relaxed = true)
         coEvery { sessionRepository.getAllSessionsByWorkspaceOnce("/ws/empty") } returns emptyList()
 
-        val useCase = SessionUseCase(sessionRepository, messageDao)
+        val useCase = SessionUseCase(sessionRepository, messageRepository)
         val deleted = useCase.deleteSessionsByWorkspace("/ws/empty")
 
         assertEquals(0, deleted)
-        coVerify(exactly = 0) { messageDao.deleteBySession(any()) }
+        coVerify(exactly = 0) { messageRepository.deleteBySession(any()) }
         coVerify(exactly = 0) { sessionRepository.deleteByWorkspace(any()) }
     }
 }

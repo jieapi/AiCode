@@ -3,10 +3,10 @@ package com.aicode.feature.agent.presentation.run
 import android.content.Context
 import com.aicode.R
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.domain.notification.AgentNotificationKind
 import com.aicode.feature.agent.domain.notification.NotificationOutcome
 import com.aicode.feature.agent.domain.notification.PendingNotification
+import com.aicode.feature.agent.domain.repository.MessageRepository
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.subagent.SubAgentDigest
 import com.aicode.feature.agent.domain.subagent.SubAgentDigester
@@ -33,7 +33,7 @@ internal class SubAgentEventCoordinator(
     private val scope: CoroutineScope,
     private val sessionUseCase: SessionUseCase,
     private val subAgentEventBus: SubAgentEventBus,
-    private val agentMessageDao: AgentMessageDao,
+    private val messageRepository: MessageRepository,
     private val context: Context,
     private val startRun: suspend (parentSessionId: String, subSessionId: String, detail: String) -> Unit,
     private val deliverEvent: (sessionId: String, item: PendingNotification) -> Unit,
@@ -109,7 +109,7 @@ internal class SubAgentEventCoordinator(
             val digest = if (event.type == SubAgentEventType.COMPLETED) {
                 withContext(Dispatchers.IO) {
                     runCatching {
-                        SubAgentDigester.digest(agentMessageDao.getMessagesBySessionOnce(event.subSessionId))
+                        SubAgentDigester.digest(messageRepository.getMessagesBySessionOnce(event.subSessionId))
                     }
                         .onFailure { FileLogger.w(TAG, "子代理结果摘要提取失败: ${event.subSessionId}", it) }
                         .getOrNull()

@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.aicode.feature.agent.domain.workflow.LlmCallStats
 
 /**
  * 单次 LLM 调用记录：Token 统计页的数据源。
@@ -58,4 +59,28 @@ data class LlmCallRecordEntity(
     /** 至少一项 token（输入或输出）来自本地估算而非上游实测。 */
     @ColumnInfo(defaultValue = "0")
     val tokensEstimated: Boolean = false
-)
+) {
+    companion object {
+        fun fromDomain(sessionId: String?, stats: LlmCallStats): LlmCallRecordEntity = LlmCallRecordEntity(
+            sessionId = sessionId,
+            providerId = stats.providerId,
+            model = stats.model,
+            reasoningEffort = stats.reasoningEffort,
+            reasoningWire = stats.reasoningWire,
+            reasoningClampedFrom = stats.reasoningClampedFrom,
+            kind = stats.kind,
+            inputTokens = stats.inputTokens,
+            outputTokens = stats.outputTokens,
+            cachedInputTokens = stats.cachedInputTokens,
+            cacheCreationTokens = stats.cacheCreationTokens,
+            ttfbMillis = stats.ttfbMillis,
+            durationMillis = stats.durationMillis,
+            status = stats.status,
+            errorMessage = stats.errorMessage,
+            stopReason = stats.stopReason,
+            retryCount = stats.retryCount,
+            tokensEstimated = stats.tokensEstimated,
+            createdAt = stats.createdAt
+        )
+    }
+}

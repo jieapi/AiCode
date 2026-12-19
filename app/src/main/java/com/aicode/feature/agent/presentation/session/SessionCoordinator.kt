@@ -5,9 +5,8 @@ import com.aicode.R
 import com.aicode.core.util.FileLogger
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
-import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicode.feature.agent.domain.mcp.McpManager
+import com.aicode.feature.agent.domain.model.AgentMessageRecord
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.model.ReasoningEffort
@@ -18,6 +17,7 @@ import com.aicode.feature.agent.domain.notification.NotificationOutcome
 import com.aicode.feature.agent.domain.notification.PendingNotification
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.agent.domain.repository.ChatSessionRepository
+import com.aicode.feature.agent.domain.repository.MessageRepository
 import com.aicode.feature.agent.domain.repository.TodoRepository
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.SessionSelectionStore
@@ -65,7 +65,7 @@ import javax.inject.Inject
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionCoordinator @Inject constructor(
     private val chatSessionRepository: ChatSessionRepository,
-    private val agentMessageDao: AgentMessageDao,
+    private val messageRepository: MessageRepository,
     private val todoRepository: TodoRepository,
     private val sessionUseCase: SessionUseCase,
     private val sessionSelectionStore: SessionSelectionStore,
@@ -453,7 +453,7 @@ class SessionCoordinator @Inject constructor(
 
             // 空会话回收每个工作区首次进入时执行一次；删除前重查 busy 家族与消息，避免刮掉刚开始执行的会话。
             val staleEmptyIds = if (recycledWorkspaceKeys.add(ref.stableKey)) {
-                roots.filter { it.id != targetId && !agentMessageDao.hasMessages(it.id) }.map { it.id }
+                roots.filter { it.id != targetId && !messageRepository.hasMessages(it.id) }.map { it.id }
             } else {
                 emptyList()
             }
@@ -466,7 +466,7 @@ class SessionCoordinator @Inject constructor(
                                 sessionId in agentRunManager.runningCommandSessions.value ||
                                 agentRunManager.queuedRequests.value[sessionId].orEmpty().isNotEmpty()
                         }
-                        if (!busy && !agentMessageDao.hasMessages(id)) {
+                        if (!busy && !messageRepository.hasMessages(id)) {
                             sessionUseCase.deleteSession(id)
                         }
                     }
@@ -501,7 +501,7 @@ class SessionCoordinator @Inject constructor(
             curId
         } else {
             workspaceSessionsSnapshot(focus)
-                .filter { !agentMessageDao.hasMessages(it.id) }
+                .filter { !messageRepository.hasMessages(it.id) }
                 .maxByOrNull { it.updatedAt }?.id
         }
         if (reusableId != null) {
@@ -597,13 +597,13 @@ class SessionCoordinator @Inject constructor(
     suspend fun forkFromMessage(messageId: String, host: Host) {
         val sourceId = _currentSessionId.value ?: return
         try {
-            val target = agentMessageDao.getMessageById(messageId) ?: return
+            val target = messageRepository.getMessageById(messageId) ?: return
             if (target.sessionId != sourceId) return
             if (target.isCompactionMarker || target.isContextSummary) return
             val source = chatSessionRepository.getById(sourceId) ?: return
 
             val copied = trimIncompleteTurnTail(
-                agentMessageDao.getMessagesBySessionOnce(sourceId).filter { it.timestamp <= target.timestamp }
+                messageRepository.getMessagesBySessionOnce(sourceId).filter { it.timestamp <= target.timestamp }
             )
             if (copied.isEmpty()) return
 
@@ -624,7 +624,7 @@ class SessionCoordinator @Inject constructor(
                 subagentType = null
             )
             chatSessionRepository.upsert(fork)
-            agentMessageDao.insertAll(
+            messageRepository.insertAll(
                 copied.map { it.copy(id = UUID.randomUUID().toString(), sessionId = fork.id) }
             )
             host.leaveExternalSession()
@@ -764,12 +764,12 @@ class SessionCoordinator @Inject constructor(
      * toolCalls 的 ASSISTANT 行（工具结果在截断点之后）时从末尾逐行丢弃，保证副本
      * 以完整轮次收尾——否则回放时出现悬挂 tool_use，Anthropic 等端点会直接 400。
      */
-    private fun trimIncompleteTurnTail(messages: List<AgentMessageEntity>): List<AgentMessageEntity> {
+    private fun trimIncompleteTurnTail(messages: List<AgentMessageRecord>): List<AgentMessageRecord> {
         var result = messages
         while (result.isNotEmpty()) {
             val last = result.last()
-            val incomplete = last.role == MessageRole.TOOL.name ||
-                (last.role == MessageRole.ASSISTANT.name && !last.toolCallsJson.isNullOrBlank())
+            val incomplete = last.role == MessageRole.TOOL ||
+                (last.role == MessageRole.ASSISTANT && !last.toolCallsJson.isNullOrBlank())
             if (!incomplete) break
             result = result.dropLast(1)
         }

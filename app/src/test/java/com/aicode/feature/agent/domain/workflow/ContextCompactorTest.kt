@@ -1,19 +1,20 @@
 package com.aicode.feature.agent.domain.workflow
 
-import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
-import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
-import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMessage
+import com.aicode.feature.agent.domain.model.AgentMessageRecord
+import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
 import com.aicode.feature.agent.domain.provider.ModelMetadataSource
+import com.aicode.feature.agent.domain.repository.LlmCallRecordRepository
+import com.aicode.feature.agent.domain.repository.MessageRepository
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.tool.ToolCall
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
+import com.aicode.feature.agent.domain.workflow.LlmCallStats
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -24,14 +25,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ContextCompactorTest {
-    private val dao = mockk<AgentMessageDao>(relaxed = true)
-    private val records = mockk<LlmCallRecordDao>(relaxed = true)
+    private val messages = mockk<MessageRepository>(relaxed = true)
+    private val records = mockk<LlmCallRecordRepository>(relaxed = true)
     private val metadata = mockk<ModelMetadataSource>()
     private val prompts = mockk<SystemPromptProvider>()
     private val settings = mockk<AgentRuntimeSettings>()
     private val persistence = mockk<MessagePersistenceUseCase>(relaxed = true)
     private val provider = mockk<AIProvider>(relaxed = true)
-    private val compactor = ContextCompactor(dao, metadata, prompts, records, settings, persistence)
+    private val compactor = ContextCompactor(messages, metadata, prompts, records, settings, persistence)
 
     private fun prepare(context: Int = 16_000) {
         every { provider.providerId } returns "provider"
@@ -137,7 +138,7 @@ class ContextCompactorTest {
         assertTrue(requests.flatten().all { it is AgentMessage.UserMessage })
         assertSame(original.last(), result.messages.last())
         coVerify { provider.maxOutputTokens = 8_000 }
-        coVerify(exactly = requests.size) { records.insert(any()) }
+        coVerify(exactly = requests.size) { records.record(any(), any()) }
     }
 
     @Test
@@ -174,15 +175,15 @@ class ContextCompactorTest {
             assertFalse(result.compacted)
             assertSame(original, result.messages)
         }
-        coVerify(exactly = 3) { records.insert(match { it.status == "error" }) }
-        coVerify(exactly = 0) { dao.commitCompaction(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 3) { records.record(any(), match { it.status == "error" }) }
+        coVerify(exactly = 0) { messages.commitCompaction(any(), any(), any(), any(), any()) }
     }
 
     @Test
     fun missingUsageFallsBackToLocalEstimate() = runTest {
         prepare()
-        val inserted = mutableListOf<LlmCallRecordEntity>()
-        coEvery { records.insert(capture(inserted)) } returns Unit
+        val inserted = mutableListOf<LlmCallStats>()
+        coEvery { records.record(any(), capture(inserted)) } returns Unit
         val result = compactor.compactIfNeeded(history(), provider, force = true)
         assertTrue(result.compacted)
         assertTrue(inserted.isNotEmpty())
@@ -198,13 +199,13 @@ class ContextCompactorTest {
         assertFalse(result.compacted)
         assertSame(original, result.messages)
         coVerify(atMost = 32) { provider.complete(any(), any(), any(), any()) }
-        coVerify(exactly = 0) { dao.commitCompaction(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { messages.commitCompaction(any(), any(), any(), any(), any()) }
     }
 
     @Test
     fun missingPersistedAnchorFailsBeforeSummaryCall() = runTest {
         prepare()
-        coEvery { dao.getCompactionCandidates("session") } returns emptyList()
+        coEvery { messages.getCompactionCandidates("session") } returns emptyList()
         val original = history()
         assertSame(original, compactor.compactIfNeeded(original, provider, sessionId = "session", force = true).messages)
         coVerify(exactly = 0) { provider.complete(any(), any(), any(), any()) }
@@ -215,15 +216,15 @@ class ContextCompactorTest {
         prepare()
         every { persistence.nextTimestamp() } returnsMany listOf(300L, 301L)
         val expectedHistory = listOf(
-            AgentMessageEntity(id = "old", sessionId = "session", role = "USER", content = "history", timestamp = 50),
-            AgentMessageEntity(id = "answer", sessionId = "session", role = "ASSISTANT", content = "done", timestamp = 200),
-            AgentMessageEntity(id = "goal", sessionId = "session", role = "USER", content = "goal", timestamp = 250)
+            AgentMessageRecord(id = "old", sessionId = "session", role = MessageRole.USER, content = "history", timestamp = 50),
+            AgentMessageRecord(id = "answer", sessionId = "session", role = MessageRole.ASSISTANT, content = "done", timestamp = 200),
+            AgentMessageRecord(id = "goal", sessionId = "session", role = MessageRole.USER, content = "goal", timestamp = 250)
         )
-        coEvery { dao.getCompactionCandidates("session") } returns expectedHistory
+        coEvery { messages.getCompactionCandidates("session") } returns expectedHistory
         val result = compactor.compactIfNeeded(history(), provider, sessionId = "session", force = true)
         assertTrue(result.compacted)
         coVerify(exactly = 1) {
-            dao.commitCompaction(
+            messages.commitCompaction(
                 "session", listOf("old"), match { it.map { row -> row.timestamp } == listOf(300L, 301L) },
                 any(), expectedHistory
             )
@@ -256,16 +257,16 @@ class ContextCompactorTest {
     @Test
     fun transactionFailureReturnsOriginal() = runTest {
         prepare()
-        coEvery { dao.getCompactionCandidates("session") } returns listOf(
-            AgentMessageEntity(id = "old", sessionId = "session", role = "USER", content = "history", timestamp = 50),
-            AgentMessageEntity(id = "goal", sessionId = "session", role = "USER", content = "goal", timestamp = 100)
+        coEvery { messages.getCompactionCandidates("session") } returns listOf(
+            AgentMessageRecord(id = "old", sessionId = "session", role = MessageRole.USER, content = "history", timestamp = 50),
+            AgentMessageRecord(id = "goal", sessionId = "session", role = MessageRole.USER, content = "goal", timestamp = 100)
         )
-        coEvery { dao.commitCompaction(any(), any(), any(), any(), any()) } throws IllegalStateException("transaction failed")
+        coEvery { messages.commitCompaction(any(), any(), any(), any(), any()) } throws IllegalStateException("transaction failed")
         val original = history()
         val result = compactor.compactIfNeeded(original, provider, sessionId = "session", force = true)
         assertFalse(result.compacted)
         assertSame(original, result.messages)
-        coVerify(exactly = 1) { dao.commitCompaction(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { messages.commitCompaction(any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { persistence.invalidateHistory(any()) }
     }
 
@@ -277,7 +278,7 @@ class ContextCompactorTest {
             compactor.compactIfNeeded(history(), provider, force = true)
             fail("Cancellation must propagate")
         } catch (_: CancellationException) {
-            coVerify(exactly = 1) { records.insert(match { it.status == "error" }) }
+            coVerify(exactly = 1) { records.record(any(), match { it.status == "error" }) }
             coVerify { provider.maxOutputTokens = 8_000 }
         }
     }

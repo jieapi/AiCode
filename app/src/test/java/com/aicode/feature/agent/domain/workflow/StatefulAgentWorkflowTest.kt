@@ -68,7 +68,7 @@ class StatefulAgentWorkflowTest {
     private val permissionManager = mockk<com.aicode.feature.agent.domain.tool.ToolPermissionManager>(relaxed = true)
     private val sessions = mockk<com.aicode.feature.agent.domain.session.SessionUseCase>(relaxed = true)
     private val persistence = mockk<com.aicode.feature.agent.domain.session.MessagePersistenceUseCase>(relaxed = true)
-    private val callRecords = mockk<com.aicode.feature.agent.data.local.dao.LlmCallRecordDao>(relaxed = true)
+    private val callRecords = mockk<com.aicode.feature.agent.domain.repository.LlmCallRecordRepository>(relaxed = true)
     private val fileAccess = mockk<com.aicode.core.workspace.FileAccessProvider>(relaxed = true)
     private val planApprovalManager = mockk<com.aicode.feature.agent.domain.tool.mode.PlanApprovalManager>(relaxed = true)
     private val notificationCenter = mockk<com.aicode.feature.agent.domain.notification.AgentNotificationCenter>(relaxed = true)

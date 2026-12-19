@@ -6,7 +6,10 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
-import com.aicode.feature.agent.data.local.entity.AgentMessageUiRow
+import com.aicode.feature.agent.domain.model.AgentMessageUiRow
+import com.aicode.feature.agent.domain.model.ChatSearchMatch
+import com.aicode.feature.agent.domain.model.ScopedChatSearchMatch
+import com.aicode.feature.agent.domain.model.UserMessageAnchor
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -378,41 +381,10 @@ interface AgentMessageDao {
     suspend fun sessionStorageUsage(limit: Int): List<SessionStorageUsage>
 }
 
-/** 跨会话聊天记录搜索的命中投影（[AgentMessageDao.searchInWorkspace] 的投影）。 */
-data class ChatSearchMatch(
-    val messageId: String,
-    val sessionId: String,
-    val sessionTitle: String,
-    val role: String,
-    val content: String,
-    val timestamp: Long,
-    val workspacePath: String = ""
-)
-
-/** 带工作区身份的作用域搜索结果（侧边栏切区用）。 */
-data class ScopedChatSearchMatch(
-    val messageId: String,
-    val sessionId: String,
-    val sessionTitle: String,
-    val role: String,
-    val content: String,
-    val timestamp: Long,
-    val workspacePath: String,
-    val backendInstanceId: String?,
-    val workspaceId: String?
-)
-
 /** 单个会话的消息条数投影（[AgentMessageDao.getSessionMessageCountsFlow] 的投影）。 */
 data class SessionMessageCount(
     val sessionId: String,
     val messageCount: Int
-)
-
-/** 导航条用的用户消息定位信息（[AgentMessageDao.getUserMessageAnchors] 的投影）。 */
-data class UserMessageAnchor(
-    val id: String,
-    val timestamp: Long,
-    val content: String
 )
 
 /** 单个会话的消息占用估算（[AgentMessageDao.sessionStorageUsage] 的投影）。 */

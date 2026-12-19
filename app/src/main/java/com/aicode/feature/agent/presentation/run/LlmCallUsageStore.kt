@@ -2,14 +2,13 @@ package com.aicode.feature.agent.presentation.run
 
 import com.aicode.core.ui.formatTokenCount
 import com.aicode.core.util.formatCostUsd
-import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
-import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
+import com.aicode.feature.agent.domain.model.MessageRole
+import com.aicode.feature.agent.domain.repository.AIProviderRepository
+import com.aicode.feature.agent.domain.repository.LlmCallRecordRepository
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.agent.domain.workflow.LlmCallStats
-import com.aicode.feature.agent.domain.model.MessageRole
-import com.aicode.feature.agent.domain.repository.AIProviderRepository
 import com.aicode.feature.settings.domain.service.ModelCostCalculator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -23,36 +22,14 @@ import javax.inject.Singleton
  */
 @Singleton
 class LlmCallUsageStore @Inject constructor(
-    private val llmCallRecordDao: LlmCallRecordDao,
+    private val llmCallRecordRepository: LlmCallRecordRepository,
     private val aiProviderRepository: AIProviderRepository,
     private val modelCostCalculator: ModelCostCalculator,
     private val sessionUseCase: SessionUseCase,
     private val messagePersistenceUseCase: MessagePersistenceUseCase
 ) {
     suspend fun record(sessionId: String, stats: LlmCallStats) {
-        llmCallRecordDao.insert(
-            LlmCallRecordEntity(
-                sessionId = sessionId,
-                providerId = stats.providerId,
-                model = stats.model,
-                kind = stats.kind,
-                inputTokens = stats.inputTokens,
-                outputTokens = stats.outputTokens,
-                cachedInputTokens = stats.cachedInputTokens,
-                cacheCreationTokens = stats.cacheCreationTokens,
-                reasoningEffort = stats.reasoningEffort,
-                reasoningWire = stats.reasoningWire,
-                reasoningClampedFrom = stats.reasoningClampedFrom,
-                ttfbMillis = stats.ttfbMillis,
-                retryCount = stats.retryCount,
-                durationMillis = stats.durationMillis,
-                status = stats.status,
-                errorMessage = stats.errorMessage,
-                stopReason = stats.stopReason,
-                tokensEstimated = stats.tokensEstimated,
-                createdAt = stats.createdAt
-            )
-        )
+        llmCallRecordRepository.record(sessionId, stats)
     }
 
     /** /usage：汇总今日与累计的调用次数、token 用量与预估费用，落库为 Markdown 表格消息。 */
@@ -81,9 +58,9 @@ class LlmCallUsageStore @Inject constructor(
     }
 
     private suspend fun loadUsageSummary(start: Long): UsageSummary = withContext(Dispatchers.IO) {
-        val summary = llmCallRecordDao.getSummary(start).first()
+        val summary = llmCallRecordRepository.getSummary(start).first()
         val providerTypes = aiProviderRepository.getAllProviders().first().associate { it.id to it.type }
-        val cost = llmCallRecordDao.getModelProviderCostStats(start).first().sumOf { stat ->
+        val cost = llmCallRecordRepository.getModelProviderCostStats(start).first().sumOf { stat ->
             val model = stat.model ?: return@sumOf 0.0
             modelCostCalculator.costUsd(
                 providerId = stat.providerId.orEmpty(),

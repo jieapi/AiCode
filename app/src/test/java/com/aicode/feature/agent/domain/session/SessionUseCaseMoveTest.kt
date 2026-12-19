@@ -9,6 +9,7 @@ import com.aicode.feature.agent.data.local.database.AgentDatabase
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicode.feature.agent.data.local.entity.toEntity
 import com.aicode.feature.agent.data.repository.RoomChatSessionRepository
+import com.aicode.feature.agent.data.repository.RoomMessageRepository
 import com.aicode.feature.settings.presentation.WorkspaceBucketSource
 import com.aicode.feature.settings.presentation.buildWorkspaceBuckets
 import com.aicode.feature.settings.presentation.classifyOfflineWorkspacePath
@@ -48,7 +49,7 @@ class SessionUseCaseMoveTest {
         ).allowMainThreadQueries().build()
         sessions = db.chatSessionDao()
         messages = db.agentMessageDao()
-        useCase = SessionUseCase(RoomChatSessionRepository(sessions), messages)
+        useCase = SessionUseCase(RoomChatSessionRepository(sessions), RoomMessageRepository(messages, db))
     }
 
     @After

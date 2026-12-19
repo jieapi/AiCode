@@ -4,7 +4,6 @@ import android.content.Context
 import com.aicode.R
 import com.aicode.core.util.FileLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
-import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.ReasoningEffort
@@ -29,6 +28,7 @@ import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.agent.domain.repository.AIProviderRepository
 import com.aicode.feature.agent.domain.repository.ChatSessionRepository
+import com.aicode.feature.agent.domain.repository.MessageRepository
 import com.aicode.feature.agent.data.repository.SubagentTierSettingsRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
@@ -64,7 +64,7 @@ import javax.inject.Inject
 class TaskTool @Inject constructor(
     private val sessionUseCase: SessionUseCase,
     private val chatSessionRepository: ChatSessionRepository,
-    private val agentMessageDao: AgentMessageDao,
+    private val messageRepository: MessageRepository,
     private val eventBus: SubAgentEventBus,
     private val agentDefinitionRepository: AgentDefinitionRepository,
     private val aiProviderRepository: AIProviderRepository,
@@ -524,12 +524,12 @@ class TaskTool @Inject constructor(
             return ToolResult.Error("只能读取当前会话派生的子代理", "NOT_YOUR_SUBAGENT")
         }
 
-        val messages = agentMessageDao.getMessagesBySessionOnce(subSessionId)
+        val messages = messageRepository.getMessagesBySessionOnce(subSessionId)
         // 取最后一条有内容的助手回复（跳过 reasoning-only 的中间消息）
         val lastAssistant = messages.lastOrNull {
-            it.role == MessageRole.ASSISTANT.name && it.content.isNotBlank()
+            it.role == MessageRole.ASSISTANT && it.content.isNotBlank()
         }
-        val fallback = messages.lastOrNull { it.role == MessageRole.USER.name }
+        val fallback = messages.lastOrNull { it.role == MessageRole.USER }
         val content = when {
             lastAssistant != null -> lastAssistant.content
             fallback != null -> "（子代理尚未回复）请求内容：${fallback.content.take(500)}"

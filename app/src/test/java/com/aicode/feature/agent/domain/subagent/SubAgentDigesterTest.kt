@@ -1,6 +1,7 @@
 package com.aicode.feature.agent.domain.subagent
 
-import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
+import com.aicode.feature.agent.domain.model.AgentMessageRecord
+import com.aicode.feature.agent.domain.model.MessageRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -14,12 +15,12 @@ class SubAgentDigesterTest {
 
     private fun message(
         id: String,
-        role: String,
+        role: MessageRole,
         content: String = "",
         timestamp: Long = 0,
         toolName: String? = null,
         toolArgs: String? = null
-    ) = AgentMessageEntity(
+    ) = AgentMessageRecord(
         id = id,
         sessionId = "sub",
         role = role,
@@ -33,9 +34,9 @@ class SubAgentDigesterTest {
     fun digest_takesLastAssistantText() {
         val digest = SubAgentDigester.digest(
             listOf(
-                message("1", "USER", "调研缓存实现", timestamp = 10),
-                message("2", "ASSISTANT", "第一版结论", timestamp = 20),
-                message("3", "ASSISTANT", "最终报告：缓存命中率提升 12%", timestamp = 30)
+                message("1", MessageRole.USER, "调研缓存实现", timestamp = 10),
+                message("2", MessageRole.ASSISTANT, "第一版结论", timestamp = 20),
+                message("3", MessageRole.ASSISTANT, "最终报告：缓存命中率提升 12%", timestamp = 30)
             )
         )
 
@@ -48,8 +49,8 @@ class SubAgentDigesterTest {
     fun digest_skipsBlankAssistantMessages() {
         val digest = SubAgentDigester.digest(
             listOf(
-                message("1", "ASSISTANT", "有效结论", timestamp = 10),
-                message("2", "ASSISTANT", "   ", timestamp = 20)
+                message("1", MessageRole.ASSISTANT, "有效结论", timestamp = 10),
+                message("2", MessageRole.ASSISTANT, "   ", timestamp = 20)
             )
         )
 
@@ -61,11 +62,11 @@ class SubAgentDigesterTest {
     fun digest_skipsCompactionSummaryRows() {
         val digest = SubAgentDigester.digest(
             listOf(
-                message("1", "ASSISTANT", "真正的最终报告", timestamp = 10),
-                AgentMessageEntity(
+                message("1", MessageRole.ASSISTANT, "真正的最终报告", timestamp = 10),
+                AgentMessageRecord(
                     id = "2",
                     sessionId = "sub",
-                    role = "ASSISTANT",
+                    role = MessageRole.ASSISTANT,
                     content = "（上下文压缩摘要）",
                     timestamp = 20,
                     isContextSummary = true
@@ -79,7 +80,7 @@ class SubAgentDigesterTest {
     @Test
     fun digest_noAssistantText_returnsNullExcerpt() {
         val digest = SubAgentDigester.digest(
-            listOf(message("1", "USER", "只派了任务，没等到回复", timestamp = 10))
+            listOf(message("1", MessageRole.USER, "只派了任务，没等到回复", timestamp = 10))
         )
 
         assertNull(digest.excerpt)
@@ -90,7 +91,7 @@ class SubAgentDigesterTest {
     fun digest_truncatesLongExcerpt() {
         val long = "字".repeat(SubAgentDigester.EXCERPT_MAX_CHARS + 200)
 
-        val excerpt = SubAgentDigester.digest(listOf(message("1", "ASSISTANT", long))).excerpt
+        val excerpt = SubAgentDigester.digest(listOf(message("1", MessageRole.ASSISTANT, long))).excerpt
 
         assertEquals(SubAgentDigester.EXCERPT_MAX_CHARS + "…（已截断）".length, excerpt!!.length)
         assertTrue(excerpt.endsWith("…（已截断）"))
@@ -100,12 +101,12 @@ class SubAgentDigesterTest {
     fun digest_collectsChangedFilesFromMutatingTools() {
         val digest = SubAgentDigester.digest(
             listOf(
-                message("1", "TOOL", "ok", toolName = "editFile", toolArgs = """{"path":"~/workspace/a.kt"}"""),
-                message("2", "TOOL", "ok", toolName = "writeFile", toolArgs = """{"path":"~/workspace/b.kt"}"""),
+                message("1", MessageRole.TOOL, "ok", toolName = "editFile", toolArgs = """{"path":"~/workspace/a.kt"}"""),
+                message("2", MessageRole.TOOL, "ok", toolName = "writeFile", toolArgs = """{"path":"~/workspace/b.kt"}"""),
                 // 只读工具不算改动
-                message("3", "TOOL", "ok", toolName = "readFile", toolArgs = """{"path":"~/workspace/c.kt"}"""),
+                message("3", MessageRole.TOOL, "ok", toolName = "readFile", toolArgs = """{"path":"~/workspace/c.kt"}"""),
                 // 同一文件改两次只报一次
-                message("4", "TOOL", "ok", toolName = "editFile", toolArgs = """{"path":"~/workspace/a.kt"}""")
+                message("4", MessageRole.TOOL, "ok", toolName = "editFile", toolArgs = """{"path":"~/workspace/a.kt"}""")
             )
         )
 
@@ -118,7 +119,7 @@ class SubAgentDigesterTest {
         val truncated = """{"path":"~/workspace/long.kt","content":"aaaa"""
 
         val digest = SubAgentDigester.digest(
-            listOf(message("1", "TOOL", "ok", toolName = "writeFile", toolArgs = truncated))
+            listOf(message("1", MessageRole.TOOL, "ok", toolName = "writeFile", toolArgs = truncated))
         )
 
         assertEquals(listOf("~/workspace/long.kt"), digest.changedFiles)
@@ -128,8 +129,8 @@ class SubAgentDigesterTest {
     fun digest_ignoresMalformedToolArgs() {
         val digest = SubAgentDigester.digest(
             listOf(
-                message("1", "TOOL", "ok", toolName = "writeFile", toolArgs = "not json at all"),
-                message("2", "TOOL", "ok", toolName = "writeFile", toolArgs = null)
+                message("1", MessageRole.TOOL, "ok", toolName = "writeFile", toolArgs = "not json at all"),
+                message("2", MessageRole.TOOL, "ok", toolName = "writeFile", toolArgs = null)
             )
         )
 
@@ -139,7 +140,7 @@ class SubAgentDigesterTest {
     @Test
     fun digest_capsChangedFileCount() {
         val messages = (1..20).map { index ->
-            message("$index", "TOOL", "ok", toolName = "editFile", toolArgs = """{"path":"~/workspace/f$index.kt"}""")
+            message("$index", MessageRole.TOOL, "ok", toolName = "editFile", toolArgs = """{"path":"~/workspace/f$index.kt"}""")
         }
 
         val digest = SubAgentDigester.digest(messages)

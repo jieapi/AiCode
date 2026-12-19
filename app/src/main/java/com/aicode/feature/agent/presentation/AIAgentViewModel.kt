@@ -448,7 +448,7 @@ class AIAgentViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, Pair(null, null))
 
     /**
-     * 当前会话的消息状态：Room/AgentMessageDao 分页流。
+     * 当前会话的消息状态：本地会话经 MessageRepository 分页流。
      */
     val messagesState: StateFlow<ChatMessagesState> = history.messages(
         currentSessionId = currentSessionId,

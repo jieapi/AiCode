@@ -2,11 +2,8 @@ package com.aicode.feature.agent.domain.workflow
 
 import android.os.SystemClock
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
-import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
-import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
 import com.aicode.feature.agent.domain.model.AgentMessage
+import com.aicode.feature.agent.domain.model.AgentMessageRecord
 import com.aicode.feature.agent.domain.model.CONTEXT_COMPACTION_MARKER
 import com.aicode.feature.agent.domain.model.CONTEXT_SUMMARY_LEGACY_PREFIX
 import com.aicode.feature.agent.domain.model.id
@@ -15,6 +12,8 @@ import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
 import com.aicode.feature.agent.domain.provider.ModelMetadataSource
+import com.aicode.feature.agent.domain.repository.LlmCallRecordRepository
+import com.aicode.feature.agent.domain.repository.MessageRepository
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.model.MessageRole
@@ -41,10 +40,10 @@ data class CompactionResult(
 
 @Singleton
 class ContextCompactor @Inject constructor(
-    private val agentMessageDao: AgentMessageDao,
+    private val messageRepository: MessageRepository,
     private val modelMetadataService: ModelMetadataSource,
     private val systemPromptProvider: SystemPromptProvider,
-    private val llmCallRecordDao: LlmCallRecordDao,
+    private val llmCallRecordRepository: LlmCallRecordRepository,
     private val generalSettingsRepository: AgentRuntimeSettings,
     private val messagePersistenceUseCase: MessagePersistenceUseCase
 ) {
@@ -114,7 +113,7 @@ class ContextCompactor @Inject constructor(
         val markerTimestamp = if (sessionId != null) messagePersistenceUseCase.nextTimestamp() else null
         val summaryTimestamp = if (sessionId != null) messagePersistenceUseCase.nextTimestamp() else null
         try {
-            val expectedHistory = sessionId?.let { agentMessageDao.getCompactionCandidates(it) }
+            val expectedHistory = sessionId?.let { messageRepository.getCompactionCandidates(it) }
             val persistedIds = expectedHistory.orEmpty().mapTo(HashSet()) { it.id }
             if (expectedHistory != null) {
                 val summaryIds = expectedHistory.filter { it.isContextSummary }.mapTo(HashSet()) { it.id }
@@ -189,13 +188,13 @@ class ContextCompactor @Inject constructor(
             }
             if (sessionId != null) {
                 currentCoroutineContext().ensureActive()
-                agentMessageDao.commitCompaction(
+                messageRepository.commitCompaction(
                     sessionId = sessionId,
                     headIds = headIds,
                     messages = listOf(
-                        AgentMessageEntity(id = markerId, sessionId = sessionId, role = MessageRole.USER.name,
+                        AgentMessageRecord(id = markerId, sessionId = sessionId, role = MessageRole.USER,
                             content = CONTEXT_COMPACTION_MARKER, timestamp = requireNotNull(markerTimestamp), isCompactionMarker = true),
-                        AgentMessageEntity(id = summaryId, sessionId = sessionId, role = MessageRole.ASSISTANT.name,
+                        AgentMessageRecord(id = summaryId, sessionId = sessionId, role = MessageRole.ASSISTANT,
                             content = summary, timestamp = requireNotNull(summaryTimestamp), isContextSummary = true)
                     ),
                     summaryId = summaryId,
@@ -265,6 +264,7 @@ class ContextCompactor @Inject constructor(
                     inputTokens = resolution.inputTokens,
                     outputTokens = resolution.outputTokens,
                     cachedInputTokens = response?.cachedInputTokens ?: 0,
+                    cacheCreationTokens = response?.cacheCreationTokens ?: 0,
                     durationMillis = (SystemClock.elapsedRealtime() - startElapsed).toInt(),
                     status = status,
                     errorMessage = error,
@@ -276,23 +276,7 @@ class ContextCompactor @Inject constructor(
                     runCatching { persistence.recordLlmCall(stats) }
                         .onFailure { FileLogger.e(TAG, "记录压缩调用统计失败", it) }
                 } else try {
-                    llmCallRecordDao.insert(LlmCallRecordEntity(
-                        sessionId = sessionId,
-                        providerId = provider.providerId.ifBlank { null },
-                        model = provider.model,
-                        kind = "compaction",
-                        inputTokens = resolution.inputTokens,
-                        outputTokens = resolution.outputTokens,
-                        cachedInputTokens = response?.cachedInputTokens ?: 0,
-                        cacheCreationTokens = response?.cacheCreationTokens ?: 0,
-                        ttfbMillis = null,
-                        durationMillis = (SystemClock.elapsedRealtime() - startElapsed).toInt(),
-                        status = status,
-                        errorMessage = error,
-                        stopReason = response?.stopReason,
-                        tokensEstimated = resolution.estimated,
-                        createdAt = startWall
-                    ))
+                    llmCallRecordRepository.record(sessionId, stats)
                 } catch (e: Exception) {
                     FileLogger.e(TAG, "记录压缩调用统计失败", e)
                 }

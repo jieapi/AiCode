@@ -1,12 +1,12 @@
 package com.aicode.feature.agent.presentation.run
 
 import android.content.Context
-import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
 import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.agent.domain.repository.ChatSessionRepository
+import com.aicode.feature.agent.domain.repository.LlmCallRecordRepository
+import com.aicode.feature.agent.domain.repository.MessageRepository
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.agent.domain.model.AgentContext
@@ -59,9 +59,9 @@ class AgentRunManagerExternalTurnTest {
     private val defaultWorkflow = mockk<AgentWorkflow>(relaxed = true)
     private val workflowRegistry = AgentWorkflowRegistry(defaultWorkflow)
     private val toolRegistry = mockk<ToolRegistry>(relaxed = true)
-    private val agentMessageDao = mockk<AgentMessageDao>(relaxed = true)
+    private val messageRepository = mockk<MessageRepository>(relaxed = true)
     private val chatSessionRepository = mockk<ChatSessionRepository>(relaxed = true)
-    private val llmCallRecordDao = mockk<LlmCallRecordDao>(relaxed = true)
+    private val llmCallRecordRepository = mockk<LlmCallRecordRepository>(relaxed = true)
     private val aiProviderRepository = mockk<AIProviderRepository>(relaxed = true)
     private val modelCostCalculator = mockk<ModelCostCalculator>(relaxed = true)
     private val toolPermissionManager = mockk<ToolPermissionManager>(relaxed = true)
@@ -117,7 +117,7 @@ class AgentRunManagerExternalTurnTest {
             sessionUseCase = sessionUseCase,
             messagePersistenceUseCase = messagePersistenceUseCase,
             llmCallUsageStore = LlmCallUsageStore(
-                llmCallRecordDao = llmCallRecordDao,
+                llmCallRecordRepository = llmCallRecordRepository,
                 aiProviderRepository = aiProviderRepository,
                 modelCostCalculator = modelCostCalculator,
                 sessionUseCase = sessionUseCase,
@@ -128,7 +128,7 @@ class AgentRunManagerExternalTurnTest {
         )
         manager = AgentRunManager(
             workflowRegistry = workflowRegistry,
-            agentMessageDao = agentMessageDao,
+            messageRepository = messageRepository,
             chatSessionRepository = chatSessionRepository,
             toolPermissionManager = toolPermissionManager,
             sessionUseCase = sessionUseCase,
@@ -154,7 +154,7 @@ class AgentRunManagerExternalTurnTest {
                 turnContextFactory = turnContextFactory
             ),
             llmCallUsageStore = LlmCallUsageStore(
-                llmCallRecordDao = llmCallRecordDao,
+                llmCallRecordRepository = llmCallRecordRepository,
                 aiProviderRepository = aiProviderRepository,
                 modelCostCalculator = modelCostCalculator,
                 sessionUseCase = sessionUseCase,
@@ -272,7 +272,7 @@ class AgentRunManagerExternalTurnTest {
         verify(exactly = 0) { defaultWorkflow.executeEvents(any(), any(), any()) }
         verify {
             chatSessionRepository wasNot Called
-            agentMessageDao wasNot Called
+            messageRepository wasNot Called
             checkpointManager wasNot Called
             messagePersistenceUseCase wasNot Called
         }
@@ -360,7 +360,7 @@ class AgentRunManagerExternalTurnTest {
 
         verify {
             chatSessionRepository wasNot Called
-            agentMessageDao wasNot Called
+            messageRepository wasNot Called
             checkpointManager wasNot Called
             messagePersistenceUseCase wasNot Called
         }

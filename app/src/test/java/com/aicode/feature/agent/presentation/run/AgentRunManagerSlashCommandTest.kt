@@ -2,9 +2,6 @@ package com.aicode.feature.agent.presentation.run
 
 import android.content.Context
 import com.aicode.R
-import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.data.local.dao.CallSummary
-import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
 import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
 import com.aicode.feature.agent.domain.command.CompressCommandHandler
 import com.aicode.feature.agent.domain.command.GoalCommandHandler
@@ -20,9 +17,12 @@ import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.model.GoalStatus
+import com.aicode.feature.agent.domain.model.CallSummary
 import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicode.feature.agent.domain.repository.ChatSessionRepository
+import com.aicode.feature.agent.domain.repository.LlmCallRecordRepository
+import com.aicode.feature.agent.domain.repository.MessageRepository
 import com.aicode.feature.agent.domain.session.AgentChatRequestBus
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
@@ -76,9 +76,9 @@ class AgentRunManagerSlashCommandTest {
     private val agentWorkflow = mockk<AgentWorkflow>(relaxed = true)
     private val workflowRegistry = AgentWorkflowRegistry(agentWorkflow)
     private val toolRegistry = mockk<ToolRegistry>(relaxed = true)
-    private val agentMessageDao = mockk<AgentMessageDao>(relaxed = true)
+    private val messageRepository = mockk<MessageRepository>(relaxed = true)
     private val chatSessionRepository = mockk<ChatSessionRepository>(relaxed = true)
-    private val llmCallRecordDao = mockk<LlmCallRecordDao>(relaxed = true)
+    private val llmCallRecordRepository = mockk<LlmCallRecordRepository>(relaxed = true)
     private val aiProviderRepository = mockk<AIProviderRepository>(relaxed = true)
     private val modelCostCalculator = mockk<ModelCostCalculator>(relaxed = true)
     private val toolPermissionManager = mockk<ToolPermissionManager>(relaxed = true)
@@ -131,10 +131,10 @@ class AgentRunManagerSlashCommandTest {
         coEvery { defaultModelSettingsRepository.getDefaultProviderId() } returns "p1"
         coEvery { defaultModelSettingsRepository.getDefaultModel() } returns "m1"
         every { systemPromptProvider.resolvePrompt(InitCommandHandler.PROMPT_NAME) } returns "init prompt \$ARGUMENTS"
-        every { llmCallRecordDao.getSummary(any()) } returns flowOf(
+        every { llmCallRecordRepository.getSummary(any()) } returns flowOf(
             CallSummary(0, 0, 0, 0, 0, 0, null, null, 0)
         )
-        every { llmCallRecordDao.getModelProviderCostStats(any()) } returns flowOf(emptyList())
+        every { llmCallRecordRepository.getModelProviderCostStats(any()) } returns flowOf(emptyList())
         every { aiProviderRepository.getAllProviders() } returns flowOf(emptyList())
         every { agentNotificationCenter.peek(any()) } returns emptyList()
         every { agentWorkflow.executeEvents(any(), any(), any()) } returns emptyFlow()
@@ -178,7 +178,7 @@ class AgentRunManagerSlashCommandTest {
             sessionUseCase = sessionUseCase,
             messagePersistenceUseCase = messagePersistenceUseCase,
             llmCallUsageStore = LlmCallUsageStore(
-                llmCallRecordDao = llmCallRecordDao,
+                llmCallRecordRepository = llmCallRecordRepository,
                 aiProviderRepository = aiProviderRepository,
                 modelCostCalculator = modelCostCalculator,
                 sessionUseCase = sessionUseCase,
@@ -189,7 +189,7 @@ class AgentRunManagerSlashCommandTest {
         )
         manager = AgentRunManager(
             workflowRegistry = workflowRegistry,
-            agentMessageDao = agentMessageDao,
+            messageRepository = messageRepository,
             chatSessionRepository = chatSessionRepository,
             toolPermissionManager = toolPermissionManager,
             sessionUseCase = sessionUseCase,
@@ -215,7 +215,7 @@ class AgentRunManagerSlashCommandTest {
                 turnContextFactory = turnContextFactory
             ),
             llmCallUsageStore = LlmCallUsageStore(
-                llmCallRecordDao = llmCallRecordDao,
+                llmCallRecordRepository = llmCallRecordRepository,
                 aiProviderRepository = aiProviderRepository,
                 modelCostCalculator = modelCostCalculator,
                 sessionUseCase = sessionUseCase,

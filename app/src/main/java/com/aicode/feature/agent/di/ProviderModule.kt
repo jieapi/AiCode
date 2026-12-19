@@ -1,6 +1,8 @@
 package com.aicode.feature.agent.di
 
+import com.aicode.feature.agent.data.provider.ImageGenerationClient
 import com.aicode.feature.agent.data.provider.ProviderInstanceFactory
+import com.aicode.feature.agent.domain.provider.ImageGenerationPort
 import com.aicode.feature.agent.domain.provider.ProviderFactory
 import dagger.Binds
 import dagger.Module
@@ -14,4 +16,7 @@ abstract class ProviderModule {
 
     @Binds
     abstract fun bindProviderFactory(impl: ProviderInstanceFactory): ProviderFactory
+
+    @Binds
+    abstract fun bindImageGenerationPort(impl: ImageGenerationClient): ImageGenerationPort
 }

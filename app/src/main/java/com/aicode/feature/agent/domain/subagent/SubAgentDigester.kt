@@ -1,6 +1,6 @@
 package com.aicode.feature.agent.domain.subagent
 
-import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
+import com.aicode.feature.agent.domain.model.AgentMessageRecord
 import com.aicode.feature.agent.domain.model.MessageRole
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -44,25 +44,25 @@ object SubAgentDigester {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun digest(messages: List<AgentMessageEntity>): SubAgentDigest {
+    fun digest(messages: List<AgentMessageRecord>): SubAgentDigest {
         return SubAgentDigest(
             excerpt = lastAssistantText(messages),
             changedFiles = changedFiles(messages)
         )
     }
 
-    private fun lastAssistantText(messages: List<AgentMessageEntity>): String? =
+    private fun lastAssistantText(messages: List<AgentMessageRecord>): String? =
         messages.lastOrNull {
             // 压缩产生的内部摘要行也是 ASSISTANT 角色，但它不是子代理的最终答复，必须排除。
-            it.role == MessageRole.ASSISTANT.name &&
+            it.role == MessageRole.ASSISTANT &&
                 it.content.isNotBlank() &&
                 !it.isContextSummary &&
                 !it.isCompactionMarker
         }?.content?.trim()?.takeIf { it.isNotEmpty() }?.let(::truncate)
 
-    private fun changedFiles(messages: List<AgentMessageEntity>): List<String> =
+    private fun changedFiles(messages: List<AgentMessageRecord>): List<String> =
         messages.asSequence()
-            .filter { it.role == MessageRole.TOOL.name && it.toolName in MUTATING_TOOLS }
+            .filter { it.role == MessageRole.TOOL && it.toolName in MUTATING_TOOLS }
             .mapNotNull { pathOf(it.toolArgs) }
             .distinct()
             .take(MAX_CHANGED_FILES)
