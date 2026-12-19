@@ -29,25 +29,25 @@ class ArchitectureRulesTest {
 
     // 棘轮：只拦新增，存量随修复逐步下调
     private val PRESENTATION_TO_DATA_BASELINE = mapOf(
-        "agent" to 29,
+        "agent" to 20,
         "credentials" to 4,
         "editor" to 2,
         "git" to 1,
         "plugin" to 5,
-        "settings" to 61,
+        "settings" to 60,
         "terminal" to 1,
         "workspace" to 1,
     )
 
     // 棘轮：只拦新增，存量随修复逐步下调
     private val DOMAIN_TO_DATA_BASELINE = mapOf(
-        "agent" to 85,
+        "agent" to 73,
         "backup" to 1,
         "editor" to 2,
         "git" to 2,
         "plugin" to 1,
-        "settings" to 4,
-        "terminal" to 4,
+        "settings" to 3,
+        "terminal" to 2,
         "workspace" to 5,
     )
 
