@@ -25,7 +25,7 @@ class ArchitectureRulesTest {
         "editor" to 13,
         "git" to 2,
         "plugin" to 39,
-        "settings" to 165,
+        "settings" to 131,
         "terminal" to 6,
         "workspace" to 4,
     )
@@ -51,7 +51,7 @@ class ArchitectureRulesTest {
         "credentials" to 3,
         "editor" to 4,
         "plugin" to 6,
-        "settings" to 38,
+        "settings" to 37,
         "starprompt" to 2,
         "workspace" to 1,
     )
