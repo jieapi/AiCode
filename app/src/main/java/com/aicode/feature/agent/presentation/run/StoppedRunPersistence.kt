@@ -2,7 +2,7 @@ package com.aicode.feature.agent.presentation.run
 
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.tool.PendingToolPermission
-import com.aicode.feature.agent.presentation.MessageRole
+import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.presentation.RunningToolOutput
 import com.aicode.feature.agent.presentation.StreamingAssistantMessage
 import javax.inject.Inject

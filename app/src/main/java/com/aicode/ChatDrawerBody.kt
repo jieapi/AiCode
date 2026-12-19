@@ -19,13 +19,13 @@ import com.aicode.core.ui.ImageViewerRequest
 import com.aicode.core.ui.ImageViewerState
 import com.aicode.core.util.ApkInstaller
 import com.aicode.feature.agent.presentation.AIAgentViewModel
-import com.aicode.feature.agent.presentation.AgentAttachment
+import com.aicode.feature.agent.domain.model.AgentAttachment
 import com.aicode.feature.agent.presentation.WorkspaceSessionGroup
 import com.aicode.feature.agent.presentation.component.ChatDrawerContent
 import com.aicode.feature.agent.presentation.component.LocalChatAnimationsEnabled
 import com.aicode.feature.agent.presentation.component.openSentAttachment
+import com.aicode.core.plugin.PluginEntryContext
 import com.aicode.core.plugin.PluginUiEntry
-import com.aicode.feature.plugin.presentation.PluginEntryContext
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.feature.workspace.presentation.WorkspaceViewModel
 import kotlinx.coroutines.CoroutineScope

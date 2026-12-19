@@ -26,7 +26,7 @@ import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.agent.domain.subagent.SubAgentEventBus
 import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
 import com.aicode.feature.agent.domain.workflow.AgentWorkflowRegistry
-import com.aicode.feature.agent.presentation.MessageRole
+import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.presentation.WorkspaceSessionGroup
 import com.aicode.feature.agent.presentation.run.AgentRunManager
 import com.aicode.feature.backup.domain.BackupManager

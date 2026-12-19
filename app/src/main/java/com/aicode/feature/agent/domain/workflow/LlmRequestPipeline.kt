@@ -22,7 +22,7 @@ import com.aicode.feature.agent.domain.provider.wireSummary
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ToolCall
-import com.aicode.feature.agent.presentation.AgentAttachment
+import com.aicode.feature.agent.domain.model.AgentAttachment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers

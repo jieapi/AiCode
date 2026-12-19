@@ -60,6 +60,7 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.ui.AdaptiveModalBottomSheet
 import com.aicode.core.ui.AppSwitch
 import com.aicode.core.ui.SegmentedTabs
+import com.aicode.core.ui.rememberSheetFlingFix
 import com.aicode.feature.execution.domain.ContainerProfile
 import com.aicode.feature.execution.domain.ContainerRuntime
 import com.aicode.feature.execution.domain.RootfsSource

@@ -7,7 +7,7 @@ import com.aicode.feature.agent.domain.model.GoalStatus
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.SessionUseCase
-import com.aicode.feature.agent.presentation.MessageRole
+import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

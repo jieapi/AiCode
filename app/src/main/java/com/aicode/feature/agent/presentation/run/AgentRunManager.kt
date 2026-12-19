@@ -34,9 +34,9 @@ import com.aicode.feature.agent.domain.workflow.AgentEvent
 import com.aicode.feature.agent.domain.workflow.AgentWorkflowRegistry
 import com.aicode.feature.agent.domain.workflow.ContextUsageEstimate
 import com.aicode.feature.agent.domain.workflow.SessionRef
-import com.aicode.feature.agent.presentation.AgentAttachment
+import com.aicode.feature.agent.domain.model.AgentAttachment
 import com.aicode.feature.agent.presentation.AgentUIState
-import com.aicode.feature.agent.presentation.MessageRole
+import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.presentation.QueuedRequest
 import com.aicode.feature.agent.presentation.SubAgentCardState
 import com.aicode.feature.agent.presentation.SubAgentCardStatus

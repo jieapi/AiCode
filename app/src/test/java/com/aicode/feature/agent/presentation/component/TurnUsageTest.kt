@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.presentation.component
 
-import com.aicode.feature.agent.presentation.AgentUIMessage
-import com.aicode.feature.agent.presentation.MessageRole
+import com.aicode.feature.agent.domain.model.AgentUIMessage
+import com.aicode.feature.agent.domain.model.MessageRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

@@ -13,7 +13,7 @@ import com.aicode.core.net.AppProxy
 import com.aicode.core.ui.ThumbnailCache
 import com.aicode.core.util.AILogger
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.presentation.component.trimLatexBitmapMemoryCache
+import com.aicode.core.ui.trimLatexBitmapMemoryCache
 import com.aicode.feature.editor.domain.lsp.LspCoordinator
 import com.aicode.feature.plugin.presentation.PluginWebViewCache
 import com.aicode.feature.plugin.presentation.PluginWebViewFactory

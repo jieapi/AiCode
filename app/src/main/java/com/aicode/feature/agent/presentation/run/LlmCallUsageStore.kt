@@ -1,5 +1,6 @@
 package com.aicode.feature.agent.presentation.run
 
+import com.aicode.core.ui.formatTokenCount
 import com.aicode.core.util.formatCostUsd
 import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
 import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
@@ -7,8 +8,7 @@ import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.agent.domain.workflow.LlmCallStats
-import com.aicode.feature.agent.presentation.MessageRole
-import com.aicode.feature.agent.presentation.component.formatTokenCount
+import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.domain.repository.AIProviderRepository
 import com.aicode.feature.settings.domain.service.ModelCostCalculator
 import kotlinx.coroutines.Dispatchers

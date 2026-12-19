@@ -12,7 +12,7 @@ import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.session.SessionSelectionStore
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.presentation.AgentUIState
-import com.aicode.feature.agent.presentation.AgentUIMessage
+import com.aicode.feature.agent.domain.model.AgentUIMessage
 import com.aicode.feature.agent.presentation.run.AgentRunManager
 import com.aicode.feature.backup.domain.BackupManager
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository

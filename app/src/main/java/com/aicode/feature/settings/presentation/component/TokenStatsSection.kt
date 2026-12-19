@@ -36,9 +36,9 @@ import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.TokenStatsPalette
 import com.aicode.core.theme.semanticColors
+import com.aicode.core.ui.formatTokenCount
 import com.aicode.core.util.formatCostUsd
 import com.aicode.feature.agent.data.local.dao.CallSummary
-import com.aicode.feature.agent.presentation.component.formatTokenCount
 import com.aicode.feature.settings.presentation.TokenStatsPeriod
 import com.aicode.feature.settings.presentation.TokenStatsUiState
 import java.util.Locale

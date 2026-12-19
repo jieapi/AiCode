@@ -39,7 +39,7 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.ui.LocalImageViewer
 import com.aicode.core.ui.ThumbnailCache
 import com.aicode.core.util.ApkInstaller
-import com.aicode.feature.agent.presentation.AgentAttachment
+import com.aicode.feature.agent.domain.model.AgentAttachment
 import com.aicode.core.workspace.FileAccessProvider
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight

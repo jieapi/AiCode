@@ -6,11 +6,11 @@ import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.workflow.AgentEvent
 import com.aicode.feature.agent.domain.workflow.AgentWorkflowRegistry
 import com.aicode.feature.agent.domain.workflow.SessionRef
-import com.aicode.feature.agent.presentation.AgentAttachment
-import com.aicode.feature.agent.presentation.AgentUIMessage
+import com.aicode.feature.agent.domain.model.AgentAttachment
+import com.aicode.feature.agent.domain.model.AgentUIMessage
 import com.aicode.feature.agent.presentation.ChatMessagesState
 import com.aicode.feature.agent.presentation.ExternalSessionUiMapper
-import com.aicode.feature.agent.presentation.MessageRole
+import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.presentation.run.AgentRunManager
 import com.aicode.feature.agent.domain.session.external.ExternalAttachmentContext
 import com.aicode.feature.agent.domain.session.external.ExternalMessageBlock

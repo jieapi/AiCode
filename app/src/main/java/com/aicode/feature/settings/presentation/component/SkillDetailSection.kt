@@ -20,9 +20,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.aicode.R
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.MarkdownContent
 import com.aicode.feature.agent.domain.skill.SkillScope
-import com.aicode.feature.agent.presentation.component.MarkdownContent
-import com.aicode.feature.agent.presentation.component.MarkdownRenderCache
+import com.aicode.core.ui.MarkdownRenderCache
 import com.aicode.feature.settings.presentation.SkillUiEntry
 import com.aicode.core.ui.SettingsGroup
 import com.aicode.core.ui.SettingsGroupHeader

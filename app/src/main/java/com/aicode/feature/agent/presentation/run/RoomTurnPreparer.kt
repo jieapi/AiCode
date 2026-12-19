@@ -8,8 +8,8 @@ import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.workflow.AgentWorkflowRegistry
-import com.aicode.feature.agent.presentation.AgentAttachment
-import com.aicode.feature.agent.presentation.MessageRole
+import com.aicode.feature.agent.domain.model.AgentAttachment
+import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable

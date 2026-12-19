@@ -322,7 +322,7 @@ class StatefulAgentWorkflow @Inject constructor(
                             currentContext.turn.persistence.persistUserContinuation(effect.message)
                         } else {
                             currentContext.sessionId?.let { sessionId ->
-                                messagePersistenceUseCase.persist(sessionId, com.aicode.feature.agent.presentation.MessageRole.USER,
+                                messagePersistenceUseCase.persist(sessionId, com.aicode.feature.agent.domain.model.MessageRole.USER,
                                     effect.message.content, id = effect.message.id)
                                 messagePersistenceUseCase.invalidateHistory(sessionId)
                             }

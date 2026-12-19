@@ -1,4 +1,4 @@
-package com.aicode.feature.agent.presentation.component
+package com.aicode.core.ui
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

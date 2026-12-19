@@ -35,7 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aicode.R
 import com.aicode.core.theme.Spacing
-import com.aicode.feature.agent.presentation.component.McpPill
+import com.aicode.core.ui.McpPill
 import com.aicode.feature.settings.data.local.ProviderPreset
 import com.aicode.feature.settings.data.local.ProviderPresetLibrary
 import compose.icons.FeatherIcons

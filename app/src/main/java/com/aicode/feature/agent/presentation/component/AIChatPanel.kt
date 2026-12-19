@@ -65,6 +65,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aicode.R
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.LocalMarkdownImageTransformer
+import com.aicode.core.ui.MarkdownImageTransformer
+import com.aicode.core.ui.MarkdownRenderCache
 import com.aicode.core.util.FileLogger
 import com.aicode.core.ui.ImageViewerHost
 import com.aicode.core.ui.LocalImageViewer
@@ -73,13 +76,13 @@ import com.aicode.core.ui.rememberImageViewerState
 import com.aicode.core.ui.rememberViewerDecodeSpec
 import com.aicode.feature.agent.domain.tool.question.PendingUserQuestion
 import com.aicode.feature.agent.domain.tool.question.UserQuestionAnswer
-import com.aicode.feature.agent.presentation.AgentUIMessage
+import com.aicode.feature.agent.domain.model.AgentUIMessage
 import com.aicode.feature.agent.presentation.AgentUIState
 import com.aicode.feature.agent.presentation.AIAgentViewModel
 import com.aicode.feature.agent.presentation.ChatDisplayViewModel
 import com.aicode.feature.agent.presentation.EnqueueAgentRequestResult
 import com.aicode.feature.agent.presentation.run.RewindContextUsage
-import com.aicode.feature.agent.presentation.MessageRole
+import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.presentation.QueuedRequest
 import com.aicode.feature.agent.presentation.StreamingAssistantMessage
 import com.aicode.feature.agent.presentation.component.chatitem.ChatItemHost

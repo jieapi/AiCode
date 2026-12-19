@@ -1,4 +1,4 @@
-package com.aicode.feature.agent.presentation.component
+package com.aicode.core.ui
 
 internal class MarkdownSnapshotCache<V>(
     private val maxEntries: Int,

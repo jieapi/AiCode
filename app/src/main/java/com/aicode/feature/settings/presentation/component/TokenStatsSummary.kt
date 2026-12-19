@@ -28,8 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.aicode.R
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
+import com.aicode.core.ui.formatTokenCount
 import com.aicode.feature.agent.data.local.dao.DayCallStats
-import com.aicode.feature.agent.presentation.component.formatTokenCount
 import com.aicode.feature.settings.presentation.TokenStatsPeriod
 import java.util.Locale
 import com.aicode.core.ui.SettingsGroup

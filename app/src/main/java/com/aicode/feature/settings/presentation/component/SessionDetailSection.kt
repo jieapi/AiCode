@@ -62,8 +62,8 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.AppTextField
 import com.aicode.core.ui.dialogTextFieldColors
-import com.aicode.feature.agent.presentation.AgentUIMessage
-import com.aicode.feature.agent.presentation.MessageRole
+import com.aicode.feature.agent.domain.model.AgentUIMessage
+import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.settings.presentation.SessionDetailState
 import com.aicode.feature.settings.presentation.SessionManagementViewModel
 import com.aicode.feature.settings.presentation.WorkspaceBucket

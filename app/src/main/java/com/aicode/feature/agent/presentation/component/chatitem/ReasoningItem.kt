@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.presentation.component.chatitem
 
 import androidx.compose.runtime.Composable
-import com.aicode.feature.agent.presentation.AgentUIMessage
+import com.aicode.feature.agent.domain.model.AgentUIMessage
 import com.aicode.feature.agent.presentation.component.ReasoningBubble
 import com.aicode.feature.agent.presentation.component.newReasoningScrollState
 

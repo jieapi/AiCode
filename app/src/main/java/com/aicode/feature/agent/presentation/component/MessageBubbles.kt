@@ -61,9 +61,12 @@ import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.ChevronRotationStyle
 import com.aicode.core.ui.ContentWidth
 import com.aicode.core.ui.ExpandableChevronIcon
-import com.aicode.feature.agent.presentation.AgentUIMessage
+import com.aicode.core.ui.MarkdownContent
+import com.aicode.core.ui.MarkdownRenderCache
+import com.aicode.core.ui.formatTokenCount
+import com.aicode.feature.agent.domain.model.AgentUIMessage
 import com.aicode.feature.agent.presentation.hasVisibleContent
-import com.aicode.feature.agent.presentation.MessageRole
+import com.aicode.feature.agent.domain.model.MessageRole
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.ChevronDown

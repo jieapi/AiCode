@@ -44,7 +44,7 @@ import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginErrorCode
 import com.aicode.feature.plugin.domain.PluginStatus
 import com.aicode.core.ui.LazyGroupItem
-import com.aicode.feature.agent.presentation.component.McpPill
+import com.aicode.core.ui.McpPill
 import com.aicode.core.ui.SettingsDivider
 import com.aicode.core.ui.SettingsEmptyState
 import com.aicode.core.ui.SettingsGroup

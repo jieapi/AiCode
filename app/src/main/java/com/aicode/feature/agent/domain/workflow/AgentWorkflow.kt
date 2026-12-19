@@ -96,7 +96,7 @@ sealed class AgentEvent {
         /** Anthropic thinking / redacted_thinking 内容块的原样快照（JSON 数组文本），随 reasoning 落库供后续轮原样回传。 */
         val thinkingBlocksJson: String = "",
         /** 模型直出图片（Gemini 图像模型）落盘后构造的文件卡片，随消息落库供 UI 渲染。 */
-        val attachments: List<com.aicode.feature.agent.presentation.AgentAttachment> = emptyList(),
+        val attachments: List<com.aicode.feature.agent.domain.model.AgentAttachment> = emptyList(),
         val messageId: String = java.util.UUID.randomUUID().toString(),
         val persisted: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
         /** 首个内容事件的延迟和首字节后可用于估算生成速率的窗口，仅成功流式调用有值。 */
@@ -132,7 +132,7 @@ sealed class AgentEvent {
         val isError: Boolean,
         val argsPreview: String? = null,
         /** 仅 sendFile 等展示型工具：随结果附带的文件卡片元数据，落库供 UI 渲染，不回放进模型上下文。 */
-        val attachments: List<com.aicode.feature.agent.presentation.AgentAttachment> = emptyList(),
+        val attachments: List<com.aicode.feature.agent.domain.model.AgentAttachment> = emptyList(),
         val persisted: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     ) : AgentEvent()
 

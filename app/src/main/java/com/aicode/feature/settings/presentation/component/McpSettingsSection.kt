@@ -40,12 +40,12 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.ui.BatchDeleteConfirmDialog
 import com.aicode.core.ui.FloatingSelectionBar
 import com.aicode.core.ui.ListSelectionState
+import com.aicode.core.ui.McpPill
 import com.aicode.core.ui.SelectionActionButton
 import com.aicode.core.ui.SelectionActionIconButton
 import com.aicode.core.ui.SwipeToDeleteRow
 import com.aicode.core.theme.semanticColors
 import com.aicode.feature.agent.domain.mcp.McpScope
-import com.aicode.feature.agent.presentation.component.McpPill
 import com.aicode.feature.agent.domain.mcp.McpServerConfig
 import com.aicode.feature.agent.domain.mcp.McpServerEntry
 import com.aicode.feature.agent.domain.mcp.McpServerStatus

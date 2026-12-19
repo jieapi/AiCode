@@ -1,7 +1,10 @@
 package com.aicode.feature.agent.presentation
 
+import com.aicode.feature.agent.domain.model.AgentAttachment
 import com.aicode.feature.agent.domain.model.AgentMessage
+import com.aicode.feature.agent.domain.model.AgentUIMessage
 import com.aicode.feature.agent.domain.model.ChatSession
+import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.domain.tool.ToolCall
 import com.aicode.feature.agent.domain.session.external.ExternalAttachmentContext
 import com.aicode.feature.agent.domain.session.external.ExternalMessageBlock

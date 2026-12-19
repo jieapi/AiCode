@@ -42,7 +42,7 @@ import com.aicode.feature.agent.domain.provider.model.StatusDotElement
 import com.aicode.feature.agent.domain.provider.model.TextBlockElement
 import com.aicode.feature.agent.domain.provider.model.TextSize
 import androidx.compose.ui.text.font.FontFamily
-import com.aicode.feature.agent.presentation.component.MarkdownContent
+import com.aicode.core.ui.MarkdownContent
 import com.aicode.feature.agent.domain.provider.model.CodeBlockElement
 import com.aicode.feature.agent.domain.provider.model.MarkdownBlockElement
 import com.aicode.feature.settings.domain.parser.AdaptiveCardParser

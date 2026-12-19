@@ -4,7 +4,7 @@ import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.provider.AIResponse
 import com.aicode.feature.agent.domain.tool.ToolCall
-import com.aicode.feature.agent.presentation.AgentAttachment
+import com.aicode.feature.agent.domain.model.AgentAttachment
 
 /** 不可变状态树 */
 data class AgentSessionState(

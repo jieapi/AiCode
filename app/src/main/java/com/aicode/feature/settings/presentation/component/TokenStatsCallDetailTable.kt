@@ -23,10 +23,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aicode.R
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.formatTokenCount
 import com.aicode.core.util.formatCostUsd
 import com.aicode.feature.agent.data.local.dao.RecentCallRecord
 import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
-import com.aicode.feature.agent.presentation.component.formatTokenCount
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

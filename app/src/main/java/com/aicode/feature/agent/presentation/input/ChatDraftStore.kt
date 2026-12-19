@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.presentation.input
 
 import android.content.Context
-import com.aicode.feature.agent.presentation.AgentAttachment
+import com.aicode.feature.agent.domain.model.AgentAttachment
 import com.aicode.feature.agent.presentation.component.PendingUploadAttachment
 import com.aicode.feature.agent.presentation.component.toAgentAttachments
 import com.aicode.feature.agent.presentation.component.toPendingAttachment

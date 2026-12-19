@@ -1,10 +1,10 @@
 package com.aicode.feature.agent.presentation.component.chatitem
 
+import com.aicode.core.ui.MarkdownRenderCache
 import com.aicode.feature.agent.presentation.AIAgentViewModel
-import com.aicode.feature.agent.presentation.AgentUIMessage
+import com.aicode.feature.agent.domain.model.AgentUIMessage
 import com.aicode.feature.agent.presentation.ChatDisplayViewModel
 import com.aicode.feature.agent.presentation.RunningToolOutput
-import com.aicode.feature.agent.presentation.component.MarkdownRenderCache
 import com.aicode.feature.agent.presentation.component.TurnUsage
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.agent.domain.model.ChatDisplayText

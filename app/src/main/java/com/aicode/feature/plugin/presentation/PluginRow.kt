@@ -28,10 +28,10 @@ import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.AppSwitch
+import com.aicode.core.ui.McpPill
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginInstallOrigin
 import com.aicode.feature.plugin.domain.PluginStatus
-import com.aicode.feature.agent.presentation.component.McpPill
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
 

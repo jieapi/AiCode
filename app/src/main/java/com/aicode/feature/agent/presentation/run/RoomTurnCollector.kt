@@ -8,8 +8,8 @@ import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.subagent.SubAgentEventType
 import com.aicode.feature.agent.domain.workflow.AgentEvent
 import com.aicode.feature.agent.presentation.AgentUIState
-import com.aicode.feature.agent.presentation.COMPACTION_FAILURE_TOOL_NAME
-import com.aicode.feature.agent.presentation.MessageRole
+import com.aicode.feature.agent.domain.model.COMPACTION_FAILURE_TOOL_NAME
+import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.presentation.RequestQueueState
 import com.aicode.feature.agent.presentation.RunningToolOutput
 

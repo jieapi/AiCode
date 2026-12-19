@@ -15,7 +15,7 @@ import com.aicode.feature.agent.domain.tool.ToolPermissionManager
 import com.aicode.feature.agent.domain.tool.mode.PlanApprovalManager
 import com.aicode.feature.agent.domain.tool.question.AskUserQuestionManager
 import com.aicode.feature.agent.presentation.AgentUIState
-import com.aicode.feature.agent.presentation.BACKGROUND_NOTIFICATION_PREFIX
+import com.aicode.feature.agent.domain.model.BACKGROUND_NOTIFICATION_PREFIX
 import com.aicode.feature.agent.presentation.RunningToolOutput
 import com.aicode.feature.agent.presentation.component.toolRunningLabelRes
 import com.aicode.feature.agent.presentation.notification.AgentApprovalNotificationManager

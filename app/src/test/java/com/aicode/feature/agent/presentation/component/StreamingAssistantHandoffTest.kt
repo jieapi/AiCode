@@ -1,8 +1,8 @@
 package com.aicode.feature.agent.presentation.component
 
 import androidx.compose.foundation.lazy.LazyListState
-import com.aicode.feature.agent.presentation.AgentUIMessage
-import com.aicode.feature.agent.presentation.MessageRole
+import com.aicode.feature.agent.domain.model.AgentUIMessage
+import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.presentation.StreamingAssistantMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

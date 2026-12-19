@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.domain.notification
 
 import com.aicode.feature.agent.domain.model.AgentMode
-import com.aicode.feature.agent.presentation.BACKGROUND_NOTIFICATION_PREFIX
+import com.aicode.feature.agent.domain.model.BACKGROUND_NOTIFICATION_PREFIX
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

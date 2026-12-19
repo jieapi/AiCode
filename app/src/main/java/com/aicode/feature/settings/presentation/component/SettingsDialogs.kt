@@ -34,10 +34,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.MarkdownContent
 import com.aicode.core.util.LogLevel
 import com.aicode.R
 import com.aicode.feature.agent.domain.mcp.McpServerStatus
-import com.aicode.feature.agent.presentation.component.MarkdownContent
 import com.aicode.feature.settings.presentation.SettingsViewModel
 import com.aicode.feature.settings.presentation.SkillImportState
 import com.aicode.feature.agent.domain.skill.SkillImportError

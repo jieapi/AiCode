@@ -1,4 +1,4 @@
-package com.aicode.feature.agent.presentation.component
+package com.aicode.core.ui
 
 import org.jsoup.parser.Parser
 import java.util.Base64

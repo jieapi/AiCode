@@ -43,12 +43,12 @@ import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
+import com.aicode.core.ui.MarkdownContent
+import com.aicode.core.ui.McpPill
 import com.aicode.core.ui.THUMBNAIL_MAX_EDGE
 import com.aicode.core.ui.decodeSampledBitmap
-import com.aicode.feature.agent.presentation.component.MarkdownContent
 import com.aicode.feature.plugin.data.index.PluginReleaseNote
 import com.aicode.feature.plugin.data.index.PluginStoreRankSlot
-import com.aicode.feature.agent.presentation.component.McpPill
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Code
