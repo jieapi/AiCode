@@ -92,6 +92,10 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var screenOnSettings: ScreenOnSettingsRepository
 
+    /** AI run state: keep-screen-on only applies while a conversation is running. */
+    @Inject
+    lateinit var agentRunStateStore: com.aicode.feature.agent.domain.session.AgentRunStateStore
+
     /** 语言偏好：attachBaseContext 时同步读取以应用 locale，变化时 recreate。 */
     @Inject
     lateinit var languageSettings: com.aicode.feature.settings.data.repository.LanguageSettingsRepository
@@ -195,10 +199,15 @@ class MainActivity : ComponentActivity() {
             }
         }
         // 屏幕常亮：窗口标志只在 Activity 可见时约束屏幕，退到后台系统自动放开，无需手动释放；
+        // The switch only keeps the screen on while an AI turn is running; when idle the system timeout applies;
         // 进入防误触模式期间即便设置开关未开启，也强制维持前台常亮。
         lifecycleScope.launch {
-            combine(screenOnSettings.enabledFlow, touchLockActiveFlow) { screenOn, touchLock ->
-                screenOn || touchLock
+            combine(
+                screenOnSettings.enabledFlow,
+                touchLockActiveFlow,
+                agentRunStateStore.hasRunning
+            ) { screenOn, touchLock, hasRunning ->
+                (screenOn && hasRunning) || touchLock
             }.distinctUntilChanged().collect { keepScreenOn ->
                 if (keepScreenOn) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

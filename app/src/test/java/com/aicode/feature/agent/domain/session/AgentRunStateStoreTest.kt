@@ -1,5 +1,6 @@
 package com.aicode.feature.agent.domain.session
 
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,5 +42,21 @@ class AgentRunStateStoreTest {
     @Test
     fun awaitIdleReturnsNullForUnknownSession() = runTest {
         assertNull(AgentRunStateStore().awaitIdle("missing", 1_000))
+    }
+
+    @Test
+    fun hasRunningTracksAnyRunningSession() = runTest {
+        val store = AgentRunStateStore()
+        assertFalse(store.hasRunning.first())
+
+        store.started("session-1")
+        assertTrue(store.hasRunning.first())
+
+        store.started("session-2")
+        store.finished("session-1", "success", null)
+        assertTrue(store.hasRunning.first())
+
+        store.finished("session-2", "success", null)
+        assertFalse(store.hasRunning.first())
     }
 }
