@@ -12,8 +12,6 @@ import com.aicode.feature.agent.domain.session.AgentRunStateStore
 import com.aicode.feature.agent.domain.tool.ToolPermissionManager
 import com.aicode.feature.agent.domain.tool.mode.PlanApprovalManager
 import com.aicode.feature.agent.domain.tool.question.AskUserQuestionManager
-import com.aicode.feature.agent.presentation.AgentUIState
-import com.aicode.feature.agent.presentation.run.AgentRunManager
 import com.aicode.feature.starprompt.data.StarPromptRecord
 import com.aicode.feature.starprompt.data.StarPromptRepository
 import com.aicode.feature.starprompt.data.StarPromptStatus
@@ -98,7 +96,7 @@ class StarPromptCoordinator internal constructor(
     constructor(
         repository: StarPromptRepository,
         agentRunStateStore: AgentRunStateStore,
-        agentRunManager: AgentRunManager,
+        agentBusySource: AgentBusySource,
         toolPermissionManager: ToolPermissionManager,
         askUserQuestionManager: AskUserQuestionManager,
         planApprovalManager: PlanApprovalManager
@@ -106,7 +104,7 @@ class StarPromptCoordinator internal constructor(
         store = repository,
         aiBusyFlow = combineAiBusyFlow(
             agentRunStateStore = agentRunStateStore,
-            agentRunManager = agentRunManager,
+            agentBusySource = agentBusySource,
             toolPermissionManager = toolPermissionManager,
             askUserQuestionManager = askUserQuestionManager,
             planApprovalManager = planApprovalManager
@@ -143,19 +141,16 @@ class StarPromptCoordinator internal constructor(
 
         private fun combineAiBusyFlow(
             agentRunStateStore: AgentRunStateStore,
-            agentRunManager: AgentRunManager,
+            agentBusySource: AgentBusySource,
             toolPermissionManager: ToolPermissionManager,
             askUserQuestionManager: AskUserQuestionManager,
             planApprovalManager: PlanApprovalManager
         ): Flow<Boolean> {
             val executionBusyFlow = combine(
                 agentRunStateStore.states,
-                agentRunManager.agentStates,
-                agentRunManager.queuedRequests
-            ) { runStates, uiStates, queues ->
-                runStates.values.any { it.running } ||
-                    uiStates.values.any { it is AgentUIState.Loading || it is AgentUIState.Streaming } ||
-                    queues.values.any { it.isNotEmpty() }
+                agentBusySource.agentUiBusy
+            ) { runStates, uiBusy ->
+                runStates.values.any { it.running } || uiBusy
             }
             val interactionBusyFlow = combine(
                 toolPermissionManager.awaitingSessionIds,
