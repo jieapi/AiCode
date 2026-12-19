@@ -58,9 +58,9 @@ import com.aicode.feature.agent.domain.subagent.SubagentTierSelection
 import com.aicode.feature.onboarding.domain.OnboardingStep
 import com.aicode.feature.onboarding.presentation.onboardingTarget
 import com.aicode.feature.settings.data.local.ModelSheetCollapseStore
-import com.aicode.feature.settings.data.remote.ModelTestResult
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
+import com.aicode.feature.agent.domain.provider.model.ModelTestResult
 import com.aicode.feature.agent.domain.provider.model.modelMetadataKey
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowDown

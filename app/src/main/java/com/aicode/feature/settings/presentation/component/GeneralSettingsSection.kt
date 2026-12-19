@@ -39,7 +39,7 @@ import com.aicode.feature.settings.data.repository.MAX_SFTP_CHANNEL_LIMIT
 import com.aicode.feature.settings.data.repository.MAX_SUBAGENT_MAX_RUNNING
 import com.aicode.feature.settings.data.repository.MIN_SFTP_CHANNEL_LIMIT
 import com.aicode.feature.settings.data.repository.MIN_SUBAGENT_MAX_RUNNING
-import com.aicode.feature.settings.data.repository.StartupSessionMode
+import com.aicode.feature.settings.domain.model.StartupSessionMode
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import com.aicode.core.ui.SettingsDivider

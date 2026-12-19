@@ -16,6 +16,7 @@ import com.aicode.feature.agent.domain.permission.PermissionRule
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.DashboardContext
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
+import com.aicode.feature.agent.domain.provider.model.ModelTestResult
 import com.aicode.feature.agent.domain.provider.model.ProviderDashboardState
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.agent.domain.skill.SkillForm
@@ -31,11 +32,10 @@ import com.aicode.feature.execution.domain.DownloadedImageRecord
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionMode
 import com.aicode.feature.plugin.domain.PluginTheme
-import com.aicode.feature.settings.data.remote.ModelTestResult
-import com.aicode.feature.settings.data.repository.AppThemeMode
 import com.aicode.feature.settings.data.repository.AppearanceConfiguration
-import com.aicode.feature.settings.data.repository.StartupSessionMode
 import com.aicode.feature.settings.data.repository.UpdateChannel
+import com.aicode.feature.settings.domain.model.AppThemeMode
+import com.aicode.feature.settings.domain.model.StartupSessionMode
 import com.aicode.feature.settings.presentation.section.AppearanceSettingsStateHolder
 import com.aicode.feature.settings.presentation.section.ContainerSettingsStateHolder
 import com.aicode.feature.settings.presentation.section.GeneralSettingsStateHolder
@@ -49,7 +49,7 @@ import com.aicode.feature.settings.presentation.section.SkillsAndSubAgentsStateH
 import com.aicode.feature.settings.presentation.section.TokenStatsStateHolder
 import com.aicode.feature.settings.presentation.section.UpdateCheckStateHolder
 import com.aicode.feature.settings.plugin.PluginSettingsContribution
-import com.aicode.feature.terminal.data.repository.TerminalSettings
+import com.aicode.feature.terminal.domain.model.TerminalSettings
 import com.aicode.feature.workspace.domain.model.RemoteConnection
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.StateFlow

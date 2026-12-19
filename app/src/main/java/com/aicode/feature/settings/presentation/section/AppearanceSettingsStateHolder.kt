@@ -4,13 +4,13 @@ import android.net.Uri
 import com.aicode.core.theme.ThemePackSlot
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginTheme
-import com.aicode.feature.settings.data.repository.AppThemeMode
 import com.aicode.feature.settings.data.repository.AppearanceConfiguration
 import com.aicode.feature.settings.data.repository.BackgroundSettingsRepository
 import com.aicode.feature.settings.data.repository.ThemePackRepository
 import com.aicode.feature.settings.data.repository.ThemeSettingsRepository
-import com.aicode.feature.terminal.data.repository.TerminalSettings
+import com.aicode.feature.settings.domain.model.AppThemeMode
 import com.aicode.feature.terminal.data.repository.TerminalSettingsRepository
+import com.aicode.feature.terminal.domain.model.TerminalSettings
 import dagger.hilt.android.scopes.ViewModelScoped
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers

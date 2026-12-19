@@ -57,10 +57,10 @@ import com.aicode.feature.editor.presentation.EditorEditSessionRegistry
 import com.aicode.feature.plugin.presentation.PluginWebViewCache
 import com.aicode.feature.plugin.presentation.PluginOverlayController
 import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
-import com.aicode.feature.settings.data.repository.AppThemeMode
 import com.aicode.feature.settings.data.repository.AppearanceConfiguration
 import com.aicode.feature.settings.data.repository.ScreenOnSettingsRepository
 import com.aicode.feature.settings.data.repository.ThemePackRepository
+import com.aicode.feature.settings.domain.model.AppThemeMode
 import com.aicode.feature.settings.presentation.component.decodeBackgroundBitmap
 import com.aicode.feature.starprompt.domain.StarPromptCoordinator
 import com.aicode.feature.terminal.domain.TerminalKeepaliveService
@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
     lateinit var remoteSshConnection: com.aicode.feature.execution.domain.RemoteSshConnection
 
     @Inject
-    lateinit var executionModeHolder: com.aicode.feature.execution.data.ExecutionModeHolder
+    lateinit var executionModeHolder: com.aicode.feature.execution.domain.ExecutionModeHolder
 
     /** 三端（UI/AI Bash/交互终端）git 缺凭据统一弹窗桥：在 AIEditorApp 启动后监听 helper 的文件 IPC 请求。 */
     @Inject

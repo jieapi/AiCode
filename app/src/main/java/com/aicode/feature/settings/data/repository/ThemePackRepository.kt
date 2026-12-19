@@ -25,6 +25,7 @@ import com.aicode.core.ui.WindowWidthClass
 import com.aicode.core.ui.windowWidthClassOf
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.plugin.data.PluginRegistryStore
+import com.aicode.feature.settings.domain.model.AppThemeMode
 import com.aicode.feature.terminal.domain.model.TerminalThemePreset
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File

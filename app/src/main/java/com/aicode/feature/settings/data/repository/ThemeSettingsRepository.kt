@@ -2,21 +2,12 @@ package com.aicode.feature.settings.data.repository
 
 import com.aicode.R
 import com.aicode.core.theme.ThemePackSlot
+import com.aicode.feature.settings.domain.model.AppThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
-
-enum class AppThemeMode(val labelRes: Int) {
-    AUTO(R.string.theme_auto),
-    DARK(R.string.theme_dark),
-    LIGHT(R.string.theme_light);
-
-    companion object {
-        fun fromPersisted(value: String?): AppThemeMode? = entries.firstOrNull { it.name == value }
-    }
-}
 
 /** 持久化 App 外观主题。默认跟随系统，也兼容旧版深色开关。 */
 @Singleton

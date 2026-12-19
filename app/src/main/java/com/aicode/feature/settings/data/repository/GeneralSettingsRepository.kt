@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aicode.core.datastore.preferencesCorruptionHandler
+import com.aicode.feature.settings.domain.model.StartupSessionMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -28,15 +29,6 @@ internal const val MAX_SFTP_CHANNEL_LIMIT = 20
 internal const val DEFAULT_SUBAGENT_MAX_RUNNING = 20
 internal const val MIN_SUBAGENT_MAX_RUNNING = 1
 internal const val MAX_SUBAGENT_MAX_RUNNING = 100
-
-/** App 启动（含切换工作区）时进入哪个会话。 */
-enum class StartupSessionMode {
-    /** 新开会话：复用当前工作区里还没发过消息的空会话，否则新建。 */
-    NEW_SESSION,
-
-    /** 打开最近会话：直接进入最近更新的会话，该工作区还没有会话时才新建。 */
-    RECENT_SESSION
-}
 
 /**
  * 「偏好设置」里的用户偏好。

@@ -4,6 +4,7 @@ import android.content.Context
 import com.aicode.R
 import com.aicode.core.util.toUserMessage
 import com.aicode.feature.agent.domain.provider.joinUrl
+import com.aicode.feature.agent.domain.provider.model.ModelTestResult
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -36,20 +37,6 @@ class FetchModelsException(
     override val message: String,
     val debugInfo: ModelTestResult?
 ) : RuntimeException(message)
-
-/** 测试模型连通性的结果，包含完整的请求/响应调试信息。 */
-data class ModelTestResult(
-    val success: Boolean,
-    val latencyMs: Long,
-    val message: String,
-    val requestUrl: String = "",
-    val requestHeaders: Map<String, String> = emptyMap(),
-    val requestBody: String = "",
-    val responseCode: Int = 0,
-    val responseHeaders: Map<String, String> = emptyMap(),
-    val responseBody: String = "",
-    val errorDetail: String = ""
-)
 
 /**
  * 直接通过 OkHttp 调用提供商的 REST 接口来拉取模型列表与测试连通性，

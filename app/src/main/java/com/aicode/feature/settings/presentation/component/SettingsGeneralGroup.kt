@@ -2,7 +2,7 @@ package com.aicode.feature.settings.presentation.component
 
 import androidx.compose.runtime.Composable
 import com.aicode.feature.settings.presentation.SettingsViewModel
-import com.aicode.feature.settings.data.repository.StartupSessionMode
+import com.aicode.feature.settings.domain.model.StartupSessionMode
 import com.aicode.feature.settings.data.repository.UpdateChannel
 import com.aicode.feature.settings.presentation.TokenStatsUiState
 

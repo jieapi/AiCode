@@ -45,7 +45,7 @@ import com.aicode.feature.settings.plugin.PluginSettingsController
 import compose.icons.feathericons.Info
 import androidx.activity.result.ActivityResultLauncher
 import com.aicode.feature.plugin.domain.InstalledPlugin
-import com.aicode.feature.terminal.data.repository.TerminalSettings
+import com.aicode.feature.terminal.domain.model.TerminalSettings
 import com.aicode.feature.terminal.presentation.component.TerminalSettingsSheet
 import com.aicode.feature.settings.presentation.McpAuthUiState
 import com.aicode.feature.settings.presentation.McpImportUiState

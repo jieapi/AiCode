@@ -25,8 +25,8 @@ import com.aicode.feature.git.presentation.component.DiffData
 import com.aicode.feature.git.presentation.component.DiffRow
 import com.aicode.feature.git.presentation.component.highlightCode
 import com.aicode.feature.git.presentation.component.inferSyntaxLanguage
-import com.aicode.feature.settings.data.repository.AppThemeMode
 import com.aicode.feature.settings.data.repository.ThemeSettingsRepository
+import com.aicode.feature.settings.domain.model.AppThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException

@@ -33,7 +33,7 @@ import com.aicode.feature.backup.domain.BackupManager
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.agent.data.repository.ModelReasoningEffortRepository
-import com.aicode.feature.settings.data.repository.StartupSessionMode
+import com.aicode.feature.settings.domain.model.StartupSessionMode
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope

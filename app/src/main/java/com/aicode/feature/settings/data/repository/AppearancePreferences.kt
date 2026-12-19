@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.aicode.core.datastore.preferencesCorruptionHandler
+import com.aicode.feature.settings.domain.model.AppThemeMode
 import com.aicode.feature.terminal.data.repository.terminalDataStore
 import kotlinx.coroutines.flow.first
 

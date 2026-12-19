@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.presentation
 
 import com.aicode.feature.agent.presentation.session.resolveStartupSessionId
-import com.aicode.feature.settings.data.repository.StartupSessionMode
+import com.aicode.feature.settings.domain.model.StartupSessionMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

@@ -12,6 +12,7 @@ import com.aicode.core.theme.ThemePackSeed
 import com.aicode.core.theme.ThemePackSlot
 import com.aicode.core.theme.ThemePackSpec
 import com.aicode.core.theme.ThemePackTerminal
+import com.aicode.feature.settings.domain.model.AppThemeMode
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

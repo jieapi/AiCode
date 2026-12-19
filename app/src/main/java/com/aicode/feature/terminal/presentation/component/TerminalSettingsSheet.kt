@@ -59,8 +59,8 @@ import androidx.compose.ui.unit.sp
 import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
-import com.aicode.feature.terminal.data.repository.TerminalSettings
 import com.aicode.feature.terminal.domain.font.TerminalFontManager
+import com.aicode.feature.terminal.domain.model.TerminalSettings
 import com.aicode.feature.terminal.domain.model.TerminalThemePreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
