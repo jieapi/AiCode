@@ -9,7 +9,7 @@ import com.aicode.feature.execution.domain.ContainerRuntime
 import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.execution.domain.RootfsSource
 import com.aicode.feature.editor.domain.lsp.LspServerSpec
-import com.aicode.feature.execution.data.ExecutionMode
+import com.aicode.feature.execution.domain.ExecutionMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileInputStream

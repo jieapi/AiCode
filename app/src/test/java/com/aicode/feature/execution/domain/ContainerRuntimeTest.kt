@@ -1,6 +1,5 @@
 package com.aicode.feature.execution.domain
 import android.content.Context
-import com.aicode.feature.execution.data.ContainerSettingsRepository
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.flowOf
@@ -64,7 +63,7 @@ class ContainerRuntimeTest {
         val context = mockk<Context>(relaxed = true)
         val installer = mockk<ContainerInstaller>(relaxed = true)
         val detector = mockk<ContainerOsDetector>(relaxed = true)
-        val settingsRepo = mockk<ContainerSettingsRepository>(relaxed = true)
+        val settingsRepo = mockk<ContainerSettings>(relaxed = true)
         val homeResolver = mockk<HomeResolver>(relaxed = true)
 
         every { settingsRepo.activeProfileFlow } returns flowOf(ContainerProfile.BUILTIN_ALPINE)

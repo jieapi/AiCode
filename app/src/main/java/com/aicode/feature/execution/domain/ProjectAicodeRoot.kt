@@ -1,5 +1,4 @@
 package com.aicode.feature.execution.domain
-import com.aicode.feature.execution.data.ExecutionModeHolder
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton

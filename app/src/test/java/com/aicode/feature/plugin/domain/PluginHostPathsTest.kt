@@ -1,7 +1,7 @@
 package com.aicode.feature.plugin.domain
 
 import com.aicode.feature.execution.domain.ContainerInstaller
-import com.aicode.feature.execution.data.ContainerSettingsRepository
+import com.aicode.feature.execution.domain.ContainerSettings
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.workspace.domain.LocalFileAccess
@@ -342,7 +342,7 @@ class PluginHostPathsTest {
     private fun useBackendPathResolution() {
         val workspace = mockk<WorkspaceRepository>()
         val installer = mockk<ContainerInstaller>()
-        val settings = mockk<ContainerSettingsRepository>()
+        val settings = mockk<ContainerSettings>()
         every { workspace.currentPath() } returns File(tmp.root, "workspace").apply { mkdirs() }.path
         every { installer.aicodeDir } returns File(tmp.root, "aicode").apply { mkdirs() }
         every { installer.rootfsDirFor(any()) } returns File(tmp.root, "rootfs").apply { mkdirs() }

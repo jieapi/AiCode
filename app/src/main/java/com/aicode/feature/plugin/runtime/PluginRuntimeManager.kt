@@ -10,10 +10,10 @@ import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginRuntime
-import com.aicode.feature.execution.data.ContainerSettingsRepository
+import com.aicode.feature.execution.domain.ContainerSettings
 import com.aicode.feature.plugin.overlay.PluginOverlayException
 import com.aicode.feature.plugin.overlay.PluginOverlayManager
-import com.aicode.feature.execution.data.ExecutionModeHolder
+import com.aicode.feature.execution.domain.ExecutionModeHolder
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.execution.domain.PathHomeResolver
@@ -61,7 +61,7 @@ class PluginRuntimeManager @Inject constructor(
     private val pluginManager: PluginManager,
     private val installer: ContainerInstaller,
     private val engine: LinuxContainerEngine,
-    private val containerSettingsRepository: ContainerSettingsRepository,
+    private val containerSettingsRepository: ContainerSettings,
     private val homeResolver: PathHomeResolver,
     private val workspaceRepository: WorkspaceRepository,
     private val executionModeHolder: ExecutionModeHolder,

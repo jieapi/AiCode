@@ -6,8 +6,8 @@ import com.aicode.feature.execution.domain.ContainerNotInitializedException
 import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.plugin.data.PluginPackageReader
 import com.aicode.feature.plugin.domain.PluginRuntime
-import com.aicode.feature.execution.data.ContainerSettingsRepository
-import com.aicode.feature.execution.data.ExecutionModeHolder
+import com.aicode.feature.execution.domain.ContainerSettings
+import com.aicode.feature.execution.domain.ExecutionModeHolder
 import com.aicode.feature.execution.domain.TerminalSessionProvider
 import java.io.File
 import java.io.IOException
@@ -50,7 +50,7 @@ class PluginDependencyPreparer @Inject constructor(
     private val installer: ContainerInstaller,
     private val engine: LinuxContainerEngine,
     private val terminalProvider: TerminalSessionProvider,
-    private val containerSettingsRepository: ContainerSettingsRepository,
+    private val containerSettingsRepository: ContainerSettings,
     private val executionModeHolder: ExecutionModeHolder
 ) {
 

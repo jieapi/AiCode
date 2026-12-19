@@ -9,8 +9,8 @@ import com.aicode.feature.execution.domain.CommandEngine
 import com.aicode.feature.execution.domain.ContainerInstaller
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
-import com.aicode.feature.execution.data.ExecutionMode
-import com.aicode.feature.execution.data.ExecutionModeHolder
+import com.aicode.feature.execution.domain.ExecutionMode
+import com.aicode.feature.execution.domain.ExecutionModeHolder
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.execution.domain.WorkspacePathMapper

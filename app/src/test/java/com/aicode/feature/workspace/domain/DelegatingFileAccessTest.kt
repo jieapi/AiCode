@@ -1,7 +1,7 @@
 package com.aicode.feature.workspace.domain
 
-import com.aicode.feature.execution.data.ExecutionMode
-import com.aicode.feature.execution.data.ExecutionModeHolder
+import com.aicode.feature.execution.domain.ExecutionMode
+import com.aicode.feature.execution.domain.ExecutionModeHolder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

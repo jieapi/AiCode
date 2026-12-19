@@ -3,7 +3,6 @@ import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.workspace.domain.LocalFileAccess
 import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
-import com.aicode.feature.execution.data.ExecutionModeHolder
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File

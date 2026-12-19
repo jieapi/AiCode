@@ -15,8 +15,8 @@ import com.aicode.feature.agent.presentation.BrowseClipboard
 import com.aicode.feature.agent.presentation.FileBrowseState
 import com.aicode.feature.agent.presentation.FileTreeNode
 import com.aicode.feature.agent.presentation.FileTreeRoot
-import com.aicode.feature.execution.data.ContainerSettingsRepository
-import com.aicode.feature.execution.data.ExecutionModeHolder
+import com.aicode.feature.execution.domain.ContainerSettings
+import com.aicode.feature.execution.domain.ExecutionModeHolder
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.core.workspace.FileEntry
 import com.aicode.feature.workspace.domain.UriPathResolver
@@ -52,7 +52,7 @@ class FileBrowseController(
     private val context: Context,
     private val fileAccess: FileAccessProvider,
     private val fileChangeHub: FileChangeHub,
-    private val containerSettingsRepository: ContainerSettingsRepository,
+    private val containerSettingsRepository: ContainerSettings,
     private val executionModeHolder: ExecutionModeHolder,
     private val containerOsDetector: ContainerOsDetector,
     private val currentWorkspaceModel: StateFlow<Workspace?>,

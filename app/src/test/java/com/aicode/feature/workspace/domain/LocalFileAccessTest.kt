@@ -1,7 +1,7 @@
 package com.aicode.feature.workspace.domain
 
 import com.aicode.feature.execution.domain.ContainerInstaller
-import com.aicode.feature.execution.data.ContainerSettingsRepository
+import com.aicode.feature.execution.domain.ContainerSettings
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import io.mockk.every
 import io.mockk.mockk
@@ -53,7 +53,7 @@ class LocalFileAccessTest {
     private fun linkedAccess(): LocalFileAccess {
         val workspace: WorkspaceRepository = mockk()
         val installer: ContainerInstaller = mockk()
-        val settings: ContainerSettingsRepository = mockk()
+        val settings: ContainerSettings = mockk()
         val home: PathHomeResolver = mockk()
         every { workspace.currentPath() } returns tmp.root.absolutePath
         every { installer.aicodeDir } returns File(tmp.root, "global")

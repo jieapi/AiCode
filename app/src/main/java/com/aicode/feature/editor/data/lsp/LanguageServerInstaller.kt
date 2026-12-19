@@ -9,9 +9,9 @@ import com.aicode.feature.execution.domain.RootfsSource
 import com.aicode.feature.plugin.runtime.PluginTerminalException
 import com.aicode.feature.plugin.runtime.PluginTerminalPoll
 import com.aicode.feature.plugin.runtime.PluginTerminalRunner
-import com.aicode.feature.execution.data.ContainerSettingsRepository
-import com.aicode.feature.execution.data.ExecutionMode
-import com.aicode.feature.execution.data.ExecutionModeHolder
+import com.aicode.feature.execution.domain.ContainerSettings
+import com.aicode.feature.execution.domain.ExecutionMode
+import com.aicode.feature.execution.domain.ExecutionModeHolder
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -50,7 +50,7 @@ class LanguageServerInstaller @Inject constructor(
     private val engine: LinuxContainerEngine,
     private val containerInstaller: ContainerInstaller,
     private val terminalRunner: PluginTerminalRunner,
-    private val containerSettingsRepository: ContainerSettingsRepository,
+    private val containerSettingsRepository: ContainerSettings,
     private val executionModeHolder: ExecutionModeHolder
 ) {
 

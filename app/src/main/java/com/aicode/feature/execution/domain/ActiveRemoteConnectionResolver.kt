@@ -1,7 +1,5 @@
 package com.aicode.feature.execution.domain
 import com.aicode.core.security.KeystoreCipher
-import com.aicode.feature.execution.data.ContainerSettingsRepository
-import com.aicode.feature.execution.data.normalizeRemoteWorkspacePath
 import com.aicode.feature.execution.domain.RemoteAuth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -21,7 +19,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class ActiveRemoteConnectionResolver @Inject constructor(
-    private val containerSettingsRepository: ContainerSettingsRepository,
+    private val containerSettingsRepository: ContainerSettings,
     private val remoteConnections: RemoteConnectionSource,
     private val loginKeyStore: SshLoginKeyStore
 ) {

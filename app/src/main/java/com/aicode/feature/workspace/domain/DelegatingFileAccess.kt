@@ -2,8 +2,8 @@ package com.aicode.feature.workspace.domain
 
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
-import com.aicode.feature.execution.data.ExecutionMode
-import com.aicode.feature.execution.data.ExecutionModeHolder
+import com.aicode.feature.execution.domain.ExecutionMode
+import com.aicode.feature.execution.domain.ExecutionModeHolder
 import java.io.File
 import java.io.InputStream
 import java.nio.charset.Charset

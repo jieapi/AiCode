@@ -1,5 +1,4 @@
 package com.aicode.feature.execution.domain
-import com.aicode.feature.execution.data.ContainerSettingsRepository
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -34,7 +33,7 @@ class WorkspacePathMapperTest {
 
     private val workspaceRepository: ActiveWorkspacePathSource = mockk()
     private val containerInstaller: ContainerInstaller = mockk()
-    private val containerSettingsRepository: ContainerSettingsRepository = mockk()
+    private val containerSettingsRepository: ContainerSettings = mockk()
     private val pathHomeResolver: PathHomeResolver = mockk()
 
     private val wsRoot = "/data/ws"

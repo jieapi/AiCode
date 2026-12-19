@@ -38,8 +38,8 @@ import com.aicode.feature.agent.presentation.history.ChatHistoryCoordinator
 import com.aicode.feature.agent.presentation.input.ChatDraftStore
 import com.aicode.feature.agent.presentation.run.AgentRunManager
 import com.aicode.feature.agent.presentation.session.SessionCoordinator
-import com.aicode.feature.execution.data.ContainerSettingsRepository
-import com.aicode.feature.execution.data.ExecutionModeHolder
+import com.aicode.feature.execution.domain.ContainerSettings
+import com.aicode.feature.execution.domain.ExecutionModeHolder
 import com.aicode.feature.execution.domain.ContainerInitState
 import com.aicode.feature.execution.domain.ContainerOsDetector
 import com.aicode.feature.execution.domain.LinuxContainerEngine
@@ -92,7 +92,7 @@ class AIAgentViewModel @Inject constructor(
     private val fileMentionRepository: FileMentionRepository,
     val fileAccess: FileAccessProvider,
     private val fileChangeHub: FileChangeHub,
-    private val containerSettingsRepository: ContainerSettingsRepository,
+    private val containerSettingsRepository: ContainerSettings,
     private val executionModeHolder: ExecutionModeHolder,
     private val containerOsDetector: ContainerOsDetector,
     private val agentRunManager: AgentRunManager,

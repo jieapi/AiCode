@@ -4,7 +4,7 @@ import android.content.Context
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.workspace.watch.FileChangeHub
 import com.aicode.feature.execution.domain.ContainerInstaller
-import com.aicode.feature.execution.data.ContainerSettingsRepository
+import com.aicode.feature.execution.domain.ContainerSettings
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.feature.execution.domain.PathHomeResolver
 import com.aicode.feature.execution.domain.ProjectAicodeRoot
@@ -45,7 +45,7 @@ class PermissionRulesRepositoryTest {
         val context: Context = mockk()
         workspace = mockk()
         val installer: ContainerInstaller = mockk()
-        val settings: ContainerSettingsRepository = mockk()
+        val settings: ContainerSettings = mockk()
         val home: PathHomeResolver = mockk()
         projectRoot = mockk()
         val changes: FileChangeHub = mockk()

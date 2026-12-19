@@ -30,7 +30,7 @@ import com.aicode.feature.onboarding.domain.OnboardingStep
 import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import com.aicode.feature.plugin.domain.InstalledPlugin
-import com.aicode.feature.execution.data.DownloadedImageRecord
+import com.aicode.feature.execution.domain.DownloadedImageRecord
 import com.aicode.feature.settings.presentation.LogViewerUiState
 import com.aicode.feature.settings.presentation.SessionManagementViewModel
 import com.aicode.feature.settings.presentation.SettingsLogViewer

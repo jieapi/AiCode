@@ -7,8 +7,8 @@ import com.aicode.core.util.FileLogger
 import com.aicode.core.util.shellQuote
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.RemoteSshConnection
-import com.aicode.feature.execution.data.ExecutionMode
-import com.aicode.feature.execution.data.ExecutionModeHolder
+import com.aicode.feature.execution.domain.ExecutionMode
+import com.aicode.feature.execution.domain.ExecutionModeHolder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.Workspace

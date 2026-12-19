@@ -51,7 +51,7 @@ import com.aicode.feature.onboarding.domain.OnboardingStep
 import com.aicode.feature.onboarding.presentation.onboardingTarget
 import androidx.activity.result.ActivityResultLauncher
 import com.aicode.feature.plugin.domain.InstalledPlugin
-import com.aicode.feature.execution.data.DownloadedImageRecord
+import com.aicode.feature.execution.domain.DownloadedImageRecord
 import com.aicode.feature.settings.presentation.LogViewerUiState
 import com.aicode.feature.settings.presentation.SessionDetailState
 import com.aicode.feature.settings.presentation.SettingsLogViewer

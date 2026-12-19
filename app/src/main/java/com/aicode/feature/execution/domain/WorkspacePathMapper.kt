@@ -1,5 +1,4 @@
 package com.aicode.feature.execution.domain
-import com.aicode.feature.execution.data.ContainerSettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -22,7 +21,7 @@ import javax.inject.Singleton
  * 这样文件类工具（read/write/edit）无需进 PRoot 即可读写整个容器文件系统，与 `execute_command` 看到的一致。
  *
  * **profile 感知**：rootfs 目录随当前选中 profile 变化（内置 Alpine 用 filesDir/rootfs，自定义用 filesDir/rootfs_<id>）。
- * [currentProfile] 缓存自 [ContainerSettingsRepository]，避免同步读 DataStore；启动首帧为内置 Alpine，等同改动前。
+ * [currentProfile] 缓存自 [ContainerSettings]，避免同步读 DataStore；启动首帧为内置 Alpine，等同改动前。
  *
  * 用本映射器统一：
  * - 工具入参（AI 给的路径）经 [toHostFile] 落到宿主真实文件；
@@ -32,7 +31,7 @@ import javax.inject.Singleton
 class WorkspacePathMapper @Inject constructor(
     private val activeWorkspace: ActiveWorkspacePathSource,
     private val containerInstaller: ContainerInstaller,
-    private val containerSettingsRepository: ContainerSettingsRepository,
+    private val containerSettingsRepository: ContainerSettings,
     private val pathHomeResolver: PathHomeResolver
 ) {
     companion object {

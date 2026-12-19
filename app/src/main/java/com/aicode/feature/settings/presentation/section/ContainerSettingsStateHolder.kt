@@ -19,12 +19,12 @@ import com.aicode.feature.agent.presentation.run.ExecutionBackendSwitchCoordinat
 import com.aicode.feature.editor.data.lsp.LspLocalRuntime
 import com.aicode.feature.settings.data.remote.ContainerImageDownloader
 import com.aicode.feature.settings.data.remote.ContainerImageVersionProbe
-import com.aicode.feature.execution.data.ContainerSettingsRepository
-import com.aicode.feature.execution.data.DownloadedImageRecord
-import com.aicode.feature.execution.data.ExecutionMode
-import com.aicode.feature.execution.data.ExecutionModeHolder
-import com.aicode.feature.execution.data.ExecutionModeRepository
-import com.aicode.feature.execution.data.effectiveVersion
+import com.aicode.feature.execution.domain.ContainerSettings
+import com.aicode.feature.execution.domain.DownloadedImageRecord
+import com.aicode.feature.execution.domain.ExecutionMode
+import com.aicode.feature.execution.domain.ExecutionModeHolder
+import com.aicode.feature.execution.domain.ExecutionModeStore
+import com.aicode.feature.execution.domain.effectiveVersion
 import com.aicode.feature.settings.presentation.ContainerImageDownloadUiState
 import com.aicode.feature.settings.presentation.ContainerResetUiState
 import com.aicode.feature.workspace.domain.model.RemoteConnection
@@ -49,13 +49,13 @@ import javax.inject.Inject
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ContainerSettingsStateHolder @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val containerSettingsRepository: ContainerSettingsRepository,
+    private val containerSettingsRepository: ContainerSettings,
     private val containerImageCatalog: ContainerImageCatalog,
     private val containerImageDownloader: ContainerImageDownloader,
     private val containerImageVersionProbe: ContainerImageVersionProbe,
     private val containerInstaller: ContainerInstaller,
     private val containerOsDetector: ContainerOsDetector,
-    private val executionModeRepository: ExecutionModeRepository,
+    private val executionModeRepository: ExecutionModeStore,
     private val executionModeHolder: ExecutionModeHolder,
     private val executionBackendRegistry: ExecutionBackendRegistry,
     private val executionBackendSwitchCoordinator: ExecutionBackendSwitchCoordinator,

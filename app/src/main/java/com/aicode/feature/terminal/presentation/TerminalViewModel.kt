@@ -13,7 +13,7 @@ import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.execution.domain.RemoteSshConnection
-import com.aicode.feature.execution.data.ExecutionModeHolder
+import com.aicode.feature.execution.domain.ExecutionModeHolder
 import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicode.feature.execution.domain.RunState
 import com.aicode.feature.terminal.domain.TerminalSessionManager

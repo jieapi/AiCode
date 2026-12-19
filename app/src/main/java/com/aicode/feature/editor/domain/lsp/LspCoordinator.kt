@@ -8,7 +8,7 @@ import com.aicode.feature.editor.data.lsp.LspChoiceRepository
 import com.aicode.feature.editor.data.lsp.LspLocalRuntime
 import com.aicode.feature.plugin.domain.LspPluginRegistry
 import com.aicode.feature.plugin.overlay.AppForegroundMonitor
-import com.aicode.feature.execution.data.ContainerSettingsRepository
+import com.aicode.feature.execution.domain.ContainerSettings
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -37,7 +37,7 @@ class LspCoordinator @Inject constructor(
     private val pluginRegistry: LspPluginRegistry,
     private val choices: LspChoiceRepository,
     private val editorSettings: EditorSettingsRepository,
-    private val containerSettings: ContainerSettingsRepository,
+    private val containerSettings: ContainerSettings,
     private val foreground: AppForegroundMonitor
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

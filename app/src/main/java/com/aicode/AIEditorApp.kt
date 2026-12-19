@@ -246,10 +246,10 @@ class AIEditorApp : Application(), Configuration.Provider {
 
     /** 执行模式仓库（本地 PRoot / 远程 SSH）。 */
     @Inject
-    lateinit var executionModeRepository: com.aicode.feature.execution.data.ExecutionModeRepository
+    lateinit var executionModeRepository: com.aicode.feature.execution.domain.ExecutionModeStore
 
     @Inject
-    lateinit var containerSettingsRepository: com.aicode.feature.execution.data.ContainerSettingsRepository
+    lateinit var containerSettingsRepository: com.aicode.feature.execution.domain.ContainerSettings
 
     /** 应用语言偏好仓库：持久化用户选择的语言，供 attachBaseContext 同步读取。 */
     @Inject
@@ -257,7 +257,7 @@ class AIEditorApp : Application(), Configuration.Provider {
 
     /** 执行模式同步缓存：启动时从 DataStore 读首帧注入 DI。 */
     @Inject
-    lateinit var executionModeHolder: com.aicode.feature.execution.data.ExecutionModeHolder
+    lateinit var executionModeHolder: com.aicode.feature.execution.domain.ExecutionModeHolder
 
     /** 全局执行后端注册表：维护内置与插件动态注册的执行后端及当前激活项。 */
     @Inject

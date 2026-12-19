@@ -10,8 +10,8 @@ import com.aicode.feature.execution.domain.ContainerInitState
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.execution.domain.RemoteSshConnection
-import com.aicode.feature.execution.data.ExecutionModeHolder
-import com.aicode.feature.terminal.data.repository.TerminalSettings
+import com.aicode.feature.execution.domain.ExecutionModeHolder
+import com.aicode.feature.terminal.domain.model.TerminalSettings
 import com.aicode.feature.terminal.data.repository.TerminalSettingsRepository
 import com.aicode.feature.execution.domain.RunState
 import com.aicode.feature.execution.domain.TabInfo

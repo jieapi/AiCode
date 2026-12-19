@@ -54,7 +54,7 @@ import com.aicode.feature.execution.domain.ContainerRuntime
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.execution.domain.RootfsSource
-import com.aicode.feature.execution.data.ExecutionMode
+import com.aicode.feature.execution.domain.ExecutionMode
 import com.aicode.feature.workspace.domain.model.RemoteConnection
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check

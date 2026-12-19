@@ -1,6 +1,5 @@
 package com.aicode.feature.execution.domain
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.execution.data.ExecutionMode
 
 /**
  * 插件 LSP 子进程启动器：构造最小 PRoot 调用，并校验命令、参数、工作区与可执行文件路径。

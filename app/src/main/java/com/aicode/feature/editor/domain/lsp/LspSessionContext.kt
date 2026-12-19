@@ -8,7 +8,7 @@ import com.aicode.feature.editor.data.lsp.LspChoiceRepository
 import com.aicode.feature.editor.data.lsp.LspLocalRuntime
 import com.aicode.feature.plugin.domain.LspPluginRegistry
 import com.aicode.feature.plugin.overlay.AppForegroundMonitor
-import com.aicode.feature.execution.data.ContainerSettingsRepository
+import com.aicode.feature.execution.domain.ContainerSettings
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.Workspace
 import kotlinx.coroutines.CoroutineDispatcher
@@ -22,7 +22,7 @@ internal class LspSessionContext(
     val plugins: LspPluginRegistry,
     val choices: LspChoiceRepository,
     val editorSettings: EditorSettingsRepository,
-    val containerSettings: ContainerSettingsRepository,
+    val containerSettings: ContainerSettings,
     val foreground: AppForegroundMonitor,
     val processHost: LspProcessHost,
     val startClient: suspend (LspServerSpec, ContainerProfile, String) -> LspClient,

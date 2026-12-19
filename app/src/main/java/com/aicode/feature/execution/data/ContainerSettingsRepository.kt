@@ -6,13 +6,14 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aicode.core.datastore.preferencesCorruptionHandler
 import com.aicode.feature.execution.domain.ContainerProfile
-import com.aicode.feature.execution.domain.versionFromDownloadFileName
+import com.aicode.feature.execution.domain.ContainerSettings
+import com.aicode.feature.execution.domain.DownloadedImageRecord
+import com.aicode.feature.execution.domain.ExecutionMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
@@ -23,38 +24,17 @@ private val Context.containerDataStore by preferencesDataStore(
     corruptionHandler = preferencesCorruptionHandler
 )
 
-/** 下载镜像页里已下载/已安装的镜像记录，跨重启保留。 */
-@Serializable
-data class DownloadedImageRecord(
-    val entryId: String,
-    val fileUri: String,
-    /**
-     * 下载当时的版本号（如 `3.21.8` / `12.15`）。
-     * 目录版本会随上游刷新，而磁盘上的文件不会跟着变，靠它才能判断「已下载的是不是旧补丁」。
-     * 空串表示升级前留下的旧记录，此时由 [effectiveVersion] 退回文件名解析。
-     */
-    val version: String = "",
-    val installed: Boolean = false
-)
-
 /**
- * 磁盘上这份下载文件的版本号：记录字段优先；升级前的旧记录没有该字段，
- * 退回从下载文件名解析（文件名一直带版本号），这样旧记录也能正确提示「有新版」，不必做数据迁移。
- * 两者都拿不到时返回空串，调用方按「不知道版本」处理，不误报。
- */
-fun DownloadedImageRecord.effectiveVersion(): String =
-    version.takeIf { it.isNotBlank() } ?: versionFromDownloadFileName(entryId, fileUri)
-
-/**
- * 持久化当前选中的容器 profile 与用户自定义 profile 列表。
+ * 持久化当前选中的容器 profile 与用户自定义 profile 列表；对外经 [ContainerSettings] 接口暴露，
+ * 消费方只依赖接口，绑定见 `execution/di/ExecutionDataModule`。
  *
- * DataStore 用法与 [ThemeSettingsRepository] 一致（构造注入即可，无需 DI module）。
+ * DataStore 用法与 [ThemeSettingsRepository] 一致（构造注入）。
  * 无 [ACTIVE_PROFILE_ID_KEY] 时返回 [ContainerProfile.BUILTIN_ID]，等同改动前——默认内置 Alpine。
  */
 @Singleton
 class ContainerSettingsRepository @Inject constructor(
     @param:ApplicationContext private val context: Context
-) {
+) : ContainerSettings {
     private companion object {
         val ACTIVE_PROFILE_ID_KEY = stringPreferencesKey("active_profile_id")
         val CUSTOM_PROFILES_KEY = stringPreferencesKey("custom_profiles_json")
@@ -74,17 +54,17 @@ class ContainerSettingsRepository @Inject constructor(
     }
 
     /** 当前选中的 profile id；无值时默认内置 Alpine。 */
-    val activeProfileIdFlow: Flow<String> = context.containerDataStore.data.map { prefs ->
+    override val activeProfileIdFlow: Flow<String> = context.containerDataStore.data.map { prefs ->
         prefs[ACTIVE_PROFILE_ID_KEY]?.takeIf { it.isNotBlank() } ?: ContainerProfile.BUILTIN_ID
     }
 
     /** 远程模式下的默认容器 id；无值时默认内置 Alpine。 */
-    val defaultContainerIdFlow: Flow<String> = context.containerDataStore.data.map { prefs ->
+    override val defaultContainerIdFlow: Flow<String> = context.containerDataStore.data.map { prefs ->
         prefs[DEFAULT_CONTAINER_ID_KEY]?.takeIf { it.isNotBlank() } ?: ContainerProfile.BUILTIN_ID
     }
 
     /** 用户自定义 profile 列表（不含内置）。解析失败回退空列表。 */
-    val customProfilesFlow: Flow<List<ContainerProfile>> = context.containerDataStore.data.map { prefs ->
+    override val customProfilesFlow: Flow<List<ContainerProfile>> = context.containerDataStore.data.map { prefs ->
         prefs[CUSTOM_PROFILES_KEY]?.let { raw ->
             runCatching { json.decodeFromString(profileSerializer, raw) }.getOrNull()
         } ?: emptyList()
@@ -94,7 +74,7 @@ class ContainerSettingsRepository @Inject constructor(
      * 当前选中的 profile。id 在列表中已不存在（被删除）时回退列表首项，列表为空回退内置 Alpine，
      * 保证调用方总能拿到一个可用 profile。
      */
-    val activeProfileFlow: Flow<ContainerProfile> = combine(activeProfileIdFlow, customProfilesFlow) { id, profiles ->
+    override val activeProfileFlow: Flow<ContainerProfile> = combine(activeProfileIdFlow, customProfilesFlow) { id, profiles ->
         profiles.firstOrNull { it.id == id }
             ?: profiles.firstOrNull()
             ?: ContainerProfile.BUILTIN_ALPINE
@@ -116,7 +96,7 @@ class ContainerSettingsRepository @Inject constructor(
      * 本地服务（MCP stdio、插件进程）的运行容器。本地模式跟随用户当前选中的容器；
      * 当前后端是远程（[useDefault] 为 true）或选中的不是本地 PRoot 容器时，用默认容器。
      */
-    suspend fun resolveRuntimeProfile(useDefault: Boolean): ContainerProfile {
+    override suspend fun resolveRuntimeProfile(useDefault: Boolean): ContainerProfile {
         if (!useDefault) {
             val id = activeProfileIdFlow.first()
             val active = customProfilesFlow.first().firstOrNull { it.id == id }
@@ -126,11 +106,11 @@ class ContainerSettingsRepository @Inject constructor(
         return resolveDefaultProfile()
     }
 
-    suspend fun setActiveProfile(id: String) {
+    override suspend fun setActiveProfile(id: String) {
         context.containerDataStore.edit { it[ACTIVE_PROFILE_ID_KEY] = id }
     }
 
-    suspend fun setDefaultContainerId(id: String) {
+    override suspend fun setDefaultContainerId(id: String) {
         context.containerDataStore.edit { it[DEFAULT_CONTAINER_ID_KEY] = id }
     }
 
@@ -139,7 +119,7 @@ class ContainerSettingsRepository @Inject constructor(
      * 置位初始化标记后不再自动补回——用户后续删光列表由空态手动恢复。
      * 存量设备已配自定义镜像时同样补入（旧版列表始终含内置项，升级不能让它消失）。
      */
-    suspend fun ensureBuiltinDefault() {
+    override suspend fun ensureBuiltinDefault() {
         context.containerDataStore.edit { prefs ->
             if (prefs[INITIALIZED_KEY] == true) return@edit
             prefs[INITIALIZED_KEY] = true
@@ -159,7 +139,7 @@ class ContainerSettingsRepository @Inject constructor(
      * 存储顺序其实是插入序（旧在前）。改用显式拖拽顺序后不再实时排序，
      * 故首次升级把存储顺序按 createdAt 倒序重写一次，保证升级前后用户看到的一致。
      */
-    suspend fun ensureProfileDisplayOrder() {
+    override suspend fun ensureProfileDisplayOrder() {
         context.containerDataStore.edit { prefs ->
             if (prefs[ORDER_MIGRATED_KEY] == true) return@edit
             prefs[ORDER_MIGRATED_KEY] = true
@@ -176,7 +156,7 @@ class ContainerSettingsRepository @Inject constructor(
      * 按传入 id 顺序重排列表（只改顺序，不碰内容）。
      * 未出现在 [orderedIds] 里的项（并发新增）按原相对顺序追加到末尾，不会丢配置。
      */
-    suspend fun reorderCustomProfiles(orderedIds: List<String>) {
+    override suspend fun reorderCustomProfiles(orderedIds: List<String>) {
         context.containerDataStore.edit { prefs ->
             val current = prefs[CUSTOM_PROFILES_KEY]?.let { raw ->
                 runCatching { json.decodeFromString(profileSerializer, raw) }.getOrNull()
@@ -188,22 +168,22 @@ class ContainerSettingsRepository @Inject constructor(
     }
 
     /** 已展示公告内容的哈希；无值表示从未展示过。 */
-    val announcementShownHashFlow: Flow<String?> = context.containerDataStore.data.map { prefs ->
+    override val announcementShownHashFlow: Flow<String?> = context.containerDataStore.data.map { prefs ->
         prefs[ANNOUNCEMENT_SHOWN_HASH_KEY]
     }
 
-    suspend fun markAnnouncementShown(hash: String) {
+    override suspend fun markAnnouncementShown(hash: String) {
         context.containerDataStore.edit { it[ANNOUNCEMENT_SHOWN_HASH_KEY] = hash }
     }
 
     /** 已下载镜像记录列表（按 entryId 去重，最新覆盖旧的）。 */
-    val downloadedImagesFlow: Flow<List<DownloadedImageRecord>> = context.containerDataStore.data.map { prefs ->
+    override val downloadedImagesFlow: Flow<List<DownloadedImageRecord>> = context.containerDataStore.data.map { prefs ->
         prefs[DOWNLOADED_IMAGES_KEY]?.let { raw ->
             runCatching { json.decodeFromString(downloadedImageSerializer, raw) }.getOrNull()
         } ?: emptyList()
     }
 
-    suspend fun upsertDownloadedImage(record: DownloadedImageRecord) {
+    override suspend fun upsertDownloadedImage(record: DownloadedImageRecord) {
         context.containerDataStore.edit { prefs ->
             val current = prefs[DOWNLOADED_IMAGES_KEY]?.let { raw ->
                 runCatching { json.decodeFromString(downloadedImageSerializer, raw) }.getOrNull()
@@ -213,7 +193,7 @@ class ContainerSettingsRepository @Inject constructor(
         }
     }
 
-    suspend fun removeDownloadedImage(entryId: String) {
+    override suspend fun removeDownloadedImage(entryId: String) {
         context.containerDataStore.edit { prefs ->
             val current = prefs[DOWNLOADED_IMAGES_KEY]?.let { raw ->
                 runCatching { json.decodeFromString(downloadedImageSerializer, raw) }.getOrNull()
@@ -229,7 +209,7 @@ class ContainerSettingsRepository @Inject constructor(
      * 位置规则：列表顺序由用户拖拽决定（存储顺序即显示顺序），故新增插到最前（沿用旧的「新建在前」观感），
      * 编辑原地替换、不动位置。
      */
-    suspend fun upsertCustomProfile(profile: ContainerProfile) {
+    override suspend fun upsertCustomProfile(profile: ContainerProfile) {
         context.containerDataStore.edit { prefs ->
             val current = prefs[CUSTOM_PROFILES_KEY]?.let { raw ->
                 runCatching { json.decodeFromString(profileSerializer, raw) }.getOrNull()
@@ -249,7 +229,7 @@ class ContainerSettingsRepository @Inject constructor(
         }
     }
 
-    suspend fun deleteCustomProfile(id: String) {
+    override suspend fun deleteCustomProfile(id: String) {
         context.containerDataStore.edit { prefs ->
             val current = prefs[CUSTOM_PROFILES_KEY]?.let { raw ->
                 runCatching { json.decodeFromString(profileSerializer, raw) }.getOrNull()
