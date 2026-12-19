@@ -2,13 +2,13 @@ package com.aicode.feature.agent.domain.permission
 
 import android.content.Context
 import com.aicode.R
+import com.aicode.feature.agent.domain.preferences.ToolSafetyPreferences
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ToolCapability
-import com.aicode.feature.settings.data.repository.ToolSafetySettingsRepository
 import com.aicode.core.workspace.model.Workspace
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -48,7 +48,7 @@ class ToolPermissionPolicyEngineTest {
     private fun engine(vararg rules: PermissionRule, safetyDisabled: Boolean = false): ToolPermissionPolicyEngine {
         val repo = mockk<PermissionRulesRepository>(relaxed = true)
         coEvery { repo.loadEffectiveForCurrentProject() } returns rules.toList()
-        val safety = mockk<ToolSafetySettingsRepository>(relaxed = true)
+        val safety = mockk<ToolSafetyPreferences>(relaxed = true)
         coEvery { safety.isSafetyInterceptionDisabled() } returns safetyDisabled
         return ToolPermissionPolicyEngine(repo, safety, appContext())
     }

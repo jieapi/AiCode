@@ -1,9 +1,9 @@
 package com.aicode.feature.plugin.runtime
 
+import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.agent.domain.provider.ProviderInstanceFactory
 import com.aicode.feature.agent.domain.tool.ToolRegistry
 import com.aicode.feature.plugin.domain.PluginManager
-import com.aicode.feature.settings.data.remote.ModelMetadataService
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.execution.domain.ExecutionModeHolder
 import com.aicode.feature.agent.domain.repository.AIProviderRepository
@@ -36,7 +36,7 @@ class PluginModelService internal constructor(
     private val pluginManager: PluginManager,
     private val providerRepository: AIProviderRepository,
     private val providerFactory: ProviderInstanceFactory,
-    private val modelMetadataService: ModelMetadataService,
+    private val modelMetadataService: ModelMetadataSource,
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
     private val toolRegistry: ToolRegistry,
     private val fileAccess: FileAccessProvider,
@@ -50,7 +50,7 @@ class PluginModelService internal constructor(
         pluginManager: PluginManager,
         providerRepository: AIProviderRepository,
         providerFactory: ProviderInstanceFactory,
-        modelMetadataService: ModelMetadataService,
+        modelMetadataService: ModelMetadataSource,
         defaultModelSettingsRepository: DefaultModelSettingsRepository,
         toolRegistry: ToolRegistry,
         fileAccess: FileAccessProvider,

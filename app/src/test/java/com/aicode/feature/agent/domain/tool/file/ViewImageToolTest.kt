@@ -4,8 +4,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.util.Base64
 import com.aicode.feature.agent.domain.model.AgentContext
+import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.agent.domain.tool.ToolResult
-import com.aicode.feature.settings.data.remote.ModelMetadataService
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
@@ -89,7 +89,7 @@ class ViewImageToolTest {
             },
             generalSettingsRepository = mockk(),
             visionModelSettingsRepository = mockk(),
-            modelMetadataService = mockk<ModelMetadataService> {
+            modelMetadataService = mockk<ModelMetadataSource> {
                 coEvery { resolve(provider.id, provider.type, provider.defaultModel) } returns
                     ModelMetadata(id = provider.defaultModel, contextTokens = 4096, supportsVision = true)
             },

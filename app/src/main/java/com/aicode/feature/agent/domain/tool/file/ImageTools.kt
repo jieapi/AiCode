@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import com.aicode.R
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
 import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
@@ -20,6 +21,7 @@ import com.aicode.feature.agent.domain.provider.AIResponse
 import com.aicode.feature.agent.domain.provider.AnthropicAdapter
 import com.aicode.feature.agent.domain.provider.fixedTemperature
 import com.aicode.feature.agent.domain.provider.GeminiAdapter
+import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.agent.domain.provider.OpenAIAdapter
 import com.aicode.feature.agent.domain.provider.ProviderRequestConcurrencyLimiter
 import com.aicode.feature.agent.domain.provider.toReasoningCapability
@@ -30,9 +32,7 @@ import com.aicode.feature.agent.domain.tool.ToolCapability
 import com.aicode.feature.agent.domain.tool.ToolParameter
 import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.agent.domain.workflow.ContextTokenEstimator
-import com.aicode.feature.settings.data.remote.ModelMetadataService
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
-import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.agent.data.repository.VisionModelSettingsRepository
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.ProviderType
@@ -61,9 +61,9 @@ class ViewImageTool @Inject constructor(
     private val visionSessionStore: VisionSessionStore,
     private val aiProviderRepository: AIProviderRepository,
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
-    private val generalSettingsRepository: GeneralSettingsRepository,
+    private val generalSettingsRepository: AgentRuntimeSettings,
     private val visionModelSettingsRepository: VisionModelSettingsRepository,
-    private val modelMetadataService: ModelMetadataService,
+    private val modelMetadataService: ModelMetadataSource,
     private val sessionUseCase: SessionUseCase,
     private val llmCallRecordDao: LlmCallRecordDao,
     private val openAIApi: OpenAIApi,

@@ -6,13 +6,13 @@ import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMessage
+import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
+import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.tool.ToolCall
-import com.aicode.feature.settings.data.remote.ModelMetadataService
-import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -26,9 +26,9 @@ import org.junit.Test
 class ContextCompactorTest {
     private val dao = mockk<AgentMessageDao>(relaxed = true)
     private val records = mockk<LlmCallRecordDao>(relaxed = true)
-    private val metadata = mockk<ModelMetadataService>()
+    private val metadata = mockk<ModelMetadataSource>()
     private val prompts = mockk<SystemPromptProvider>()
-    private val settings = mockk<GeneralSettingsRepository>()
+    private val settings = mockk<AgentRuntimeSettings>()
     private val persistence = mockk<MessagePersistenceUseCase>(relaxed = true)
     private val provider = mockk<AIProvider>(relaxed = true)
     private val compactor = ContextCompactor(dao, metadata, prompts, records, settings, persistence)

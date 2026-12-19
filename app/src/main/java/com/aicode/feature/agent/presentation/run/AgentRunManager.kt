@@ -19,6 +19,7 @@ import com.aicode.feature.agent.domain.notification.AgentNotificationFormatter
 import com.aicode.feature.agent.domain.notification.AgentNotificationKind
 import com.aicode.feature.agent.domain.notification.NotificationOutcome
 import com.aicode.feature.agent.domain.notification.PendingNotification
+import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.agent.domain.skill.Skill
 import com.aicode.feature.agent.domain.session.AgentChatRequest
 import com.aicode.feature.agent.domain.session.AgentChatRequestBus
@@ -44,7 +45,6 @@ import com.aicode.feature.agent.presentation.WorkflowStatus
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.TabFinishedEvent
 import com.aicode.feature.execution.domain.TerminalSessionProvider
-import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -100,7 +100,7 @@ class AgentRunManager @Inject constructor(
     private val agentChatRequestBus: AgentChatRequestBus,
     private val agentRunStateStore: AgentRunStateStore,
     private val terminalSessionProvider: TerminalSessionProvider,
-    private val generalSettingsRepository: GeneralSettingsRepository,
+    private val generalSettingsRepository: AgentRuntimeSettings,
     private val subAgentEventBus: SubAgentEventBus,
     private val agentNotificationCenter: AgentNotificationCenter,
     private val observationEvents: ChatObservationEvents,

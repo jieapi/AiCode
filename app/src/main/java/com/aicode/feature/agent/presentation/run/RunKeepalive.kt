@@ -3,7 +3,7 @@ package com.aicode.feature.agent.presentation.run
 import android.content.Context
 import android.os.PowerManager
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
+import com.aicode.feature.terminal.domain.KeepalivePreferences
 import com.aicode.feature.terminal.domain.TerminalKeepaliveService
 import com.aicode.feature.terminal.domain.TerminalSessionManager
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -25,7 +25,7 @@ import javax.inject.Singleton
 class RunKeepalive @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val terminalSessionManager: TerminalSessionManager,
-    private val keepaliveSettings: KeepaliveSettingsRepository
+    private val keepaliveSettings: KeepalivePreferences
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

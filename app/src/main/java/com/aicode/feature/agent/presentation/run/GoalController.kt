@@ -4,11 +4,11 @@ import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.GoalStatus
+import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.model.MessageRole
-import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -24,7 +24,7 @@ internal class GoalController(
     private val scope: CoroutineScope,
     private val sessionUseCase: SessionUseCase,
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
-    private val generalSettingsRepository: GeneralSettingsRepository,
+    private val generalSettingsRepository: AgentRuntimeSettings,
     private val observationEvents: ChatObservationEvents,
     private val resolveRunContext: suspend (sessionId: String) -> RunContext?,
     private val rejectRun: (sessionId: String) -> Job,

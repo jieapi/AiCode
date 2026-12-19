@@ -10,6 +10,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.aicode.MainActivity
 import com.aicode.R
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.preferences.AgentNotificationPreferences
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.tool.ToolPermissionManager
 import com.aicode.feature.agent.domain.tool.mode.PlanApprovalManager
@@ -21,9 +22,6 @@ import com.aicode.feature.agent.presentation.component.toolRunningLabelRes
 import com.aicode.feature.agent.presentation.notification.AgentApprovalNotificationManager
 import com.aicode.feature.agent.presentation.notification.AgentApprovalNotificationManager.ApprovalKind
 import com.aicode.feature.agent.presentation.notification.AgentLiveNotificationManager
-import com.aicode.feature.settings.data.repository.AgentSoundSettingsRepository
-import com.aicode.feature.settings.data.repository.ApprovalNotificationSettingsRepository
-import com.aicode.feature.settings.data.repository.LiveNotificationSettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,9 +50,7 @@ class RunNotifier @Inject constructor(
     private val toolPermissionManager: ToolPermissionManager,
     private val askUserQuestionManager: AskUserQuestionManager,
     private val planApprovalManager: PlanApprovalManager,
-    private val agentSoundSettings: AgentSoundSettingsRepository,
-    private val liveNotificationSettings: LiveNotificationSettingsRepository,
-    private val approvalNotificationSettings: ApprovalNotificationSettingsRepository,
+    private val agentNotificationPreferences: AgentNotificationPreferences,
     private val agentLiveNotificationManager: AgentLiveNotificationManager,
     private val agentApprovalNotificationManager: AgentApprovalNotificationManager
 ) {
@@ -63,13 +59,13 @@ class RunNotifier @Inject constructor(
     /** 订阅通知开关与待审批会话；由 [AgentRunManager.start] 的幂等入口调用一次。 */
     fun start() {
         scope.launch {
-            liveNotificationSettings.enabledFlow.collectLatest { enabled ->
+            agentNotificationPreferences.liveNotificationEnabled.collectLatest { enabled ->
                 if (!enabled) agentLiveNotificationManager.dismiss()
             }
         }
 
         scope.launch {
-            approvalNotificationSettings.enabledFlow.collectLatest { enabled ->
+            agentNotificationPreferences.approvalNotificationEnabled.collectLatest { enabled ->
                 if (!enabled) agentApprovalNotificationManager.dismiss()
             }
         }
@@ -165,7 +161,7 @@ class RunNotifier @Inject constructor(
     suspend fun notifyCompletedInBackground(userRequest: String) {
         val inForeground = ProcessLifecycleOwner.get().lifecycle.currentState
             .isAtLeast(Lifecycle.State.STARTED)
-        if (!inForeground && agentSoundSettings.isEnabled()) {
+        if (!inForeground && agentNotificationPreferences.isSoundEnabled()) {
             showAgentCompletedNotification(userRequest)
         }
     }

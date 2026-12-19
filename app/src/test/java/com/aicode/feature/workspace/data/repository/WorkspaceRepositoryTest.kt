@@ -27,11 +27,11 @@ import com.aicode.feature.plugin.runtime.BinaryResult
 import com.aicode.feature.plugin.runtime.PluginExecutionBackendAdapter
 import com.aicode.feature.plugin.runtime.PluginRuntimeManager
 import com.aicode.feature.plugin.runtime.PluginWorkspaceRegistry
-import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.execution.domain.PathHomeResolver
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.core.workspace.model.WorkspaceType
+import com.aicode.feature.workspace.domain.WorkspaceRemovalSettings
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -84,7 +84,7 @@ class WorkspaceRepositoryTest {
     private lateinit var pathHomeResolver: PathHomeResolver
     private lateinit var sessionUseCase: SessionUseCase
     private lateinit var chatSessionDao: ChatSessionDao
-    private lateinit var generalSettingsRepository: GeneralSettingsRepository
+    private lateinit var generalSettingsRepository: WorkspaceRemovalSettings
     private lateinit var credentialInjectSettings: CredentialInjectSettingsRepository
     private lateinit var browserState: BrowserWorkspaceState
     private lateinit var repoScope: CoroutineScope

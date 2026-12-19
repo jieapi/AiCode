@@ -12,13 +12,14 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.aicode.MainActivity
 import com.aicode.R
-import com.aicode.feature.settings.data.repository.LiveNotificationSettingsRepository
+import com.aicode.feature.agent.domain.preferences.AgentNotificationPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,7 +35,7 @@ import javax.inject.Singleton
 @Singleton
 class AgentLiveNotificationManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val settings: LiveNotificationSettingsRepository
+    private val settings: AgentNotificationPreferences
 ) {
     /** 一个运行中的会话在通知里的展示信息。 */
     data class RunningSession(
@@ -81,7 +82,7 @@ class AgentLiveNotificationManager @Inject constructor(
 
     private suspend fun render(running: List<RunningSession>) {
         val manager = NotificationManagerCompat.from(context)
-        if (running.isEmpty() || !settings.isEnabled() || inForeground()) {
+        if (running.isEmpty() || !settings.liveNotificationEnabled.first() || inForeground()) {
             manager.cancel(NOTIFICATION_ID)
             return
         }

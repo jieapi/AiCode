@@ -4,9 +4,9 @@ import android.content.Context
 import com.aicode.R
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.aicode.feature.agent.domain.preferences.ToolSafetyPreferences
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ToolCapability
-import com.aicode.feature.settings.data.repository.ToolSafetySettingsRepository
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import javax.inject.Inject
@@ -31,7 +31,7 @@ import javax.inject.Singleton
 @Singleton
 class ToolPermissionPolicyEngine @Inject constructor(
     private val rulesRepo: PermissionRulesRepository,
-    private val toolSafetySettings: ToolSafetySettingsRepository,
+    private val toolSafetySettings: ToolSafetyPreferences,
     @param:ApplicationContext private val appContext: Context
 ) {
     private companion object {

@@ -3,9 +3,9 @@ package com.aicode.feature.plugin.runtime
 import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
 import com.aicode.feature.agent.domain.provider.AIStreamChunk
+import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.agent.domain.provider.ProviderInstanceFactory
 import com.aicode.feature.plugin.domain.PluginHostException
-import com.aicode.feature.settings.data.remote.ModelMetadataService
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -55,7 +55,7 @@ class PluginModelServiceHandleTest {
             val plugins = MutableStateFlow(listOf(installedPlugin()))
             val entered = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
-            val metadataService = mockk<ModelMetadataService>()
+            val metadataService = mockk<ModelMetadataSource>()
             coEvery { metadataService.resolve(any(), any(), any()) } coAnswers {
                 entered.complete(Unit)
                 release.await()
@@ -85,7 +85,7 @@ class PluginModelServiceHandleTest {
     @Test
     fun startRejectsHandleClosedDuringMetadataPreflight() = runTest {
         val provider = mockk<AIProvider>(relaxed = true)
-        val metadataService = mockk<ModelMetadataService>(relaxed = true)
+        val metadataService = mockk<ModelMetadataSource>(relaxed = true)
         coEvery { metadataService.resolve(any(), any(), any()) } returns metadata()
         val service = service(
             provider = provider,

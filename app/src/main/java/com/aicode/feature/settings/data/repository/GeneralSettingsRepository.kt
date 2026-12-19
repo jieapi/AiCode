@@ -7,7 +7,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aicode.core.datastore.preferencesCorruptionHandler
+import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
+import com.aicode.feature.execution.domain.DEFAULT_SFTP_CHANNEL_LIMIT
 import com.aicode.feature.settings.domain.model.StartupSessionMode
+import com.aicode.feature.workspace.domain.WorkspaceRemovalSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -20,8 +23,7 @@ private val Context.generalDataStore by preferencesDataStore(
     corruptionHandler = preferencesCorruptionHandler
 )
 
-/** 远程模式下并发的 SFTP 通道上限：默认 3，最多 20。 */
-internal const val DEFAULT_SFTP_CHANNEL_LIMIT = 3
+/** 远程模式下并发的 SFTP 通道上限范围；默认值见 execution 的 [com.aicode.feature.execution.domain.SshTuning]。 */
 internal const val MIN_SFTP_CHANNEL_LIMIT = 1
 internal const val MAX_SFTP_CHANNEL_LIMIT = 20
 
@@ -45,7 +47,7 @@ internal const val MAX_SUBAGENT_MAX_RUNNING = 100
 @Singleton
 class GeneralSettingsRepository @Inject constructor(
     @param:ApplicationContext private val context: Context
-) {
+) : AgentRuntimeSettings, WorkspaceRemovalSettings {
     private companion object {
         val AUTO_REMOVE_STALE_MODELS_KEY = booleanPreferencesKey("auto_remove_stale_models")
         val STARTUP_SESSION_MODE_KEY = stringPreferencesKey("startup_session_mode")
@@ -107,7 +109,7 @@ class GeneralSettingsRepository @Inject constructor(
     }
 
     /** 切换到工作区前读一次偏好，避免在会话初始化路径上多开一条收集流。 */
-    suspend fun startupSessionMode(): StartupSessionMode = startupSessionModeFlow.first()
+    override suspend fun startupSessionMode(): StartupSessionMode = startupSessionModeFlow.first()
 
     /** 备份快照：当前自动对齐开关。 */
     suspend fun autoRemoveStaleModelsSnapshot(): Boolean = autoRemoveStaleModelsFlow.first()
@@ -144,10 +146,10 @@ class GeneralSettingsRepository @Inject constructor(
     }
 
     /** 装配 provider 前读取一次首字超时（毫秒）；0 表示不限制。 */
-    suspend fun firstByteTimeoutMs(): Long = firstByteTimeoutSecFlow.first() * 1000L
+    override suspend fun firstByteTimeoutMs(): Long = firstByteTimeoutSecFlow.first() * 1000L
 
     /** 装配 provider 前读取一次数据块间隔超时（毫秒）；0 表示不限制。 */
-    suspend fun streamIdleTimeoutMs(): Long = streamIdleTimeoutSecFlow.first() * 1000L
+    override suspend fun streamIdleTimeoutMs(): Long = streamIdleTimeoutSecFlow.first() * 1000L
 
     /** 备份快照：两个超时设置（秒）。 */
     suspend fun firstByteTimeoutSecSnapshot(): Int = firstByteTimeoutSecFlow.first()
@@ -192,10 +194,10 @@ class GeneralSettingsRepository @Inject constructor(
     }
 
     /** 派发子代理前读取一次并发上限。 */
-    suspend fun subagentMaxRunning(): Int = subagentMaxRunningFlow.first()
+    override suspend fun subagentMaxRunning(): Int = subagentMaxRunningFlow.first()
 
     /** 装配 provider 前读取一次最大重试次数。 */
-    suspend fun maxNetworkRetries(): Int = maxNetworkRetriesFlow.first()
+    override suspend fun maxNetworkRetries(): Int = maxNetworkRetriesFlow.first()
 
     /** 备份快照：最大重试次数。 */
     suspend fun maxNetworkRetriesSnapshot(): Int = maxNetworkRetriesFlow.first()
@@ -211,7 +213,7 @@ class GeneralSettingsRepository @Inject constructor(
     }
 
     /** 思考卡片是否默认展开正文；默认开启。 */
-    val autoExpandReasoningFlow: Flow<Boolean> =
+    override val autoExpandReasoningFlow: Flow<Boolean> =
         context.generalDataStore.data.map { it[AUTO_EXPAND_REASONING_KEY] ?: true }
 
     suspend fun setAutoExpandReasoning(enabled: Boolean) {
@@ -228,7 +230,7 @@ class GeneralSettingsRepository @Inject constructor(
     }
 
     /** 压缩前读取一次触发阈值百分比。 */
-    suspend fun compactionThresholdPercent(): Int = compactionThresholdPercentFlow.first()
+    override suspend fun compactionThresholdPercent(): Int = compactionThresholdPercentFlow.first()
 
     /** 备份快照：回车发送开关与压缩阈值。 */
     suspend fun enterToSendSnapshot(): Boolean = enterToSendFlow.first()
@@ -240,7 +242,7 @@ class GeneralSettingsRepository @Inject constructor(
     suspend fun restoreCompactionThresholdPercent(percent: Int) = setCompactionThresholdPercent(percent)
 
     /** sendFile 单个文件大小上限（MB）；默认 100，下限 1，不设上限。 */
-    val sendFileMaxSizeMbFlow: Flow<Int> = context.generalDataStore.data.map {
+    override val sendFileMaxSizeMbFlow: Flow<Int> = context.generalDataStore.data.map {
         (it[SENDFILE_MAX_SIZE_MB_KEY] ?: DEFAULT_SENDFILE_MAX_SIZE_MB).coerceAtLeast(1)
     }
 
@@ -258,7 +260,7 @@ class GeneralSettingsRepository @Inject constructor(
     }
 
     /** 启动 goal 循环前读取一次轮次上限。 */
-    suspend fun goalMaxTurns(): Int = goalMaxTurnsFlow.first()
+    override suspend fun goalMaxTurns(): Int = goalMaxTurnsFlow.first()
 
     /** goal 自主循环 token 预算（输入+输出累计）；默认 500000，下限 1000。 */
     val goalMaxTokensFlow: Flow<Int> = context.generalDataStore.data.map {
@@ -270,10 +272,10 @@ class GeneralSettingsRepository @Inject constructor(
     }
 
     /** 启动 goal 循环前读取一次 token 预算。 */
-    suspend fun goalMaxTokens(): Int = goalMaxTokensFlow.first()
+    override suspend fun goalMaxTokens(): Int = goalMaxTokensFlow.first()
 
     /** 执行 sendFile 前读取一次单个文件大小上限（MB）。 */
-    suspend fun sendFileMaxSizeMb(): Int = sendFileMaxSizeMbFlow.first()
+    override suspend fun sendFileMaxSizeMb(): Int = sendFileMaxSizeMbFlow.first()
 
     /** 备份快照：sendFile 单个文件大小上限。 */
     suspend fun sendFileMaxSizeMbSnapshot(): Int = sendFileMaxSizeMbFlow.first()
@@ -281,7 +283,7 @@ class GeneralSettingsRepository @Inject constructor(
     suspend fun restoreSendFileMaxSizeMb(mb: Int) = setSendFileMaxSizeMb(mb)
 
     /** 移除外部本地工作区时是否一并删除其聊天记录；默认关闭（仅解除关联、保留聊天记录）。 */
-    val deleteExternalWorkspaceSessionsFlow: Flow<Boolean> =
+    override val deleteExternalWorkspaceSessionsFlow: Flow<Boolean> =
         context.generalDataStore.data.map { it[DELETE_EXTERNAL_WORKSPACE_SESSIONS_KEY] ?: false }
 
     suspend fun setDeleteExternalWorkspaceSessions(enabled: Boolean) {
@@ -289,7 +291,7 @@ class GeneralSettingsRepository @Inject constructor(
     }
 
     /** 移除外部工作区前读取一次该偏好。 */
-    suspend fun deleteExternalWorkspaceSessions(): Boolean = deleteExternalWorkspaceSessionsFlow.first()
+    override suspend fun deleteExternalWorkspaceSessions(): Boolean = deleteExternalWorkspaceSessionsFlow.first()
 
     /** 「提示词」页公告已展示内容的哈希；无值表示从未展示过。 */
     val promptsAnnouncementShownHashFlow: Flow<String?> = context.generalDataStore.data.map { prefs ->

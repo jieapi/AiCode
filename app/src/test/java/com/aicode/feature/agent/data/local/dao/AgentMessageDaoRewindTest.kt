@@ -9,15 +9,15 @@ import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.CONTEXT_COMPACTION_MARKER
 import com.aicode.feature.agent.domain.model.id
+import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
+import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.workflow.AgentEvent
 import com.aicode.feature.agent.domain.workflow.ContextCompactor
 import com.aicode.feature.agent.domain.workflow.TurnPersistence
-import com.aicode.feature.settings.data.remote.ModelMetadataService
-import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -255,9 +255,9 @@ class AgentMessageDaoRewindTest {
     }
 
     private fun compactor(persistence: MessagePersistenceUseCase): ContextCompactor {
-        val metadata = mockk<ModelMetadataService>()
+        val metadata = mockk<ModelMetadataSource>()
         coEvery { metadata.resolve(any(), any(), any()) } returns ModelMetadata(id = "summary", contextTokens = 16_000)
-        val settings = mockk<GeneralSettingsRepository>()
+        val settings = mockk<AgentRuntimeSettings>()
         coEvery { settings.compactionThresholdPercent() } returns 70
         val prompts = mockk<SystemPromptProvider>()
         every { prompts.resolvePrompt(any()) } returns "{{INSTRUCTION}}"

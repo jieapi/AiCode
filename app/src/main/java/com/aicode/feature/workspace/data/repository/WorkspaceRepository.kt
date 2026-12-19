@@ -23,9 +23,9 @@ import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceToken
 import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
 import com.aicode.feature.plugin.runtime.PluginExecutionBackendAdapter
 import com.aicode.feature.plugin.runtime.PluginWorkspaceRegistry
-import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.execution.domain.PathHomeResolver
 import com.aicode.feature.workspace.domain.UriPathResolver
+import com.aicode.feature.workspace.domain.WorkspaceRemovalSettings
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.feature.workspace.domain.model.WorkspaceSidebarPreferences
 import com.aicode.core.workspace.model.WorkspaceType
@@ -85,7 +85,7 @@ class WorkspaceRepository internal constructor(
     private val pathHomeResolver: PathHomeResolver,
     private val sessionUseCase: SessionUseCase,
     private val chatSessionDao: ChatSessionDao,
-    private val generalSettingsRepository: GeneralSettingsRepository,
+    private val generalSettingsRepository: WorkspaceRemovalSettings,
     private val credentialInjectSettings: CredentialInjectSettingsRepository,
     private val scope: CoroutineScope
 ) : ActiveWorkspacePathSource {
@@ -99,7 +99,7 @@ class WorkspaceRepository internal constructor(
         pathHomeResolver: PathHomeResolver,
         sessionUseCase: SessionUseCase,
         chatSessionDao: ChatSessionDao,
-        generalSettingsRepository: GeneralSettingsRepository,
+        generalSettingsRepository: WorkspaceRemovalSettings,
         credentialInjectSettings: CredentialInjectSettingsRepository
     ) : this(
         context = context,

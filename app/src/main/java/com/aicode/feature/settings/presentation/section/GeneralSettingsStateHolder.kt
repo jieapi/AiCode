@@ -3,7 +3,7 @@ package com.aicode.feature.settings.presentation.section
 import android.content.Context
 import com.aicode.feature.settings.data.repository.AgentSoundSettingsRepository
 import com.aicode.feature.settings.data.repository.ApprovalNotificationSettingsRepository
-import com.aicode.feature.settings.data.repository.DEFAULT_SFTP_CHANNEL_LIMIT
+import com.aicode.feature.execution.domain.DEFAULT_SFTP_CHANNEL_LIMIT
 import com.aicode.feature.settings.data.repository.DEFAULT_SUBAGENT_MAX_RUNNING
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository

@@ -7,7 +7,6 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
@@ -23,7 +22,7 @@ import java.util.concurrent.TimeUnit
 class KeepaliveWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted workerParameters: WorkerParameters,
-    private val keepaliveSettings: KeepaliveSettingsRepository
+    private val keepaliveSettings: KeepalivePreferences
 ) : CoroutineWorker(context, workerParameters) {
 
     override suspend fun doWork(): Result {

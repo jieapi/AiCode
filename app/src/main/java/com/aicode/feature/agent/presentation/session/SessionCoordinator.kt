@@ -19,6 +19,7 @@ import com.aicode.feature.agent.domain.notification.AgentNotificationKind
 import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicode.feature.agent.domain.notification.NotificationOutcome
 import com.aicode.feature.agent.domain.notification.PendingNotification
+import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.SessionSelectionStore
 import com.aicode.feature.agent.domain.session.SessionUseCase
@@ -31,7 +32,6 @@ import com.aicode.feature.agent.presentation.WorkspaceSessionGroup
 import com.aicode.feature.agent.presentation.run.AgentRunManager
 import com.aicode.feature.backup.domain.BackupManager
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
-import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.agent.data.repository.ModelReasoningEffortRepository
 import com.aicode.feature.settings.domain.model.StartupSessionMode
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
@@ -72,7 +72,7 @@ class SessionCoordinator @Inject constructor(
     private val sessionSelectionStore: SessionSelectionStore,
     private val workspaceRepository: WorkspaceRepository,
     private val mcpManager: McpManager,
-    private val generalSettingsRepository: GeneralSettingsRepository,
+    private val generalSettingsRepository: AgentRuntimeSettings,
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
     private val modelReasoningEffortRepository: ModelReasoningEffortRepository,
     private val subAgentEventBus: SubAgentEventBus,

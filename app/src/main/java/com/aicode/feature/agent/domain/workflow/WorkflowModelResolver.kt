@@ -4,13 +4,13 @@ import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AnthropicAdapter
 import com.aicode.feature.agent.domain.provider.GeminiAdapter
+import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.agent.domain.provider.PluginProviderIds
 import com.aicode.feature.agent.domain.provider.ProviderInstanceFactory
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.agent.domain.session.SessionUseCase
-import com.aicode.feature.settings.data.remote.ModelMetadataService
 import com.aicode.feature.agent.data.repository.CompactionModelSettingsRepository
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.agent.data.repository.TitleModelSettingsRepository
@@ -30,7 +30,7 @@ class WorkflowModelResolver @Inject constructor(
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
     private val compactionModelSettingsRepository: CompactionModelSettingsRepository,
     private val titleModelSettingsRepository: TitleModelSettingsRepository,
-    private val modelMetadataService: ModelMetadataService
+    private val modelMetadataService: ModelMetadataSource
 ) {
     /** 当前生效的聊天模型 provider；配置缺失、无 Key 或未选模型时抛出面向用户的提示。 */
     suspend fun effectiveProvider(sessionId: String?): AIProvider {

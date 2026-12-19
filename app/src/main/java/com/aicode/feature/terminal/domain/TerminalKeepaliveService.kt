@@ -15,7 +15,6 @@ import androidx.core.content.ContextCompat
 import com.aicode.MainActivity
 import com.aicode.core.util.FileLogger
 import com.aicode.R
-import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +35,7 @@ class TerminalKeepaliveService : Service() {
     private var persistent = false
 
     @Inject
-    lateinit var keepaliveSettings: KeepaliveSettingsRepository
+    lateinit var keepaliveSettings: KeepalivePreferences
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 

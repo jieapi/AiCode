@@ -1,17 +1,17 @@
 package com.aicode.feature.settings.domain.service
 
-import com.aicode.feature.settings.data.remote.ModelMetadataService
+import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * LLM 调用费用估算。单价经 [ModelMetadataService] 按「渠道自定义元数据 → models.dev → 内置」三级回退解析，
+ * LLM 调用费用估算。单价经 [ModelMetadataSource] 按「渠道自定义元数据 → models.dev → 内置」三级回退解析，
  * 所以必须带上渠道（providerId + type），只按模型算会取不到渠道自定义单价。
  */
 @Singleton
 class ModelCostCalculator @Inject constructor(
-    private val modelMetadataService: ModelMetadataService
+    private val modelMetadataService: ModelMetadataSource
 ) {
     /**
      * 一组 token 用量的预估费用（USD）；模型无单价返回 null。

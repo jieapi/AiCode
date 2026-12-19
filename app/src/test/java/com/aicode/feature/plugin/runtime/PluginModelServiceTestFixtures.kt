@@ -1,5 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
+import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.execution.domain.BackendCapabilities
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
@@ -19,7 +20,6 @@ import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginManifest
 import com.aicode.feature.plugin.domain.PluginModelAccessDefinition
-import com.aicode.feature.settings.data.remote.ModelMetadataService
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.execution.domain.ExecutionMode
 import com.aicode.feature.execution.domain.ExecutionModeHolder
@@ -135,7 +135,7 @@ internal object PluginModelServiceTestFixtures {
         fileAccess: FileAccessProvider = mockk(relaxed = true),
         plugins: MutableStateFlow<List<InstalledPlugin>> = MutableStateFlow(listOf(installedPlugin(declared))),
         providerFactory: ProviderInstanceFactory? = null,
-        modelMetadataService: ModelMetadataService? = null,
+        modelMetadataService: ModelMetadataSource? = null,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     ): PluginModelService {
         val pluginManager = mockk<PluginManager>(relaxed = true)
@@ -145,7 +145,7 @@ internal object PluginModelServiceTestFixtures {
         coEvery { repository.getProviderById(any()) } returns providerConfig
         every { repository.getAllProviders() } returns flowOf(listOf(providerConfig))
 
-        val metadataService = modelMetadataService ?: mockk<ModelMetadataService>(relaxed = true).also {
+        val metadataService = modelMetadataService ?: mockk<ModelMetadataSource>(relaxed = true).also {
             coEvery { it.resolve(any(), any(), any()) } returns modelMetadata
             coEvery { it.resolveAll(any(), any(), any()) } answers {
                 val ids = thirdArg<List<String>>()

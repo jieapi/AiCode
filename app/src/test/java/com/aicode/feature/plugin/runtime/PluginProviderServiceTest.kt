@@ -1,5 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
+import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.core.plugin.LocalizedText
 import com.aicode.feature.plugin.domain.PluginContent
@@ -7,7 +8,6 @@ import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginProviderFormats
 import com.aicode.feature.settings.data.local.CustomModelMetadataStore
-import com.aicode.feature.settings.data.remote.ModelMetadataService
 import com.aicode.feature.agent.data.repository.CompactionModelSettingsRepository
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.agent.data.repository.ImageGenModelSettingsRepository
@@ -43,7 +43,7 @@ class PluginProviderServiceTest {
     private val providerId = "plugin:demo.provider:echo"
     private val stored = mutableListOf<AIProviderConfig>()
 
-    private val modelMetadataService = mockk<ModelMetadataService>(relaxed = true) {
+    private val modelMetadataService = mockk<ModelMetadataSource>(relaxed = true) {
         coEvery { resolve(any(), any(), any()) } answers {
             ModelMetadata(id = thirdArg<String>(), contextTokens = 128_000)
         }

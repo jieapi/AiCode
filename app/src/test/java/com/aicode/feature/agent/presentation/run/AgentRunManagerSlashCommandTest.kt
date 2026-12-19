@@ -13,6 +13,7 @@ import com.aicode.feature.agent.domain.command.GoalCommandHandler
 import com.aicode.feature.agent.domain.command.InitCommandHandler
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry
 import com.aicode.feature.agent.domain.command.UsageCommandHandler
+import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
@@ -39,7 +40,6 @@ import com.aicode.feature.agent.domain.workflow.ContextUsageEstimate
 import com.aicode.feature.agent.domain.workflow.WorkflowDescriptor
 import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
-import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.agent.domain.repository.AIProviderRepository
 import com.aicode.feature.settings.domain.service.ModelCostCalculator
 import com.aicode.feature.execution.domain.TerminalSessionProvider
@@ -91,7 +91,7 @@ class AgentRunManagerSlashCommandTest {
     private val agentChatRequestBus = mockk<AgentChatRequestBus>(relaxed = true)
     private val agentRunStateStore = mockk<AgentRunStateStore>(relaxed = true)
     private val terminalSessionProvider = mockk<TerminalSessionProvider>(relaxed = true)
-    private val generalSettingsRepository = mockk<GeneralSettingsRepository>(relaxed = true)
+    private val generalSettingsRepository = mockk<AgentRuntimeSettings>(relaxed = true)
     private val subAgentEventBus = mockk<SubAgentEventBus>(relaxed = true)
     private val agentNotificationCenter = mockk<AgentNotificationCenter>(relaxed = true)
     private val agentDefinitionRepository = mockk<AgentDefinitionRepository>(relaxed = true)

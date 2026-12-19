@@ -12,13 +12,13 @@ import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
 import com.aicode.feature.agent.domain.provider.AIStreamChunk
 import com.aicode.feature.agent.domain.provider.AnthropicAdapter
+import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.agent.domain.provider.ProviderInstanceFactory
 import com.aicode.feature.agent.domain.provider.RetryErrorInfo
 import com.aicode.feature.agent.domain.provider.RetryErrorKind
 import com.aicode.feature.agent.domain.provider.StreamApiException
 import com.aicode.feature.agent.domain.tool.ToolCall
 import com.aicode.feature.agent.domain.tool.ToolRegistry
-import com.aicode.feature.settings.data.remote.ModelMetadataService
 import com.aicode.feature.agent.data.repository.CompactionModelSettingsRepository
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
@@ -55,7 +55,7 @@ class StatefulAgentWorkflowTest {
     private val factory = mockk<ProviderInstanceFactory>()
     private val prompts = mockk<SystemPromptProvider>()
     private val compactor = mockk<ContextCompactor>()
-    private val metadata = mockk<ModelMetadataService>()
+    private val metadata = mockk<ModelMetadataSource>()
     private val compactionSettings = mockk<CompactionModelSettingsRepository>()
     private val defaultSettings = mockk<DefaultModelSettingsRepository>()
     private val titleSettings = mockk<com.aicode.feature.agent.data.repository.TitleModelSettingsRepository>(relaxed = true)

@@ -3,8 +3,7 @@ package com.aicode.feature.agent.domain.provider
 import com.aicode.feature.agent.data.remote.anthropic.AnthropicApi
 import com.aicode.feature.agent.data.remote.gemini.GeminiApi
 import com.aicode.feature.agent.data.remote.openai.OpenAIApi
-import com.aicode.feature.settings.data.remote.ModelMetadataService
-import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
+import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import javax.inject.Inject
@@ -25,8 +24,8 @@ class ProviderInstanceFactory @Inject constructor(
     private val anthropicApi: AnthropicApi,
     private val geminiApi: GeminiApi,
     private val keyRotator: ProviderKeyRotator,
-    private val modelMetadataService: ModelMetadataService,
-    private val generalSettingsRepository: GeneralSettingsRepository,
+    private val modelMetadataService: ModelMetadataSource,
+    private val generalSettingsRepository: AgentRuntimeSettings,
     private val requestConcurrencyLimiter: ProviderRequestConcurrencyLimiter
 ) {
 

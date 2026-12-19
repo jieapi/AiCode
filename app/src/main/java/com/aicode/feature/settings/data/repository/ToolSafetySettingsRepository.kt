@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import com.aicode.core.datastore.preferencesCorruptionHandler
+import com.aicode.feature.agent.domain.preferences.ToolSafetyPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -27,7 +28,7 @@ private val Context.toolSafetyDataStore by preferencesDataStore(
 @Singleton
 class ToolSafetySettingsRepository @Inject constructor(
     @param:ApplicationContext private val context: Context
-) {
+) : ToolSafetyPreferences {
     private companion object {
         val DISABLED_KEY = booleanPreferencesKey("disable_safety_interception")
     }
@@ -41,5 +42,5 @@ class ToolSafetySettingsRepository @Inject constructor(
     }
 
     /** 读取一次当前值（权限评估时用）。 */
-    suspend fun isSafetyInterceptionDisabled(): Boolean = disableSafetyInterceptionFlow.first()
+    override suspend fun isSafetyInterceptionDisabled(): Boolean = disableSafetyInterceptionFlow.first()
 }

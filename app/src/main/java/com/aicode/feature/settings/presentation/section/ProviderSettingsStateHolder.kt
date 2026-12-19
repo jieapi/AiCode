@@ -2,9 +2,9 @@ package com.aicode.feature.settings.presentation.section
 
 import android.content.Context
 import com.aicode.R
+import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.agent.domain.provider.ProviderRequestConcurrencyLimiter
 import com.aicode.feature.settings.data.remote.ModelApiService
-import com.aicode.feature.settings.data.remote.ModelMetadataService
 import com.aicode.feature.agent.data.repository.CompactionModelSettingsRepository
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.agent.data.repository.ImageGenModelSettingsRepository
@@ -40,7 +40,7 @@ class ProviderSettingsStateHolder @Inject constructor(
     private val repository: AIProviderRepository,
     private val modelApiService: ModelApiService,
     private val requestConcurrencyLimiter: ProviderRequestConcurrencyLimiter,
-    private val modelMetadataService: ModelMetadataService,
+    private val modelMetadataService: ModelMetadataSource,
     private val providerDashboardRunner: ProviderDashboardRunner,
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
     private val visionModelSettingsRepository: VisionModelSettingsRepository,
