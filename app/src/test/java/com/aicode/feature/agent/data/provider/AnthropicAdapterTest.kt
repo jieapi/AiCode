@@ -1,4 +1,4 @@
-package com.aicode.feature.agent.domain.provider
+package com.aicode.feature.agent.data.provider
 
 import com.aicode.feature.agent.data.remote.anthropic.AnthropicApi
 import com.aicode.feature.agent.data.remote.anthropic.AnthropicContentBlock
@@ -8,6 +8,7 @@ import com.aicode.feature.agent.data.remote.anthropic.AnthropicMessageResponse
 import com.aicode.feature.agent.data.remote.anthropic.AnthropicStopDetails
 import com.aicode.feature.agent.data.remote.anthropic.AnthropicUsage
 import com.aicode.feature.agent.domain.model.AgentMessage
+import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
 import com.aicode.feature.agent.domain.tool.ToolCall
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject

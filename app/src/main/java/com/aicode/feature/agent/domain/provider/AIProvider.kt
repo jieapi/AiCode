@@ -6,6 +6,7 @@ import com.aicode.feature.agent.domain.model.ReasoningCapability
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ToolCall
 import com.aicode.feature.agent.domain.provider.model.ProviderKey
+import com.aicode.feature.agent.domain.provider.model.ProviderType
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -167,6 +168,9 @@ interface AIProvider {
      */
     var providerId: String
 
+    /** 提供商类型；由适配器构造时设置，供只有实例、没有配置的调用方推断类型。 */
+    var providerType: ProviderType
+
     var requestConcurrencyLimiter: ProviderRequestConcurrencyLimiter?
     var maxConcurrentRequests: Int
 
@@ -214,6 +218,12 @@ interface AIProvider {
      * 调用前由工作流设置；为 null 时各 adapter 用自身默认值或不发该参数。
      */
     var maxOutputTokens: Int?
+
+    /** 部分端点会在生成前校验输入与 max_tokens 之和：按本轮预测输入临时收紧输出上限；默认不处理。 */
+    fun clampOutputTokensForInput(predictedInputTokens: Int, contextTokens: Int, fallbackOutputTokens: Int) = Unit
+
+    /** 恢复 [clampOutputTokensForInput] 之前的输出上限；默认不处理。 */
+    fun restoreOutputTokens() = Unit
 
     /**
      * 当前模型的思考控制能力，调用前由工作流按模型元数据注入（见 [com.aicode.feature.agent.domain.provider.toReasoningCapability]）。

@@ -11,7 +11,6 @@ import com.aicode.feature.agent.domain.model.id
 import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
 import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
-import com.aicode.feature.agent.domain.provider.AnthropicAdapter
 import com.aicode.feature.agent.domain.provider.StreamApiException
 import com.aicode.feature.agent.domain.provider.ThinkingSignatureInvalidException
 import com.aicode.feature.agent.domain.provider.clampedFrom
@@ -169,13 +168,10 @@ class LlmRequestPipeline @Inject constructor(
         try {
             val supportsVision = modelResolver.supportsVision(context)
             val messagesToSend = sanitizeImagesForModel(compactedMessages, supportsVision)
-            val modelOutputLimit = provider.maxOutputTokens
-            if (provider is AnthropicAdapter) {
-                // 部分 Messages 端点会在生成前校验输入与 max_tokens 的总和。
-                val contextWindow = modelMetadata.contextTokens.takeIf { it > 0 } ?: ModelContextPolicy.DEFAULT_CONTEXT_TOKENS
-                val outputLimit = modelOutputLimit?.takeIf { it > 0 } ?: ModelContextPolicy.outputReserveTokens(modelMetadata)
-                provider.maxOutputTokens = outputLimit.coerceAtMost(contextWindow - predictedInput)
-            }
+            // 部分 Messages 端点会在生成前校验输入与 max_tokens 的总和：按本轮预测输入临时收紧输出上限。
+            val contextWindow = modelMetadata.contextTokens.takeIf { it > 0 } ?: ModelContextPolicy.DEFAULT_CONTEXT_TOKENS
+            val outputLimit = provider.maxOutputTokens?.takeIf { it > 0 } ?: ModelContextPolicy.outputReserveTokens(modelMetadata)
+            provider.clampOutputTokensForInput(predictedInput, contextWindow, outputLimit)
             try {
                 provider.completeStream(
                     systemPrompt = systemPrompt,
@@ -186,7 +182,7 @@ class LlmRequestPipeline @Inject constructor(
                     httpContext = httpContext
                 ).collect { stream.onChunk(it) }
             } finally {
-                if (provider is AnthropicAdapter) provider.maxOutputTokens = modelOutputLimit
+                provider.restoreOutputTokens()
             }
             callDurationMillis = stream.durationElapsed?.toInt()
                 ?: (SystemClock.elapsedRealtime() - callStartElapsed).toInt()

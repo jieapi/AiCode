@@ -2,7 +2,7 @@ package com.aicode.feature.plugin.runtime
 
 import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.ModelMetadataSource
-import com.aicode.feature.agent.domain.provider.ProviderInstanceFactory
+import com.aicode.feature.agent.domain.provider.ProviderFactory
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
@@ -35,7 +35,7 @@ internal data class ModelParams(
  */
 internal class PluginModelProviderGateway(
     private val providerRepository: AIProviderRepository,
-    private val providerFactory: ProviderInstanceFactory,
+    private val providerFactory: ProviderFactory,
     private val modelMetadataService: ModelMetadataSource,
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository
 ) {

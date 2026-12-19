@@ -1,4 +1,4 @@
-package com.aicode.feature.agent.domain.provider
+package com.aicode.feature.agent.data.provider
 
 import com.aicode.feature.agent.data.remote.openai.ChatCompletionRequest
 import com.aicode.feature.agent.data.remote.openai.ChatCompletionResponse
@@ -14,6 +14,10 @@ import com.aicode.feature.agent.data.remote.openai.Usage
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ToolCall
+import com.aicode.feature.agent.domain.provider.AIStreamChunk
+import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
+import com.aicode.feature.agent.domain.provider.MAX_STREAM_CHARS
+import com.aicode.feature.agent.domain.provider.StreamApiException
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk

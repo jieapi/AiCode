@@ -2,14 +2,11 @@ package com.aicode.feature.agent.domain.workflow
 
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.provider.AIProvider
-import com.aicode.feature.agent.domain.provider.AnthropicAdapter
-import com.aicode.feature.agent.domain.provider.GeminiAdapter
 import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.agent.domain.provider.PluginProviderIds
-import com.aicode.feature.agent.domain.provider.ProviderInstanceFactory
+import com.aicode.feature.agent.domain.provider.ProviderFactory
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
-import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.data.repository.CompactionModelSettingsRepository
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
@@ -25,7 +22,7 @@ import javax.inject.Singleton
 @Singleton
 class WorkflowModelResolver @Inject constructor(
     private val aiProviderRepository: AIProviderRepository,
-    private val providerFactory: ProviderInstanceFactory,
+    private val providerFactory: ProviderFactory,
     private val sessionUseCase: SessionUseCase,
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
     private val compactionModelSettingsRepository: CompactionModelSettingsRepository,
@@ -98,11 +95,7 @@ class WorkflowModelResolver @Inject constructor(
         modelMetadataService.resolve(config.id, config.type, config.effectiveModel)
 
     suspend fun metadataFor(provider: AIProvider): ModelMetadata =
-        modelMetadataService.resolve(provider.providerId, when (provider) {
-            is AnthropicAdapter -> ProviderType.ANTHROPIC
-            is GeminiAdapter -> ProviderType.GEMINI
-            else -> ProviderType.OPENAI
-        }, provider.model)
+        modelMetadataService.resolve(provider.providerId, provider.providerType, provider.model)
 
     /**
      * 压缩轮专用 provider 解析。若用户配置了压缩专用模型且 provider 存在、已启用、有 apiKey，

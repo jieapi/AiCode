@@ -3,6 +3,7 @@ package com.aicode.feature.agent.domain.tool.file
 import android.util.Base64
 import com.aicode.core.util.AILogger
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.data.provider.parseInteractionSteps
 import com.aicode.feature.agent.data.remote.gemini.GeminiApi
 import com.aicode.feature.agent.data.remote.openai.ImageGenerationRequest
 import com.aicode.feature.agent.data.remote.openai.ImageGenerationResponse
@@ -12,7 +13,6 @@ import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.provider.enrichWithHttpErrorBody
 import com.aicode.feature.agent.domain.provider.isKeySwitchFailure
 import com.aicode.feature.agent.domain.provider.joinUrl
-import com.aicode.feature.agent.domain.provider.parseInteractionSteps
 import com.aicode.feature.agent.domain.provider.ProviderRequestConcurrencyLimiter
 import com.aicode.feature.agent.domain.provider.resolveCustomHeaders
 import com.aicode.feature.agent.domain.tool.AbstractContextualTool

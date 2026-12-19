@@ -8,7 +8,7 @@ import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
 import com.aicode.feature.agent.domain.provider.AIStreamChunk
-import com.aicode.feature.agent.domain.provider.ProviderInstanceFactory
+import com.aicode.feature.agent.domain.provider.ProviderFactory
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ToolParameter
 import com.aicode.feature.agent.domain.tool.ToolRegistry
@@ -134,7 +134,7 @@ internal object PluginModelServiceTestFixtures {
         toolRegistry: ToolRegistry = ToolRegistry(),
         fileAccess: FileAccessProvider = mockk(relaxed = true),
         plugins: MutableStateFlow<List<InstalledPlugin>> = MutableStateFlow(listOf(installedPlugin(declared))),
-        providerFactory: ProviderInstanceFactory? = null,
+        providerFactory: ProviderFactory? = null,
         modelMetadataService: ModelMetadataSource? = null,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     ): PluginModelService {
@@ -153,7 +153,7 @@ internal object PluginModelServiceTestFixtures {
             }
         }
 
-        val factory = providerFactory ?: mockk<ProviderInstanceFactory>(relaxed = true).also {
+        val factory = providerFactory ?: mockk<ProviderFactory>(relaxed = true).also {
             coEvery { it.create(any(), any()) } returns provider
         }
 

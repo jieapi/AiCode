@@ -1,4 +1,4 @@
-package com.aicode.feature.agent.domain.provider
+package com.aicode.feature.agent.data.provider
 
 import com.aicode.feature.agent.data.remote.openai.ResponsesItem
 import com.aicode.feature.agent.data.remote.openai.ResponsesPart

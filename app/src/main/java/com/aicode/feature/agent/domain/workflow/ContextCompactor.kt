@@ -19,7 +19,6 @@ import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.domain.provider.model.ModelContextPolicy
-import com.aicode.feature.agent.domain.provider.model.ProviderType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
@@ -90,7 +89,7 @@ class ContextCompactor @Inject constructor(
     ): CompactionResult {
         val unchanged = CompactionResult(messages, compacted = false)
         val windowModel = windowProvider ?: aiProvider
-        val metadata = modelMetadataService.resolve(windowModel.providerId, inferProviderType(windowModel), windowModel.model)
+        val metadata = modelMetadataService.resolve(windowModel.providerId, windowModel.providerType, windowModel.model)
         val inputBudget = ModelContextPolicy.effectiveInputBudget(metadata)
         val estimatedTokens = ContextTokenEstimator.estimate(systemPrompt, messages, tools)
         val currentTokens = currentInputTokens.takeIf { it > 0 } ?: estimatedTokens
@@ -144,7 +143,7 @@ class ContextCompactor @Inject constructor(
             if (!force && currentTokens < inputBudget && retainedTokens >= threshold) return unchanged
 
             val headIds = head.map { it.id }.filter { expectedHistory == null || it in persistedIds }.distinct()
-            val summaryMetadata = modelMetadataService.resolve(aiProvider.providerId, inferProviderType(aiProvider), aiProvider.model)
+            val summaryMetadata = modelMetadataService.resolve(aiProvider.providerId, aiProvider.providerType, aiProvider.model)
             val summaryContext = summaryMetadata.contextTokens.takeIf { it > 0 } ?: ModelContextPolicy.DEFAULT_CONTEXT_TOKENS
             val outputLimit = minOf(
                 4_096,
@@ -299,12 +298,6 @@ class ContextCompactor @Inject constructor(
                 }
             }
         }
-    }
-
-    private fun inferProviderType(provider: AIProvider): ProviderType = when {
-        "Anthropic" in provider::class.simpleName.orEmpty() -> ProviderType.ANTHROPIC
-        "Gemini" in provider::class.simpleName.orEmpty() -> ProviderType.GEMINI
-        else -> ProviderType.OPENAI
     }
 
     private fun buildSummaryInstruction(previous: String?): String = if (previous.isNullOrBlank()) {

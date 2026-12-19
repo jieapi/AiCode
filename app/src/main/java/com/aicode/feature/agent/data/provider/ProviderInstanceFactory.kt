@@ -1,9 +1,19 @@
-package com.aicode.feature.agent.domain.provider
+package com.aicode.feature.agent.data.provider
 
 import com.aicode.feature.agent.data.remote.anthropic.AnthropicApi
 import com.aicode.feature.agent.data.remote.gemini.GeminiApi
 import com.aicode.feature.agent.data.remote.openai.OpenAIApi
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
+import com.aicode.feature.agent.domain.provider.AIProvider
+import com.aicode.feature.agent.domain.provider.AllKeysFailedException
+import com.aicode.feature.agent.domain.provider.KeySwitchOutcome
+import com.aicode.feature.agent.domain.provider.ModelMetadataSource
+import com.aicode.feature.agent.domain.provider.ProviderFactory
+import com.aicode.feature.agent.domain.provider.ProviderKeyRotator
+import com.aicode.feature.agent.domain.provider.ProviderRequestConcurrencyLimiter
+import com.aicode.feature.agent.domain.provider.fixedTemperature
+import com.aicode.feature.agent.domain.provider.isKeySwitchFailure
+import com.aicode.feature.agent.domain.provider.toReasoningCapability
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import javax.inject.Inject
@@ -27,9 +37,9 @@ class ProviderInstanceFactory @Inject constructor(
     private val modelMetadataService: ModelMetadataSource,
     private val generalSettingsRepository: AgentRuntimeSettings,
     private val requestConcurrencyLimiter: ProviderRequestConcurrencyLimiter
-) {
+) : ProviderFactory {
 
-    suspend fun create(config: AIProviderConfig, scopeId: String?): AIProvider {
+    override suspend fun create(config: AIProviderConfig, scopeId: String?): AIProvider {
         val provider: AIProvider = when (config.type) {
             ProviderType.ANTHROPIC -> AnthropicAdapter(anthropicApi).also {
                 it.cacheBreakpointsEnabled = config.anthropicCacheBreakpoints

@@ -1,4 +1,4 @@
-package com.aicode.feature.agent.domain.provider
+package com.aicode.feature.agent.data.provider
 
 import com.aicode.feature.agent.data.remote.gemini.InteractionStep
 import com.aicode.feature.agent.domain.model.AgentImage

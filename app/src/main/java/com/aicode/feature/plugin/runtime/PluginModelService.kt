@@ -1,7 +1,7 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.feature.agent.domain.provider.ModelMetadataSource
-import com.aicode.feature.agent.domain.provider.ProviderInstanceFactory
+import com.aicode.feature.agent.domain.provider.ProviderFactory
 import com.aicode.feature.agent.domain.tool.ToolRegistry
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
@@ -35,7 +35,7 @@ import kotlinx.serialization.json.JsonObject
 class PluginModelService internal constructor(
     private val pluginManager: PluginManager,
     private val providerRepository: AIProviderRepository,
-    private val providerFactory: ProviderInstanceFactory,
+    private val providerFactory: ProviderFactory,
     private val modelMetadataService: ModelMetadataSource,
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
     private val toolRegistry: ToolRegistry,
@@ -49,7 +49,7 @@ class PluginModelService internal constructor(
     constructor(
         pluginManager: PluginManager,
         providerRepository: AIProviderRepository,
-        providerFactory: ProviderInstanceFactory,
+        providerFactory: ProviderFactory,
         modelMetadataService: ModelMetadataSource,
         defaultModelSettingsRepository: DefaultModelSettingsRepository,
         toolRegistry: ToolRegistry,

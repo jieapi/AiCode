@@ -6,25 +6,16 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import com.aicode.R
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
 import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
-import com.aicode.feature.agent.data.remote.anthropic.AnthropicApi
-import com.aicode.feature.agent.data.remote.gemini.GeminiApi
-import com.aicode.feature.agent.data.remote.openai.OpenAIApi
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
-import com.aicode.feature.agent.domain.provider.AnthropicAdapter
-import com.aicode.feature.agent.domain.provider.fixedTemperature
-import com.aicode.feature.agent.domain.provider.GeminiAdapter
 import com.aicode.feature.agent.domain.provider.ModelMetadataSource
-import com.aicode.feature.agent.domain.provider.OpenAIAdapter
-import com.aicode.feature.agent.domain.provider.ProviderRequestConcurrencyLimiter
-import com.aicode.feature.agent.domain.provider.toReasoningCapability
+import com.aicode.feature.agent.domain.provider.ProviderFactory
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.tool.AbstractContextualTool
 import com.aicode.feature.agent.domain.tool.ParameterType
@@ -35,7 +26,6 @@ import com.aicode.feature.agent.domain.workflow.ContextTokenEstimator
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.agent.data.repository.VisionModelSettingsRepository
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
-import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.agent.domain.repository.AIProviderRepository
 import com.aicode.core.workspace.FileAccessProvider
 import kotlinx.coroutines.CancellationException
@@ -61,15 +51,11 @@ class ViewImageTool @Inject constructor(
     private val visionSessionStore: VisionSessionStore,
     private val aiProviderRepository: AIProviderRepository,
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
-    private val generalSettingsRepository: AgentRuntimeSettings,
     private val visionModelSettingsRepository: VisionModelSettingsRepository,
     private val modelMetadataService: ModelMetadataSource,
     private val sessionUseCase: SessionUseCase,
     private val llmCallRecordDao: LlmCallRecordDao,
-    private val openAIApi: OpenAIApi,
-    private val anthropicApi: AnthropicApi,
-    private val geminiApi: GeminiApi,
-    private val requestConcurrencyLimiter: ProviderRequestConcurrencyLimiter,
+    private val providerFactory: ProviderFactory,
     @param:ApplicationContext private val appContext: Context
 ) : AbstractContextualTool() {
     override val name = "viewImage"
@@ -315,14 +301,14 @@ class ViewImageTool @Inject constructor(
         if (visionProviderId.isNotEmpty() && visionModel.isNotEmpty()) {
             val config = aiProviderRepository.getProviderById(visionProviderId)
             if (config != null && config.isEnabled && config.apiKey.isNotBlank()) {
-                return createStandaloneProvider(config.copy(selectedModel = visionModel), sessionId)
+                return providerFactory.create(config.copy(selectedModel = visionModel), sessionId)
             }
         }
         val config = resolveCurrentChatConfig(sessionId)
             ?: throw IllegalStateException("尚未配置 AI 供应商，请到设置中添加并选择一个")
         if (config.apiKey.isBlank()) throw IllegalStateException("「${config.name}」未填写 API Key")
         if (config.effectiveModel.isBlank()) throw IllegalStateException("「${config.name}」未选择模型")
-        return createStandaloneProvider(config, sessionId)
+        return providerFactory.create(config, sessionId)
     }
 
     private suspend fun resolveCurrentChatConfig(sessionId: String?): AIProviderConfig? {
@@ -346,36 +332,6 @@ class ViewImageTool @Inject constructor(
             }
         }
         return null
-    }
-
-    private suspend fun createStandaloneProvider(config: AIProviderConfig, sessionId: String?): AIProvider {
-        val provider: AIProvider = when (config.type) {
-            ProviderType.ANTHROPIC -> AnthropicAdapter(anthropicApi).also {
-                it.cacheBreakpointsEnabled = config.anthropicCacheBreakpoints
-            }
-            ProviderType.GEMINI -> GeminiAdapter(geminiApi)
-            else -> OpenAIAdapter(openAIApi).also {
-                it.chatCacheKeyEnabled = config.openaiChatCacheKey
-            }
-        }
-        provider.apiKey = config.apiKey
-        provider.baseUrl = config.effectiveBaseUrl(config.apiKey)
-        provider.model = config.effectiveModel
-        provider.useFullUrl = config.useFullUrl
-        provider.useResponseApi = config.useResponseApi
-        provider.providerId = config.id
-        provider.requestConcurrencyLimiter = requestConcurrencyLimiter
-        provider.maxConcurrentRequests = config.maxConcurrentRequests
-        provider.logSessionId = sessionId
-        provider.customHeaders = config.customHeaders
-        val metadata = modelMetadataService.resolve(config.id, config.type, config.effectiveModel)
-        provider.maxOutputTokens = metadata.outputTokens
-        provider.reasoningCapability = metadata.toReasoningCapability()
-        provider.temperature = if (metadata.supportsCustomTemperature) fixedTemperature(config.effectiveModel) else null
-        provider.firstByteTimeoutMs = generalSettingsRepository.firstByteTimeoutMs()
-        provider.streamIdleTimeoutMs = generalSettingsRepository.streamIdleTimeoutMs()
-        provider.maxNetworkRetries = generalSettingsRepository.maxNetworkRetries()
-        return provider
     }
 
     private fun encodeImage(path: String, detail: String): EncodeOutcome {

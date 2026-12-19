@@ -1,4 +1,4 @@
-package com.aicode.feature.agent.domain.provider
+package com.aicode.feature.agent.data.provider
 
 import com.aicode.core.util.AILogger
 import com.aicode.feature.agent.data.remote.gemini.GeminiApi
@@ -9,8 +9,31 @@ import com.aicode.feature.agent.domain.model.ReasoningWire
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ToolCall
 import com.aicode.feature.agent.domain.tool.modelToolResultText
+import com.aicode.feature.agent.domain.provider.AIProvider
+import com.aicode.feature.agent.domain.provider.AIResponse
+import com.aicode.feature.agent.domain.provider.AIStreamChunk
+import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
+import com.aicode.feature.agent.domain.provider.FIRST_BYTE_TIMEOUT_MS
+import com.aicode.feature.agent.domain.provider.KeySwitchOutcome
+import com.aicode.feature.agent.domain.provider.MAX_NETWORK_RETRIES
+import com.aicode.feature.agent.domain.provider.ProviderRequestConcurrencyLimiter
+import com.aicode.feature.agent.domain.provider.ReasoningLearning
+import com.aicode.feature.agent.domain.provider.ReasoningProtocol
+import com.aicode.feature.agent.domain.provider.ReasoningResolver
+import com.aicode.feature.agent.domain.provider.StreamApiException
+import com.aicode.feature.agent.domain.provider.StreamBudget
+import com.aicode.feature.agent.domain.provider.currentKeyId
+import com.aicode.feature.agent.domain.provider.enrichWithHttpErrorBody
+import com.aicode.feature.agent.domain.provider.joinUrl
+import com.aicode.feature.agent.domain.provider.launchStreamIdleWatchdog
+import com.aicode.feature.agent.domain.provider.resolveCustomHeaders
+import com.aicode.feature.agent.domain.provider.retryStaircase
+import com.aicode.feature.agent.domain.provider.streamWithStaircaseRetry
+import com.aicode.feature.agent.domain.provider.switchKeyOnFailure
+import com.aicode.feature.agent.domain.provider.withFirstContentTimeout
 import com.aicode.feature.agent.domain.provider.model.DEFAULT_PROVIDER_MAX_CONCURRENT_REQUESTS
 import com.aicode.feature.agent.domain.provider.model.ProviderKey
+import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.google.gson.JsonParser
 import com.google.gson.JsonObject
 import javax.inject.Inject
@@ -41,6 +64,7 @@ class GeminiAdapter @Inject constructor(
     override var useResponseApi = false
     override var model = "gemini-1.5-flash"
     override var providerId = ""
+    override var providerType: ProviderType = ProviderType.GEMINI
     override var requestConcurrencyLimiter: ProviderRequestConcurrencyLimiter? = null
     override var maxConcurrentRequests: Int = DEFAULT_PROVIDER_MAX_CONCURRENT_REQUESTS
     override var logSessionId: String? = null

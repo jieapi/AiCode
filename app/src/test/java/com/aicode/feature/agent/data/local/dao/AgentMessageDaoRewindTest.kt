@@ -19,6 +19,7 @@ import com.aicode.feature.agent.domain.workflow.AgentEvent
 import com.aicode.feature.agent.domain.workflow.ContextCompactor
 import com.aicode.feature.agent.domain.workflow.TurnPersistence
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
+import com.aicode.feature.agent.domain.provider.model.ProviderType
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -266,6 +267,7 @@ class AgentMessageDaoRewindTest {
 
     private fun summaryProvider(): AIProvider = mockk<AIProvider>().also { provider ->
         every { provider.providerId } returns "provider"
+        every { provider.providerType } returns ProviderType.OPENAI
         every { provider.model } returns "summary"
         every { provider.maxOutputTokens } returns 8_000
         every { provider.maxOutputTokens = any() } returns Unit

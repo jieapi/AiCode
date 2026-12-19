@@ -4,7 +4,7 @@ import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
 import com.aicode.feature.agent.domain.provider.AIStreamChunk
 import com.aicode.feature.agent.domain.provider.ModelMetadataSource
-import com.aicode.feature.agent.domain.provider.ProviderInstanceFactory
+import com.aicode.feature.agent.domain.provider.ProviderFactory
 import com.aicode.feature.plugin.domain.PluginHostException
 import io.mockk.coEvery
 import io.mockk.every
@@ -119,7 +119,7 @@ class PluginModelServiceHandleTest {
         val provider = mockk<AIProvider>(relaxed = true)
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
-        val factory = mockk<ProviderInstanceFactory>()
+        val factory = mockk<ProviderFactory>()
         coEvery { factory.create(any(), any()) } coAnswers {
             entered.complete(Unit)
             release.await()
@@ -154,7 +154,7 @@ class PluginModelServiceHandleTest {
             val provider = mockk<AIProvider>(relaxed = true)
             val entered = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
-            val factory = mockk<ProviderInstanceFactory>()
+            val factory = mockk<ProviderFactory>()
             coEvery { factory.create(any(), any()) } coAnswers {
                 entered.complete(Unit)
                 release.await()

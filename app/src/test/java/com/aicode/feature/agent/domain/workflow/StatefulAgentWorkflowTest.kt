@@ -1,6 +1,7 @@
 package com.aicode.feature.agent.domain.workflow
 
 import android.os.SystemClock
+import com.aicode.feature.agent.data.provider.AnthropicAdapter
 import com.aicode.feature.agent.data.remote.anthropic.AnthropicApi
 import com.aicode.feature.agent.data.remote.anthropic.AnthropicMessageRequest
 import com.aicode.feature.agent.domain.model.AgentContext
@@ -11,9 +12,8 @@ import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
 import com.aicode.feature.agent.domain.provider.AIStreamChunk
-import com.aicode.feature.agent.domain.provider.AnthropicAdapter
 import com.aicode.feature.agent.domain.provider.ModelMetadataSource
-import com.aicode.feature.agent.domain.provider.ProviderInstanceFactory
+import com.aicode.feature.agent.domain.provider.ProviderFactory
 import com.aicode.feature.agent.domain.provider.RetryErrorInfo
 import com.aicode.feature.agent.domain.provider.RetryErrorKind
 import com.aicode.feature.agent.domain.provider.StreamApiException
@@ -52,7 +52,7 @@ import retrofit2.Response
 class StatefulAgentWorkflowTest {
     private val tools = mockk<ToolRegistry>()
     private val providers = mockk<AIProviderRepository>()
-    private val factory = mockk<ProviderInstanceFactory>()
+    private val factory = mockk<ProviderFactory>()
     private val prompts = mockk<SystemPromptProvider>()
     private val compactor = mockk<ContextCompactor>()
     private val metadata = mockk<ModelMetadataSource>()

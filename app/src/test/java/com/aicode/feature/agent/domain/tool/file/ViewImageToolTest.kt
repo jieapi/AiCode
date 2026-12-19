@@ -4,7 +4,9 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.util.Base64
 import com.aicode.feature.agent.domain.model.AgentContext
+import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.ModelMetadataSource
+import com.aicode.feature.agent.domain.provider.ProviderFactory
 import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
@@ -87,7 +89,6 @@ class ViewImageToolTest {
                 coEvery { getDefaultProviderId() } returns provider.id
                 coEvery { getDefaultModel() } returns provider.defaultModel
             },
-            generalSettingsRepository = mockk(),
             visionModelSettingsRepository = mockk(),
             modelMetadataService = mockk<ModelMetadataSource> {
                 coEvery { resolve(provider.id, provider.type, provider.defaultModel) } returns
@@ -95,10 +96,9 @@ class ViewImageToolTest {
             },
             sessionUseCase = mockk(),
             llmCallRecordDao = mockk(),
-            openAIApi = mockk(),
-            anthropicApi = mockk(),
-            geminiApi = mockk(),
-            requestConcurrencyLimiter = mockk(),
+            providerFactory = mockk<ProviderFactory> {
+                coEvery { create(any(), any()) } returns mockk<AIProvider>(relaxed = true)
+            },
             appContext = RuntimeEnvironment.getApplication()
         )
         return tool.executeWithContext(

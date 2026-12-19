@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.data.remote.openai
 
+import com.aicode.feature.agent.data.provider.OpenAIAdapter
 import com.aicode.feature.agent.domain.model.AgentMessage
-import com.aicode.feature.agent.domain.provider.OpenAIAdapter
 import com.aicode.feature.agent.domain.provider.StreamApiException
 import com.aicode.feature.agent.domain.provider.isRetriableNetworkError
 import com.google.gson.Gson
