@@ -18,7 +18,7 @@ import com.aicode.feature.execution.data.ExecutionModeHolder
 import com.aicode.feature.agent.domain.provider.model.ModelContextPolicy
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
-import com.aicode.feature.workspace.domain.PathHomeResolver
+import com.aicode.feature.execution.domain.PathHomeResolver
 import com.google.gson.Gson
 import java.util.ArrayDeque
 import java.util.Locale

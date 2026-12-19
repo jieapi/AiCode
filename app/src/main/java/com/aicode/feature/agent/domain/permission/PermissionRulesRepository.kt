@@ -6,8 +6,8 @@ import com.aicode.feature.workspace.watch.FileChangeBatch
 import com.aicode.feature.workspace.watch.FileChangeHub
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.feature.workspace.domain.ProjectAicodeRoot
-import com.aicode.feature.workspace.domain.WorkspacePathMapper
+import com.aicode.feature.execution.domain.ProjectAicodeRoot
+import com.aicode.feature.execution.domain.WorkspacePathMapper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

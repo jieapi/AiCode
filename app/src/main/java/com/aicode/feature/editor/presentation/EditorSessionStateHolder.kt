@@ -23,7 +23,7 @@ import com.aicode.feature.editor.domain.lsp.LspStatus
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.core.workspace.FileReadTooLargeException
-import com.aicode.feature.workspace.domain.WorkspacePathMapper
+import com.aicode.feature.execution.domain.WorkspacePathMapper
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.sha256Fingerprint
 import io.github.rosemoe.sora.text.Content

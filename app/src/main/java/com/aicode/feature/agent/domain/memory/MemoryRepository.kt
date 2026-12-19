@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.domain.memory
 
 import com.aicode.feature.execution.domain.ContainerInstaller
-import com.aicode.feature.workspace.domain.ProjectAicodeRoot
+import com.aicode.feature.execution.domain.ProjectAicodeRoot
 import javax.inject.Inject
 import javax.inject.Singleton
 

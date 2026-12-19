@@ -25,6 +25,7 @@ import com.aicode.core.workspace.FileEntry
 import com.aicode.core.workspace.FileReadTooLargeException
 import com.aicode.core.workspace.readBytesBounded
 import com.aicode.core.workspace.sha256Fingerprint
+import com.aicode.feature.execution.domain.WorkspacePathMapper
 
 /**
  * [FileAccessProvider] 的本地实现：包一层 [WorkspacePathMapper]，走 java.io.File 直读。

@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.aicode.feature.execution.domain.ProjectAicodeRoot
 
 /**
  * 项目已启用工具项条目（保存在 `<workspace>/.aicode/tools.json` 中）。

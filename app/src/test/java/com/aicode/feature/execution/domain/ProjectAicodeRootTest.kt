@@ -1,25 +1,9 @@
-package com.aicode.feature.workspace.domain
-
-import com.aicode.feature.execution.domain.BackendCapabilities
-import com.aicode.feature.execution.domain.BuiltinLocalProotBackend
-import com.aicode.feature.execution.domain.BuiltinRemoteSshBackend
-import com.aicode.feature.execution.domain.CommandEngine
-import com.aicode.feature.execution.domain.ContainerInstaller
-import com.aicode.feature.execution.domain.ExecutionBackend
-import com.aicode.feature.execution.domain.ExecutionBackendRegistry
-import com.aicode.feature.execution.domain.LinuxContainerEngine
-import com.aicode.feature.execution.domain.ProjectConfigLocation
-import com.aicode.feature.execution.domain.RemoteConnectionConfig
-import com.aicode.feature.execution.domain.RemoteSshConnection
-import com.aicode.feature.execution.domain.RemoteSshEngine
+package com.aicode.feature.execution.domain
 import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.workspace.domain.LocalFileAccess
 import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
 import com.aicode.feature.execution.data.ExecutionModeHolder
-import com.aicode.feature.execution.domain.TerminalSessionProvider
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.feature.execution.domain.RemoteAuth
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
@@ -45,7 +29,7 @@ class ProjectAicodeRootTest {
         val localBackend = BuiltinLocalProotBackend(mockk<LinuxContainerEngine>(relaxed = true), mockk<LocalFileAccess>(relaxed = true), mockk<TerminalSessionManager>(relaxed = true))
         val remoteBackend = BuiltinRemoteSshBackend(mockk<RemoteSshEngine>(relaxed = true), mockk<RemoteSftpFileAccess>(relaxed = true), mockk<RemoteTerminalSessionManager>(relaxed = true), sshConnection)
         val registry = ExecutionBackendRegistry(localBackend, remoteBackend)
-        val workspaceRepo = mockk<WorkspaceRepository> {
+        val workspaceRepo = mockk<ActiveWorkspacePathSource> {
             every { currentPath() } returns "/ws/my-app"
         }
         val installer = mockk<ContainerInstaller> {

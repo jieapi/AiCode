@@ -1,7 +1,7 @@
 package com.aicode.feature.plugin.domain
 
 import com.aicode.core.workspace.FileAccessProvider
-import com.aicode.feature.workspace.domain.PathHomeResolver
+import com.aicode.feature.execution.domain.PathHomeResolver
 import java.io.File
 import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
@@ -30,7 +30,7 @@ sealed interface PluginWatchTarget {
  * 与插件 ID、执行环境解耦；改写插件 ID 不需要改路径写法。
  *
  * `~` 展开到当前环境的 home，裸相对路径挂到工作区根。本地模式下真实路径经
- * [com.aicode.feature.workspace.domain.WorkspacePathMapper] 映射，只会落到容器 rootfs、工作区与
+ * [com.aicode.feature.execution.domain.WorkspacePathMapper] 映射，只会落到容器 rootfs、工作区与
  * `~/.aicode`，宿主 App 的其它私有目录没有对应的容器路径，因此天然不可达。
  */
 class PluginHostPaths(

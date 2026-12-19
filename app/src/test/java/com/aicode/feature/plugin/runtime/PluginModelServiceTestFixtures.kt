@@ -29,7 +29,7 @@ import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.agent.domain.repository.AIProviderRepository
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
-import com.aicode.feature.workspace.domain.PathHomeResolver
+import com.aicode.feature.execution.domain.PathHomeResolver
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk

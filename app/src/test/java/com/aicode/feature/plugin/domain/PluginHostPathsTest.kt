@@ -5,9 +5,9 @@ import com.aicode.feature.execution.data.ContainerSettingsRepository
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.workspace.domain.LocalFileAccess
-import com.aicode.feature.workspace.domain.WorkspacePathMapper
+import com.aicode.feature.execution.domain.WorkspacePathMapper
 import com.aicode.core.workspace.FileEntry
-import com.aicode.feature.workspace.domain.PathHomeResolver
+import com.aicode.feature.execution.domain.PathHomeResolver
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

@@ -22,7 +22,7 @@ import com.aicode.feature.plugin.runtime.PluginModelService
 import com.aicode.feature.plugin.runtime.PluginObservationEvents
 import com.aicode.feature.plugin.runtime.PluginProviderService
 import com.aicode.core.workspace.FileAccessProvider
-import com.aicode.feature.workspace.domain.PathHomeResolver
+import com.aicode.feature.execution.domain.PathHomeResolver
 import com.aicode.core.workspace.model.WorkspaceRef
 import io.mockk.coEvery
 import io.mockk.coVerify

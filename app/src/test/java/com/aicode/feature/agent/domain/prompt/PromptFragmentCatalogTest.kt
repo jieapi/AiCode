@@ -3,7 +3,7 @@ package com.aicode.feature.agent.domain.prompt
 import android.content.Context
 import android.content.res.AssetManager
 import com.aicode.feature.execution.domain.ContainerInstaller
-import com.aicode.feature.workspace.domain.ProjectAicodeRoot
+import com.aicode.feature.execution.domain.ProjectAicodeRoot
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.After

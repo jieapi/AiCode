@@ -8,7 +8,7 @@ import com.aicode.core.util.ImageDownscaler
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.presentation.AgentAttachment
 import com.aicode.core.workspace.FileAccessProvider
-import com.aicode.feature.workspace.domain.WorkspacePathMapper
+import com.aicode.feature.execution.domain.WorkspacePathMapper
 import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers

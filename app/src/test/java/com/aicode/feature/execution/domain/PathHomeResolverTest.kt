@@ -1,19 +1,10 @@
-package com.aicode.feature.workspace.domain
-
-import com.aicode.feature.execution.domain.BackendCapabilities
-import com.aicode.feature.execution.domain.BuiltinLocalProotBackend
-import com.aicode.feature.execution.domain.BuiltinRemoteSshBackend
-import com.aicode.feature.execution.domain.CommandEngine
-import com.aicode.feature.execution.domain.ExecutionBackend
-import com.aicode.feature.execution.domain.ExecutionBackendRegistry
-import com.aicode.feature.execution.domain.LinuxContainerEngine
-import com.aicode.feature.execution.domain.RemoteSshConnection
-import com.aicode.feature.execution.domain.RemoteSshEngine
+package com.aicode.feature.execution.domain
+import com.aicode.feature.workspace.domain.LocalFileAccess
+import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
 import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.execution.data.ExecutionMode
 import com.aicode.feature.execution.data.ExecutionModeHolder
-import com.aicode.feature.execution.domain.TerminalSessionProvider
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertEquals

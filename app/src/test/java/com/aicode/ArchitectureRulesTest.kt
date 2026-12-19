@@ -35,14 +35,14 @@ class ArchitectureRulesTest {
         "agent" to 95,
         "backup" to 1,
         "editor" to 12,
-        "execution" to 7,
+        "execution" to 11,
         "git" to 3,
         "onboarding" to 2,
         "plugin" to 16,
         "settings" to 6,
         "starprompt" to 4,
         "terminal" to 6,
-        "workspace" to 17,
+        "workspace" to 11,
     )
 
     // 棘轮：只拦新增，存量随修复逐步下调

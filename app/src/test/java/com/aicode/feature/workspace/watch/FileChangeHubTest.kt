@@ -13,7 +13,7 @@ import com.aicode.feature.execution.data.ExecutionMode
 import com.aicode.feature.execution.data.ExecutionModeHolder
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
-import com.aicode.feature.workspace.domain.WorkspacePathMapper
+import com.aicode.feature.execution.domain.WorkspacePathMapper
 import com.aicode.core.workspace.model.Workspace
 import io.mockk.every
 import io.mockk.mockk

@@ -92,7 +92,7 @@ import com.aicode.feature.settings.presentation.SettingsViewModel
 import com.aicode.feature.agent.domain.provider.model.DashboardContext
 import com.aicode.feature.agent.domain.provider.model.ProviderDashboardState
 import com.aicode.feature.agent.domain.provider.model.modelMetadataKey
-import com.aicode.feature.workspace.domain.WorkspacePathMapper
+import com.aicode.feature.execution.domain.WorkspacePathMapper
 import com.aicode.feature.workspace.presentation.WorkspaceViewModel
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowDown

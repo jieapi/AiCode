@@ -7,8 +7,8 @@ import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginWatchTarget
 import com.aicode.feature.execution.data.ExecutionModeHolder
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.feature.workspace.domain.PathHomeResolver
-import com.aicode.feature.workspace.domain.WorkspacePathMapper
+import com.aicode.feature.execution.domain.PathHomeResolver
+import com.aicode.feature.execution.domain.WorkspacePathMapper
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton

@@ -20,7 +20,7 @@ import com.aicode.feature.execution.data.ExecutionModeHolder
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.core.workspace.FileEntry
 import com.aicode.feature.workspace.domain.UriPathResolver
-import com.aicode.feature.workspace.domain.WorkspacePathMapper
+import com.aicode.feature.execution.domain.WorkspacePathMapper
 import com.aicode.core.workspace.isValidFileEntryName
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef

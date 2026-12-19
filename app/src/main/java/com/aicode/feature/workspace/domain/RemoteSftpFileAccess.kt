@@ -6,7 +6,7 @@ import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.execution.domain.friendlySshError
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.feature.workspace.domain.WorkspacePathMapper.Companion.CONTAINER_ROOT
+import com.aicode.feature.execution.domain.WorkspacePathMapper.Companion.CONTAINER_ROOT
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -38,6 +38,7 @@ import com.aicode.core.workspace.FileEntry
 import com.aicode.core.workspace.FileReadTooLargeException
 import com.aicode.core.workspace.readBytesBounded
 import com.aicode.core.workspace.sha256Fingerprint
+import com.aicode.feature.execution.domain.WorkspacePathMapper
 
 private const val TAG = "RemoteSftpFileAccess"
 

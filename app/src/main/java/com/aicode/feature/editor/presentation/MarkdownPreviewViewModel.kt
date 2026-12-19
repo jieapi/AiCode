@@ -44,7 +44,7 @@ class MarkdownPreviewViewModel @Inject constructor(
         private const val LOCAL_PREFIX = "/local/"
         private const val TAG = "MarkdownPreview"
 
-        /** 工作区在容器内的根路径，与 [com.aicode.feature.workspace.domain.WorkspacePathMapper.CONTAINER_ROOT] 一致。 */
+        /** 工作区在容器内的根路径，与 [com.aicode.feature.execution.domain.WorkspacePathMapper.CONTAINER_ROOT] 一致。 */
         private const val WS_ROOT = "~/workspace"
 
         /** 深色模式下页面底色，与 github-markdown-css 的 dark 主题一致。 */

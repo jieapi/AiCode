@@ -27,8 +27,8 @@ import com.aicode.feature.execution.data.ExecutionModeHolder
 import com.aicode.feature.execution.domain.TerminalSessionProvider
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
-import com.aicode.feature.workspace.domain.PathHomeResolver
-import com.aicode.feature.workspace.domain.WorkspacePathMapper
+import com.aicode.feature.execution.domain.PathHomeResolver
+import com.aicode.feature.execution.domain.WorkspacePathMapper
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.feature.execution.domain.RemoteAuth
 import io.mockk.every

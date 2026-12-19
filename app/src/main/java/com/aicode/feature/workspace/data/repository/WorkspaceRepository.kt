@@ -10,6 +10,7 @@ import com.aicode.core.datastore.preferencesCorruptionHandler
 import com.aicode.R
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.data.local.dao.ChatSessionDao
+import com.aicode.feature.execution.domain.ActiveWorkspacePathSource
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
@@ -23,7 +24,7 @@ import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
 import com.aicode.feature.plugin.runtime.PluginExecutionBackendAdapter
 import com.aicode.feature.plugin.runtime.PluginWorkspaceRegistry
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
-import com.aicode.feature.workspace.domain.PathHomeResolver
+import com.aicode.feature.execution.domain.PathHomeResolver
 import com.aicode.feature.workspace.domain.UriPathResolver
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.feature.workspace.domain.model.WorkspaceSidebarPreferences
@@ -87,7 +88,7 @@ class WorkspaceRepository internal constructor(
     private val generalSettingsRepository: GeneralSettingsRepository,
     private val credentialInjectSettings: CredentialInjectSettingsRepository,
     private val scope: CoroutineScope
-) {
+) : ActiveWorkspacePathSource {
     @Inject
     constructor(
         @ApplicationContext context: Context,
@@ -1110,7 +1111,7 @@ class WorkspaceRepository internal constructor(
      *
      * 有 [BackendExecutionContext] 绑定时使用绑定工作区的真实根并校验后端仍可用，不跟随前台切换；
      * 绑定失效时直接失败，绝不回退到前台工作区。 */
-    fun currentPath(): String {
+    override fun currentPath(): String {
         BackendExecutionContext.binding()?.let { binding ->
             check(binding.isAvailable(executionBackendRegistry)) { "Execution backend is no longer available" }
             val workspace = binding.workspace

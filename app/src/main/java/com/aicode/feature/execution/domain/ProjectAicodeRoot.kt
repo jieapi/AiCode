@@ -1,11 +1,5 @@
-package com.aicode.feature.workspace.domain
-
-import com.aicode.feature.execution.domain.BackendExecutionContext
-import com.aicode.feature.execution.domain.ContainerInstaller
-import com.aicode.feature.execution.domain.ExecutionBackend
-import com.aicode.feature.execution.domain.ProjectConfigLocation
+package com.aicode.feature.execution.domain
 import com.aicode.feature.execution.data.ExecutionModeHolder
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -17,16 +11,16 @@ import javax.inject.Singleton
  * - 远端或声明为 [ProjectConfigLocation.APP_PRIVATE_DIR] 的后端：宿主 [java.io.File] 无法在本地直接创建目录，
  *   故改存 App 私有目录 `filesDir/aicode/projects/<项目名-标识哈希>/`，标识由后端 [projectKey] 生成。
  *
- * 与项目级记忆 [com.aicode.feature.agent.domain.memory.ProjectMemorySource] 使用同一套标识算法。
+ * 与项目级记忆 `ProjectMemorySource` 使用同一套标识算法。
  */
 @Singleton
 class ProjectAicodeRoot @Inject constructor(
-    private val workspaceRepository: WorkspaceRepository,
+    private val activeWorkspace: ActiveWorkspacePathSource,
     private val executionModeHolder: ExecutionModeHolder,
     private val containerInstaller: ContainerInstaller
 ) {
     /** 当前工作区的项目级配置目录。 */
-    fun current(): File = forPath(workspaceRepository.currentPath())
+    fun current(): File = forPath(activeWorkspace.currentPath())
 
     /** 绑定运行使用绑定后端，前台调用仍跟随当前执行模式。 */
     private fun backend(): ExecutionBackend =

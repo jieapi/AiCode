@@ -3,7 +3,7 @@ package com.aicode.feature.agent.domain.skill
 import com.aicode.feature.workspace.watch.FileChangeHub
 import com.aicode.feature.execution.domain.ContainerInstaller
 import com.aicode.core.workspace.FileAccessProvider
-import com.aicode.feature.workspace.domain.ProjectAicodeRoot
+import com.aicode.feature.execution.domain.ProjectAicodeRoot
 import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk

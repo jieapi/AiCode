@@ -1,9 +1,5 @@
-package com.aicode.feature.workspace.domain
-
-import com.aicode.feature.execution.domain.ContainerInstaller
-import com.aicode.feature.execution.domain.ContainerProfile
+package com.aicode.feature.execution.domain
 import com.aicode.feature.execution.data.ContainerSettingsRepository
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -34,7 +30,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class WorkspacePathMapper @Inject constructor(
-    private val workspaceRepository: WorkspaceRepository,
+    private val activeWorkspace: ActiveWorkspacePathSource,
     private val containerInstaller: ContainerInstaller,
     private val containerSettingsRepository: ContainerSettingsRepository,
     private val pathHomeResolver: PathHomeResolver
@@ -112,7 +108,7 @@ class WorkspacePathMapper @Inject constructor(
     }
 
     /** 当前工作区在宿主上的根目录。 */
-    private fun hostRoot(): File = File(workspaceRepository.currentPath())
+    private fun hostRoot(): File = File(activeWorkspace.currentPath())
 
     /** [CONTAINER_ROOT] 展开后的绝对路径（`$HOME/workspace`），供路径匹配使用。home 未就绪时回退 `/root`。 */
     private fun resolvedContainerRoot(): String =
@@ -137,7 +133,7 @@ class WorkspacePathMapper @Inject constructor(
 
     /**
      * 使用显式工作区根解析路径，供固定工作区快照的调用方（如后台 watcher）避免重读
-     * [WorkspaceRepository.currentPath]；调用方需保证 [workspacePath] 非空。
+     * [ActiveWorkspacePathSource.currentPath]；调用方需保证 [workspacePath] 非空。
      */
     fun toHostFile(path: String, workspacePath: String): File =
         toHostFile(path, File(workspacePath))

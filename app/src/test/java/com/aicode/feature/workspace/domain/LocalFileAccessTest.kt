@@ -27,6 +27,8 @@ import com.aicode.core.workspace.FileEntry
 import com.aicode.core.workspace.FileReadTooLargeException
 import com.aicode.core.workspace.readBytesBounded
 import com.aicode.core.workspace.sha256Fingerprint
+import com.aicode.feature.execution.domain.PathHomeResolver
+import com.aicode.feature.execution.domain.WorkspacePathMapper
 
 /**
  * LocalFileAccess：以真实临时目录（TemporaryFolder）为宿主的 java.io.File 文件操作。

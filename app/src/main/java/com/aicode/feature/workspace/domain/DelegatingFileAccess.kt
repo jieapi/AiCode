@@ -13,6 +13,7 @@ import com.aicode.core.workspace.AgentConfigKind
 import com.aicode.core.workspace.AgentConfigSnapshot
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.core.workspace.FileEntry
+import com.aicode.feature.execution.domain.WorkspacePathMapper
 
 /**
  * [FileAccessProvider] 的委托层：每次方法调用时按 [ExecutionBackendRegistry.currentBackend]
