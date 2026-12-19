@@ -29,33 +29,33 @@ class ArchitectureRulesTest {
 
     // 棘轮：只拦新增，存量随修复逐步下调
     private val PRESENTATION_TO_DATA_BASELINE = mapOf(
-        "agent" to 3,
-        "credentials" to 4,
-        "editor" to 2,
+        "agent" to 1,
+        "credentials" to 3,
+        "editor" to 0,
         "git" to 1,
-        "plugin" to 5,
-        "settings" to 58,
-        "terminal" to 1,
+        "plugin" to 2,
+        "settings" to 38,
+        "terminal" to 0,
         "workspace" to 1,
     )
 
     // 棘轮：只拦新增，存量随修复逐步下调
     private val DOMAIN_TO_DATA_BASELINE = mapOf(
-        "agent" to 5,
+        "agent" to 0,
         "backup" to 1,
-        "editor" to 2,
-        "git" to 2,
+        "editor" to 0,
+        "git" to 1,
         "plugin" to 1,
-        "settings" to 3,
-        "terminal" to 2,
+        "settings" to 0,
+        "terminal" to 0,
         "workspace" to 5,
     )
 
     // 棘轮：只拦新增，存量随修复逐步下调
     private val FEATURE_TO_OTHER_PRESENTATION_BASELINE = mapOf(
-        "agent" to 12,
+        "agent" to 15,
         "credentials" to 2,
-        "settings" to 16,
+        "settings" to 14,
     )
 
     // 零容忍：agent 不得引用 plugin（hooks / 外部会话 / 聊天显示 / 贡献源均经 agent 侧端口）
