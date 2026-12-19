@@ -67,6 +67,7 @@ import com.aicode.core.ui.SettingsDivider
 import com.aicode.core.ui.SettingsGroup
 import com.aicode.core.ui.SettingsGroupHeader
 import com.aicode.core.ui.SettingsRow
+import com.aicode.core.ui.rememberSheetFlingFix
 import com.aicode.core.ui.settingsPageBackground
 
 /**

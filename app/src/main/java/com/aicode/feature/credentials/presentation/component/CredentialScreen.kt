@@ -57,7 +57,7 @@ import com.aicode.core.ui.SwipeToDeleteRow
 import com.aicode.feature.credentials.domain.model.GitCredential
 import com.aicode.feature.credentials.presentation.CredentialViewModel
 import com.aicode.feature.credentials.presentation.QuickLoginUiState
-import com.aicode.feature.git.presentation.component.SectionHeader
+import com.aicode.core.ui.SectionHeader
 import com.aicode.core.ui.SettingsDivider
 import com.aicode.core.ui.SettingsEmptyState
 import com.aicode.core.ui.SettingsGroup

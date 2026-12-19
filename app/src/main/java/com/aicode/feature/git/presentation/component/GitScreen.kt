@@ -405,22 +405,6 @@ internal fun StatusMetric(label: String, count: Int, color: Color, modifier: Mod
     }
 }
 
-@Composable
-internal fun SectionHeader(text: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = Spacing.lg, top = Spacing.lg, end = Spacing.lg, bottom = Spacing.xs),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-            fontWeight = FontWeight.Normal,
-            color = MaterialTheme.semanticColors.subtleText,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
 /**
  * 状态码 → 配色（容器色 + 前景色）。
  *
