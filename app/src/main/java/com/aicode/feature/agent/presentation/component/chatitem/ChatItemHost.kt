@@ -6,7 +6,7 @@ import com.aicode.feature.agent.presentation.ChatDisplayViewModel
 import com.aicode.feature.agent.presentation.RunningToolOutput
 import com.aicode.feature.agent.presentation.component.MarkdownRenderCache
 import com.aicode.feature.agent.presentation.component.TurnUsage
-import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.agent.domain.model.ChatDisplayText
 
 /**

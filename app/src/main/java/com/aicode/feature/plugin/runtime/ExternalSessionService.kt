@@ -3,12 +3,12 @@ package com.aicode.feature.plugin.runtime
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
-import com.aicode.feature.plugin.domain.session.ExternalAttachmentChunk
-import com.aicode.feature.plugin.domain.session.ExternalMessageBlock
-import com.aicode.feature.plugin.domain.session.ExternalSessionMessage
-import com.aicode.feature.plugin.domain.session.ExternalSessionPage
+import com.aicode.feature.agent.domain.session.external.ExternalAttachmentChunk
+import com.aicode.feature.agent.domain.session.external.ExternalMessageBlock
+import com.aicode.feature.agent.domain.session.external.ExternalSessionMessage
+import com.aicode.feature.agent.domain.session.external.ExternalSessionPage
 import com.aicode.feature.plugin.domain.session.ExternalSessionSource
-import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton

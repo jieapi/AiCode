@@ -61,8 +61,8 @@ import com.aicode.core.ui.settingsPageBackground
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.presentation.ExternalSessionUiMapper
 import com.aicode.feature.agent.presentation.AgentUIState
-import com.aicode.feature.plugin.domain.session.ExternalSessionGroup
-import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicode.feature.agent.domain.session.external.ExternalSessionGroup
+import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.agent.presentation.ChatSearchHit
 import com.aicode.feature.agent.presentation.ChatSearchState
 import com.aicode.feature.agent.presentation.BrowseClipboard

@@ -12,11 +12,11 @@ import com.aicode.feature.agent.presentation.ChatMessagesState
 import com.aicode.feature.agent.presentation.ExternalSessionUiMapper
 import com.aicode.feature.agent.presentation.MessageRole
 import com.aicode.feature.agent.presentation.run.AgentRunManager
-import com.aicode.feature.plugin.domain.session.ExternalAttachmentContext
-import com.aicode.feature.plugin.domain.session.ExternalMessageBlock
-import com.aicode.feature.plugin.domain.session.ExternalSessionMessage
-import com.aicode.feature.plugin.domain.session.ExternalSessionPage
-import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicode.feature.agent.domain.session.external.ExternalAttachmentContext
+import com.aicode.feature.agent.domain.session.external.ExternalMessageBlock
+import com.aicode.feature.agent.domain.session.external.ExternalSessionMessage
+import com.aicode.feature.agent.domain.session.external.ExternalSessionPage
+import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.plugin.runtime.ExternalSessionService
 import com.aicode.feature.plugin.runtime.ExternalSessionStore
 import com.aicode.feature.plugin.runtime.ExternalSessionWatchApply

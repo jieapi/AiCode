@@ -9,8 +9,8 @@ import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginManifest
 import com.aicode.feature.plugin.domain.PluginRuntime
-import com.aicode.feature.plugin.domain.session.ExternalMessageBlock
-import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicode.feature.agent.domain.session.external.ExternalMessageBlock
+import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.every
@@ -226,7 +226,7 @@ class ExternalSessionWatchServiceTest {
         val service = ExternalSessionService(manager, runtimeManager, store)
         service.syncDeclaredSources()
 
-        val message = com.aicode.feature.plugin.domain.session.ExternalSessionMessage(
+        val message = com.aicode.feature.agent.domain.session.external.ExternalSessionMessage(
             id = "m1",
             role = "assistant",
             blocks = listOf(

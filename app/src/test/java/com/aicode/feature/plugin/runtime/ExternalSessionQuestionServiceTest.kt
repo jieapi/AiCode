@@ -15,7 +15,7 @@ import com.aicode.feature.plugin.domain.PluginExternalSessionHandlersRef
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginRuntime
-import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just

@@ -1,8 +1,8 @@
 package com.aicode.feature.agent.presentation
 
-import com.aicode.feature.plugin.domain.session.ExternalAttachmentContext
-import com.aicode.feature.plugin.domain.session.ExternalMessageBlock
-import com.aicode.feature.plugin.domain.session.ExternalSessionMessage
+import com.aicode.feature.agent.domain.session.external.ExternalAttachmentContext
+import com.aicode.feature.agent.domain.session.external.ExternalMessageBlock
+import com.aicode.feature.agent.domain.session.external.ExternalSessionMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

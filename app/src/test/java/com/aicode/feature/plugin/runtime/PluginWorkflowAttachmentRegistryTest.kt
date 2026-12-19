@@ -5,7 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
-import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File

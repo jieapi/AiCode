@@ -1,8 +1,8 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.feature.plugin.domain.PluginHostException
-import com.aicode.feature.plugin.domain.session.ExternalMessageBlock
-import com.aicode.feature.plugin.domain.session.ExternalSessionMessage
+import com.aicode.feature.agent.domain.session.external.ExternalMessageBlock
+import com.aicode.feature.agent.domain.session.external.ExternalSessionMessage
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

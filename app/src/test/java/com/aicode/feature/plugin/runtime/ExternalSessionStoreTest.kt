@@ -3,7 +3,7 @@ package com.aicode.feature.plugin.runtime
 import com.aicode.feature.plugin.domain.PluginExternalSessionHandlersRef
 import com.aicode.feature.plugin.domain.PluginRuntime
 import com.aicode.feature.plugin.domain.session.ExternalSessionSource
-import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

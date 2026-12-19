@@ -1,9 +1,9 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.feature.plugin.domain.pluginContributionName
-import com.aicode.feature.plugin.domain.session.ExternalSessionGroup
+import com.aicode.feature.agent.domain.session.external.ExternalSessionGroup
 import com.aicode.feature.plugin.domain.session.ExternalSessionSource
-import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow

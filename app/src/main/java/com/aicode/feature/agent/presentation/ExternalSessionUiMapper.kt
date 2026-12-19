@@ -3,10 +3,10 @@ package com.aicode.feature.agent.presentation
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.tool.ToolCall
-import com.aicode.feature.plugin.domain.session.ExternalAttachmentContext
-import com.aicode.feature.plugin.domain.session.ExternalMessageBlock
-import com.aicode.feature.plugin.domain.session.ExternalSessionMessage
-import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicode.feature.agent.domain.session.external.ExternalAttachmentContext
+import com.aicode.feature.agent.domain.session.external.ExternalMessageBlock
+import com.aicode.feature.agent.domain.session.external.ExternalSessionMessage
+import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
