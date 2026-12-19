@@ -30,9 +30,9 @@ import com.aicode.feature.agent.presentation.MessageRole
 import com.aicode.feature.agent.presentation.WorkspaceSessionGroup
 import com.aicode.feature.agent.presentation.run.AgentRunManager
 import com.aicode.feature.backup.domain.BackupManager
-import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
+import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
-import com.aicode.feature.settings.data.repository.ModelReasoningEffortRepository
+import com.aicode.feature.agent.data.repository.ModelReasoningEffortRepository
 import com.aicode.feature.settings.data.repository.StartupSessionMode
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import dagger.hilt.android.qualifiers.ApplicationContext

@@ -18,8 +18,8 @@ import com.aicode.feature.agent.domain.tool.question.AskUserQuestionManager
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
-import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
-import com.aicode.feature.settings.data.repository.ModelReasoningEffortRepository
+import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
+import com.aicode.feature.agent.data.repository.ModelReasoningEffortRepository
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.Workspace
 import io.mockk.Runs

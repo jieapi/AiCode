@@ -19,12 +19,12 @@ import com.aicode.feature.agent.domain.provider.StreamApiException
 import com.aicode.feature.agent.domain.tool.ToolCall
 import com.aicode.feature.agent.domain.tool.ToolRegistry
 import com.aicode.feature.settings.data.remote.ModelMetadataService
-import com.aicode.feature.settings.data.repository.CompactionModelSettingsRepository
-import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
+import com.aicode.feature.agent.data.repository.CompactionModelSettingsRepository
+import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import com.aicode.feature.agent.domain.provider.model.ProviderType
-import com.aicode.feature.settings.domain.repository.AIProviderRepository
+import com.aicode.feature.agent.domain.repository.AIProviderRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -58,7 +58,7 @@ class StatefulAgentWorkflowTest {
     private val metadata = mockk<ModelMetadataService>()
     private val compactionSettings = mockk<CompactionModelSettingsRepository>()
     private val defaultSettings = mockk<DefaultModelSettingsRepository>()
-    private val titleSettings = mockk<com.aicode.feature.settings.data.repository.TitleModelSettingsRepository>(relaxed = true)
+    private val titleSettings = mockk<com.aicode.feature.agent.data.repository.TitleModelSettingsRepository>(relaxed = true)
     private val provider = mockk<AIProvider>(relaxed = true)
     private val context = AgentContext(null, null, "/workspace", null)
     private val hooks = mockk<com.aicode.feature.agent.domain.hook.AgentHookDispatcher>(relaxed = true)

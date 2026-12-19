@@ -14,7 +14,7 @@ import com.aicode.feature.backup.domain.ImportPreview
 import com.aicode.feature.backup.domain.RestoreStats
 import com.aicode.feature.plugin.runtime.PluginBackupArchiveService
 import com.aicode.feature.settings.data.local.dao.AIProviderDao
-import com.aicode.feature.settings.data.repository.CompactionModelSettingsRepository
+import com.aicode.feature.agent.data.repository.CompactionModelSettingsRepository
 import com.aicode.feature.settings.data.repository.AgentSoundSettingsRepository
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
@@ -24,7 +24,7 @@ import com.aicode.feature.settings.data.repository.ScreenOnSettingsRepository
 import com.aicode.feature.settings.data.repository.LogSettingsRepository
 import com.aicode.feature.settings.data.repository.SyncSettingsRepository
 import com.aicode.feature.settings.data.repository.ThemeSettingsRepository
-import com.aicode.feature.settings.data.repository.VisionModelSettingsRepository
+import com.aicode.feature.agent.data.repository.VisionModelSettingsRepository
 import com.aicode.feature.workspace.data.local.dao.RemoteConnectionDao
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import dagger.hilt.android.qualifiers.ApplicationContext

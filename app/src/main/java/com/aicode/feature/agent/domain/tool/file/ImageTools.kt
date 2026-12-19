@@ -31,12 +31,12 @@ import com.aicode.feature.agent.domain.tool.ToolParameter
 import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.agent.domain.workflow.ContextTokenEstimator
 import com.aicode.feature.settings.data.remote.ModelMetadataService
-import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
+import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
-import com.aicode.feature.settings.data.repository.VisionModelSettingsRepository
+import com.aicode.feature.agent.data.repository.VisionModelSettingsRepository
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.ProviderType
-import com.aicode.feature.settings.domain.repository.AIProviderRepository
+import com.aicode.feature.agent.domain.repository.AIProviderRepository
 import com.aicode.core.workspace.FileAccessProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray

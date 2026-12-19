@@ -2,12 +2,12 @@ package com.aicode.feature.settings.presentation.section
 
 import com.aicode.feature.agent.domain.subagent.SubagentModelTier
 import com.aicode.feature.agent.domain.subagent.SubagentTierSelection
-import com.aicode.feature.settings.data.repository.CompactionModelSettingsRepository
-import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
-import com.aicode.feature.settings.data.repository.ImageGenModelSettingsRepository
-import com.aicode.feature.settings.data.repository.SubagentTierSettingsRepository
-import com.aicode.feature.settings.data.repository.TitleModelSettingsRepository
-import com.aicode.feature.settings.data.repository.VisionModelSettingsRepository
+import com.aicode.feature.agent.data.repository.CompactionModelSettingsRepository
+import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
+import com.aicode.feature.agent.data.repository.ImageGenModelSettingsRepository
+import com.aicode.feature.agent.data.repository.SubagentTierSettingsRepository
+import com.aicode.feature.agent.data.repository.TitleModelSettingsRepository
+import com.aicode.feature.agent.data.repository.VisionModelSettingsRepository
 import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted

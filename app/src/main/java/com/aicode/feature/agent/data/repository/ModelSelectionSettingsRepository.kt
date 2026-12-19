@@ -1,5 +1,4 @@
-package com.aicode.feature.settings.data.repository
-
+package com.aicode.feature.agent.data.repository
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit

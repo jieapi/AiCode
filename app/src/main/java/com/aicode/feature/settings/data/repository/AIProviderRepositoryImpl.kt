@@ -10,7 +10,7 @@ import com.aicode.feature.agent.domain.provider.model.KeyRotationStrategy
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.core.net.ProxyType
 import com.aicode.feature.agent.domain.provider.model.sanitized
-import com.aicode.feature.settings.domain.repository.AIProviderRepository
+import com.aicode.feature.agent.domain.repository.AIProviderRepository
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow

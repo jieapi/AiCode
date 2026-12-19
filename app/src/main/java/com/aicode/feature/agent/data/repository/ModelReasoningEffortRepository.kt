@@ -1,5 +1,4 @@
-package com.aicode.feature.settings.data.repository
-
+package com.aicode.feature.agent.data.repository
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject

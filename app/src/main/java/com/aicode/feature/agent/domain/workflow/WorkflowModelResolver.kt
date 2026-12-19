@@ -11,10 +11,10 @@ import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.settings.data.remote.ModelMetadataService
-import com.aicode.feature.settings.data.repository.CompactionModelSettingsRepository
-import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
-import com.aicode.feature.settings.data.repository.TitleModelSettingsRepository
-import com.aicode.feature.settings.domain.repository.AIProviderRepository
+import com.aicode.feature.agent.data.repository.CompactionModelSettingsRepository
+import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
+import com.aicode.feature.agent.data.repository.TitleModelSettingsRepository
+import com.aicode.feature.agent.domain.repository.AIProviderRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 

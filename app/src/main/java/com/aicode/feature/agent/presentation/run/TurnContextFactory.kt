@@ -21,7 +21,7 @@ import com.aicode.feature.agent.domain.workflow.TurnPersistence
 import com.aicode.feature.agent.domain.workflow.WorkflowTurnContext
 import com.aicode.feature.agent.presentation.AgentAttachment
 import com.aicode.feature.agent.presentation.MessageRole
-import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
+import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
