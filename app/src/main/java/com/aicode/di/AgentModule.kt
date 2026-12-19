@@ -97,7 +97,7 @@ import com.aicode.feature.agent.domain.workflow.StatefulAgentWorkflow
 import com.aicode.feature.agent.domain.workflow.ToolCallPipeline
 import com.aicode.feature.agent.domain.workflow.WorkflowModelResolver
 import com.aicode.feature.workspace.data.local.dao.RemoteConnectionDao
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 
 @Module
 @InstallIn(SingletonComponent::class)

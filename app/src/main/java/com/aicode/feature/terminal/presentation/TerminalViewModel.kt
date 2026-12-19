@@ -27,7 +27,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.terminal.data.repository.TerminalSettingsRepository
 import com.aicode.feature.terminal.domain.model.TerminalSettings
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
 import kotlinx.coroutines.CancellationException

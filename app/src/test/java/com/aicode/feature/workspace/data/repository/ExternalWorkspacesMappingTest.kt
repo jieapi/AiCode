@@ -1,6 +1,7 @@
 package com.aicode.feature.workspace.data.repository
 
 import com.aicode.core.workspace.model.WorkspaceType
+import com.aicode.feature.workspace.domain.uniqueName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,11 +10,11 @@ import org.junit.Test
 class ExternalWorkspacesMappingTest {
 
     private fun record(name: String, path: String) =
-        WorkspaceRepository.ExternalWorkspaceRecord(name, path, "content://tree/$path")
+        WorkspaceRepositoryImpl.ExternalWorkspaceRecord(name, path, "content://tree/$path")
 
     @Test
     fun existingDirectory_isAvailable() {
-        val ws = WorkspaceRepository.mapExternalWorkspaces(
+        val ws = WorkspaceRepositoryImpl.mapExternalWorkspaces(
             listOf(record("proj", "/storage/emulated/0/proj")),
             isDir = { it == "/storage/emulated/0/proj" }
         )
@@ -25,7 +26,7 @@ class ExternalWorkspacesMappingTest {
 
     @Test
     fun missingDirectory_isUnavailableButKept() {
-        val ws = WorkspaceRepository.mapExternalWorkspaces(
+        val ws = WorkspaceRepositoryImpl.mapExternalWorkspaces(
             listOf(record("proj", "/storage/emulated/0/proj")),
             isDir = { false }
         )
@@ -36,7 +37,7 @@ class ExternalWorkspacesMappingTest {
 
     @Test
     fun mixedDirectories_keepOrderAndFlags() {
-        val ws = WorkspaceRepository.mapExternalWorkspaces(
+        val ws = WorkspaceRepositoryImpl.mapExternalWorkspaces(
             listOf(record("a", "/storage/emulated/0/a"), record("b", "/storage/emulated/0/b")),
             isDir = { it.endsWith("/a") }
         )
@@ -48,14 +49,14 @@ class ExternalWorkspacesMappingTest {
     @Test
     fun directoryRecovered_becomesAvailable() {
         var exists = false
-        val ws = WorkspaceRepository.mapExternalWorkspaces(
+        val ws = WorkspaceRepositoryImpl.mapExternalWorkspaces(
             listOf(record("proj", "/storage/emulated/0/proj")),
             isDir = { exists }
         )
         assertFalse(ws[0].available)
         // 目录恢复后再次映射应重新可用
         exists = true
-        val again = WorkspaceRepository.mapExternalWorkspaces(
+        val again = WorkspaceRepositoryImpl.mapExternalWorkspaces(
             listOf(record("proj", "/storage/emulated/0/proj")),
             isDir = { exists }
         )
@@ -64,23 +65,23 @@ class ExternalWorkspacesMappingTest {
 
     @Test
     fun emptyRecords_mapsToEmpty() {
-        assertTrue(WorkspaceRepository.mapExternalWorkspaces(emptyList(), isDir = { true }).isEmpty())
+        assertTrue(WorkspaceRepositoryImpl.mapExternalWorkspaces(emptyList(), isDir = { true }).isEmpty())
     }
 
     @Test
     fun uniqueName_bareWhenFree() {
-        assertEquals("proj", WorkspaceRepository.uniqueName("proj", setOf("other")))
+        assertEquals("proj", uniqueName("proj", setOf("other")))
     }
 
     @Test
     fun uniqueName_appendsSuffixOnConflict() {
-        assertEquals("proj (2)", WorkspaceRepository.uniqueName("proj", setOf("proj")))
-        assertEquals("proj (3)", WorkspaceRepository.uniqueName("proj", setOf("proj", "proj (2)")))
+        assertEquals("proj (2)", uniqueName("proj", setOf("proj")))
+        assertEquals("proj (3)", uniqueName("proj", setOf("proj", "proj (2)")))
     }
 
     @Test
     fun uniqueName_emptyBaseFallsBack() {
         // 与 Repository 调用处一致：name 为空白时由调用方保证非空
-        assertEquals("", WorkspaceRepository.uniqueName("", emptySet()))
+        assertEquals("", uniqueName("", emptySet()))
     }
 }

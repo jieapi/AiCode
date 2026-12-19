@@ -9,7 +9,7 @@ import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.editor.data.EditorSettings
 import com.aicode.feature.editor.data.EditorSettingsRepository
 import com.aicode.feature.editor.domain.TextMateSetup
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.core.workspace.model.Workspace
 import io.mockk.every

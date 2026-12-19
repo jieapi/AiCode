@@ -5,7 +5,7 @@ import com.aicode.core.util.FileLogger
 import com.aicode.feature.workspace.watch.FileChangeHub
 import com.aicode.feature.execution.domain.ContainerInstaller
 import com.aicode.feature.execution.domain.ContainerSettings
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.feature.execution.domain.PathHomeResolver
 import com.aicode.feature.execution.domain.ProjectAicodeRoot
 import com.aicode.feature.execution.domain.WorkspacePathMapper

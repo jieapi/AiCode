@@ -3,7 +3,7 @@ package com.aicode.feature.workspace.domain
 import android.content.Context
 import com.aicode.feature.execution.domain.RemoteConnectionConfig
 import com.aicode.feature.execution.domain.RemoteSshConnection
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

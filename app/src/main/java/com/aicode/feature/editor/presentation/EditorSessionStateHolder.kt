@@ -20,7 +20,7 @@ import com.aicode.feature.editor.domain.lsp.LspNavigationTarget
 import com.aicode.feature.editor.domain.lsp.LspPosition
 import com.aicode.feature.editor.domain.lsp.LspServerSpec
 import com.aicode.feature.editor.domain.lsp.LspStatus
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.core.workspace.FileReadTooLargeException
 import com.aicode.feature.execution.domain.WorkspacePathMapper

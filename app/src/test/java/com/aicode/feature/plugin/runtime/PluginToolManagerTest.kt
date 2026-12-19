@@ -12,7 +12,7 @@ import com.aicode.feature.plugin.domain.PluginManifest
 import com.aicode.feature.plugin.domain.PluginRuntime
 import com.aicode.feature.plugin.domain.PluginStatus
 import com.aicode.feature.plugin.overlay.PluginOverlayManager
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk

@@ -12,6 +12,7 @@ import com.aicode.feature.execution.domain.RemoteSshEngine
 import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.workspace.domain.LocalFileAccess
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
 import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.di.BrowserBackendSwitchListener
@@ -135,7 +136,7 @@ class WorkspaceRepositoryTest {
         repoScope.cancel()
     }
 
-    private fun createRepo(): WorkspaceRepository = WorkspaceRepository(
+    private fun createRepo(): WorkspaceRepository = WorkspaceRepositoryImpl(
         context = context,
         executionBackendRegistry = backendRegistry,
         browserWorkspaceState = browserState,

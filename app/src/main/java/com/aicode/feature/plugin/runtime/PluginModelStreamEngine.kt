@@ -16,7 +16,7 @@ import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.execution.domain.ExecutionModeHolder
 import com.aicode.feature.agent.domain.provider.model.ModelContextPolicy
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.execution.domain.PathHomeResolver
 import com.google.gson.Gson

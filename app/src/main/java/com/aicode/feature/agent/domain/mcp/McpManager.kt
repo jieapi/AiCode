@@ -9,7 +9,7 @@ import com.aicode.feature.agent.domain.mcp.auth.McpOAuthManager
 import com.aicode.feature.agent.domain.tool.ToolRegistry
 import com.aicode.feature.execution.domain.ContainerSettings
 import com.aicode.feature.execution.domain.ExecutionModeHolder
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -25,6 +25,8 @@ import com.aicode.feature.plugin.runtime.PluginExecutionBackendAdapter
 import com.aicode.feature.plugin.runtime.PluginWorkspaceRegistry
 import com.aicode.feature.execution.domain.PathHomeResolver
 import com.aicode.feature.workspace.domain.UriPathResolver
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.uniqueName
 import com.aicode.feature.workspace.domain.WorkspaceRemovalSettings
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.feature.workspace.domain.model.WorkspaceSidebarPreferences
@@ -76,7 +78,7 @@ private val Context.workspaceDataStore by preferencesDataStore(
  * 当前选择与内置工作区 ID 按后端实例持久化；路径仅用于定位目录。
  */
 @Singleton
-class WorkspaceRepository internal constructor(
+class WorkspaceRepositoryImpl internal constructor(
     private val context: Context,
     private val executionBackendRegistry: ExecutionBackendRegistry,
     private val browserWorkspaceState: BrowserWorkspaceState,
@@ -88,7 +90,7 @@ class WorkspaceRepository internal constructor(
     private val generalSettingsRepository: WorkspaceRemovalSettings,
     private val credentialInjectSettings: CredentialInjectSettingsRepository,
     private val scope: CoroutineScope
-) : ActiveWorkspacePathSource {
+) : WorkspaceRepository {
     @Inject
     constructor(
         @ApplicationContext context: Context,
@@ -153,9 +155,9 @@ class WorkspaceRepository internal constructor(
 
     private fun operation(): BackendOperation = currentOperation
 
-    internal val browserWorkspaceToken: StateFlow<BrowserWorkspaceToken?> get() = browserWorkspace.token
+    override val browserWorkspaceToken: StateFlow<BrowserWorkspaceToken?> get() = browserWorkspace.token
 
-    fun bindBrowserWorkspace(expectedRef: WorkspaceRef?): BrowserWorkspaceToken? = synchronized(operationLock) {
+    override fun bindBrowserWorkspace(expectedRef: WorkspaceRef?): BrowserWorkspaceToken? = synchronized(operationLock) {
         browserWorkspace.token.value?.takeIf { it.workspaceRef == expectedRef && _current.value?.ref == expectedRef }
     }
 
@@ -165,7 +167,7 @@ class WorkspaceRepository internal constructor(
             action()
         }
 
-    fun isInitializedForActiveBackend(): Boolean = synchronized(operationLock) {
+    override fun isInitializedForActiveBackend(): Boolean = synchronized(operationLock) {
         isInitializedFor(currentOperation, activeBackend())
     }
 
@@ -199,10 +201,10 @@ class WorkspaceRepository internal constructor(
 
     /** 校验失败时给 UI 的提示文案（如目录不可写/无法解析），消费后置 null。 */
     private val _addError = MutableStateFlow<String?>(null)
-    val addError: StateFlow<String?> = _addError.asStateFlow()
+    override val addError: StateFlow<String?> = _addError.asStateFlow()
 
     /** UI 消费添加失败提示后调用，清除待展示的文案。 */
-    fun consumeAddError() {
+    override fun consumeAddError() {
         _addError.value = null
     }
 
@@ -224,14 +226,6 @@ class WorkspaceRepository internal constructor(
             )
         }
 
-        /** 生成不与现有工作区重名的目录名，冲突时追加 " (n)" 后缀。 */
-        internal fun uniqueName(base: String, existing: Set<String>): String {
-            if (base !in existing) return base
-            var i = 2
-            while ("$base ($i)" in existing) i++
-            return "$base ($i)"
-        }
-
         /** 合并主动扫描与插件注册工作区：按 [Workspace.id] 去重，注册项优先覆盖同 ID 扫描项。 */
         internal fun mergeWorkspaces(
             scanned: List<Workspace>,
@@ -249,10 +243,10 @@ class WorkspaceRepository internal constructor(
     private fun currentWorkspaceKey(operation: BackendOperation) =
         stringPreferencesKey("current_workspace_ref_${operation.instanceId}")
     private val externalWarningDismissedKey = booleanPreferencesKey("external_workspace_warning_dismissed")
-    val externalWarningDismissed = context.workspaceDataStore.data
+    override val externalWarningDismissed = context.workspaceDataStore.data
         .map { it[externalWarningDismissedKey] ?: false }
 
-    suspend fun setExternalWarningDismissed(dismissed: Boolean) {
+    override suspend fun setExternalWarningDismissed(dismissed: Boolean) {
         context.workspaceDataStore.edit { it[externalWarningDismissedKey] = dismissed }
     }
 
@@ -260,32 +254,32 @@ class WorkspaceRepository internal constructor(
     private val externalWorkspacesKey = stringPreferencesKey("external_workspaces")
 
     private val _workspaces = MutableStateFlow<List<Workspace>>(emptyList())
-    val workspaces: StateFlow<List<Workspace>> = _workspaces.asStateFlow()
+    override val workspaces: StateFlow<List<Workspace>> = _workspaces.asStateFlow()
 
     /** 移除外部本地工作区时是否一并删除其聊天记录（供删除确认文案判断）。 */
-    val deleteExternalWorkspaceSessionsFlow: Flow<Boolean> =
+    override val deleteExternalWorkspaceSessionsFlow: Flow<Boolean> =
         generalSettingsRepository.deleteExternalWorkspaceSessionsFlow
 
     private val _current = MutableStateFlow<Workspace?>(null)
-    val current: StateFlow<Workspace?> = _current.asStateFlow()
+    override val current: StateFlow<Workspace?> = _current.asStateFlow()
 
     // 初始化暂时清空 current 不代表用户离开了该工作区。
     private val _committedSelection = MutableStateFlow<Workspace?>(null)
-    val committedSelection: StateFlow<Workspace?> = _committedSelection.asStateFlow()
+    override val committedSelection: StateFlow<Workspace?> = _committedSelection.asStateFlow()
 
     /** 远程工作区初始化失败（根路径/默认工作区创建失败）的提示文案；UI 消费后置 null。 */
     private val _initError = MutableStateFlow<String?>(null)
-    val initError: StateFlow<String?> = _initError.asStateFlow()
+    override val initError: StateFlow<String?> = _initError.asStateFlow()
 
     /** 当前后端实例的侧栏展示偏好；切换实例时整体替换，不读取其他实例的数据。 */
     private val sidebarPreferencesMutex = Mutex()
     private val _sidebarPreferences = MutableStateFlow(
         WorkspaceSidebarPreferences(backendInstanceId = activeBackend().instanceId)
     )
-    val sidebarPreferences: StateFlow<WorkspaceSidebarPreferences> = _sidebarPreferences.asStateFlow()
+    override val sidebarPreferences: StateFlow<WorkspaceSidebarPreferences> = _sidebarPreferences.asStateFlow()
 
     /** UI 消费错误提示后调用，清除待展示的文案。 */
-    fun consumeInitError() {
+    override fun consumeInitError() {
         _initError.value = null
     }
 
@@ -334,7 +328,7 @@ class WorkspaceRepository internal constructor(
     }
 
     /** 扫描并恢复上次选中的工作区；首次启动按后端发现模式决定是否创建默认工作区。应在 App/ViewModel 启动时调用一次。 */
-    suspend fun initialize() = withContext(Dispatchers.IO) {
+    override suspend fun initialize() = withContext(Dispatchers.IO) {
         val operation = prepareBackend()
         operation.initialization.withLock {
             checkCurrent(operation)
@@ -535,7 +529,7 @@ class WorkspaceRepository internal constructor(
         )
 
     /** 重新扫描工作区可用性（打开面板、拔插存储后调用），失联项置灰并在必要时回退当前工作区。 */
-    suspend fun refreshAvailability() = withContext(Dispatchers.IO) {
+    override suspend fun refreshAvailability() = withContext(Dispatchers.IO) {
         val operation = operation()
         if (isBuiltinRemoteSsh(operation.backend) && !remoteSshConnection.isConnected()) return@withContext
         val initialized = operation.mutex.withLock { operation.initialized }
@@ -683,9 +677,9 @@ class WorkspaceRepository internal constructor(
     }
 
     @Deprecated("Pass WorkspaceRef to keep backend instance identity")
-    suspend fun selectWorkspace(id: String) = selectWorkspace(WorkspaceRef(activeBackend().instanceId, id))
+    override suspend fun selectWorkspace(id: String) = selectWorkspace(WorkspaceRef(activeBackend().instanceId, id))
 
-    suspend fun selectWorkspace(ref: WorkspaceRef) {
+    override suspend fun selectWorkspace(ref: WorkspaceRef) {
         val operation = operation()
         if (ref.backendInstanceId != operation.instanceId) return
         withContext(Dispatchers.IO) {
@@ -709,7 +703,7 @@ class WorkspaceRepository internal constructor(
      * 本地模式在 filesDir/projects 下创建 name；远程模式 mkdirs remoteWorkspacePath/name；插件后端委托给 `workspaceCreate`。
      * @return 创建成功的 [Workspace]；名称非法或已存在返回 null。
      */
-    suspend fun createWorkspace(rawName: String): Workspace? {
+    override suspend fun createWorkspace(rawName: String): Workspace? {
         val operation = operation()
         val created = withContext(Dispatchers.IO) { createWorkspace(operation, rawName) }
         checkCurrent(operation)
@@ -762,7 +756,7 @@ class WorkspaceRepository internal constructor(
      * 校验：能解析为真实路径、是目录、可写。与现有工作区同名时自动加后缀。
      * @return 注册成功的 [Workspace]；校验失败返回 null（同时通过 [addError] 给出提示文案）。
      */
-    suspend fun addExternalWorkspace(uri: Uri): Workspace? = withContext(Dispatchers.IO) {
+    override suspend fun addExternalWorkspace(uri: Uri): Workspace? = withContext(Dispatchers.IO) {
         val operation = operation()
         if (!isBuiltinLocal(operation.backend)) return@withContext null
         checkCurrent(operation)
@@ -833,7 +827,7 @@ class WorkspaceRepository internal constructor(
      *  其会话记录是否一并删除由「偏好设置」中的开关决定。
      *  若删的是当前工作区，则自动切到剩余的第一个。 */
     @Deprecated("Pass WorkspaceRef to keep backend instance identity")
-    suspend fun deleteWorkspace(id: String) = deleteWorkspace(WorkspaceRef(activeBackend().instanceId, id))
+    override suspend fun deleteWorkspace(id: String) = deleteWorkspace(WorkspaceRef(activeBackend().instanceId, id))
 
     /**
      * 精确 ref 的会话始终删除；legacy（ref 为空、只有路径）会话仅当同实例路径唯一且没有
@@ -849,7 +843,7 @@ class WorkspaceRepository internal constructor(
         sessionUseCase.deleteSessionsByWorkspace(target.path)
     }
 
-    suspend fun deleteWorkspace(ref: WorkspaceRef) = withContext(Dispatchers.IO) {
+    override suspend fun deleteWorkspace(ref: WorkspaceRef) = withContext(Dispatchers.IO) {
         val operation = operation()
         val backend = operation.backend
         val target = _workspaces.value.firstOrNull { it.ref == ref && it.canDelete } ?: return@withContext
@@ -924,13 +918,13 @@ class WorkspaceRepository internal constructor(
         }
     }
 
-    fun activeWorkspace(): Workspace? = _current.value?.takeIf { it.instanceId == activeBackend().instanceId }
+    override fun activeWorkspace(): Workspace? = _current.value?.takeIf { it.instanceId == activeBackend().instanceId }
 
     /**
      * 折叠/展开当前实例的侧栏工作区组。只更新本机展示偏好，不切换工作区，
      * 也不触碰 [Workspace.name]、路径或 [WorkspaceRef]。
      */
-    suspend fun setWorkspacesCollapsed(refs: List<WorkspaceRef>, collapsed: Boolean) {
+    override suspend fun setWorkspacesCollapsed(refs: List<WorkspaceRef>, collapsed: Boolean) {
         val instanceId = refs.firstOrNull()?.backendInstanceId?.takeIf { it.isNotBlank() } ?: return
         val workspaceIds = refs.filter { it.backendInstanceId == instanceId && it.workspaceId.isNotBlank() }
             .mapTo(mutableSetOf()) { it.workspaceId }
@@ -947,7 +941,7 @@ class WorkspaceRepository internal constructor(
      * 传入顺序去重后置前；已持久化但暂不在列表中的 ID 保留在末尾，离线工作区恢复后
      * 仍能沿用用户排序。
      */
-    suspend fun setWorkspaceOrder(refs: List<WorkspaceRef>) {
+    override suspend fun setWorkspaceOrder(refs: List<WorkspaceRef>) {
         val instanceId = refs.firstOrNull { it.backendInstanceId.isNotBlank() }?.backendInstanceId ?: return
         val requested = refs.asSequence()
             .filter { it.backendInstanceId == instanceId }
@@ -967,7 +961,7 @@ class WorkspaceRepository internal constructor(
      *
      * @return ref 不属于当前已知工作区、名称为空或与同实例其他展示名不分大小写冲突时返回 false。
      */
-    suspend fun renameWorkspace(ref: WorkspaceRef, name: String): Boolean {
+    override suspend fun renameWorkspace(ref: WorkspaceRef, name: String): Boolean {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return false
         val target = _workspaces.value.firstOrNull { it.ref == ref } ?: return false
@@ -1065,7 +1059,7 @@ class WorkspaceRepository internal constructor(
      * 常驻内存，但只有该后端仍是当前激活实例时才允许解析。目录是否可用由调用方结合
      * [Workspace.available] 判断。
      */
-    fun resolveWorkspace(ref: WorkspaceRef): Workspace? {
+    override fun resolveWorkspace(ref: WorkspaceRef): Workspace? {
         _workspaces.value.firstOrNull { it.ref == ref }?.let { return it }
         // 插件工作区缓存按后端常驻；只有该后端仍是当前激活实例时才允许解析，
         // 避免把旧插件环境的 WorkspaceRef 当成可运行上下文。
@@ -1080,7 +1074,7 @@ class WorkspaceRepository internal constructor(
      * legacy 会话只带路径：仅当该路径能在当前后端实例内确认是已知工作区时才可用于运行，
      * 避免把历史路径误跑到别的前台环境。
      */
-    fun resolveLegacyWorkspace(path: String): Workspace? {
+    override fun resolveLegacyWorkspace(path: String): Workspace? {
         val normalized = path.trim().trimEnd('/')
         if (normalized.isEmpty()) return null
         val backend = activeBackend()
@@ -1094,7 +1088,7 @@ class WorkspaceRepository internal constructor(
      * legacy 会话运行的准入：路径必须在当前实例内唯一，且同一路径没有已绑定到其他
      * workspace/后端的会话（DAO 冲突检查），否则归属不可判定，直接失效。
      */
-    suspend fun resolveLegacyRunWorkspace(path: String): Workspace? {
+    override suspend fun resolveLegacyRunWorkspace(path: String): Workspace? {
         val workspace = resolveLegacyWorkspace(path) ?: return null
         if (chatSessionDao.hasConflictingWorkspaceOnPath(
                 workspace.path,

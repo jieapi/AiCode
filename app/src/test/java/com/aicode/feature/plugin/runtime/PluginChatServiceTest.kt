@@ -21,7 +21,7 @@ import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.agent.data.repository.ModelReasoningEffortRepository
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
 import io.mockk.Runs

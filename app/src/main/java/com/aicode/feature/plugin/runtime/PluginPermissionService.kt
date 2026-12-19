@@ -7,7 +7,7 @@ import com.aicode.feature.agent.domain.tool.ToolPermissionManager
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginManager
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap

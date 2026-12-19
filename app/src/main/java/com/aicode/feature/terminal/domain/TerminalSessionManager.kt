@@ -5,7 +5,7 @@ import com.aicode.core.util.FileLogger
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.ContainerNotInitializedException
 import com.aicode.feature.execution.domain.LinuxContainerEngine
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.termux.terminal.TerminalSession

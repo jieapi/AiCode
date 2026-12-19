@@ -11,7 +11,7 @@ import com.aicode.feature.plugin.runtime.PluginHostApiDispatcher
 import com.aicode.feature.plugin.runtime.PluginModelService
 import com.aicode.feature.plugin.runtime.PluginObservationEvents
 import com.aicode.feature.plugin.runtime.PluginRuntimeManager
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.feature.execution.domain.PathHomeResolver
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject

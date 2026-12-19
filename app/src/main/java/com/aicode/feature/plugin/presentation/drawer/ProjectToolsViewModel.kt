@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginWorkspaceTool
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.feature.workspace.domain.ProjectToolItem
 import com.aicode.feature.workspace.domain.ProjectToolsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel

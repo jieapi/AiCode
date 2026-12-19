@@ -10,7 +10,7 @@ import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.execution.domain.ExecutionMode
 import com.aicode.feature.execution.domain.ExecutionModeHolder
 import dagger.hilt.android.qualifiers.ApplicationContext
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.termux.terminal.TerminalSession

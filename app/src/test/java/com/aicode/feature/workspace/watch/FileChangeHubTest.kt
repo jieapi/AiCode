@@ -11,7 +11,7 @@ import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.execution.domain.ExecutionMode
 import com.aicode.feature.execution.domain.ExecutionModeHolder
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.execution.domain.WorkspacePathMapper
 import com.aicode.core.workspace.model.Workspace

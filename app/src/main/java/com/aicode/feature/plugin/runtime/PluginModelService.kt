@@ -7,7 +7,7 @@ import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.execution.domain.ExecutionModeHolder
 import com.aicode.feature.agent.domain.repository.AIProviderRepository
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.execution.domain.PathHomeResolver
 import javax.inject.Inject

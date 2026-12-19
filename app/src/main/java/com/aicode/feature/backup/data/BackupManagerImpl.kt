@@ -26,7 +26,7 @@ import com.aicode.feature.settings.data.repository.SyncSettingsRepository
 import com.aicode.feature.settings.data.repository.ThemeSettingsRepository
 import com.aicode.feature.agent.data.repository.VisionModelSettingsRepository
 import com.aicode.feature.workspace.data.local.dao.RemoteConnectionDao
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.json.Json
 import java.io.File

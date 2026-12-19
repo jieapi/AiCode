@@ -12,7 +12,8 @@ import com.aicode.feature.backup.domain.RestoreStats
 import com.aicode.feature.backup.domain.TodoItemDto
 import com.aicode.feature.backup.domain.WorkspaceBackupMeta
 import com.aicode.feature.backup.domain.toMetadata
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.uniqueName
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.core.workspace.model.WorkspaceType
@@ -344,7 +345,7 @@ internal suspend fun BackupManagerImpl.resolveWorkspaceForRestore(
     }
     val resolved = existing ?: run {
         val occupied = workspaceRepository.workspaces.value.map { it.name }.toSet() + reservedNames
-        val targetName = WorkspaceRepository.uniqueName(wsName, occupied)
+        val targetName = uniqueName(wsName, occupied)
         workspaceRepository.createWorkspace(targetName) ?: return null
     }
     restoreMapping[wsName] = resolved

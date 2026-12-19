@@ -10,8 +10,9 @@ import com.aicode.feature.workspace.data.local.dao.RemoteConnectionDao
 import com.aicode.feature.workspace.data.local.entity.RemoteConnectionEntity
 import com.aicode.feature.workspace.domain.LocalFileAccess
 import com.aicode.feature.execution.domain.PathHomeResolver
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.data.repository.WorkspaceRepositoryImpl
 import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -52,7 +53,11 @@ object WorkspaceExecutionModule {
 
     @Provides
     @Singleton
-    fun provideActiveWorkspacePathSource(impl: WorkspaceRepository): ActiveWorkspacePathSource = impl
+    fun provideWorkspaceRepository(impl: WorkspaceRepositoryImpl): WorkspaceRepository = impl
+
+    @Provides
+    @Singleton
+    fun provideActiveWorkspacePathSource(impl: WorkspaceRepositoryImpl): ActiveWorkspacePathSource = impl
 
     @Provides
     @Singleton

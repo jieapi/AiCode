@@ -12,7 +12,7 @@ import java.util.Comparator
 /** 本地 PRoot 后端的工作区访问：目录固定在 `filesDir/projects` 下。 */
 internal class LocalWorkspaceAccess(
     private val context: Context,
-    private val externalWorkspaces: suspend () -> List<WorkspaceRepository.ExternalWorkspaceRecord>
+    private val externalWorkspaces: suspend () -> List<WorkspaceRepositoryImpl.ExternalWorkspaceRecord>
 ) : WorkspaceAccess {
 
     /**
@@ -32,7 +32,7 @@ internal class LocalWorkspaceAccess(
             ?.map { Workspace(name = it.name, path = it.absolutePath) }
             ?: emptyList()
         // 外部本地工作区：失联（目录被移动/删除）时保留记录并标记不可用，目录恢复后自动重新可用
-        val external = WorkspaceRepository.mapExternalWorkspaces(externalWorkspaces()) { File(it).isDirectory }
+        val external = WorkspaceRepositoryImpl.mapExternalWorkspaces(externalWorkspaces()) { File(it).isDirectory }
         return internal + external
     }
 

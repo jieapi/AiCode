@@ -25,7 +25,7 @@ import com.aicode.feature.plugin.domain.PluginWatchTarget
 import com.aicode.feature.execution.domain.ExecutionMode
 import com.aicode.feature.execution.domain.ExecutionModeHolder
 import com.aicode.feature.execution.domain.TerminalSessionProvider
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.execution.domain.PathHomeResolver
 import com.aicode.feature.execution.domain.WorkspacePathMapper

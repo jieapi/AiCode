@@ -36,7 +36,7 @@ import com.aicode.feature.agent.domain.provider.model.TabSetElement
 import com.aicode.feature.agent.domain.provider.model.TextBlockElement
 import com.aicode.feature.agent.domain.provider.model.TextSize
 import com.aicode.feature.agent.domain.provider.model.TextWeight
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.execution.domain.PathHomeResolver
 import kotlinx.serialization.json.Json

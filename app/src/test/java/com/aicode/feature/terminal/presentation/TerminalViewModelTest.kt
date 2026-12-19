@@ -18,7 +18,7 @@ import com.aicode.feature.execution.domain.TabInfo
 import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.execution.domain.TerminalSessionProvider
 import com.aicode.feature.terminal.domain.TerminalTab
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.Workspace
 import com.termux.terminal.TerminalSession
 import io.mockk.coEvery

@@ -6,7 +6,7 @@ import com.aicode.feature.plugin.domain.PluginFileWatchSource
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginWatchTarget
 import com.aicode.feature.execution.domain.ExecutionModeHolder
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.feature.execution.domain.PathHomeResolver
 import com.aicode.feature.execution.domain.WorkspacePathMapper
 import java.security.MessageDigest

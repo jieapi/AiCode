@@ -303,7 +303,7 @@ class AIEditorApp : Application(), Configuration.Provider {
 
     /** 工作区仓库：SSH 重连成功后重新加载工作区。 */
     @Inject
-    lateinit var workspaceRepository: com.aicode.feature.workspace.data.repository.WorkspaceRepository
+    lateinit var workspaceRepository: com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 
     /** 连接与同步仓库：注入以在启动早期创建 @Singleton 实例，其内部跟随当前工作区自动连接/断开挂载。 */
     @Inject

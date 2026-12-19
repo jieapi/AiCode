@@ -2,7 +2,7 @@ package com.aicode.feature.workspace.domain
 
 import android.content.Context
 import com.aicode.feature.execution.domain.RemoteSshConnection
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import net.schmizz.sshj.connection.channel.direct.Session
 import java.io.File
