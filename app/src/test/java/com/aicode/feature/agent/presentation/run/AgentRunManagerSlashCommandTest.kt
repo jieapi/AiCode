@@ -1,7 +1,6 @@
 package com.aicode.feature.agent.presentation.run
 
 import android.content.Context
-import android.os.PowerManager
 import com.aicode.R
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.data.local.dao.CallSummary
@@ -17,7 +16,6 @@ import com.aicode.feature.agent.domain.command.UsageCommandHandler
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
-import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.AgentMode
@@ -34,25 +32,16 @@ import com.aicode.feature.agent.domain.subagent.AgentDefinitionRepository
 import com.aicode.feature.agent.domain.subagent.SubAgentEventBus
 import com.aicode.feature.agent.domain.tool.ToolPermissionManager
 import com.aicode.feature.agent.domain.tool.ToolRegistry
-import com.aicode.feature.agent.domain.tool.mode.PlanApprovalManager
-import com.aicode.feature.agent.domain.tool.question.AskUserQuestionManager
 import com.aicode.feature.agent.domain.workflow.AgentEvent
 import com.aicode.feature.agent.domain.workflow.AgentWorkflow
 import com.aicode.feature.agent.domain.workflow.AgentWorkflowRegistry
 import com.aicode.feature.agent.domain.workflow.ContextUsageEstimate
 import com.aicode.feature.agent.domain.workflow.WorkflowDescriptor
 import com.aicode.feature.agent.presentation.MessageRole
-import com.aicode.feature.agent.presentation.notification.AgentApprovalNotificationManager
-import com.aicode.feature.agent.presentation.notification.AgentLiveNotificationManager
-import com.aicode.feature.settings.data.repository.AgentSoundSettingsRepository
-import com.aicode.feature.settings.data.repository.ApprovalNotificationSettingsRepository
 import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
-import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
-import com.aicode.feature.settings.data.repository.LiveNotificationSettingsRepository
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
 import com.aicode.feature.settings.domain.service.ModelCostCalculator
-import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.execution.domain.TerminalSessionProvider
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.Workspace
@@ -93,8 +82,6 @@ class AgentRunManagerSlashCommandTest {
     private val aiProviderRepository = mockk<AIProviderRepository>(relaxed = true)
     private val modelCostCalculator = mockk<ModelCostCalculator>(relaxed = true)
     private val toolPermissionManager = mockk<ToolPermissionManager>(relaxed = true)
-    private val askUserQuestionManager = mockk<AskUserQuestionManager>(relaxed = true)
-    private val containerEngine = mockk<LinuxContainerEngine>(relaxed = true)
     private val sessionUseCase = mockk<SessionUseCase>(relaxed = true)
     private val messagePersistenceUseCase = mockk<MessagePersistenceUseCase>(relaxed = true)
     private val checkpointManager = mockk<CheckpointManager>(relaxed = true)
@@ -103,22 +90,12 @@ class AgentRunManagerSlashCommandTest {
     private val defaultModelSettingsRepository = mockk<DefaultModelSettingsRepository>(relaxed = true)
     private val agentChatRequestBus = mockk<AgentChatRequestBus>(relaxed = true)
     private val agentRunStateStore = mockk<AgentRunStateStore>(relaxed = true)
-    private val planApprovalManager = mockk<PlanApprovalManager>(relaxed = true)
-    private val terminalSessionManager = mockk<TerminalSessionManager>(relaxed = true)
     private val terminalSessionProvider = mockk<TerminalSessionProvider>(relaxed = true)
-    private val agentSoundSettings = mockk<AgentSoundSettingsRepository>(relaxed = true)
     private val generalSettingsRepository = mockk<GeneralSettingsRepository>(relaxed = true)
-    private val keepaliveSettings = mockk<KeepaliveSettingsRepository>(relaxed = true)
-    private val liveNotificationSettings = mockk<LiveNotificationSettingsRepository>(relaxed = true)
-    private val agentLiveNotificationManager = mockk<AgentLiveNotificationManager>(relaxed = true)
-    private val approvalNotificationSettings = mockk<ApprovalNotificationSettingsRepository>(relaxed = true)
-    private val agentApprovalNotificationManager = mockk<AgentApprovalNotificationManager>(relaxed = true)
     private val subAgentEventBus = mockk<SubAgentEventBus>(relaxed = true)
     private val agentNotificationCenter = mockk<AgentNotificationCenter>(relaxed = true)
     private val agentDefinitionRepository = mockk<AgentDefinitionRepository>(relaxed = true)
     private val context = mockk<Context>(relaxed = true)
-    private val powerManager = mockk<PowerManager>(relaxed = true)
-    private val wakeLock = mockk<PowerManager.WakeLock>(relaxed = true)
     private val backend = mockk<ExecutionBackend>(relaxed = true) {
         every { id } returns ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID
         every { instanceId } returns ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID
@@ -144,8 +121,6 @@ class AgentRunManagerSlashCommandTest {
 
     @Before
     fun setUp() {
-        every { context.getSystemService(Context.POWER_SERVICE) } returns powerManager
-        every { powerManager.newWakeLock(any(), any()) } returns wakeLock
         every { context.getString(R.string.slash_command_compress_desc) } returns "压缩上下文"
         every { context.getString(R.string.slash_command_usage_desc) } returns "查看用量"
         every { context.getString(R.string.slash_command_init_desc) } returns "初始化规则"
@@ -198,40 +173,55 @@ class AgentRunManagerSlashCommandTest {
             backendId = backend.id,
             instanceId = backend.instanceId
         )
-        manager = AgentRunManager(
-            workflowRegistry = workflowRegistry,
+        val turnContextFactory = TurnContextFactory(
             toolRegistry = toolRegistry,
-            agentMessageDao = agentMessageDao,
-            chatSessionDao = chatSessionDao,
-            llmCallRecordDao = llmCallRecordDao,
-            aiProviderRepository = aiProviderRepository,
-            modelCostCalculator = modelCostCalculator,
-            toolPermissionManager = toolPermissionManager,
-            askUserQuestionManager = askUserQuestionManager,
-            containerEngine = containerEngine,
-            executionBackendRegistry = backendRegistry,
             sessionUseCase = sessionUseCase,
             messagePersistenceUseCase = messagePersistenceUseCase,
-            checkpointManager = checkpointManager,
-            slashCommandRegistry = slashCommandRegistry,
+            llmCallUsageStore = LlmCallUsageStore(
+                llmCallRecordDao = llmCallRecordDao,
+                aiProviderRepository = aiProviderRepository,
+                modelCostCalculator = modelCostCalculator,
+                sessionUseCase = sessionUseCase,
+                messagePersistenceUseCase = messagePersistenceUseCase
+            ),
             defaultModelSettingsRepository = defaultModelSettingsRepository,
+            agentDefinitionRepository = agentDefinitionRepository
+        )
+        manager = AgentRunManager(
+            workflowRegistry = workflowRegistry,
+            agentMessageDao = agentMessageDao,
+            chatSessionDao = chatSessionDao,
+            toolPermissionManager = toolPermissionManager,
+            sessionUseCase = sessionUseCase,
+            messagePersistenceUseCase = messagePersistenceUseCase,
+            slashCommandRegistry = slashCommandRegistry,
             agentChatRequestBus = agentChatRequestBus,
             agentRunStateStore = agentRunStateStore,
-            planApprovalManager = planApprovalManager,
-            terminalSessionManager = terminalSessionManager,
             terminalSessionProvider = terminalSessionProvider,
-            agentSoundSettings = agentSoundSettings,
             generalSettingsRepository = generalSettingsRepository,
-            keepaliveSettings = keepaliveSettings,
-            liveNotificationSettings = liveNotificationSettings,
-            agentLiveNotificationManager = agentLiveNotificationManager,
-            approvalNotificationSettings = approvalNotificationSettings,
-            agentApprovalNotificationManager = agentApprovalNotificationManager,
             subAgentEventBus = subAgentEventBus,
             agentNotificationCenter = agentNotificationCenter,
-            agentDefinitionRepository = agentDefinitionRepository,
             observationEvents = mockk(relaxed = true),
-            workspaceRepository = workspaceRepository,
+            runNotifier = mockk(relaxed = true),
+            runKeepalive = mockk(relaxed = true),
+            runContextResolver = RunContextResolver(backendRegistry, workspaceRepository, sessionUseCase),
+            turnContextFactory = turnContextFactory,
+            roomTurnPreparer = RoomTurnPreparer(
+                sessionUseCase = sessionUseCase,
+                messagePersistenceUseCase = messagePersistenceUseCase,
+                checkpointManager = checkpointManager,
+                agentNotificationCenter = agentNotificationCenter,
+                workflowRegistry = workflowRegistry,
+                turnContextFactory = turnContextFactory
+            ),
+            llmCallUsageStore = LlmCallUsageStore(
+                llmCallRecordDao = llmCallRecordDao,
+                aiProviderRepository = aiProviderRepository,
+                modelCostCalculator = modelCostCalculator,
+                sessionUseCase = sessionUseCase,
+                messagePersistenceUseCase = messagePersistenceUseCase
+            ),
+            stoppedRunPersistence = StoppedRunPersistence(messagePersistenceUseCase),
             context = context
         )
     }

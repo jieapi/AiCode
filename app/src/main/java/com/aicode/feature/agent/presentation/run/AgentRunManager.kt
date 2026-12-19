@@ -1,35 +1,15 @@
 package com.aicode.feature.agent.presentation.run
 
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.os.PowerManager
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ProcessLifecycleOwner
-import com.aicode.MainActivity
 import com.aicode.R
 import com.aicode.core.util.FileLogger
-import com.aicode.core.util.formatCostUsd
 import com.aicode.core.util.toUserMessage
+import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.data.local.dao.ChatSessionDao
-import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
-import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
-import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
 import com.aicode.feature.agent.domain.command.SlashCommandContext
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry.ResolvedCommand
-import com.aicode.feature.execution.domain.LinuxContainerEngine
-import com.aicode.feature.execution.domain.ExecutionBackend
-import com.aicode.feature.execution.domain.ExecutionBackendRegistry
-import com.aicode.feature.execution.domain.BackendExecutionContext
-import com.aicode.feature.agent.domain.workflow.SessionRef
-import com.aicode.feature.agent.domain.workflow.TurnAttachment
-import com.aicode.feature.agent.domain.workflow.TurnPersistence
-import com.aicode.feature.agent.domain.workflow.WorkflowTurnContext
-import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.AgentMode
@@ -40,100 +20,54 @@ import com.aicode.feature.agent.domain.notification.AgentNotificationKind
 import com.aicode.feature.agent.domain.notification.NotificationOutcome
 import com.aicode.feature.agent.domain.notification.PendingNotification
 import com.aicode.feature.agent.domain.skill.Skill
-import com.aicode.feature.agent.domain.subagent.AgentDefinition
-import com.aicode.feature.agent.domain.subagent.AgentDefinitionRepository
-import com.aicode.feature.agent.domain.subagent.SubAgentEvent
-import com.aicode.feature.agent.domain.subagent.SubAgentEventBus
-import com.aicode.feature.agent.domain.subagent.SubAgentEventType
 import com.aicode.feature.agent.domain.session.AgentChatRequest
 import com.aicode.feature.agent.domain.session.AgentChatRequestBus
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.SessionUseCase
+import com.aicode.feature.agent.domain.subagent.SubAgentEvent
+import com.aicode.feature.agent.domain.subagent.SubAgentEventBus
+import com.aicode.feature.agent.domain.subagent.SubAgentEventType
 import com.aicode.feature.agent.domain.tool.ToolPermissionManager
-import com.aicode.feature.agent.domain.tool.ToolRegistry
-import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceToken
-import com.aicode.feature.agent.domain.tool.mode.PlanApprovalManager
-import com.aicode.feature.agent.domain.tool.question.AskUserQuestionManager
 import com.aicode.feature.agent.domain.workflow.AgentEvent
 import com.aicode.feature.agent.domain.workflow.AgentWorkflowRegistry
 import com.aicode.feature.agent.domain.workflow.ContextUsageEstimate
+import com.aicode.feature.agent.domain.workflow.SessionRef
 import com.aicode.feature.agent.presentation.AgentAttachment
 import com.aicode.feature.agent.presentation.AgentUIState
-import com.aicode.feature.agent.presentation.BACKGROUND_NOTIFICATION_PREFIX
-import com.aicode.feature.agent.presentation.COMPACTION_FAILURE_TOOL_NAME
-import com.aicode.feature.agent.presentation.KeySwitchState
-import com.aicode.feature.agent.presentation.LlmCallEvent
 import com.aicode.feature.agent.presentation.MessageRole
-import com.aicode.feature.agent.presentation.WorkflowStatus
-import com.aicode.feature.agent.presentation.hasVisibleContent
 import com.aicode.feature.agent.presentation.QueuedRequest
-import com.aicode.feature.agent.presentation.RetryState
-import com.aicode.feature.agent.presentation.RequestQueueState
-import com.aicode.feature.agent.presentation.RunningToolOutput
-import com.aicode.feature.agent.presentation.StreamingAssistantMessage
 import com.aicode.feature.agent.presentation.SubAgentCardState
 import com.aicode.feature.agent.presentation.SubAgentCardStatus
-import com.aicode.feature.agent.presentation.component.formatTokenCount
-import com.aicode.feature.agent.presentation.notification.AgentApprovalNotificationManager
-import com.aicode.feature.agent.presentation.notification.AgentApprovalNotificationManager.ApprovalKind
-import com.aicode.feature.agent.presentation.notification.AgentLiveNotificationManager
-import com.aicode.feature.agent.presentation.component.toolRunningLabelRes
-import com.aicode.feature.settings.data.repository.AgentSoundSettingsRepository
-import com.aicode.feature.settings.data.repository.ApprovalNotificationSettingsRepository
-import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
-import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
-import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
-import com.aicode.feature.settings.data.repository.LiveNotificationSettingsRepository
-import com.aicode.feature.agent.domain.provider.model.ProviderType
-import com.aicode.feature.settings.domain.repository.AIProviderRepository
-import com.aicode.feature.settings.domain.service.ModelCostCalculator
+import com.aicode.feature.agent.presentation.WorkflowStatus
+import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.TabFinishedEvent
-import com.aicode.feature.terminal.domain.TerminalKeepaliveService
-import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.execution.domain.TerminalSessionProvider
-import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.core.workspace.model.Workspace
-import com.aicode.core.workspace.model.WorkspaceRef
+import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Calendar
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/** 一轮思考耗时：UI 内存态，由聊天页收到后写入自己的 map。 */
-data class ReasoningDurationEvent(val messageId: String, val durationMs: Long)
 
 sealed interface RewindContextUsage {
     class Calculating : RewindContextUsage
@@ -144,57 +78,39 @@ sealed interface RewindContextUsage {
     ) : RewindContextUsage
 }
 
-/** 一次会话运行固定下来的执行后端与工作区。 */
-internal data class RunContext(
-    val backend: ExecutionBackend,
-    val workspace: Workspace,
-    val browserToken: BrowserWorkspaceToken?
-) {
-    val workspacePath: String get() = workspace.path
-}
-
 /**
  * 进程级 AI 执行器：承载 agent 运行态与执行协程，不随 Activity 重建销毁。
+ *
+ * 本类只做编排——准入与 job 登记、请求队列消费、停止与回滚的生命周期、斜杠命令路由与各类接续；
+ * 运行态展示由 [RunStreamState] 持有，通知由 [RunNotifier] 发出，一轮内部的事件翻译与落库交给
+ * [RoomTurnCollector] / [ExternalTurnCollector]。
  *
  * 聊天页在 Activity 重建后通过 ViewModel 重新订阅这里的 StateFlow，接上进行中的流式输出与工具进度；
  * 进程被杀时运行态随之丢失（不在本类处理）。
  */
-@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @Singleton
 class AgentRunManager @Inject constructor(
     private val workflowRegistry: AgentWorkflowRegistry,
-    private val toolRegistry: ToolRegistry,
     private val agentMessageDao: AgentMessageDao,
     private val chatSessionDao: ChatSessionDao,
-    private val llmCallRecordDao: LlmCallRecordDao,
-    private val aiProviderRepository: AIProviderRepository,
-    private val modelCostCalculator: ModelCostCalculator,
     private val toolPermissionManager: ToolPermissionManager,
-    private val askUserQuestionManager: AskUserQuestionManager,
-    private val containerEngine: LinuxContainerEngine,
-    private val executionBackendRegistry: ExecutionBackendRegistry,
     private val sessionUseCase: SessionUseCase,
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
-    private val checkpointManager: CheckpointManager,
     private val slashCommandRegistry: SlashCommandRegistry,
-    private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
     private val agentChatRequestBus: AgentChatRequestBus,
     private val agentRunStateStore: AgentRunStateStore,
-    private val planApprovalManager: PlanApprovalManager,
-    private val terminalSessionManager: TerminalSessionManager,
     private val terminalSessionProvider: TerminalSessionProvider,
-    private val agentSoundSettings: AgentSoundSettingsRepository,
     private val generalSettingsRepository: GeneralSettingsRepository,
-    private val keepaliveSettings: KeepaliveSettingsRepository,
-    private val liveNotificationSettings: LiveNotificationSettingsRepository,
-    private val agentLiveNotificationManager: AgentLiveNotificationManager,
-    private val approvalNotificationSettings: ApprovalNotificationSettingsRepository,
-    private val agentApprovalNotificationManager: AgentApprovalNotificationManager,
     private val subAgentEventBus: SubAgentEventBus,
     private val agentNotificationCenter: AgentNotificationCenter,
-    private val agentDefinitionRepository: AgentDefinitionRepository,
     private val observationEvents: ChatObservationEvents,
-    private val workspaceRepository: WorkspaceRepository,
+    private val runNotifier: RunNotifier,
+    private val runKeepalive: RunKeepalive,
+    private val runContextResolver: RunContextResolver,
+    private val turnContextFactory: TurnContextFactory,
+    private val llmCallUsageStore: LlmCallUsageStore,
+    private val roomTurnPreparer: RoomTurnPreparer,
+    private val stoppedRunPersistence: StoppedRunPersistence,
     @ApplicationContext private val context: Context
 ) {
 
@@ -217,6 +133,55 @@ class AgentRunManager @Inject constructor(
     private val _cancellingSessions = MutableStateFlow<Set<String>>(emptySet())
     val cancellingSessions: StateFlow<Set<String>> = _cancellingSessions.asStateFlow()
 
+    private val requestQueue = RequestQueue()
+
+    /** 各会话的待执行请求；准入与消费时机见 [processNextInQueue]。 */
+    val queuedRequests: StateFlow<Map<String, List<QueuedRequest>>> = requestQueue.requests
+
+    private val stream = RunStreamState(context)
+
+    val agentStates: StateFlow<Map<String, AgentUIState>> = stream.agentStates
+
+    val completedSessions: StateFlow<Set<String>> = stream.completedSessions
+
+    val runningTools = stream.runningTools
+
+    val preparingTools = stream.preparingTools
+
+    val compactingSessions = stream.compactingSessions
+
+    val contextUsages = stream.contextUsages
+
+    private val _rewindContextUsages = MutableStateFlow<Map<String, RewindContextUsage>>(emptyMap())
+    val rewindContextUsages: StateFlow<Map<String, RewindContextUsage>> = _rewindContextUsages.asStateFlow()
+
+    val llmCallEvents = stream.llmCallEvents
+
+    val reasoningDurationEvents = stream.reasoningDurationEvents
+
+    val streamingAssistants = stream.streamingAssistants
+
+    fun acknowledgeRenderedAssistant(sessionId: String, messageId: String) {
+        stream.acknowledgeRenderedAssistant(sessionId, messageId)
+    }
+
+    fun setSelectedLocalSession(ownerToken: Any, sessionId: String?) {
+        stream.setSelectedLocalSession(ownerToken, sessionId)
+    }
+
+    val retryStates = stream.retryStates
+
+    val requestQueueStates = stream.requestQueueStates
+
+    val keySwitchStates = stream.keySwitchStates
+
+    private val _runningCommandSessions = MutableStateFlow<Set<String>>(emptySet())
+    val runningCommandSessions: StateFlow<Set<String>> = _runningCommandSessions.asStateFlow()
+
+    /** UI 请求（切换会话/写草稿/删除会话）：运行器不持有 UI 状态，转发给聊天页处理。 */
+    private val _uiRequests = MutableSharedFlow<AgentChatRequest>(extraBufferCapacity = 32)
+    val uiRequests: SharedFlow<AgentChatRequest> = _uiRequests.asSharedFlow()
+
     // 准入和登记共用 sessionJobs 锁，回滚持有占用直到旧任务退出并提交截断。
     private fun isSessionBusy(sessionId: String): Boolean =
         sessionJobs[sessionId]?.isCompleted == false || sessionId in _runningCommandSessions.value ||
@@ -233,7 +198,9 @@ class AgentRunManager @Inject constructor(
             }
         }
     }
+
     private val chatRequestConsumerId = UUID.randomUUID().toString()
+
     private val goalController = GoalController(
         scope = scope,
         sessionUseCase = sessionUseCase,
@@ -243,31 +210,8 @@ class AgentRunManager @Inject constructor(
         resolveRunContext = ::resolveGoalRunContext,
         rejectRun = ::rejectRun,
         enqueueGoalTurn = ::enqueueGoalTurn,
-        hasQueuedRequests = { sessionId -> !_queuedRequests.value[sessionId].isNullOrEmpty() }
+        hasQueuedRequests = { sessionId -> requestQueue.head(sessionId) != null }
     )
-
-    /** 工具调用传入参数（argsPreview）按落库消息 id 暂存。 */
-    private val toolArgsByMsgId = ConcurrentHashMap<String, String>()
-
-    private val wakeLock by lazy {
-        (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AiCode:AgentWorkflow")
-            .apply { setReferenceCounted(false) }
-    }
-
-    @Volatile
-    private var userKeepaliveEnabled = false
-
-    private var wakeLockRenewJob: Job? = null
-
-    @Volatile
-    private var started = false
-
-    private val _agentStates = MutableStateFlow<Map<String, AgentUIState>>(emptyMap())
-    val agentStates: StateFlow<Map<String, AgentUIState>> = _agentStates.asStateFlow()
-
-    private val _completedSessions = MutableStateFlow<Set<String>>(emptySet())
-    val completedSessions: StateFlow<Set<String>> = _completedSessions.asStateFlow()
 
     private val subAgentEventCoordinator = SubAgentEventCoordinator(
         scope = scope,
@@ -281,56 +225,17 @@ class AgentRunManager @Inject constructor(
     )
     val subAgentCards: StateFlow<Map<String, SubAgentCardState>> get() = subAgentEventCoordinator.subAgentCards
 
-    private val _runningTools = MutableStateFlow<Map<String, Map<String, RunningToolOutput>>>(emptyMap())
-    val runningTools: StateFlow<Map<String, Map<String, RunningToolOutput>>> = _runningTools.asStateFlow()
+    private val compactionRunner = CompactionRunner(
+        context = context,
+        workflowRegistry = workflowRegistry,
+        sessionUseCase = sessionUseCase,
+        messagePersistenceUseCase = messagePersistenceUseCase,
+        turnContextFactory = turnContextFactory,
+        stream = stream
+    )
 
-    private val _preparingTools = MutableStateFlow<Map<String, String>>(emptyMap())
-    val preparingTools: StateFlow<Map<String, String>> = _preparingTools.asStateFlow()
-
-    private val _compactingSessions = MutableStateFlow<Map<String, Boolean>>(emptyMap())
-    val compactingSessions: StateFlow<Map<String, Boolean>> = _compactingSessions.asStateFlow()
-    private val _compactionFailedSessions = MutableStateFlow<Set<String>>(emptySet())
-
-    private val _contextUsages = MutableStateFlow<Map<String, AgentEvent.ContextUsage>>(emptyMap())
-    val contextUsages: StateFlow<Map<String, AgentEvent.ContextUsage>> = _contextUsages.asStateFlow()
-    private val _rewindContextUsages = MutableStateFlow<Map<String, RewindContextUsage>>(emptyMap())
-    val rewindContextUsages: StateFlow<Map<String, RewindContextUsage>> = _rewindContextUsages.asStateFlow()
-
-    private val _llmCallEvents = MutableSharedFlow<LlmCallEvent>(extraBufferCapacity = 16)
-    val llmCallEvents: SharedFlow<LlmCallEvent> = _llmCallEvents.asSharedFlow()
-
-    private val _reasoningDurationEvents = MutableSharedFlow<ReasoningDurationEvent>(extraBufferCapacity = 32)
-    val reasoningDurationEvents: SharedFlow<ReasoningDurationEvent> = _reasoningDurationEvents.asSharedFlow()
-
-    private val streamingAssistantStore = StreamingAssistantStore()
-    val streamingAssistants: StateFlow<Map<String, StreamingAssistantMessage>> = streamingAssistantStore.messages
-
-    fun acknowledgeRenderedAssistant(sessionId: String, messageId: String) {
-        streamingAssistantStore.acknowledgeRenderedAssistant(sessionId, messageId)
-    }
-
-    fun setSelectedLocalSession(ownerToken: Any, sessionId: String?) {
-        streamingAssistantStore.setSelectedSession(ownerToken, sessionId)
-    }
-
-    private val _retryStates = MutableStateFlow<Map<String, RetryState?>>(emptyMap())
-    val retryStates: StateFlow<Map<String, RetryState?>> = _retryStates.asStateFlow()
-
-    private val _requestQueueStates = MutableStateFlow<Map<String, RequestQueueState>>(emptyMap())
-    val requestQueueStates: StateFlow<Map<String, RequestQueueState>> = _requestQueueStates.asStateFlow()
-
-    private val _keySwitchStates = MutableStateFlow<Map<String, KeySwitchState?>>(emptyMap())
-    val keySwitchStates: StateFlow<Map<String, KeySwitchState?>> = _keySwitchStates.asStateFlow()
-
-    private val _queuedRequests = MutableStateFlow<Map<String, List<QueuedRequest>>>(emptyMap())
-    val queuedRequests: StateFlow<Map<String, List<QueuedRequest>>> = _queuedRequests.asStateFlow()
-
-    private val _runningCommandSessions = MutableStateFlow<Set<String>>(emptySet())
-    val runningCommandSessions: StateFlow<Set<String>> = _runningCommandSessions.asStateFlow()
-
-    /** UI 请求（切换会话/写草稿/删除会话）：运行器不持有 UI 状态，转发给聊天页处理。 */
-    private val _uiRequests = MutableSharedFlow<AgentChatRequest>(extraBufferCapacity = 32)
-    val uiRequests: SharedFlow<AgentChatRequest> = _uiRequests.asSharedFlow()
+    @Volatile
+    private var started = false
 
     fun started(sessionId: String) = agentRunStateStore.started(sessionId)
 
@@ -341,88 +246,14 @@ class AgentRunManager @Inject constructor(
 
     fun activeSessionIds(): Set<String> = sessionJobs.filterValues { it.isActive }.keys
 
-    private fun findBackend(instanceId: String): ExecutionBackend? {
-        executionBackendRegistry.backends.value.firstOrNull { it.instanceId == instanceId }?.let { return it }
-        val current = executionBackendRegistry.currentBackend()
-        if (current.instanceId == instanceId) return current
-        return executionBackendRegistry.find(instanceId)
-    }
-
-    /**
-     * 按会话已保存的 WorkspaceRef 固定运行上下文；legacy 会话只带路径时，只有该路径能在当前
-     * 后端实例内确认为已知工作区才继续，否则判定失效。绝不在解析失败时回退到前台工作区。
-     */
-    private suspend fun resolveRunContext(session: ChatSessionEntity): RunContext? {
-        val ref = session.workspaceRef
-        if (ref != null) {
-            val backend = findBackend(ref.backendInstanceId) ?: return null
-            val workspace = workspaceRepository.resolveWorkspace(ref) ?: return null
-            if (!isRunWorkspaceUsable(workspace, backend)) return null
-            val bound = workspace.copy(backendId = backend.id, instanceId = backend.instanceId)
-            return RunContext(backend, bound, browserTokenFor(bound))
-        }
-        // 只缺一个字段的“半截 ref”说明会话已有环境身份，不能降级成 legacy path。
-        if (session.backendInstanceId != null || session.workspaceId != null) return null
-        if (session.workspacePath.isBlank()) return null
-        val backend = executionBackendRegistry.currentBackend()
-        val workspace = workspaceRepository.resolveLegacyRunWorkspace(session.workspacePath) ?: return null
-        if (!isRunWorkspaceUsable(workspace, backend)) return null
-        val bound = workspace.copy(backendId = backend.id, instanceId = backend.instanceId)
-        return RunContext(backend, bound, browserTokenFor(bound))
-    }
-
-    /** 插件后端不支持同一后端的并发工作区，运行必须仍停在前台选中的工作区。 */
-    private fun isRunWorkspaceUsable(workspace: Workspace, backend: ExecutionBackend): Boolean {
-        if (!workspace.available || workspace.instanceId != backend.instanceId) return false
-        if (backend.id == ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID ||
-            backend.id == ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
-        ) return true
-        return executionBackendRegistry.isWorkspaceCurrent(workspace.ref)
-    }
-
-    /**
-     * 外部会话由插件显式传入工作区路径/ID。必须能解析到真实 Workspace（可用、路径一致）；
-     * 解析不到时直接失效，不构造虚拟替工作区，避免宿主 fallback 工具跑到错误项目。
-     */
-    private fun resolveExternalRunContext(
-        workspacePath: String,
-        workspaceId: String?,
-        backendId: String?
-    ): RunContext? {
-        val backend = if (backendId.isNullOrBlank()) {
-            executionBackendRegistry.currentBackend()
-        } else {
-            findBackend(backendId) ?: return null
-        }
-        val path = workspacePath.trim()
-        val ref = workspaceId?.takeIf { it.isNotBlank() }
-            ?.let { WorkspaceRef(backend.instanceId, it) }
-        val workspace = if (ref != null) {
-            val resolved = workspaceRepository.resolveWorkspace(ref) ?: return null
-            if (path.isNotEmpty() && resolved.path.trimEnd('/') != path.trimEnd('/')) return null
-            if (!isRunWorkspaceUsable(resolved, backend)) return null
-            resolved
-        } else {
-            val resolved = workspaceRepository.resolveLegacyWorkspace(path) ?: return null
-            if (!isRunWorkspaceUsable(resolved, backend)) return null
-            resolved
-        }
-        val bound = workspace.copy(backendId = backend.id, instanceId = backend.instanceId)
-        return RunContext(backend, bound, browserTokenFor(bound))
-    }
-
-    private fun browserTokenFor(workspace: Workspace): BrowserWorkspaceToken? =
-        workspaceRepository.bindBrowserWorkspace(workspace.ref)
+    private suspend fun resolveGoalRunContext(sessionId: String): RunContext? = runContextResolver.resolve(sessionId)
 
     /** 运行上下文不可用：显式报错并清空该会话的排队请求，避免表单在错误项目里继续执行。 */
     private fun rejectRun(sessionId: String): Job {
-        setAgentState(sessionId, AgentUIState.Error(context.getString(R.string.chat_workspace_unavailable)))
-        _queuedRequests.update { it - sessionId }
+        stream.setState(sessionId, AgentUIState.Error(context.getString(R.string.chat_workspace_unavailable)))
+        requestQueue.clear(sessionId)
         return Job().apply { complete() }
     }
-
-    private suspend fun resolveGoalRunContext(sessionId: String): RunContext? =
-        sessionUseCase.getSessionById(sessionId)?.let { resolveRunContext(it) }
 
     /** 进程启动时拉起订阅；重复调用幂等。 */
     fun start() {
@@ -452,99 +283,14 @@ class AgentRunManager @Inject constructor(
             }
         }
 
-        scope.launch {
-            keepaliveSettings.enabledFlow.collect { userKeepaliveEnabled = it }
-        }
-
-        scope.launch {
-            liveNotificationSettings.enabledFlow.collectLatest { enabled ->
-                if (!enabled) agentLiveNotificationManager.dismiss()
-            }
-        }
-
-        scope.launch {
-            approvalNotificationSettings.enabledFlow.collectLatest { enabled ->
-                if (!enabled) agentApprovalNotificationManager.dismiss()
-            }
-        }
-
-        scope.launch {
-            combine(
-                toolPermissionManager.awaitingSessionIds,
-                askUserQuestionManager.pendingQuestion,
-                planApprovalManager.pendingApproval,
-                toolPermissionManager.pendingRequest
-            ) { awaiting, question, plan, permission ->
-                val labels = LinkedHashMap<String, Triple<Int, ApprovalKind, String?>>()
-                awaiting.forEach {
-                    labels[it] = Triple(
-                        R.string.notification_approval_label_permission,
-                        ApprovalKind.PERMISSION,
-                        permission?.takeIf { request -> request.sessionId == it }?.id
-                    )
-                }
-                question?.sessionId?.takeIf { it.isNotBlank() }?.let {
-                    labels.putIfAbsent(
-                        it,
-                        Triple(R.string.notification_approval_label_question, ApprovalKind.QUESTION, null)
-                    )
-                }
-                plan?.sessionId?.takeIf { it.isNotBlank() }?.let {
-                    labels.putIfAbsent(it, Triple(R.string.notification_approval_label_plan, ApprovalKind.PLAN, plan.id))
-                }
-                labels
-            }.collect { labels ->
-                val pending = labels.mapNotNull { (sid, info) ->
-                    val session = sessionUseCase.getSessionById(sid) ?: return@mapNotNull null
-                    AgentApprovalNotificationManager.PendingApproval(
-                        sessionId = sid,
-                        sessionTitle = session.title.ifBlank { context.getString(R.string.chat_new_session_btn) },
-                        label = context.getString(info.first),
-                        kind = info.second,
-                        requestId = info.third
-                    )
-                }
-                agentApprovalNotificationManager.update(pending)
-            }
-        }
-
-        scope.launch {
-            combine(
-                _agentStates,
-                _runningTools,
-                _preparingTools,
-                _compactingSessions,
-                approvalSessionIds()
-            ) { states, tools, preparing, compacting, approvals ->
-                states.filterValues { it is AgentUIState.Loading || it is AgentUIState.Streaming }
-                    .keys
-                    .associateWith { sid ->
-                        val activeTool = tools[sid]?.values?.lastOrNull()?.takeIf { it.toolName.isNotBlank() }
-                        val preparingName = preparing[sid]
-                        when {
-                            sid in approvals -> context.getString(R.string.notification_approval_needed)
-                            activeTool != null -> context.getString(
-                                toolRunningLabelRes(activeTool.toolName, activeTool.toolArgs)
-                            )
-                            preparingName != null -> context.getString(toolRunningLabelRes(preparingName))
-                            compacting[sid] == true -> context.getString(R.string.chat_compressing_context)
-                            else -> context.getString(R.string.chat_status_thinking)
-                        }
-                    }
-            }.debounce(500)
-                .collect { statusMap ->
-                    val running = statusMap.mapNotNull { (sid, label) ->
-                        val session = sessionUseCase.getSessionById(sid) ?: return@mapNotNull null
-                        if (session.parentId != null) return@mapNotNull null
-                        AgentLiveNotificationManager.RunningSession(
-                            sessionId = sid,
-                            title = session.title.ifBlank { context.getString(R.string.chat_new_session_btn) },
-                            statusLabel = label
-                        )
-                    }
-                    agentLiveNotificationManager.update(running)
-                }
-        }
+        runKeepalive.start()
+        runNotifier.start()
+        runNotifier.observeRunningSessions(
+            agentStates = stream.agentStates,
+            runningTools = stream.runningTools,
+            preparingTools = stream.preparingTools,
+            compactingSessions = stream.compactingSessions
+        )
 
         scope.launch {
             subAgentEventBus.events.collect { event ->
@@ -569,163 +315,6 @@ class AgentRunManager @Inject constructor(
                 }
             }
         }
-    }
-
-    private fun approvalSessionIds(): Flow<Set<String>> = combine(
-        toolPermissionManager.awaitingSessionIds,
-        askUserQuestionManager.pendingQuestion,
-        planApprovalManager.pendingApproval
-    ) { awaiting, question, plan ->
-        buildSet {
-            addAll(awaiting)
-            question?.sessionId?.takeIf { it.isNotBlank() }?.let { add(it) }
-            plan?.sessionId?.takeIf { it.isNotBlank() }?.let { add(it) }
-        }
-    }
-
-    private fun setAgentState(sessionId: String, state: AgentUIState) {
-        _agentStates.update { it + (sessionId to state) }
-    }
-
-    private fun describeFailure(event: AgentEvent.Failed): String {
-        val localized = when (event.reasonCode) {
-            "refusal", "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII" ->
-                context.getString(R.string.agent_stop_refusal)
-            "model_context_window_exceeded" -> context.getString(R.string.agent_stop_context_exceeded)
-            "input_budget_exceeded" -> context.getString(R.string.agent_input_budget_exceeded)
-            "PLUGIN_ATTACHMENTS_UNSUPPORTED" -> context.getString(R.string.chat_attachment_workflow_unsupported)
-            "ATTACHMENT_TOO_LARGE", "ATTACHMENT_TOO_MANY", "ATTACHMENT_EMPTY",
-            "ATTACHMENT_UNAVAILABLE", "ATTACHMENT_INVALID", "ATTACHMENT_BUSY", "ATTACHMENT_IO_ERROR" ->
-                context.getString(R.string.chat_attachment_plugin_failed)
-            else -> null
-        }
-        return localized ?: event.error
-    }
-
-    private fun setRunningTool(sessionId: String, msgId: String, tool: RunningToolOutput) {
-        _runningTools.update { all ->
-            all + (sessionId to ((all[sessionId] ?: emptyMap()) + (msgId to tool)))
-        }
-    }
-
-    private fun removeRunningTool(sessionId: String, msgId: String) {
-        _runningTools.update { all ->
-            val sessionTools = all[sessionId] ?: return@update all
-            val updated = sessionTools - msgId
-            if (updated.isEmpty()) all - sessionId else all + (sessionId to updated)
-        }
-    }
-
-    private fun setPreparingTool(sessionId: String, toolName: String?) {
-        _preparingTools.update { current ->
-            when {
-                toolName == null -> if (current.containsKey(sessionId)) current - sessionId else current
-                current[sessionId] != toolName -> current + (sessionId to toolName)
-                else -> current
-            }
-        }
-    }
-
-    private fun setCompacting(sessionId: String, compacting: Boolean) {
-        _compactingSessions.update { if (compacting) it + (sessionId to true) else it - sessionId }
-    }
-
-    private fun updateStreamingAssistant(
-        sessionId: String,
-        messageId: String,
-        transform: (StreamingAssistantMessage) -> StreamingAssistantMessage
-    ) {
-        streamingAssistantStore.update(sessionId, messageId, transform)
-    }
-
-    private fun clearStreamingAssistant(sessionId: String, keepSettled: Boolean = false) {
-        streamingAssistantStore.clear(sessionId, keepSettled)
-    }
-
-    private fun setRetryState(sessionId: String, state: RetryState?) {
-        _retryStates.update { if (state == null) it - sessionId else it + (sessionId to state) }
-    }
-
-    private fun setRequestQueueState(sessionId: String, state: RequestQueueState?) {
-        _requestQueueStates.update { if (state == null) it - sessionId else it + (sessionId to state) }
-    }
-
-    private fun setKeySwitchState(sessionId: String, state: KeySwitchState?) {
-        _keySwitchStates.update { if (state == null) it - sessionId else it + (sessionId to state) }
-    }
-
-    private fun acquireKeepalive() {
-        TerminalKeepaliveService.enablePersistent(context)
-        if (!wakeLock.isHeld) {
-            runCatching { wakeLock.acquire(KEEPALIVE_TIMEOUT_MS) }
-                .onFailure { FileLogger.e(TAG, "acquire wakeLock failed", it) }
-        }
-        startWakeLockRenewal()
-    }
-
-    private fun releaseKeepalive() {
-        wakeLockRenewJob?.cancel()
-        wakeLockRenewJob = null
-        if (wakeLock.isHeld) {
-            runCatching { wakeLock.release() }
-                .onFailure { FileLogger.e(TAG, "release wakeLock failed", it) }
-        }
-        if (!userKeepaliveEnabled && !terminalSessionManager.hasBackgroundTabs()) {
-            TerminalKeepaliveService.disablePersistent(context)
-        }
-    }
-
-    private fun startWakeLockRenewal() {
-        if (wakeLockRenewJob?.isActive == true) return
-        wakeLockRenewJob = scope.launch {
-            while (isActive) {
-                delay(KEEPALIVE_TIMEOUT_MS - WAKE_LOCK_RENEW_MARGIN_MS)
-                if (activeSessionIds().isEmpty()) break
-                runCatching { wakeLock.acquire(KEEPALIVE_TIMEOUT_MS) }
-                    .onFailure { FileLogger.e(TAG, "renew wakeLock failed", it) }
-            }
-        }
-    }
-
-    private fun showAgentCompletedNotification(userRequest: String) {
-        val openAppIntent = PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            },
-            PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(context, AGENT_COMPLETE_CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_info_details)
-            .setContentTitle(context.getString(R.string.agent_complete_notification_title))
-            .setContentText(agentCompleteNotificationBody(userRequest))
-            .setContentIntent(openAppIntent)
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
-        runCatching {
-            NotificationManagerCompat.from(context).notify(AGENT_COMPLETE_NOTIFICATION_ID, notification)
-        }.onFailure { FileLogger.e(TAG, "发送 agent 完成通知失败", it) }
-    }
-
-    private fun agentCompleteNotificationBody(userRequest: String): String {
-        if (userRequest.startsWith(BACKGROUND_NOTIFICATION_PREFIX)) {
-            val titles = TASK_NOTIFICATION_TITLE_REGEX.findAll(userRequest)
-                .map { it.groupValues[1] }
-                .filter { it.isNotBlank() }
-                .toList()
-            return when {
-                titles.isEmpty() -> context.getString(R.string.agent_complete_notification_body)
-                titles.size == 1 -> context.getString(
-                    R.string.agent_complete_notification_background_body, titles.first()
-                )
-                else -> context.getString(
-                    R.string.agent_complete_notification_background_multi_body, titles.size
-                )
-            }
-        }
-        return userRequest.ifBlank { context.getString(R.string.agent_complete_notification_body) }
     }
 
     fun enqueueAgentRequest(
@@ -766,56 +355,26 @@ class AgentRunManager @Inject constructor(
             isAutoTrigger = isAutoTrigger,
             persistUserMessage = persistUserMessage
         )
-        _queuedRequests.update { all -> all + (sid to ((all[sid] ?: emptyList()) + req)) }
+        requestQueue.add(sid, req)
         // 入队期间阻塞方可能刚好结束并已走完消费队列的步骤，这里复查一次避免请求滞留。
         processNextInQueue(sid)
     }
 
     fun removeQueuedRequest(sessionId: String, id: String) {
-        _queuedRequests.update { all ->
-            val queue = all[sessionId] ?: return@update all
-            all + (sessionId to queue.filterNot { req -> req.id == id })
-        }
+        requestQueue.remove(sessionId, id)
     }
 
     fun moveQueuedRequest(sessionId: String, fromIndex: Int, toIndex: Int) {
-        _queuedRequests.update { all ->
-            val queue = all[sessionId] ?: return@update all
-            if (fromIndex !in queue.indices || toIndex !in queue.indices || fromIndex == toIndex) return@update all
-            all + (sessionId to queue.toMutableList().apply { add(toIndex, removeAt(fromIndex)) })
-        }
+        requestQueue.move(sessionId, fromIndex, toIndex)
     }
 
     fun updateQueuedRequest(sessionId: String, id: String, newText: String) {
-        val text = newText.trim()
-        if (text.isEmpty()) return
-        _queuedRequests.update { all ->
-            val queue = all[sessionId] ?: return@update all
-            all + (
-                sessionId to queue.map { req ->
-                    if (req.id != id) req
-                    else req.copy(request = text, modelRequest = syncQueuedModelRequest(req, text))
-                }
-                )
-        }
-    }
-
-    private fun syncQueuedModelRequest(req: QueuedRequest, newText: String): String {
-        if (req.modelRequest == req.request) return newText
-        val prefix = req.request.trimEnd()
-        return if (req.modelRequest.startsWith(prefix)) {
-            newText.trimEnd() + req.modelRequest.removePrefix(prefix)
-        } else {
-            newText
-        }
+        requestQueue.updateText(sessionId, id, newText)
     }
 
     fun interjectQueuedRequest(sessionId: String, id: String) {
-        val req = _queuedRequests.value[sessionId]?.firstOrNull { it.id == id } ?: return
-        _queuedRequests.update { all ->
-            val queue = all[sessionId] ?: return@update all
-            all + (sessionId to queue.filterNot { queued -> queued.id == id })
-        }
+        val req = requestQueue.find(sessionId, id) ?: return
+        requestQueue.remove(sessionId, id)
         deliverSystemEvent(
             sessionId,
             PendingNotification(
@@ -829,7 +388,7 @@ class AgentRunManager @Inject constructor(
     }
 
     private fun processNextInQueue(sessionId: String) = synchronized(sessionJobs) {
-        val next = _queuedRequests.value[sessionId]?.firstOrNull() ?: return@synchronized
+        val next = requestQueue.head(sessionId) ?: return@synchronized
         // 先准入再出队：会话仍被占用时请求留在队列里，由占用方结束时的 finally/finishCommand 继续消费。
         executeAgentRequestStream(
             request = next.request,
@@ -843,10 +402,7 @@ class AgentRunManager @Inject constructor(
             isAutoTrigger = next.isAutoTrigger,
             persistUserMessage = next.persistUserMessage
         ) ?: return@synchronized
-        _queuedRequests.update { all ->
-            val queue = all[sessionId] ?: return@update all
-            all + (sessionId to queue.filterNot { it.id == next.id })
-        }
+        requestQueue.remove(sessionId, next.id)
     }
 
     /** 命令执行结束后的接续：清理命令占用并按需启动后续动作或消费队列。 */
@@ -861,7 +417,7 @@ class AgentRunManager @Inject constructor(
         }
         _runningCommandSessions.update { it + sessionId }
         _rewindContextUsages.update { it - sessionId }
-        streamingAssistantStore.setCommandRunning(sessionId, true)
+        stream.setCommandRunning(sessionId, true)
         commandJobs[sessionId] = job
         trackLocalJob(sessionId, job)
         job.start()
@@ -872,7 +428,7 @@ class AgentRunManager @Inject constructor(
         synchronized(sessionJobs) {
             if (owner != null && !commandJobs.remove(sessionId, owner)) return
             _runningCommandSessions.update { it - sessionId }
-            streamingAssistantStore.setCommandRunning(sessionId, false)
+            stream.setCommandRunning(sessionId, false)
             if (cancelled || sessionId in rewindingSessions.value) return
             if (followUp != null) {
                 followUp()
@@ -884,12 +440,11 @@ class AgentRunManager @Inject constructor(
     }
 
     suspend fun withSessionRewind(sessionId: String, rewind: suspend () -> Unit): Boolean {
-        val session = sessionUseCase.getSessionById(sessionId) ?: return false
-        val runContext = resolveRunContext(session) ?: return false
+        val runContext = runContextResolver.resolve(sessionId) ?: return false
         val jobs = synchronized(sessionJobs) {
             if (sessionId in rewindingSessions.value) return false
             rewindingSessions.update { it + sessionId }
-            _queuedRequests.update { it - sessionId }
+            requestQueue.clear(sessionId)
             localJobs[sessionId].orEmpty().toList()
         }
         try {
@@ -900,17 +455,12 @@ class AgentRunManager @Inject constructor(
                 sessionJobs.remove(sessionId)
                 commandJobs.remove(sessionId)
                 _runningCommandSessions.update { it - sessionId }
-                streamingAssistantStore.clearSession(sessionId)
-                setAgentState(sessionId, AgentUIState.Idle)
-                _runningTools.update { it - sessionId }
-                setCompacting(sessionId, false)
-                clearContextUsage(sessionId)
-                _compactionFailedSessions.update { it - sessionId }
-                setRetryState(sessionId, null)
+                stream.resetForRewind(sessionId)
+                _rewindContextUsages.update { it - sessionId }
             }
             currentCoroutineContext().ensureActive()
             return withContext(BackendExecutionContext.bind(runContext.backend, runContext.workspace)) {
-                BackendExecutionContext.binding()?.checkActive(executionBackendRegistry)
+                runContextResolver.checkActiveBackend()
                 rewind()
                 true
             }
@@ -930,41 +480,18 @@ class AgentRunManager @Inject constructor(
         val launchContext = if (inherited != null) {
             BackendExecutionContext.bind(inherited.backend, inherited.workspace)
         } else {
-            BackendExecutionContext.bind(executionBackendRegistry.currentBackend())
+            BackendExecutionContext.bind(runContextResolver.currentBackend())
         }
         return scope.launch(launchContext) {
             try {
                 val session = sessionUseCase.getSessionById(sessionId) ?: return@launch
                 val history = messagePersistenceUseCase.buildHistory(sessionId, SessionUseCase.PENDING_TOOL_MARKER)
-                val domain = session.toDomain()
-                val definition = resolveAgentDefinition(session)
-                val (providerId, model) = effectiveRoomModel(session)
                 val workspacePath = BackendExecutionContext.binding()?.workspace?.path ?: session.workspacePath
-                val estimateContext = AgentContext(
-                    currentFile = null,
-                    selectedCode = null,
-                    projectRoot = workspacePath,
-                    language = null,
-                    history = history,
-                    sessionId = sessionId,
-                    mode = domain.mode,
-                    goal = domain.goal,
-                    goalStatus = domain.goalStatus,
-                    agentDefinition = definition,
-                    turn = WorkflowTurnContext(
-                        runId = "",
-                        sessionRef = SessionRef.Room(sessionId),
-                        providerId = providerId,
-                        model = model,
-                        workflowState = session.workflowState,
-                        permissionMode = domain.mode,
-                        persistence = TurnPersistence.Noop
-                    )
-                )
+                val estimateContext = turnContextFactory.forEstimate(session, history, workspacePath)
                 val estimate = workflowRegistry.resolve(session.workflowId).estimateContextUsage(
-                    estimateContext, toolsForRoomSession(definition, session.parentId != null, domain.goalStatus == GoalStatus.ACTIVE)
+                    estimateContext.context, estimateContext.tools
                 ) ?: return@launch
-                BackendExecutionContext.binding()?.checkActive(executionBackendRegistry)
+                runContextResolver.checkActiveBackend()
                 synchronized(sessionJobs) {
                     if (_rewindContextUsages.value[sessionId] === calculating) {
                         val ready = RewindContextUsage.Ready(estimate, session.workspaceRef, workspacePath)
@@ -988,12 +515,7 @@ class AgentRunManager @Inject constructor(
     /** /compress：手动压缩当前会话上下文；结束后续跑队列。 */
     fun compactSession(sessionId: String) {
         scope.launch {
-            val session = sessionUseCase.getSessionById(sessionId)
-            if (session == null) {
-                rejectRun(sessionId)
-                return@launch
-            }
-            val runContext = resolveRunContext(session)
+            val runContext = runContextResolver.resolve(sessionId)
             if (runContext == null) {
                 rejectRun(sessionId)
                 return@launch
@@ -1004,7 +526,7 @@ class AgentRunManager @Inject constructor(
             ) {
                 var cancelled = false
                 try {
-                    runCompaction(sessionId)
+                    compactionRunner.run(sessionId)
                 } catch (e: CancellationException) {
                     cancelled = true
                     throw e
@@ -1016,76 +538,9 @@ class AgentRunManager @Inject constructor(
         }
     }
 
-    private suspend fun runCompaction(sessionId: String) {
-        clearStreamingAssistant(sessionId)
-        setCompacting(sessionId, true)
-        var failed = false
-        try {
-            val session = sessionUseCase.getSessionById(sessionId)
-            val sessionDomain = session?.toDomain()
-            val workspacePath = BackendExecutionContext.binding()?.workspace?.path ?: session?.workspacePath.orEmpty()
-            val compactionContext = AgentContext(
-                currentFile = null,
-                selectedCode = null,
-                projectRoot = workspacePath,
-                language = null,
-                sessionId = sessionId,
-                mode = sessionDomain?.mode ?: AgentMode.BUILD,
-                turn = WorkflowTurnContext(
-                    runId = UUID.randomUUID().toString(),
-                    sessionRef = SessionRef.Room(sessionId),
-                    providerId = session?.providerId,
-                    model = session?.model,
-                    workflowState = session?.workflowState,
-                    permissionMode = sessionDomain?.mode ?: AgentMode.BUILD,
-                    persistence = roomTurnPersistence(sessionId)
-                )
-            )
-            val changed = workflowRegistry.resolve(session?.workflowId).compactSession(compactionContext) { event ->
-                when (event) {
-                    is AgentEvent.CompactionStarted -> setCompacting(sessionId, true)
-                    AgentEvent.CompactionFinished -> {
-                        setCompacting(sessionId, false)
-                        if (!failed) _contextUsages.update { it - sessionId }
-                    }
-                    is AgentEvent.CompactionFailed -> {
-                        failed = true
-                        setCompacting(sessionId, false)
-                        messagePersistenceUseCase.persist(
-                            sessionId = sessionId,
-                            role = MessageRole.TOOL,
-                            content = event.reason,
-                            toolName = COMPACTION_FAILURE_TOOL_NAME,
-                            isError = true
-                        )
-                    }
-                    else -> {}
-                }
-            }
-            if (!failed && !changed) {
-                messagePersistenceUseCase.persist(
-                    sessionId = sessionId,
-                    role = MessageRole.ASSISTANT,
-                    content = context.getString(R.string.agent_context_no_compaction)
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            FileLogger.e(TAG, "手动压缩失败: session=$sessionId", e)
-            messagePersistenceUseCase.persist(
-                sessionId = sessionId,
-                role = MessageRole.ASSISTANT,
-                content = context.getString(R.string.agent_compaction_failed, e.message)
-            )
-        } finally {
-            setCompacting(sessionId, false)
-        }
-    }
-
     /** /usage：输出今日与累计调用次数、token 用量与预估费用。 */
     fun showUsage(sessionId: String) {
-        scope.launch { persistUsageTable(sessionId) }
+        scope.launch { llmCallUsageStore.persistReport(sessionId) }
     }
 
     /** /goal：管理指定会话的持续目标。 */
@@ -1101,56 +556,6 @@ class AgentRunManager @Inject constructor(
         goalController.clearGoal(sessionId)
     }
 
-    private data class UsageSummary(
-        val calls: Int,
-        val inputTokens: Long,
-        val outputTokens: Long,
-        val cachedInputTokens: Long,
-        val costUsd: Double
-    )
-
-    private suspend fun persistUsageTable(sessionId: String) {
-        val now = System.currentTimeMillis()
-        val todayStart = Calendar.getInstance().apply {
-            timeInMillis = now
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val today = loadUsageSummary(todayStart)
-        val allTime = loadUsageSummary(0L)
-        val table = buildString {
-            appendLine("| 项目 | 今日 | 累计 |")
-            appendLine("|---|---|---|")
-            appendLine("| 调用次数 | ${today.calls} | ${allTime.calls} |")
-            appendLine("| 输入 tokens | ${formatTokenCount(today.inputTokens)} | ${formatTokenCount(allTime.inputTokens)} |")
-            appendLine("| 输出 tokens | ${formatTokenCount(today.outputTokens)} | ${formatTokenCount(allTime.outputTokens)} |")
-            appendLine("| 缓存命中 tokens | ${formatTokenCount(today.cachedInputTokens)} | ${formatTokenCount(allTime.cachedInputTokens)} |")
-            appendLine("| 预估费用 | ${formatCostUsd(today.costUsd)} | ${formatCostUsd(allTime.costUsd)} |")
-        }
-        sessionUseCase.touch(sessionId, messagePersistenceUseCase.nextTimestamp())
-        messagePersistenceUseCase.persist(sessionId, MessageRole.ASSISTANT, table.trimEnd(), isContextExcluded = true)
-    }
-
-    private suspend fun loadUsageSummary(start: Long): UsageSummary = withContext(Dispatchers.IO) {
-        val summary = llmCallRecordDao.getSummary(start).first()
-        val providerTypes = aiProviderRepository.getAllProviders().first().associate { it.id to it.type }
-        val cost = llmCallRecordDao.getModelProviderCostStats(start).first().sumOf { stat ->
-            val model = stat.model ?: return@sumOf 0.0
-            modelCostCalculator.costUsd(
-                providerId = stat.providerId.orEmpty(),
-                providerType = stat.providerId?.let { providerTypes[it] } ?: ProviderType.OPENAI,
-                model = model,
-                inputTokens = stat.inputTokens,
-                cachedInputTokens = stat.cachedInputTokens,
-                outputTokens = stat.outputTokens,
-                cacheCreationTokens = stat.cacheCreationTokens
-            ) ?: 0.0
-        }
-        UsageSummary(summary.calls, summary.inputTokens, summary.outputTokens, summary.cachedInputTokens, cost)
-    }
-
     private fun launchResolvedCommand(
         resolved: ResolvedCommand,
         input: String,
@@ -1158,8 +563,7 @@ class AgentRunManager @Inject constructor(
     ): Job? {
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val owner = coroutineContext[Job]
-            val session = sessionUseCase.getSessionById(sessionId)
-            val runContext = if (session != null) resolveRunContext(session) else null
+            val runContext = runContextResolver.resolve(sessionId)
             if (runContext == null) {
                 rejectRun(sessionId)
                 finishCommand(sessionId, cancelled = false, followUp = null, owner = owner)
@@ -1185,11 +589,11 @@ class AgentRunManager @Inject constructor(
                 val workspacePath = runContext.workspacePath
                 val commandContext = object : SlashCommandContext {
                     override fun compactCurrentSession() {
-                        suspendAction = { runCompaction(sessionId) }
+                        suspendAction = { compactionRunner.run(sessionId) }
                     }
 
                     override fun showUsage() {
-                        suspendAction = { persistUsageTable(sessionId) }
+                        suspendAction = { llmCallUsageStore.persistReport(sessionId) }
                     }
 
                     override fun initProject(prompt: String) {
@@ -1238,6 +642,19 @@ class AgentRunManager @Inject constructor(
         return job.takeIf { startCommand(sessionId, it) }
     }
 
+    private suspend fun notifyParentSubAgent(sessionId: String, type: SubAgentEventType, detail: String?) {
+        sessionUseCase.getSessionById(sessionId)?.parentId?.let { parentId ->
+            subAgentEventBus.emit(
+                SubAgentEvent(
+                    subSessionId = sessionId,
+                    parentSessionId = parentId,
+                    type = type,
+                    detail = detail.orEmpty()
+                )
+            )
+        }
+    }
+
     fun stopAgentSession(sessionId: String) {
         if (sessionId in rewindingSessions.value) return
         val job = sessionJobs[sessionId] ?: return
@@ -1258,16 +675,16 @@ class AgentRunManager @Inject constructor(
                 }
             }
         }
-        val runningTools = _runningTools.value[sessionId]?.values?.toList() ?: emptyList()
+        val runningTools = stream.runningTools.value[sessionId]?.values?.toList() ?: emptyList()
         val pendingPermission = if (isExternal) null else toolPermissionManager.pendingChatForSession(sessionId)
         val stoppedText = context.getString(R.string.agent_stopped_by_user)
         val pendingNotifs = agentNotificationCenter.pendingCount(sessionId)
         FileLogger.d(
             TAG,
             "stopAgent: sid=$sessionId runningTools=${runningTools.size} pendingPerm=${pendingPermission?.id} " +
-                "pendingNotifs=$pendingNotifs state=${_agentStates.value[sessionId]}"
+                "pendingNotifs=$pendingNotifs state=${stream.stateOf(sessionId)}"
         )
-        val stoppedAssistant = streamingAssistantStore.settlePartial(
+        val stoppedAssistant = stream.settlePartialAssistant(
             sessionId = sessionId,
             stoppedText = stoppedText,
             stoppedAt = System.currentTimeMillis(),
@@ -1275,52 +692,31 @@ class AgentRunManager @Inject constructor(
         )
         stoppedAssistant?.reasoningStartMs?.let { start ->
             stoppedAssistant.reasoningEndMs?.minus(start)?.takeIf { it > 0 }?.let { duration ->
-                _reasoningDurationEvents.tryEmit(ReasoningDurationEvent(stoppedAssistant.messageId, duration))
+                stream.emitReasoningDuration(stoppedAssistant.messageId, duration)
             }
         }
         val settlement = if (isExternal) null else scope.launch(start = CoroutineStart.LAZY) {
             if (runningTools.isNotEmpty()) {
                 runningTools.forEach { running ->
-                    val partial = running.text.trimEnd()
-                    val content = if (partial.isNotEmpty()) "$partial\n\n$stoppedText" else stoppedText
-                    messagePersistenceUseCase.persist(
+                    stoppedRunPersistence.persistInterruptedTool(
                         sessionId = sessionId,
-                        role = MessageRole.TOOL,
-                        content = content,
-                        id = running.messageId,
-                        toolCallId = running.messageId.removePrefix("tool_"),
-                        toolName = running.toolName.ifBlank { null },
-                        toolArgs = running.toolArgs.ifBlank { toolArgsByMsgId[running.messageId] },
-                        isError = true
+                        running = running,
+                        stoppedText = stoppedText,
+                        toolArgs = stream.toolArgsFor(running.messageId)
                     )
-                    toolArgsByMsgId.remove(running.messageId)
+                    stream.forgetToolArgs(running.messageId)
                 }
             } else if (stoppedAssistant != null) {
-                messagePersistenceUseCase.persist(
-                    sessionId = sessionId,
-                    role = MessageRole.ASSISTANT,
-                    content = stoppedAssistant.content,
-                    id = stoppedAssistant.messageId,
-                    reasoning = stoppedAssistant.reasoning.ifEmpty { null }
-                )
-                streamingAssistantStore.markPersisted(
+                stoppedRunPersistence.persistStoppedAssistant(sessionId, stoppedAssistant)
+                stream.markAssistantPersisted(
                     sessionId, stoppedAssistant.messageId, stoppedAssistant.content, stoppedAssistant.reasoning
                 )
             }
             if (pendingPermission != null) {
-                val msgId = "tool_${pendingPermission.id}"
-                messagePersistenceUseCase.persist(
-                    sessionId = sessionId,
-                    role = MessageRole.TOOL,
-                    content = stoppedText,
-                    id = msgId,
-                    toolCallId = pendingPermission.id,
-                    toolName = pendingPermission.toolName,
-                    isError = true
-                )
+                stoppedRunPersistence.persistInterruptedPermission(sessionId, pendingPermission, stoppedText)
             }
-            setCompacting(sessionId, false)
-            setRetryState(sessionId, null)
+            stream.setCompacting(sessionId, false)
+            stream.setRetryState(sessionId, null)
             processNextInQueue(sessionId)
         }
         synchronized(sessionJobs) {
@@ -1332,12 +728,8 @@ class AgentRunManager @Inject constructor(
             // 先登记「取消中」再取消 job：job 结束回调里会把它清掉，顺序反了会漏掉这段真空期。
             _cancellingSessions.update { it + sessionId }
             job.cancel()
-            setAgentState(sessionId, AgentUIState.Idle)
-            _runningTools.update { it - sessionId }
-            setPreparingTool(sessionId, null)
-            setCompacting(sessionId, false)
-            setRetryState(sessionId, null)
-            setKeySwitchState(sessionId, null)
+            stream.setState(sessionId, AgentUIState.Idle)
+            stream.resetStoppedTurn(sessionId)
             settlement?.start()
         }
     }
@@ -1347,7 +739,7 @@ class AgentRunManager @Inject constructor(
     }
 
     fun clearContextUsage(sessionId: String) = synchronized(sessionJobs) {
-        _contextUsages.update { it - sessionId }
+        stream.clearUsage(sessionId)
         _rewindContextUsages.update { it - sessionId }
     }
 
@@ -1363,7 +755,7 @@ class AgentRunManager @Inject constructor(
     fun stopAllAgents() {
         val jobs = sessionJobs.values.filter { it.isActive }
         agentNotificationCenter.clearAll()
-        _queuedRequests.value = emptyMap()
+        requestQueue.clearAll()
         goalController.clearGoalEmptyTurns()
         val activeSubIds = subAgentEventBus.activeSubSessionIds.value.toList()
         activeSubIds.forEach { subAgentEventBus.release(it) }
@@ -1379,28 +771,22 @@ class AgentRunManager @Inject constructor(
         commandJobs.values.forEach { it.cancel() }
         commandJobs.clear()
         _runningCommandSessions.value = emptySet()
-        _agentStates.update { states -> states.mapValues { AgentUIState.Idle } }
-        streamingAssistantStore.clearAll()
-        _runningTools.value = emptyMap()
-        _retryStates.value = emptyMap()
-        releaseKeepalive()
+        stream.resetAll()
+        runKeepalive.release()
     }
 
     fun clearSessionRuntimeState(sessionId: String) {
         clearContextUsage(sessionId)
-        streamingAssistantStore.clearSession(sessionId)
+        stream.clearSession(sessionId)
         subAgentEventBus.release(sessionId)
         agentNotificationCenter.clear(sessionId)
-        _queuedRequests.update { it - sessionId }
+        requestQueue.clear(sessionId)
         sessionJobs[sessionId]?.cancel()
         sessionJobs.remove(sessionId)
         externalSessionIds.remove(sessionId)
         commandJobs[sessionId]?.cancel()
         commandJobs.remove(sessionId)
         _runningCommandSessions.update { it - sessionId }
-        _agentStates.update { it - sessionId }
-        _runningTools.update { it - sessionId }
-        _retryStates.update { it - sessionId }
         _cancellingSessions.update { it - sessionId }
     }
 
@@ -1428,7 +814,7 @@ class AgentRunManager @Inject constructor(
         val jobActive = sessionJobs[sessionId]?.isActive == true
         FileLogger.d(
             TAG,
-            "handleBgFinished: eventSid=$sessionId jobActive=$jobActive state=${_agentStates.value[sessionId]}"
+            "handleBgFinished: eventSid=$sessionId jobActive=$jobActive state=${stream.stateOf(sessionId)}"
         )
         deliverSystemEvent(sessionId, event.toPendingNotification())
     }
@@ -1454,7 +840,7 @@ class AgentRunManager @Inject constructor(
         if (items.isEmpty()) return
         FileLogger.d(
             TAG,
-            "flushPendingNotifications: sid=$sessionId items=${items.size} state=${_agentStates.value[sessionId]}"
+            "flushPendingNotifications: sid=$sessionId items=${items.size} state=${stream.stateOf(sessionId)}"
         )
         scope.launch {
             val workspacePath = sessionUseCase.getSessionById(sessionId)?.workspacePath.orEmpty()
@@ -1483,32 +869,6 @@ class AgentRunManager @Inject constructor(
             is AgentChatRequest.Delete -> _uiRequests.tryEmit(request)
         }
     }
-
-    private suspend fun effectiveRoomModel(session: ChatSessionEntity): Pair<String?, String?> {
-        if (session.providerId.isNullOrBlank() || session.model.isNullOrBlank()) {
-            val providerId = defaultModelSettingsRepository.getDefaultProviderId().takeIf { it.isNotBlank() }
-            val model = defaultModelSettingsRepository.getDefaultModel().takeIf { it.isNotBlank() }
-            if (providerId != null && model != null) return providerId to model
-        }
-        return session.providerId to session.model
-    }
-
-    private suspend fun resolveAgentDefinition(session: ChatSessionEntity?): AgentDefinition? =
-        withContext(Dispatchers.IO) {
-            session?.takeIf { it.parentId != null }?.subagentType?.let { agentDefinitionRepository.findIncludingDisabled(it) }
-        }
-
-    private fun toolsForRoomSession(definition: AgentDefinition?, isSub: Boolean, goalActive: Boolean) =
-        toolRegistry.getAvailableTools().let { all ->
-            when {
-                definition != null -> {
-                    val allowed = definition.filterToolNames(all.map { it.name }).toSet()
-                    all.filter { it.name in allowed }
-                }
-                isSub -> all.filterNot { it.name == AgentDefinition.NESTED_TOOL }
-                else -> all.filterNot { it.name == AgentDefinition.PARENT_MESSAGE_TOOL }
-            }.filterNot { it.name == if (goalActive) "planMode" else "goalStatus" }
-        }
 
     fun executeAgentRequestStream(
         request: String,
@@ -1541,8 +901,7 @@ class AgentRunManager @Inject constructor(
         val runToken = Any()
         val job = scope.launch(start = CoroutineStart.LAZY) {
         val ownerJob = coroutineContext[Job]
-        val session = sessionUseCase.getSessionById(sessionId)
-        val runContext = if (session != null) resolveRunContext(session) else null
+        val runContext = runContextResolver.resolve(sessionId)
         if (runContext == null) {
             rejectRun(sessionId)
             return@launch
@@ -1551,22 +910,15 @@ class AgentRunManager @Inject constructor(
             return@launch
         }
         withContext(BackendExecutionContext.bind(runContext.backend, runContext.workspace)) {
-        val currentSession = sessionUseCase.getSessionById(sessionId)
-        if (currentSession != null && (currentSession.providerId.isNullOrBlank() || currentSession.model.isNullOrBlank())) {
-            val (providerId, model) = effectiveRoomModel(currentSession)
-            if (!providerId.isNullOrBlank() && !model.isNullOrBlank()) {
-                sessionUseCase.updateProviderModel(sessionId, providerId, model)
-            }
-        }
+        val currentSession = roomTurnPreparer.bindDefaultModel(sessionId)
 
-        FileLogger.d(TAG, "stream start: sid=$sessionId prevState=${_agentStates.value[sessionId]} isAutoTrigger=$isAutoTrigger")
-        setAgentState(sessionId, AgentUIState.Streaming)
-        acquireKeepalive()
+        FileLogger.d(TAG, "stream start: sid=$sessionId prevState=${stream.stateOf(sessionId)} isAutoTrigger=$isAutoTrigger")
+        stream.setState(sessionId, AgentUIState.Streaming)
+        runKeepalive.acquire { activeSessionIds().isNotEmpty() }
 
         val isSubSession = currentSession?.parentId != null
         var turnSucceeded = false
         var goalActiveAtTurn = false
-        var turnHadActivity = false
         var pendingTitleRequest: (() -> Unit)? = null
         fun startPendingTitle() {
             val start = pendingTitleRequest ?: return
@@ -1574,408 +926,63 @@ class AgentRunManager @Inject constructor(
             start()
         }
         val isGoalTurn = !persistUserMessage
+        val tracker = TurnReasoningTracker(stream, sessionId)
+        val collector = RoomTurnCollector(
+            sessionId = sessionId,
+            isSubSession = isSubSession,
+            context = context,
+            stream = stream,
+            tracker = tracker,
+            messagePersistenceUseCase = messagePersistenceUseCase,
+            chatSessionDao = chatSessionDao,
+            startPendingTitle = ::startPendingTitle,
+            onSubAgentEvent = { type, detail -> notifyParentSubAgent(sessionId, type, detail) },
+            onCompleted = { runNotifier.notifyCompletedInBackground(modelRequest) }
+        )
         var runStatus = "success"
         var runError: String? = null
         try {
             agentRunStateStore.started(sessionId)
-            var failed = false
-            val historyStartedNs = System.nanoTime()
-            FileLogger.memoryCheckpoint(
-                TAG,
-                "history.start",
-                details = "operation=$historyStartedNs requestChars=${request.length} attachments=${inputAttachments.size}"
-            )
-            val history = messagePersistenceUseCase.buildHistory(sessionId, SessionUseCase.PENDING_TOOL_MARKER)
-            FileLogger.memoryCheckpoint(
-                TAG,
-                "history.ready",
-                elapsedMs = (System.nanoTime() - historyStartedNs) / 1_000_000,
-                details = "operation=$historyStartedNs messages=${history.size}"
-            )
-            val isFirst = history.isEmpty()
-
-            val userMsgId = UUID.randomUUID().toString()
-            if (!persistUserMessage) {
-                // 目标续跑等内部轮次：不落库、不建检查点。
-            } else if (!isAutoTrigger) {
-                if (notificationSeqs.isEmpty()) {
-                    messagePersistenceUseCase.persist(
-                        sessionId, MessageRole.USER, request, id = userMsgId, attachments = inputAttachments
-                    )
-                } else {
-                    withContext(kotlinx.coroutines.NonCancellable) {
-                        messagePersistenceUseCase.persist(
-                            sessionId, MessageRole.USER, request, id = userMsgId, attachments = inputAttachments
-                        )
-                        agentNotificationCenter.ack(sessionId, notificationSeqs)
-                    }
-                }
-                checkpointManager.createCheckpoint(sessionId, userMsgId, request)
-                if (isFirst && !skipTitleUpdate) {
-                    sessionUseCase.updateTitle(sessionId, sessionUseCase.deriveTitle(request))
-                    pendingTitleRequest = {
-                        scope.launch(BackendExecutionContext.bind(runContext.backend, runContext.workspace)) {
-                            workflowRegistry.resolve(currentSession?.workflowId)
-                                .generateTitle(
-                                    AgentContext(
-                                        currentFile = null,
-                                        selectedCode = null,
-                                        projectRoot = runContext.workspacePath,
-                                        language = null,
-                                        sessionId = sessionId,
-                                        mode = currentSession?.toDomain()?.mode ?: AgentMode.BUILD,
-                                        turn = WorkflowTurnContext(
-                                            runId = UUID.randomUUID().toString(),
-                                            sessionRef = SessionRef.Room(sessionId),
-                                            providerId = currentSession?.providerId,
-                                            model = currentSession?.model,
-                                            workflowState = currentSession?.workflowState,
-                                            permissionMode = currentSession?.toDomain()?.mode ?: AgentMode.BUILD,
-                                            persistence = roomTurnPersistence(sessionId)
-                                        )
-                                    ),
-                                    request
-                                )?.let {
-                                    sessionUseCase.updateTitle(sessionId, it)
-                                }
-                        }
-                    }
-                }
-            } else {
-                messagePersistenceUseCase.persist(
-                    sessionId, MessageRole.USER, modelRequest, id = userMsgId, attachments = inputAttachments
-                )
-            }
-            messagePersistenceUseCase.invalidateHistory(sessionId)
-            sessionUseCase.touch(sessionId, messagePersistenceUseCase.nextTimestamp())
-
-            val sessionEntity = sessionUseCase.getSessionById(sessionId)
-            val sessionDomain = sessionEntity?.toDomain()
-            val mode = sessionDomain?.mode ?: AgentMode.BUILD
-            val agentDefinition = resolveAgentDefinition(sessionEntity)
-
-            val agentContext = AgentContext(
+            val setup = roomTurnPreparer.prepare(
+                scope = scope,
+                sessionId = sessionId,
+                runContext = runContext,
+                runId = runToken.toString(),
+                currentSession = currentSession,
+                request = request,
+                modelRequest = modelRequest,
                 currentFile = currentFile,
                 selectedCode = selectedCode,
-                projectRoot = runContext.workspacePath,
-                language = currentFile?.let { detectLanguage(it) },
-                history = history,
                 inputImages = inputImages,
-                sessionId = sessionId,
-                inputMessageId = userMsgId,
-                lastInputTokens = sessionEntity?.lastInputTokens ?: 0,
-                mode = mode,
-                modeBeforePlan = sessionDomain?.modeBeforePlan,
-                goal = sessionDomain?.goal,
-                goalStatus = sessionDomain?.goalStatus,
-                reasoningEffort = sessionDomain?.reasoningEffort?.apiValue,
-                fastMode = sessionDomain?.fastMode ?: false,
-                agentDefinition = agentDefinition,
-                browserWorkspaceToken = runContext.browserToken,
-                turn = WorkflowTurnContext(
-                    runId = runToken.toString(),
-                    sessionRef = SessionRef.Room(sessionId),
-                    providerId = sessionEntity?.providerId,
-                    model = sessionEntity?.model,
-                    workflowState = sessionEntity?.workflowState,
-                    permissionMode = if (sessionDomain?.goalStatus == GoalStatus.ACTIVE) AgentMode.AUTO else mode,
-                    persistence = roomTurnPersistence(sessionId),
-                    rawUserRequest = request,
-                    attachments = inputAttachments.map { it.toTurnAttachment() }
-                )
+                inputAttachments = inputAttachments,
+                isAutoTrigger = isAutoTrigger,
+                persistUserMessage = persistUserMessage,
+                skipTitleUpdate = skipTitleUpdate,
+                notificationSeqs = notificationSeqs
             )
-
-            val isSub = isSubSession
-            val goalActive = sessionDomain?.goalStatus == GoalStatus.ACTIVE
-            goalActiveAtTurn = goalActive
-            val tools = toolsForRoomSession(agentDefinition, isSub, goalActive)
-
-            var currentAssistantMessageId: String? = null
-            var currentReasoningStart: Long? = null
-            var currentReasoningEnd: Long? = null
-            fun startAssistantMessage(messageId: String) {
-                if (currentAssistantMessageId == messageId) return
-                currentAssistantMessageId = messageId
-                currentReasoningStart = null
-                currentReasoningEnd = null
-            }
-            fun finishReasoning() {
-                val start = currentReasoningStart ?: return
-                if (currentReasoningEnd == null) {
-                    val end = System.currentTimeMillis()
-                    currentReasoningEnd = end
-                    streamingAssistantStore.updateIfPresent(sessionId, currentAssistantMessageId) {
-                        it.copy(reasoningStartMs = start, reasoningEndMs = end)
-                    }
-                }
-            }
-            workflowRegistry.resolve(sessionDomain?.workflowId).executeEvents(
+            pendingTitleRequest = setup.pendingTitleRequest
+            goalActiveAtTurn = setup.turn.goalActive
+            workflowRegistry.resolve(setup.session?.workflowId).executeEvents(
                 userRequest = modelRequest,
-                context = agentContext,
-                tools = tools
-            ).collect { event ->
-                when (event) {
-                    is AgentEvent.RequestQueued -> setRequestQueueState(sessionId, RequestQueueState(event.requestsAhead))
-                    AgentEvent.RequestStarted -> setRequestQueueState(sessionId, null)
-                    is AgentEvent.AssistantDelta -> {
-                        setRequestQueueState(sessionId, null)
-                        startPendingTitle()
-                        startAssistantMessage(event.messageId)
-                        if (event.accumulated.hasVisibleContent()) {
-                            finishReasoning()
-                            turnHadActivity = true
-                        }
-                        setRetryState(sessionId, null)
-                        setKeySwitchState(sessionId, null)
-                        updateStreamingAssistant(sessionId, event.messageId) {
-                            it.copy(content = event.accumulated)
-                        }
-                    }
-                    is AgentEvent.ReasoningDelta -> {
-                        setRequestQueueState(sessionId, null)
-                        startPendingTitle()
-                        startAssistantMessage(event.messageId)
-                        setRetryState(sessionId, null)
-                        setKeySwitchState(sessionId, null)
-                        if (currentReasoningStart == null) {
-                            currentReasoningStart = System.currentTimeMillis()
-                            currentReasoningEnd = null
-                        }
-                        updateStreamingAssistant(sessionId, event.messageId) {
-                            it.copy(
-                                reasoning = event.accumulated,
-                                reasoningStartMs = currentReasoningStart,
-                                reasoningEndMs = currentReasoningEnd
-                            )
-                        }
-                    }
-                    is AgentEvent.ToolCallPreparing -> {
-                        finishReasoning()
-                        setPreparingTool(sessionId, event.toolName)
-                    }
-                    is AgentEvent.Retrying -> {
-                        clearStreamingAssistant(sessionId)
-                        currentAssistantMessageId = null
-                        currentReasoningStart = null
-                        currentReasoningEnd = null
-                        setRetryState(sessionId, RetryState(event.attempt, event.maxRetries, event.error))
-                        setKeySwitchState(sessionId, null)
-                    }
-                    is AgentEvent.KeySwitched -> {
-                        clearStreamingAssistant(sessionId)
-                        currentAssistantMessageId = null
-                        currentReasoningStart = null
-                        currentReasoningEnd = null
-                        setKeySwitchState(sessionId, KeySwitchState(event.newIndex, event.total))
-                    }
-                    is AgentEvent.CompactionStarted -> {
-                        clearStreamingAssistant(sessionId)
-                        currentAssistantMessageId = null
-                        currentReasoningStart = null
-                        currentReasoningEnd = null
-                        setRetryState(sessionId, null)
-                        setKeySwitchState(sessionId, null)
-                        setCompacting(sessionId, true)
-                        _compactionFailedSessions.update { it - sessionId }
-                    }
-                    AgentEvent.CompactionFinished -> {
-                        setCompacting(sessionId, false)
-                        val failed = sessionId in _compactionFailedSessions.value
-                        if (!failed) _contextUsages.update { it - sessionId }
-                        _compactionFailedSessions.update { it - sessionId }
-                    }
-                    is AgentEvent.ContextUsage -> {
-                        _contextUsages.update { it + (sessionId to event) }
-                    }
-                    is AgentEvent.CompactionFailed -> {
-                        setCompacting(sessionId, false)
-                        _compactionFailedSessions.update { it + sessionId }
-                        messagePersistenceUseCase.persist(
-                            sessionId,
-                            MessageRole.TOOL,
-                            event.reason,
-                            toolName = COMPACTION_FAILURE_TOOL_NAME,
-                            isError = true
-                        )
-                    }
-                    is AgentEvent.AssistantText -> {
-                        startAssistantMessage(event.messageId)
-                        finishReasoning()
-                        val normalized = if (event.content.hasVisibleContent()) event.content else ""
-                        val reasoning = event.reasoning.takeIf { it.hasVisibleContent() }
-                        val msgId = event.messageId
-                        val reasoningDuration = currentReasoningStart?.let { start ->
-                            currentReasoningEnd?.minus(start)
-                        }
-                        updateStreamingAssistant(sessionId, msgId) {
-                            it.copy(
-                                content = normalized,
-                                reasoning = reasoning.orEmpty(),
-                                settled = true,
-                                persisted = false,
-                                reasoningStartMs = currentReasoningStart,
-                                reasoningEndMs = currentReasoningEnd
-                            )
-                        }
-                        currentReasoningStart = null
-                        currentReasoningEnd = null
-
-                        if (event.toolCalls.isEmpty()) {
-                            setPreparingTool(sessionId, null)
-                        }
-
-                        if (reasoningDuration != null && reasoningDuration > 0) {
-                            _reasoningDurationEvents.tryEmit(ReasoningDurationEvent(msgId, reasoningDuration))
-                        }
-                        messagePersistenceUseCase.persist(
-                            sessionId,
-                            MessageRole.ASSISTANT,
-                            normalized,
-                            id = msgId,
-                            toolCalls = event.toolCalls,
-                            reasoning = reasoning,
-                            signature = event.signature.ifEmpty { null },
-                            thinkingBlocksJson = event.thinkingBlocksJson.ifEmpty { null },
-                            attachments = event.attachments,
-                            inputTokens = event.inputTokens,
-                            outputTokens = event.outputTokens,
-                            cachedInputTokens = event.cachedInputTokens,
-                            ttfbMillis = event.ttfbMillis,
-                            generationWindowMillis = event.generationWindowMillis
-                        )
-                        streamingAssistantStore.markPersisted(sessionId, msgId, normalized, reasoning.orEmpty())
-                        if (event.inputTokens > 0 || event.outputTokens > 0) {
-                            _llmCallEvents.tryEmit(
-                                LlmCallEvent(sessionId, event.inputTokens, event.outputTokens, event.cachedInputTokens)
-                            )
-                            runCatching {
-                                chatSessionDao.addTokenUsage(sessionId, event.inputTokens, event.outputTokens)
-                                if (event.inputTokens > 0) {
-                                    chatSessionDao.updateLastInputTokens(sessionId, event.inputTokens)
-                                }
-                            }
-                        } else {
-                            _llmCallEvents.tryEmit(LlmCallEvent(sessionId, 0, 0, 0))
-                        }
-                        event.persisted?.complete(Unit)
-                    }
-                    is AgentEvent.ToolCallStarted -> {
-                        turnHadActivity = true
-                        val msgId = "tool_${event.id}"
-                        setPreparingTool(sessionId, null)
-                        toolArgsByMsgId[msgId] = event.argsPreview
-                        messagePersistenceUseCase.persist(
-                            sessionId,
-                            MessageRole.TOOL,
-                            "${SessionUseCase.PENDING_TOOL_MARKER} ${context.getString(R.string.agent_tool_executing, event.toolName)}",
-                            id = msgId,
-                            toolCallId = event.id,
-                            toolName = event.toolName,
-                            toolArgs = event.argsPreview,
-                            isError = false
-                        )
-                        setRunningTool(
-                            sessionId,
-                            msgId,
-                            RunningToolOutput(msgId, "", event.toolName, event.argsPreview)
-                        )
-                    }
-                    is AgentEvent.ToolCallProgress -> {
-                        val msgId = "tool_${event.id}"
-                        setRunningTool(
-                            sessionId,
-                            msgId,
-                            RunningToolOutput(
-                                msgId,
-                                event.accumulated,
-                                event.toolName,
-                                toolArgsByMsgId[msgId] ?: ""
-                            )
-                        )
-                    }
-                    is AgentEvent.ToolCallFinished -> {
-                        val msgId = "tool_${event.id}"
-                        messagePersistenceUseCase.persist(
-                            sessionId,
-                            MessageRole.TOOL,
-                            event.result,
-                            id = msgId,
-                            toolCallId = event.id,
-                            toolName = event.toolName,
-                            toolArgs = event.argsPreview ?: toolArgsByMsgId[msgId],
-                            isError = event.isError,
-                            attachments = event.attachments
-                        )
-                        toolArgsByMsgId.remove(msgId)
-                        removeRunningTool(sessionId, msgId)
-                        event.persisted?.complete(Unit)
-                    }
-                    is AgentEvent.Failed -> {
-                        setRequestQueueState(sessionId, null)
-                        failed = true
-                        setCompacting(sessionId, false)
-                        setAgentState(sessionId, AgentUIState.Error(describeFailure(event)))
-                        if (isSub) {
-                            sessionUseCase.getSessionById(sessionId)?.parentId?.let { parentId ->
-                                subAgentEventBus.emit(
-                                    SubAgentEvent(
-                                        subSessionId = sessionId,
-                                        parentSessionId = parentId,
-                                        type = SubAgentEventType.FAILED,
-                                        detail = event.error
-                                    )
-                                )
-                            }
-                        }
-                    }
-                    AgentEvent.Completed -> {
-                        setRequestQueueState(sessionId, null)
-                        setRetryState(sessionId, null)
-                        setKeySwitchState(sessionId, null)
-                        setCompacting(sessionId, false)
-                        if (isSub) {
-                            sessionUseCase.getSessionById(sessionId)?.parentId?.let { parentId ->
-                                subAgentEventBus.emit(
-                                    SubAgentEvent(
-                                        subSessionId = sessionId,
-                                        parentSessionId = parentId,
-                                        type = SubAgentEventType.COMPLETED
-                                    )
-                                )
-                            }
-                        }
-                        val inForeground = ProcessLifecycleOwner.get().lifecycle.currentState
-                            .isAtLeast(Lifecycle.State.STARTED)
-                        if (!inForeground && agentSoundSettings.isEnabled()) {
-                            showAgentCompletedNotification(modelRequest)
-                        }
-                    }
-                    is AgentEvent.ModeChanged -> {
-                    }
-                    is AgentEvent.TransientInstruction -> {
-                        // 外部工作流或插件发来的临时指令不写入本地消息表。
-                    }
-                    is AgentEvent.WorkflowStateChanged -> {
-                        // workflowState 由当前 workflow 的 persistence sink 提交。
-                    }
-                }
-            }
+                context = setup.turn.context,
+                tools = setup.turn.tools
+            ).collect { event -> collector.onEvent(event) }
             turnSucceeded = true
 
             sessionUseCase.touch(sessionId, messagePersistenceUseCase.nextTimestamp())
-            val finishedState = _agentStates.value[sessionId]
-            if (!failed && (finishedState is AgentUIState.Loading || finishedState is AgentUIState.Streaming)) {
-                setAgentState(sessionId, AgentUIState.Result(WorkflowStatus.SUCCESS))
-                _completedSessions.update { it + sessionId }
+            val finishedState = stream.stateOf(sessionId)
+            if (!collector.failed && (finishedState is AgentUIState.Loading || finishedState is AgentUIState.Streaming)) {
+                stream.setState(sessionId, AgentUIState.Result(WorkflowStatus.SUCCESS))
+                stream.markCompleted(sessionId)
             }
 
         } catch (e: CancellationException) {
-            val cancelledState = _agentStates.value[sessionId]
+            val cancelledState = stream.stateOf(sessionId)
             val isOwnJob = sessionJobs[sessionId] == ownerJob
             FileLogger.d(TAG, "stream cancelled: sid=$sessionId isOwnJob=$isOwnJob state=$cancelledState")
             if (isOwnJob && (cancelledState is AgentUIState.Loading || cancelledState is AgentUIState.Streaming)) {
-                setAgentState(sessionId, AgentUIState.Idle)
-                _completedSessions.update { it - sessionId }
+                stream.setState(sessionId, AgentUIState.Idle)
+                stream.unmarkCompleted(sessionId)
             }
             if (goalActiveAtTurn) {
                 withContext(NonCancellable) {
@@ -1988,19 +995,10 @@ class AgentRunManager @Inject constructor(
             FileLogger.e(TAG, "executeAgentRequestStream 失败: request=$request", e)
             runStatus = "error"
             runError = e.toUserMessage(context)
-            setAgentState(sessionId, AgentUIState.Error(e.toUserMessage(context)))
-            _completedSessions.update { it - sessionId }
+            stream.setState(sessionId, AgentUIState.Error(e.toUserMessage(context)))
+            stream.unmarkCompleted(sessionId)
             if (isSubSession) {
-                sessionUseCase.getSessionById(sessionId)?.parentId?.let { parentId ->
-                    subAgentEventBus.emit(
-                        SubAgentEvent(
-                            subSessionId = sessionId,
-                            parentSessionId = parentId,
-                            type = SubAgentEventType.FAILED,
-                            detail = e.toUserMessage(context)
-                        )
-                    )
-                }
+                notifyParentSubAgent(sessionId, SubAgentEventType.FAILED, e.toUserMessage(context))
             }
         } finally {
             if (sessionId !in rewindingSessions.value) startPendingTitle()
@@ -2013,15 +1011,10 @@ class AgentRunManager @Inject constructor(
                     return@synchronized false
                 }
                 if (isSubSession) subAgentEventBus.release(sessionId)
-                streamingAssistantStore.finishRun(sessionId, runToken, System.currentTimeMillis())
-                _runningTools.update { it - sessionId }
-                setPreparingTool(sessionId, null)
-                setCompacting(sessionId, false)
-                setRetryState(sessionId, null)
-                setRequestQueueState(sessionId, null)
-                setKeySwitchState(sessionId, null)
+                stream.finishRun(sessionId, runToken, System.currentTimeMillis())
+                stream.resetTurnState(sessionId)
 
-                val finishState = _agentStates.value[sessionId]
+                val finishState = stream.stateOf(sessionId)
                 val finishStatus = when {
                     runStatus != "success" -> runStatus
                     finishState is AgentUIState.Error -> "error"
@@ -2030,7 +1023,7 @@ class AgentRunManager @Inject constructor(
                 val finishError = runError ?: (finishState as? AgentUIState.Error)?.message
                 agentRunStateStore.finished(sessionId, finishStatus, finishError)
                 val idle = finishState !is AgentUIState.Loading && finishState !is AgentUIState.Streaming
-                if (idle && finishState !is AgentUIState.Error) setAgentState(sessionId, AgentUIState.Idle)
+                if (idle && finishState !is AgentUIState.Error) stream.setState(sessionId, AgentUIState.Idle)
                 sessionJobs.remove(sessionId)
                 idle && sessionId !in rewindingSessions.value
             }
@@ -2038,11 +1031,11 @@ class AgentRunManager @Inject constructor(
                 if (notificationSeqs.isEmpty() || agentNotificationCenter.peek(sessionId).none { it.seq in notificationSeqs }) {
                     flushPendingNotifications(sessionId)
                 }
-                if (turnSucceeded) runCatching { goalController.maybeQueueGoalContinuation(sessionId, isGoalTurn, turnHadActivity) }
+                if (turnSucceeded) runCatching { goalController.maybeQueueGoalContinuation(sessionId, isGoalTurn, collector.turnHadActivity) }
                 processNextInQueue(sessionId)
             }
             if (activeSessionIds().isEmpty()) {
-                releaseKeepalive()
+                runKeepalive.release()
             }
         }
         }
@@ -2056,11 +1049,11 @@ class AgentRunManager @Inject constructor(
             sessionJobs[sessionId] = job
             trackLocalJob(sessionId, job)
             _rewindContextUsages.update { it - sessionId }
-            streamingAssistantStore.startRun(sessionId, runToken)
+            stream.startRun(sessionId, runToken)
             job.invokeOnCompletion {
                 val removed = sessionJobs.remove(sessionId, job)
                 _cancellingSessions.update { it - sessionId }
-                streamingAssistantStore.finishRun(sessionId, runToken)
+                stream.finishRun(sessionId, runToken)
                 if (removed) processNextInQueue(sessionId)
             }
             job.start()
@@ -2092,14 +1085,14 @@ class AgentRunManager @Inject constructor(
     ): Job {
         sessionJobs[externalSessionId]?.takeIf { it.isActive }?.let { return it }
         val runToken = Any()
-        val runContext = resolveExternalRunContext(workspacePath, workspaceId, backendId)
+        val runContext = runContextResolver.resolveExternal(workspacePath, workspaceId, backendId)
             ?: return rejectRun(externalSessionId)
         val job: Job = synchronized(sessionJobs) {
             sessionJobs[externalSessionId]?.takeIf { it.isActive }?.let { return it }
             externalSessionIds.add(externalSessionId)
-            streamingAssistantStore.startRun(externalSessionId, runToken)
-            setAgentState(externalSessionId, AgentUIState.Streaming)
-            acquireKeepalive()
+            stream.startRun(externalSessionId, runToken)
+            stream.setState(externalSessionId, AgentUIState.Streaming)
+            runKeepalive.acquire { activeSessionIds().isNotEmpty() }
             scope.launch(
                 context = BackendExecutionContext.bind(runContext.backend, runContext.workspace),
                 start = CoroutineStart.LAZY
@@ -2107,247 +1100,50 @@ class AgentRunManager @Inject constructor(
                 var turnSucceeded = false
                 var runStatus = "success"
                 var runError: String? = null
-                val externalToolArgs = mutableMapOf<String, String>()
                 try {
                     agentRunStateStore.started(externalSessionId)
-                    var failed = false
-                    val agentContext = AgentContext(
-                        currentFile = null,
-                        selectedCode = null,
-                        projectRoot = runContext.workspacePath,
-                        language = null,
+                    val tracker = TurnReasoningTracker(stream, externalSessionId)
+                    val collector = ExternalTurnCollector(
+                        sessionId = externalSessionId,
+                        stream = stream,
+                        tracker = tracker,
+                        onCommittedEvent = onCommittedEvent
+                    )
+                    val prepared = turnContextFactory.forExternalTurn(
+                        sessionId = externalSessionId,
+                        runId = runToken.toString(),
+                        sessionRef = sessionRef,
+                        request = request,
                         history = history,
                         inputImages = inputImages,
-                        sessionId = externalSessionId,
-                        inputMessageId = UUID.randomUUID().toString(),
+                        inputAttachments = inputAttachments,
+                        providerId = providerId,
+                        model = model,
                         mode = mode,
-                        browserWorkspaceToken = runContext.browserToken,
-                        turn = WorkflowTurnContext(
-                            runId = runToken.toString(),
-                            sessionRef = sessionRef,
-                            providerId = providerId,
-                            model = model,
-                            workflowState = workflowState,
-                            permissionMode = mode,
-                            persistence = externalTurnPersistence(onCommittedEvent),
-                            rawUserRequest = request,
-                            attachments = inputAttachments.map { it.toTurnAttachment() }
-                        )
+                        workflowState = workflowState,
+                        workspacePath = runContext.workspacePath,
+                        browserToken = runContext.browserToken,
+                        persistence = turnContextFactory.externalPersistence(onCommittedEvent)
                     )
-                    val tools = toolRegistry.getAvailableTools()
-                        .filterNot { it.name == AgentDefinition.PARENT_MESSAGE_TOOL }
-                        .filterNot { it.name == "goalStatus" }
-
-                    var currentAssistantMessageId: String? = null
-                    var currentReasoningStart: Long? = null
-                    var currentReasoningEnd: Long? = null
-                    fun startAssistantMessage(messageId: String) {
-                        if (currentAssistantMessageId == messageId) return
-                        currentAssistantMessageId = messageId
-                        currentReasoningStart = null
-                        currentReasoningEnd = null
-                    }
-                    fun finishReasoning() {
-                        val start = currentReasoningStart ?: return
-                        if (currentReasoningEnd == null) {
-                            val end = System.currentTimeMillis()
-                            currentReasoningEnd = end
-                            streamingAssistantStore.updateIfPresent(externalSessionId, currentAssistantMessageId) {
-                                it.copy(reasoningStartMs = start, reasoningEndMs = end)
-                            }
-                        }
-                    }
 
                     workflowRegistry.resolve(workflowId).executeEvents(
                         userRequest = request,
-                        context = agentContext,
-                        tools = tools
-                    ).collect { event ->
-                        when (event) {
-                            is AgentEvent.RequestQueued -> setRequestQueueState(externalSessionId, RequestQueueState(event.requestsAhead))
-                            AgentEvent.RequestStarted -> setRequestQueueState(externalSessionId, null)
-                            is AgentEvent.AssistantDelta -> {
-                                setRequestQueueState(externalSessionId, null)
-                                startAssistantMessage(event.messageId)
-                                if (event.accumulated.hasVisibleContent()) {
-                                    finishReasoning()
-                                }
-                                setRetryState(externalSessionId, null)
-                                setKeySwitchState(externalSessionId, null)
-                                updateStreamingAssistant(externalSessionId, event.messageId) {
-                                    it.copy(content = event.accumulated)
-                                }
-                            }
-                            is AgentEvent.ReasoningDelta -> {
-                                setRequestQueueState(externalSessionId, null)
-                                startAssistantMessage(event.messageId)
-                                setRetryState(externalSessionId, null)
-                                setKeySwitchState(externalSessionId, null)
-                                if (currentReasoningStart == null) {
-                                    currentReasoningStart = System.currentTimeMillis()
-                                    currentReasoningEnd = null
-                                }
-                                updateStreamingAssistant(externalSessionId, event.messageId) {
-                                    it.copy(
-                                        reasoning = event.accumulated,
-                                        reasoningStartMs = currentReasoningStart,
-                                        reasoningEndMs = currentReasoningEnd
-                                    )
-                                }
-                            }
-                            is AgentEvent.ToolCallPreparing -> {
-                                finishReasoning()
-                                setPreparingTool(externalSessionId, event.toolName)
-                            }
-                            is AgentEvent.Retrying -> {
-                                clearStreamingAssistant(externalSessionId)
-                                currentAssistantMessageId = null
-                                currentReasoningStart = null
-                                currentReasoningEnd = null
-                                setRetryState(externalSessionId, RetryState(event.attempt, event.maxRetries, event.error))
-                                setKeySwitchState(externalSessionId, null)
-                            }
-                            is AgentEvent.KeySwitched -> {
-                                clearStreamingAssistant(externalSessionId)
-                                currentAssistantMessageId = null
-                                currentReasoningStart = null
-                                currentReasoningEnd = null
-                                setKeySwitchState(externalSessionId, KeySwitchState(event.newIndex, event.total))
-                            }
-                            is AgentEvent.CompactionStarted -> {
-                                clearStreamingAssistant(externalSessionId)
-                                currentAssistantMessageId = null
-                                currentReasoningStart = null
-                                currentReasoningEnd = null
-                                setRetryState(externalSessionId, null)
-                                setKeySwitchState(externalSessionId, null)
-                                setCompacting(externalSessionId, true)
-                                _compactionFailedSessions.update { it - externalSessionId }
-                            }
-                            AgentEvent.CompactionFinished -> {
-                                setCompacting(externalSessionId, false)
-                                val compactionFailed = externalSessionId in _compactionFailedSessions.value
-                                if (!compactionFailed) _contextUsages.update { it - externalSessionId }
-                                _compactionFailedSessions.update { it - externalSessionId }
-                            }
-                            is AgentEvent.ContextUsage -> {
-                                _contextUsages.update { it + (externalSessionId to event) }
-                            }
-                            is AgentEvent.CompactionFailed -> {
-                                setCompacting(externalSessionId, false)
-                                _compactionFailedSessions.update { it + externalSessionId }
-                            }
-                            is AgentEvent.AssistantText -> {
-                                startAssistantMessage(event.messageId)
-                                finishReasoning()
-                                val normalized = if (event.content.hasVisibleContent()) event.content else ""
-                                val reasoning = event.reasoning.takeIf { it.hasVisibleContent() }
-                                val msgId = event.messageId
-                                val reasoningDuration = currentReasoningStart?.let { start ->
-                                    currentReasoningEnd?.minus(start)
-                                }
-                                updateStreamingAssistant(externalSessionId, msgId) {
-                                    it.copy(
-                                        content = normalized,
-                                        reasoning = reasoning.orEmpty(),
-                                        settled = true,
-                                        persisted = false,
-                                        reasoningStartMs = currentReasoningStart,
-                                        reasoningEndMs = currentReasoningEnd
-                                    )
-                                }
-                                currentReasoningStart = null
-                                currentReasoningEnd = null
-                                if (event.toolCalls.isEmpty()) {
-                                    setPreparingTool(externalSessionId, null)
-                                }
-                                if (reasoningDuration != null && reasoningDuration > 0) {
-                                    _reasoningDurationEvents.tryEmit(ReasoningDurationEvent(msgId, reasoningDuration))
-                                }
-                                if (event.inputTokens > 0 || event.outputTokens > 0) {
-                                    _llmCallEvents.tryEmit(
-                                        LlmCallEvent(
-                                            externalSessionId,
-                                            event.inputTokens,
-                                            event.outputTokens,
-                                            event.cachedInputTokens
-                                        )
-                                    )
-                                } else {
-                                    _llmCallEvents.tryEmit(LlmCallEvent(externalSessionId, 0, 0, 0))
-                                }
-                                streamingAssistantStore.markPersisted(
-                                    externalSessionId,
-                                    msgId,
-                                    normalized,
-                                    reasoning.orEmpty()
-                                )
-                                event.persisted?.complete(Unit)
-                                onCommittedEvent(event)
-                            }
-                            is AgentEvent.ToolCallStarted -> {
-                                val msgId = "tool_${event.id}"
-                                setPreparingTool(externalSessionId, null)
-                                externalToolArgs[msgId] = event.argsPreview
-                                setRunningTool(
-                                    externalSessionId,
-                                    msgId,
-                                    RunningToolOutput(msgId, "", event.toolName, event.argsPreview)
-                                )
-                            }
-                            is AgentEvent.ToolCallProgress -> {
-                                val msgId = "tool_${event.id}"
-                                setRunningTool(
-                                    externalSessionId,
-                                    msgId,
-                                    RunningToolOutput(
-                                        msgId,
-                                        event.accumulated,
-                                        event.toolName,
-                                        externalToolArgs[msgId] ?: ""
-                                    )
-                                )
-                            }
-                            is AgentEvent.ToolCallFinished -> {
-                                val msgId = "tool_${event.id}"
-                                externalToolArgs.remove(msgId)
-                                removeRunningTool(externalSessionId, msgId)
-                                event.persisted?.complete(Unit)
-                                onCommittedEvent(event)
-                            }
-                            is AgentEvent.Failed -> {
-                                setRequestQueueState(externalSessionId, null)
-                                failed = true
-                                setCompacting(externalSessionId, false)
-                                setAgentState(externalSessionId, AgentUIState.Error(describeFailure(event)))
-                            }
-                            AgentEvent.Completed -> {
-                                setRequestQueueState(externalSessionId, null)
-                                setRetryState(externalSessionId, null)
-                                setKeySwitchState(externalSessionId, null)
-                                setCompacting(externalSessionId, false)
-                            }
-                            is AgentEvent.ModeChanged -> {
-                            }
-                            is AgentEvent.TransientInstruction -> {
-                            }
-                            is AgentEvent.WorkflowStateChanged -> {
-                            }
-                        }
-                    }
-                    turnSucceeded = !failed
-                    val finishedState = _agentStates.value[externalSessionId]
-                    if (!failed && (finishedState is AgentUIState.Loading || finishedState is AgentUIState.Streaming)) {
-                        setAgentState(externalSessionId, AgentUIState.Result(WorkflowStatus.SUCCESS))
-                        _completedSessions.update { it + externalSessionId }
+                        context = prepared.context,
+                        tools = prepared.tools
+                    ).collect { event -> collector.onEvent(event) }
+                    turnSucceeded = !collector.failed
+                    val finishedState = stream.stateOf(externalSessionId)
+                    if (!collector.failed && (finishedState is AgentUIState.Loading || finishedState is AgentUIState.Streaming)) {
+                        stream.setState(externalSessionId, AgentUIState.Result(WorkflowStatus.SUCCESS))
+                        stream.markCompleted(externalSessionId)
                     }
                 } catch (e: CancellationException) {
                     turnSucceeded = false
-                    val cancelledState = _agentStates.value[externalSessionId]
+                    val cancelledState = stream.stateOf(externalSessionId)
                     val isOwnJob = sessionJobs[externalSessionId] == coroutineContext[Job]
                     if (isOwnJob && (cancelledState is AgentUIState.Loading || cancelledState is AgentUIState.Streaming)) {
-                        setAgentState(externalSessionId, AgentUIState.Idle)
-                        _completedSessions.update { it - externalSessionId }
+                        stream.setState(externalSessionId, AgentUIState.Idle)
+                        stream.unmarkCompleted(externalSessionId)
                     }
                     runStatus = "cancelled"
                     throw e
@@ -2356,8 +1152,8 @@ class AgentRunManager @Inject constructor(
                     FileLogger.e(TAG, "launchExternalTurn 失败: sid=$externalSessionId request=$request", e)
                     runStatus = "error"
                     runError = e.toUserMessage(context)
-                    setAgentState(externalSessionId, AgentUIState.Error(runError))
-                    _completedSessions.update { it - externalSessionId }
+                    stream.setState(externalSessionId, AgentUIState.Error(runError))
+                    stream.unmarkCompleted(externalSessionId)
                 } finally {
                     val isOwnJob = synchronized(sessionJobs) {
                         val own = sessionJobs[externalSessionId] == coroutineContext[Job]
@@ -2368,16 +1164,11 @@ class AgentRunManager @Inject constructor(
                         own
                     }
                     if (isOwnJob) {
-                        streamingAssistantStore.finishRun(externalSessionId, runToken, System.currentTimeMillis())
+                        stream.finishRun(externalSessionId, runToken, System.currentTimeMillis())
                     }
-                    _runningTools.update { it - externalSessionId }
-                    setPreparingTool(externalSessionId, null)
-                    setCompacting(externalSessionId, false)
-                    setRetryState(externalSessionId, null)
-                    setRequestQueueState(externalSessionId, null)
-                    setKeySwitchState(externalSessionId, null)
+                    stream.resetTurnState(externalSessionId)
 
-                    val finishState = _agentStates.value[externalSessionId]
+                    val finishState = stream.stateOf(externalSessionId)
                     val finishStatus = when {
                         runStatus != "success" -> runStatus
                         finishState is AgentUIState.Error -> "error"
@@ -2386,15 +1177,15 @@ class AgentRunManager @Inject constructor(
                     val finishError = runError ?: (finishState as? AgentUIState.Error)?.message
                     agentRunStateStore.finished(externalSessionId, finishStatus, finishError)
 
-                    val currentState = _agentStates.value[externalSessionId]
+                    val currentState = stream.stateOf(externalSessionId)
                     if (currentState !is AgentUIState.Error &&
                         currentState !is AgentUIState.Loading &&
                         currentState !is AgentUIState.Streaming
                     ) {
-                        setAgentState(externalSessionId, AgentUIState.Idle)
+                        stream.setState(externalSessionId, AgentUIState.Idle)
                     }
                     if (activeSessionIds().isEmpty()) {
-                        releaseKeepalive()
+                        runKeepalive.release()
                     }
                     withContext(NonCancellable) {
                         runCatching { onFinished(turnSucceeded) }
@@ -2405,7 +1196,7 @@ class AgentRunManager @Inject constructor(
                 }
             }.also { created ->
                 sessionJobs[externalSessionId] = created
-                created.invokeOnCompletion { streamingAssistantStore.finishRun(externalSessionId, runToken) }
+                created.invokeOnCompletion { stream.finishRun(externalSessionId, runToken) }
             }
         }
         job.start()
@@ -2423,102 +1214,7 @@ class AgentRunManager @Inject constructor(
         )
     }
 
-    private fun roomTurnPersistence(sessionId: String): TurnPersistence = object : TurnPersistence {
-        override suspend fun persistWorkflowState(state: String?) {
-            sessionUseCase.updateWorkflowState(sessionId, state)
-        }
-
-        override suspend fun persistUserContinuation(message: AgentMessage.UserMessage) {
-            messagePersistenceUseCase.persist(sessionId, MessageRole.USER, message.content, id = message.id)
-            messagePersistenceUseCase.invalidateHistory(sessionId)
-        }
-
-        override suspend fun publishTransientInstruction(messageId: String, text: String) {
-            messagePersistenceUseCase.persist(sessionId, MessageRole.TOOL, text, id = messageId)
-        }
-
-        override suspend fun persistMode(mode: AgentMode, modeBeforePlan: AgentMode?) {
-            sessionUseCase.updateMode(sessionId, mode.name)
-        }
-
-        override suspend fun recordLlmCall(stats: com.aicode.feature.agent.domain.workflow.LlmCallStats) {
-            llmCallRecordDao.insert(com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity(
-                sessionId = sessionId,
-                providerId = stats.providerId,
-                model = stats.model,
-                kind = stats.kind,
-                inputTokens = stats.inputTokens,
-                outputTokens = stats.outputTokens,
-                cachedInputTokens = stats.cachedInputTokens,
-                cacheCreationTokens = stats.cacheCreationTokens,
-                reasoningEffort = stats.reasoningEffort,
-                reasoningWire = stats.reasoningWire,
-                reasoningClampedFrom = stats.reasoningClampedFrom,
-                ttfbMillis = stats.ttfbMillis,
-                retryCount = stats.retryCount,
-                durationMillis = stats.durationMillis,
-                status = stats.status,
-                errorMessage = stats.errorMessage,
-                stopReason = stats.stopReason,
-                tokensEstimated = stats.tokensEstimated,
-                createdAt = stats.createdAt
-            ))
-        }
-    }
-
-    private fun externalTurnPersistence(onCommittedEvent: suspend (AgentEvent) -> Unit): TurnPersistence = object : TurnPersistence {
-        override suspend fun persistWorkflowState(state: String?) {
-            onCommittedEvent(AgentEvent.WorkflowStateChanged(state))
-        }
-
-        override suspend fun persistUserContinuation(message: AgentMessage.UserMessage) {
-            onCommittedEvent(AgentEvent.TransientInstruction(message.id, message.content))
-        }
-
-        override suspend fun publishTransientInstruction(messageId: String, text: String) {
-            onCommittedEvent(AgentEvent.TransientInstruction(messageId, text))
-        }
-
-        override suspend fun persistMode(mode: AgentMode, modeBeforePlan: AgentMode?) {
-            onCommittedEvent(AgentEvent.ModeChanged(mode, "workflow"))
-        }
-
-        override suspend fun recordLlmCall(stats: com.aicode.feature.agent.domain.workflow.LlmCallStats) {
-            onCommittedEvent(AgentEvent.ContextUsage(stats.inputTokens, 0, stats.tokensEstimated))
-        }
-    }
-
-    private fun detectLanguage(filePath: String): String {
-        return when (filePath.substringAfterLast(".").lowercase()) {
-            "kt", "kotlin" -> "kotlin"
-            "java" -> "java"
-            "dart" -> "dart"
-            "py" -> "python"
-            "js" -> "javascript"
-            "ts" -> "typescript"
-            "tsx" -> "typescript"
-            "jsx" -> "javascript"
-            "go" -> "go"
-            "rs" -> "rust"
-            else -> "text"
-        }
-    }
-
-    private fun AgentAttachment.toTurnAttachment(): TurnAttachment = TurnAttachment(
-        fileName = fileName,
-        containerPath = containerPath,
-        localPath = localPath,
-        mimeType = mimeType,
-        sizeBytes = sizeBytes,
-        isImage = isImage
-    )
-
     private companion object {
         const val TAG = "AgentRunManager"
-        const val AGENT_COMPLETE_CHANNEL = "agent_complete"
-        const val AGENT_COMPLETE_NOTIFICATION_ID = 100
-        const val KEEPALIVE_TIMEOUT_MS = 60 * 60 * 1000L
-        const val WAKE_LOCK_RENEW_MARGIN_MS = 10 * 60 * 1000L
-        val TASK_NOTIFICATION_TITLE_REGEX = Regex("<title>([^<]+)</title>")
     }
 }
