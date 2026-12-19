@@ -1,5 +1,7 @@
 package com.aicode.feature.agent.presentation.run
 
+import android.content.Context
+import com.aicode.R
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.model.GoalStatus
@@ -21,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
  * 运行上下文解析、拒绝运行与续跑入队仍由 [AgentRunManager] 执行，这里只经构造时注入的回调进入。
  */
 internal class GoalCoordinator(
+    private val context: Context,
     private val scope: CoroutineScope,
     private val sessionUseCase: SessionUseCase,
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
@@ -132,7 +135,8 @@ internal class GoalCoordinator(
                     sessionUseCase.updateGoalStatus(sessionId, GoalStatus.BLOCKED)
                     persistGoalNotice(
                         sessionId,
-                        "目标自主循环连续 $MAX_GOAL_EMPTY_TURNS 轮无进展，已置为「受阻」并停止。可 `/goal resume` 继续或 `/goal clear` 清除。"
+                        context.getString(R.string.goal_blocked_no_progress_notice, MAX_GOAL_EMPTY_TURNS) +
+                            context.getString(R.string.goal_resume_or_clear_hint)
                     )
                     return
                 }
@@ -147,8 +151,8 @@ internal class GoalCoordinator(
             sessionUseCase.updateGoalStatus(sessionId, GoalStatus.EXHAUSTED)
             persistGoalNotice(
                 sessionId,
-                "目标自主循环已达预算上限（轮次上限 $maxTurns 轮 / token 预算 $maxTokens），已停止。" +
-                    "可 `/goal resume` 继续或 `/goal clear` 清除。"
+                context.getString(R.string.goal_budget_exhausted_notice, maxTurns, maxTokens) +
+                    context.getString(R.string.goal_resume_or_clear_hint)
             )
             return
         }
@@ -158,16 +162,16 @@ internal class GoalCoordinator(
 
     private fun goalSummary(session: ChatSession): String {
         val goal = session.goal?.takeIf { it.isNotBlank() }
-            ?: return "当前会话未设定目标。用 `/goal <目标>` 设定后，AI 会自主循环推进直到达成、受阻或预算耗尽。"
+            ?: return context.getString(R.string.goal_not_set_hint)
         val status = session.goalStatus ?: GoalStatus.ACTIVE
         val statusLabel = when (status) {
-            GoalStatus.ACTIVE -> "进行中"
-            GoalStatus.PAUSED -> "已暂停"
-            GoalStatus.COMPLETED -> "已完成"
-            GoalStatus.BLOCKED -> "受阻"
-            GoalStatus.EXHAUSTED -> "预算耗尽"
+            GoalStatus.ACTIVE -> context.getString(R.string.goal_status_active)
+            GoalStatus.PAUSED -> context.getString(R.string.goal_status_paused)
+            GoalStatus.COMPLETED -> context.getString(R.string.goal_status_completed)
+            GoalStatus.BLOCKED -> context.getString(R.string.goal_status_blocked)
+            GoalStatus.EXHAUSTED -> context.getString(R.string.goal_status_exhausted)
         }
-        return "当前目标（$statusLabel，已续跑 ${session.goalTurnCount} 轮）：\n$goal"
+        return context.getString(R.string.goal_summary_current, statusLabel, session.goalTurnCount, goal)
     }
 
     private suspend fun setGoalText(
@@ -188,8 +192,7 @@ internal class GoalCoordinator(
         }
         persistGoalNotice(
             sid,
-            "已设定目标：$goalText\nAI 将自主循环推进（工具自动放行、PLAN 停用），直到达成、受阻或预算耗尽。" +
-                "可随时 `/goal pause` / `/goal resume` / `/goal clear`。"
+            context.getString(R.string.goal_set_notice, goalText) + context.getString(R.string.goal_commands_hint)
         )
         onStartTurn(buildGoalPrompt(goalText, 1), session.workspacePath)
     }
@@ -197,17 +200,17 @@ internal class GoalCoordinator(
     private suspend fun clearGoalInternal(sid: String) {
         resetGoalEmptyTurns(sid)
         sessionUseCase.setGoal(sid, null, 0, 0)
-        persistGoalNotice(sid, "已清除当前目标。")
+        persistGoalNotice(sid, context.getString(R.string.goal_cleared_notice))
     }
 
     private suspend fun pauseGoal(sid: String) {
         val session = sessionUseCase.getSessionById(sid) ?: return
         if (session.goal.isNullOrBlank()) {
-            persistGoalNotice(sid, "当前会话未设定目标。")
+            persistGoalNotice(sid, context.getString(R.string.goal_not_set_notice))
             return
         }
         sessionUseCase.updateGoalStatus(sid, GoalStatus.PAUSED)
-        persistGoalNotice(sid, "目标已暂停。用 `/goal resume` 继续。")
+        persistGoalNotice(sid, context.getString(R.string.goal_paused_notice))
     }
 
     private suspend fun resumeGoal(
@@ -217,11 +220,11 @@ internal class GoalCoordinator(
         val session = sessionUseCase.getSessionById(sid) ?: return
         val goal = session.goal?.takeIf { it.isNotBlank() }
         if (goal == null) {
-            persistGoalNotice(sid, "当前会话未设定目标。")
+            persistGoalNotice(sid, context.getString(R.string.goal_not_set_notice))
             return
         }
         sessionUseCase.updateGoalStatus(sid, GoalStatus.ACTIVE)
-        persistGoalNotice(sid, "目标已恢复，继续自主循环。")
+        persistGoalNotice(sid, context.getString(R.string.goal_resumed_notice))
         onStartTurn(buildGoalPrompt(goal, session.goalTurnCount + 1), session.workspacePath)
     }
 

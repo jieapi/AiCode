@@ -45,7 +45,7 @@ class ChatSessionWorkspaceRefTest {
         ).allowMainThreadQueries().build()
         sessions = db.chatSessionDao()
         messages = db.agentMessageDao()
-        useCase = SessionUseCase(RoomChatSessionRepository(sessions), RoomMessageRepository(messages, db))
+        useCase = SessionUseCase(RoomChatSessionRepository(sessions), RoomMessageRepository(messages, db), ApplicationProvider.getApplicationContext())
     }
 
     @After

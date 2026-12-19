@@ -100,7 +100,7 @@ class RunNotifier @Inject constructor(
                     val session = sessionUseCase.getSessionById(sid) ?: return@mapNotNull null
                     AgentApprovalNotificationManager.PendingApproval(
                         sessionId = sid,
-                        sessionTitle = session.title.ifBlank { context.getString(R.string.chat_new_session_btn) },
+                        sessionTitle = session.title.ifBlank { context.getString(R.string.chat_default_session_title) },
                         label = context.getString(info.first),
                         kind = info.second,
                         requestId = info.third
@@ -148,7 +148,7 @@ class RunNotifier @Inject constructor(
                         if (session.parentId != null) return@mapNotNull null
                         AgentLiveNotificationManager.RunningSession(
                             sessionId = sid,
-                            title = session.title.ifBlank { context.getString(R.string.chat_new_session_btn) },
+                            title = session.title.ifBlank { context.getString(R.string.chat_default_session_title) },
                             statusLabel = label
                         )
                     }

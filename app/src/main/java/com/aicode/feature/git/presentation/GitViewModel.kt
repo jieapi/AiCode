@@ -273,7 +273,7 @@ class GitViewModel @Inject constructor(
                 if (e is CancellationException) throw e
                 FileLogger.e(TAG, "${name}失败", e)
                 val reason = (e as? GitCommandFailureException)?.output ?: e.message
-                context.getString(R.string.git_toast_action_failed, name, GitErrorMessage.friendly(reason ?: ""))
+                context.getString(R.string.git_toast_action_failed, name, GitErrorMessage.friendly(context, reason ?: ""))
             }
             // 刷新以反映新状态；失败也刷新，让 UI 与仓库一致。
             try {
@@ -495,7 +495,7 @@ class GitViewModel @Inject constructor(
                 if (e is CancellationException) throw e
                 FileLogger.e(TAG, "切换分支失败", e)
                 val reason = (e as? GitCommandFailureException)?.output ?: e.message
-                context.getString(R.string.git_toast_checkout_failed, GitErrorMessage.friendly(reason ?: ""))
+                context.getString(R.string.git_toast_checkout_failed, GitErrorMessage.friendly(context, reason ?: ""))
             }
             try {
                 if (repository.isRepo()) {

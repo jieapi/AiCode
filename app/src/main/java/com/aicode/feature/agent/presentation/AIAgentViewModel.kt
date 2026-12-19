@@ -7,6 +7,7 @@ import com.aicode.R
 import com.aicode.feature.agent.domain.command.SlashCommand
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry
 import com.aicode.feature.agent.domain.mention.FileMentionRepository
+import com.aicode.feature.agent.domain.preferences.AppLanguageSettings
 import com.aicode.feature.agent.domain.model.AgentAttachment
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMode
@@ -93,6 +94,7 @@ class AIAgentViewModel @Inject constructor(
     private val workflowRegistry: AgentWorkflowRegistry,
     private val externalSessionPort: ExternalSessionPort,
     private val externalSessionWatch: ExternalSessionWatch,
+    private val languageSettings: AppLanguageSettings,
     private val sessionCoordinator: SessionCoordinator,
     private val history: ChatHistoryCoordinator,
     private val approvals: ApprovalCoordinator,
@@ -121,6 +123,7 @@ class AIAgentViewModel @Inject constructor(
         externalSessionWatch = externalSessionWatch,
         agentRunManager = agentRunManager,
         workflowRegistry = workflowRegistry,
+        languageSettings = languageSettings,
         currentWorkspace = sessionCoordinator.currentWorkspace,
         currentLocalSessionId = currentSessionId,
         scope = viewModelScope,

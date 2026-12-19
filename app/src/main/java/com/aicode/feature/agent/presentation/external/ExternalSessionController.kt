@@ -1,7 +1,9 @@
 package com.aicode.feature.agent.presentation.external
 
 import android.content.Context
+import android.content.res.Configuration
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.preferences.AppLanguageSettings
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.workflow.AgentEvent
 import com.aicode.feature.agent.domain.workflow.AgentWorkflowRegistry
@@ -31,6 +33,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
@@ -42,6 +46,7 @@ class ExternalSessionController(
     private val externalSessionWatch: ExternalSessionWatch,
     private val agentRunManager: AgentRunManager,
     private val workflowRegistry: AgentWorkflowRegistry,
+    private val languageSettings: AppLanguageSettings,
     private val currentWorkspace: StateFlow<String>,
     private val currentLocalSessionId: StateFlow<String?>,
     private val scope: CoroutineScope,
@@ -57,6 +62,16 @@ class ExternalSessionController(
     val messagesState: StateFlow<ChatMessagesState> = _externalMessagesState.asStateFlow()
     @Volatile
     private var externalRawMessages: List<ExternalSessionMessage> = emptyList()
+
+    /**
+     * languageFlow 的最新语言 tag：快照/订阅发布路径据此投影占位文案，不依赖 Application 资源
+     * 何时更新。tag 为 null 是合法值（跟随系统），用 [selectedLanguageReceived] 区分
+     * 「尚未收到任何值」——只有那时才回退到同步读取的已保存语言。
+     */
+    @Volatile
+    private var selectedLanguageTag: String? = null
+    @Volatile
+    private var selectedLanguageReceived = false
     private var externalNextCursor: kotlinx.serialization.json.JsonElement? = null
     private var externalLoadJob: Job? = null
     @Volatile
@@ -80,6 +95,29 @@ class ExternalSessionController(
                     externalWatchJob = null
                     externalWatchState?.invalidate()
                 }
+            }
+        }
+
+        // 语言切换后 VM 不重建（Activity recreate 不清 ViewModel）：空闲的外部会话重读一次
+        // 快照并按新语言重新投影占位文案。本地轮次进行中则跳过：轮次结束的重取快照会按新语言投影。
+        scope.launch {
+            languageSettings.languageFlow.drop(1).distinctUntilChanged().collect { tag ->
+                // 先记住新语言：随后到达的快照/订阅发布路径（currentLocaleContext）按它投影，
+                // 不等 MainActivity 更新 Application 资源。
+                // 先写 tag 再置标记（均为 volatile）：读到标记为 true 时一定能读到对应的 tag。
+                selectedLanguageTag = tag
+                selectedLanguageReceived = true
+                val session = _activeExternalSession.value ?: return@collect
+                if (agentRunManager.isSessionRunning(session.id)) return@collect
+                // 用 collector 收到的 tag 构建，而非 getLanguageSync()：DataStore 已发出
+                // 新值时同步 prefs 可能尚未写入，读它会取到旧语言。
+                loadExternalMessagesPage(
+                    session = session,
+                    cursor = null,
+                    appendOlder = false,
+                    localeContext = localeContextFor(tag),
+                    startWatchAfterSnapshot = false
+                )
             }
         }
 
@@ -482,6 +520,27 @@ class ExternalSessionController(
      * 快照与分页共用 WatchState 的 epoch，迟到的旧结果直接丢弃；重取快照时保留用户已翻得的
      * 更早页面与深分页 cursor，且不覆盖快照读取期间被动流已更新的正文。
      */
+    /**
+     * 按语言 tag 构建的配置上下文：语言切换后 Application 资源更新与 Activity recreate
+     * 之间存在窗口期，直接用 application context 投影会取到旧语言的占位文案。
+     * tag 为空（跟随系统）时按当前系统 locale 构建。
+     */
+     private fun localeContextFor(tag: String?): Context {
+        val locale = if (tag.isNullOrBlank()) {
+            java.util.Locale.getDefault()
+        } else {
+            java.util.Locale.forLanguageTag(tag)
+        }
+        val config = Configuration(context.resources.configuration)
+        config.setLocale(locale)
+        return context.createConfigurationContext(config)
+    }
+
+    /** 快照/订阅发布路径用：按 languageFlow 的最新值投影附件占位文案（收到首帧前回退到已保存的语言）。 */
+    private fun currentLocaleContext(): Context = localeContextFor(
+        if (selectedLanguageReceived) selectedLanguageTag else languageSettings.getLanguageSync()
+    )
+
     private suspend fun loadExternalMessagesPage(
         session: ExternalSessionSummary,
         cursor: kotlinx.serialization.json.JsonElement?,
@@ -489,7 +548,8 @@ class ExternalSessionController(
         selectionGeneration: Long = externalSelectionGeneration,
         updateEpoch: Long = externalWatchState?.currentEpoch() ?: 0L,
         preserveExisting: Boolean = !appendOlder && cursor == null,
-        startWatchAfterSnapshot: Boolean = !appendOlder && cursor == null
+        startWatchAfterSnapshot: Boolean = !appendOlder && cursor == null,
+        localeContext: Context? = null
     ): ExternalSessionPage? {
         try {
             val page = externalSessionPort.readMessages(
@@ -511,7 +571,12 @@ class ExternalSessionController(
                         preserveExisting = preserveExisting
                     )
                 }
-                if (!applied) return@withContext null
+                if (!applied) {
+                    if (_externalMessagesState.value.sessionId == session.id) {
+                        _externalMessagesState.value = _externalMessagesState.value.copy(isLoadingMore = false)
+                    }
+                    return@withContext null
+                }
                 page.session?.let { refreshed ->
                     if (externalSessionSummaryMatches(session, refreshed)) {
                         _activeExternalSession.value = mergeExternalSessionSummary(session, refreshed)
@@ -530,7 +595,8 @@ class ExternalSessionController(
                 }
                 val uiMessages = ExternalSessionUiMapper.toUiMessages(
                     externalRawMessages,
-                    externalAttachmentContext(session)
+                    externalAttachmentContext(session),
+                    ExternalSessionUiMapper.attachmentFallback(localeContext ?: currentLocaleContext())
                 )
                 _externalMessagesState.value = _externalMessagesState.value.copy(
                     sessionId = session.id,
@@ -681,7 +747,8 @@ class ExternalSessionController(
         externalRawMessages = watchState.messages()
         val uiMessages = ExternalSessionUiMapper.toUiMessages(
             externalRawMessages,
-            externalAttachmentContext(session)
+            externalAttachmentContext(session),
+            ExternalSessionUiMapper.attachmentFallback(currentLocaleContext())
         )
         _externalMessagesState.value = _externalMessagesState.value.copy(
             sessionId = session.id,
@@ -714,6 +781,14 @@ class ExternalSessionController(
     ) {
         if (agentRunManager.isSessionRunning(session.id)) return
         val selectionGeneration = externalSelectionGeneration
+        // 本机轮次启动即停掉空闲订阅并作废在途快照/分页：语言切换触发的重读若在本轮发送后才回来，
+        // 会整体替换 UI 消息，把刚发出的消息与流式回复从界面抹掉。订阅在这里同步取消，agentStates
+        // 收集器随后不会再推进 epoch，轮次结束的重取快照因此可以绑定本轮的 turnEpoch：下一轮若先于
+        // onFinished 启动，旧轮次迟到的快照会被新 epoch 拒绝。
+        externalWatchJob?.cancel()
+        externalWatchJob = null
+        externalWatchState?.invalidate()
+        val turnEpoch = externalWatchState?.currentEpoch() ?: 0L
         val now = System.currentTimeMillis()
         val userMsgId = "ext-user-$now-${UUID.randomUUID()}"
         val historySnapshot = ExternalSessionUiMapper.toAgentHistory(externalRawMessages)
@@ -755,7 +830,7 @@ class ExternalSessionController(
             )
         }
         val workspacePath = projectRoot.ifBlank { session.workspaceId ?: currentWorkspace.value }
-        agentRunManager.launchExternalTurn(
+        val launchJob = agentRunManager.launchExternalTurn(
             externalSessionId = session.id,
             workflowId = session.workflowId,
             request = requestForTurn,
@@ -814,10 +889,20 @@ class ExternalSessionController(
             onFinished = {
                 externalSessionPort.clearThinking(session.id)
                 if (_activeExternalSession.value?.id == session.id) {
-                    loadExternalMessagesPage(session, cursor = null, appendOlder = false)
+                    loadExternalMessagesPage(session, cursor = null, appendOlder = false, updateEpoch = turnEpoch)
                 }
             }
         )
+        if (launchJob.isCompleted) {
+            // 启动被拒（rejectRun 返回已完成的 Job，onFinished 不会执行）：上面的 invalidate 已让
+            // watch 订阅的 epoch 失效，下一块即因 STALE 退出且无人重接；按当前 epoch 续接订阅。
+            startExternalWatch(
+                session = session,
+                selectionGeneration = selectionGeneration,
+                updateEpoch = turnEpoch,
+                snapshotJustLoaded = true
+            )
+        }
     }
 
     private companion object {

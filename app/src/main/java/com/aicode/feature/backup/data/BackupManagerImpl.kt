@@ -38,7 +38,7 @@ import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 
 @Singleton
 class BackupManagerImpl @Inject constructor(
-    @param:ApplicationContext private val context: Context,
+    @param:ApplicationContext internal val context: Context,
     internal val aiProviderDao: AIProviderDao,
     internal val remoteConnectionDao: RemoteConnectionDao,
     internal val chatSessionDao: ChatSessionDao,

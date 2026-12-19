@@ -2,6 +2,7 @@ package com.aicode.feature.settings.di
 
 import com.aicode.feature.agent.domain.preferences.AgentNotificationPreferences
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
+import com.aicode.feature.agent.domain.preferences.AppLanguageSettings
 import com.aicode.feature.agent.domain.preferences.ToolSafetyPreferences
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.settings.data.repository.ToolSafetySettingsRepository
@@ -33,4 +34,7 @@ abstract class SettingsPortsModule {
 
     @Binds
     abstract fun bindKeepalivePreferences(impl: PreferenceKeepalivePreferences): KeepalivePreferences
+
+    @Binds
+    abstract fun bindAppLanguageSettings(impl: PreferenceAppLanguageSettings): AppLanguageSettings
 }

@@ -1,6 +1,7 @@
 package com.aicode.feature.agent.domain.permission
 
 import android.content.Context
+import androidx.annotation.StringRes
 import com.aicode.R
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -79,12 +80,18 @@ class ToolPermissionPolicyEngine @Inject constructor(
         const val HOME_TOKEN = "\$HOME"
         const val HOME_BRACED = "\${HOME}"
 
-        const val REASON_RM_ROOT = "安全防护：禁止执行高危删除操作（根目录删除）"
-        const val REASON_RM_RELATIVE = "安全防护：禁止执行高危删除操作（全局或相对路径通配删除）"
-        const val REASON_RM_HOME = "安全防护：禁止执行高危删除操作（用户目录删除）"
-        const val REASON_RM_WORKSPACE = "安全防护：禁止执行高危删除操作（工作区根目录删除）"
-        const val REASON_RM_TMP = "安全防护：禁止执行高危删除操作（系统临时目录整体删除）"
-        const val REASON_RM_SYSTEM_DIR = "安全防护：禁止执行高危删除操作（系统关键目录删除）"
+        @StringRes
+        private val reasonRmRoot = R.string.tool_reason_rm_root
+        @StringRes
+        private val reasonRmRelative = R.string.tool_reason_rm_relative
+        @StringRes
+        private val reasonRmHome = R.string.tool_reason_rm_home
+        @StringRes
+        private val reasonRmWorkspace = R.string.tool_reason_rm_workspace
+        @StringRes
+        private val reasonRmTmp = R.string.tool_reason_rm_tmp
+        @StringRes
+        private val reasonRmSystemDir = R.string.tool_reason_rm_system_dir
 
         /** 相对/通配类删除目标（归一化后判定）：整体删除当前目录或任意内容。 */
         val RELATIVE_WILDCARD_TARGETS = setOf("*", ".*", ".", "..", "../*", "../.*")
@@ -101,8 +108,8 @@ class ToolPermissionPolicyEngine @Inject constructor(
             "/media", "/mnt", "/opt", "/proc", "/root", "/run", "/sbin", "/srv", "/sys", "/usr", "/var"
         )
 
-        const val REASON_UNANALYZABLE_DESTRUCTIVE =
-            "安全防护：命令含命令替换、子 shell 或绝对路径重定向等无法静态判定的构造，且疑似破坏性操作，无法确认安全"
+        @StringRes
+        private val reasonUnanalyzableDestructive = R.string.tool_reason_unanalyzable_destructive
 
         /** 疑似破坏性程序只在 shell 命令位置匹配，避免把参数/搜索词里的名字当成待执行程序。 */
         val DESTRUCTIVE_PROGRAM = Regex(
@@ -192,7 +199,7 @@ class ToolPermissionPolicyEngine @Inject constructor(
                 return EvalResult(
                     Verdict.ASK,
                     rememberablePatterns = emptyList(),
-                    rememberDisabledReason = "删除子代理会话及其消息不可逆，仅支持单次放行"
+                    rememberDisabledReason = appContext.getString(R.string.tool_subagent_delete_remember_disabled_reason)
                 )
             }
         }
@@ -266,12 +273,40 @@ class ToolPermissionPolicyEngine @Inject constructor(
             DESTRUCTIVE_PROGRAM.containsMatchIn(command)
 
     /**
+     * 解析器的触发构造是稳定标识（规则判断与测试断言都依赖它），展示时按当前语言映射为文案。
+     */
+    private fun localizedConstructs(blockers: List<String>): String =
+        blockers.joinToString(appContext.getString(R.string.common_list_separator)) { localizeConstruct(it) }
+
+    private fun localizeConstruct(blocker: String): String = when (blocker) {
+        ShellCommandParser.BLOCK_BACKTICK -> appContext.getString(R.string.tool_construct_backtick)
+        ShellCommandParser.BLOCK_COMMAND_SUBSTITUTION ->
+            appContext.getString(R.string.tool_construct_command_substitution)
+        ShellCommandParser.BLOCK_SUBSHELL_GROUP -> appContext.getString(R.string.tool_construct_subshell_group)
+        ShellCommandParser.BLOCK_UNCLOSED_QUOTE -> appContext.getString(R.string.tool_construct_unclosed_quote)
+        else -> when {
+            blocker.startsWith(ShellCommandParser.BLOCK_REDIRECT_ABSOLUTE_PREFIX) -> appContext.getString(
+                R.string.tool_construct_redirect_absolute, blocker.removePrefix(ShellCommandParser.BLOCK_REDIRECT_ABSOLUTE_PREFIX)
+            )
+            blocker.startsWith(ShellCommandParser.BLOCK_REDIRECT_DYNAMIC_PREFIX) -> appContext.getString(
+                R.string.tool_construct_redirect_dynamic, blocker.removePrefix(ShellCommandParser.BLOCK_REDIRECT_DYNAMIC_PREFIX)
+            )
+            blocker.startsWith(ShellCommandParser.BLOCK_REDIRECT_OUTSIDE_PREFIX) -> appContext.getString(
+                R.string.tool_construct_redirect_outside_workspace,
+                blocker.removePrefix(ShellCommandParser.BLOCK_REDIRECT_OUTSIDE_PREFIX)
+            )
+            else -> blocker
+        }
+    }
+
+    /**
      * 不可静态判定时的拦截原因：附带具体触发构造。
      * 只说「无法静态分析」时 AI 不知道是 `$(...)` 还是绝对路径重定向，只能整条反复重试。
      */
     private fun unanalyzableReason(analysis: ShellCommandParser.Analysis): String {
-        val constructs = analysis.blockers.joinToString("、").ifEmpty { "未知构造" }
-        return "$REASON_UNANALYZABLE_DESTRUCTIVE（触发构造：$constructs）"
+        val constructs = localizedConstructs(analysis.blockers)
+            .ifEmpty { appContext.getString(R.string.tool_construct_unknown) }
+        return appContext.getString(reasonUnanalyzableDestructive, constructs)
     }
 
     /**
@@ -283,14 +318,16 @@ class ToolPermissionPolicyEngine @Inject constructor(
             EvalResult(
                 verdict = Verdict.ASK,
                 rememberablePatterns = emptyList(),
-                askTitle = "高危操作提权确认",
-                rememberDisabledReason = "命令命中内置安全防护，提权仅支持单次放行，不可记忆"
+                askTitle = appContext.getString(R.string.tool_elevation_ask_title),
+                rememberDisabledReason = appContext.getString(R.string.tool_elevation_remember_disabled_reason)
             )
         } else {
             EvalResult(
                 Verdict.DENY,
                 emptyList(),
-                denyReason = "$catastrophicReason。如确需执行，可在调用时加 `$ELEVATE_ARG: true` 重试，系统将向用户请求授权。"
+                denyReason = appContext.getString(
+                    R.string.tool_elevation_deny_reason, catastrophicReason, "$ELEVATE_ARG: true"
+                )
             )
         }
 
@@ -315,7 +352,7 @@ class ToolPermissionPolicyEngine @Inject constructor(
             return EvalResult(
                 Verdict.ASK,
                 rememberablePatterns = emptyList(),
-                rememberDisabledReason = "该工具会修改 Agent 配置、容器环境或调用外部动态工具，为降低误授权风险，仅支持单次放行"
+                rememberDisabledReason = appContext.getString(R.string.tool_config_mutation_remember_disabled_reason)
             )
         }
         return EvalResult(Verdict.ASK, listOf(PermissionRule.WHOLE_TOOL))
@@ -346,17 +383,17 @@ class ToolPermissionPolicyEngine @Inject constructor(
         val path = normalizePath(raw)
         val boundRoot = boundWorkspaceRoot()
         return when {
-            path == "/" || path == "/*" -> REASON_RM_ROOT
-            path in RELATIVE_WILDCARD_TARGETS -> REASON_RM_RELATIVE
-            ROOT_LEVEL_GLOB.matches(path) -> REASON_RM_SYSTEM_DIR
-            path == HOME_DIR || path == "$HOME_DIR/*" -> REASON_RM_HOME
-            path in WORKSPACE_ROOT_TARGETS -> REASON_RM_WORKSPACE
-            boundRoot != null && (path == boundRoot || path == "$boundRoot/*") -> REASON_RM_WORKSPACE
+            path == "/" || path == "/*" -> appContext.getString(reasonRmRoot)
+            path in RELATIVE_WILDCARD_TARGETS -> appContext.getString(reasonRmRelative)
+            ROOT_LEVEL_GLOB.matches(path) -> appContext.getString(reasonRmSystemDir)
+            path == HOME_DIR || path == "$HOME_DIR/*" -> appContext.getString(reasonRmHome)
+            path in WORKSPACE_ROOT_TARGETS -> appContext.getString(reasonRmWorkspace)
+            boundRoot != null && (path == boundRoot || path == "$boundRoot/*") -> appContext.getString(reasonRmWorkspace)
             // 工作区别名子目录（构建产物等）属正常操作，置于系统目录判定之前放行；
             // 绑定真实根不追加子树豁免，避免把根设到 /etc 等受保护目录下绕过原规则。
             path.startsWith("$HOME_DIR/workspace/") || path.startsWith("workspace/") -> null
-            path == "/tmp" || path == "/tmp/*" -> REASON_RM_TMP
-            PROTECTED_SYSTEM_DIRS.any { path == it || path.startsWith("$it/") } -> REASON_RM_SYSTEM_DIR
+            path == "/tmp" || path == "/tmp/*" -> appContext.getString(reasonRmTmp)
+            PROTECTED_SYSTEM_DIRS.any { path == it || path.startsWith("$it/") } -> appContext.getString(reasonRmSystemDir)
             else -> null
         }
     }
@@ -441,7 +478,7 @@ class ToolPermissionPolicyEngine @Inject constructor(
                 // 把触发构造写进弹窗说明：用户与 AI 都能看出这条命令为什么没法自动判定。
                 rememberDisabledReason = appContext.getString(
                     R.string.tool_command_unanalyzable_reason,
-                    analysis.blockers.joinToString("、")
+                    localizedConstructs(analysis.blockers)
                 )
             )
         }
@@ -480,7 +517,7 @@ class ToolPermissionPolicyEngine @Inject constructor(
             return EvalResult(
                 verdict = Verdict.ASK,
                 rememberablePatterns = emptyList(),
-                rememberDisabledReason = "高风险删除操作（递归/通配/强制批量删除），为确保数据安全不可记忆，仅可单次放行"
+                rememberDisabledReason = appContext.getString(R.string.tool_rm_unrememberable_reason)
             )
         }
 

@@ -1,5 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
+import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.aicode.feature.plugin.domain.InstalledPlugin
@@ -20,8 +21,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+/**
+ * Robolectric 配置与其余测试保持一致（SDK 28 + 普通 Application）：不指定时 Robolectric 会读取合并清单，
+ * 每个测试方法都拉起完整的 [com.aicode.AIEditorApp]（Hilt 依赖图、DataStore、后台协程），
+ * 既拖慢测试，也会把单测 JVM 的堆顶满，让后续测试在 512 MB 默认堆上 OOM。
+ */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], manifest = Config.NONE, application = Application::class)
 class PluginWorkflowAttachmentRegistryTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()

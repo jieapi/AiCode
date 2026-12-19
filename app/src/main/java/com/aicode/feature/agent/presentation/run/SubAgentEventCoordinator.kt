@@ -143,7 +143,7 @@ internal class SubAgentEventCoordinator(
     }
 
     suspend fun deliverMessageToSubAgent(event: SubAgentEvent) {
-        val senderTitle = sessionUseCase.getSessionById(event.parentSessionId)?.title ?: "主会话"
+        val senderTitle = sessionUseCase.getSessionById(event.parentSessionId)?.title ?: context.getString(R.string.chat_main_session_title)
         deliverAgentMessage(
             recipientSessionId = event.subSessionId,
             senderSessionId = event.parentSessionId,

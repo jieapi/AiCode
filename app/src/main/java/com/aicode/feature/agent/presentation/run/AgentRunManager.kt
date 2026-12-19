@@ -202,6 +202,7 @@ class AgentRunManager @Inject constructor(
     private val chatRequestConsumerId = UUID.randomUUID().toString()
 
     private val goalCoordinator = GoalCoordinator(
+        context = context,
         scope = scope,
         sessionUseCase = sessionUseCase,
         messagePersistenceUseCase = messagePersistenceUseCase,
@@ -581,7 +582,7 @@ class AgentRunManager @Inject constructor(
                     messagePersistenceUseCase.persist(
                         sessionId,
                         MessageRole.ASSISTANT,
-                        "技能「${resolved.name}」在当前会话绑定的工作区中不可用，未执行。",
+                        context.getString(R.string.chat_skill_unavailable_in_workspace, resolved.name),
                         isContextExcluded = true
                     )
                     return@withContext
@@ -670,7 +671,7 @@ class AgentRunManager @Inject constructor(
                         subSessionId = sessionId,
                         title = sub.title,
                         outcome = NotificationOutcome.STOPPED,
-                        detail = "用户在界面上手动停止了这个子代理，任务未完成。"
+                        detail = context.getString(R.string.chat_subagent_stopped_detail)
                     )
                 }
             }

@@ -110,7 +110,7 @@ class PluginChatService @Inject constructor(
         val title = optionalString(params, "title")?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?.also { if (it.length > MAX_TITLE_CHARS) throw paramInvalid("title too long") }
-            ?: context.getString(R.string.chat_new_session_btn)
+            ?: context.getString(R.string.chat_default_session_title)
         val mode = parseMode(params["mode"])
         val providerId = defaultModelSettingsRepository.getDefaultProviderId().takeIf { it.isNotBlank() }
         val model = defaultModelSettingsRepository.getDefaultModel().takeIf { it.isNotBlank() }

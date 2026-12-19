@@ -1,5 +1,6 @@
 package com.aicode.feature.agent.domain.session
 
+import android.content.Context
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.repository.ChatSessionRepository
@@ -18,7 +19,8 @@ class SessionUseCaseModeTest {
 
     private val useCase = SessionUseCase(
         chatSessionRepository = mockk<ChatSessionRepository>(relaxed = true),
-        messageRepository = mockk<MessageRepository>(relaxed = true)
+        messageRepository = mockk<MessageRepository>(relaxed = true),
+        appContext = mockk<Context>(relaxed = true)
     )
 
     @Test
