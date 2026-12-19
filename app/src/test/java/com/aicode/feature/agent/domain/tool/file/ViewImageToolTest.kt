@@ -11,7 +11,7 @@ import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk

@@ -1,10 +1,10 @@
 package com.aicode.feature.agent.domain.skill
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.workspace.domain.FileAccessProvider
-import com.aicode.feature.workspace.domain.AgentConfigKind
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.AgentConfigKind
 import com.aicode.feature.workspace.domain.AgentConfigParseCache
-import com.aicode.feature.workspace.domain.AgentConfigSnapshot
+import com.aicode.core.workspace.AgentConfigSnapshot
 
 /**
  * 目录型技能源的共享扫描逻辑：递归查找 SKILL.md / CLAUDE.md，

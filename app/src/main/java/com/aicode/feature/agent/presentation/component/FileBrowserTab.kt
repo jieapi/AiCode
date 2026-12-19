@@ -66,7 +66,7 @@ import com.aicode.feature.agent.presentation.FileTreeRoot
 import com.aicode.feature.plugin.domain.PluginUiEntry
 import com.aicode.feature.plugin.presentation.pluginPageIcon
 import com.aicode.feature.workspace.domain.WorkspacePathMapper
-import com.aicode.feature.workspace.domain.isValidFileEntryName
+import com.aicode.core.workspace.isValidFileEntryName
 import com.aicode.core.ui.ChevronRotationStyle
 import com.aicode.core.ui.ExpandableChevronIcon
 import com.aicode.core.ui.containerOsLogo

@@ -4,8 +4,8 @@ import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.execution.domain.RemoteSshConnection
-import com.aicode.feature.settings.data.repository.ExecutionMode
-import com.aicode.feature.settings.data.repository.ExecutionModeHolder
+import com.aicode.feature.execution.data.ExecutionMode
+import com.aicode.feature.execution.data.ExecutionModeHolder
 import javax.inject.Inject
 import javax.inject.Singleton
 

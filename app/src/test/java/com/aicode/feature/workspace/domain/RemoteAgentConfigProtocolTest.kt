@@ -13,6 +13,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import com.aicode.core.workspace.AgentConfigKind
 
 class RemoteAgentConfigProtocolTest {
     @get:Rule val temporary = TemporaryFolder()

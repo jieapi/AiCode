@@ -18,7 +18,7 @@ import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceToken
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginManager
-import com.aicode.feature.settings.data.repository.ExecutionModeHolder
+import com.aicode.feature.execution.data.ExecutionModeHolder
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap

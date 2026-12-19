@@ -5,9 +5,9 @@ import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.model.GoalStatus
 import com.aicode.feature.agent.domain.provider.RetryErrorInfo
-import com.aicode.feature.workspace.domain.FileEntry
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
-import com.aicode.feature.workspace.domain.model.WorkspaceType
+import com.aicode.core.workspace.FileEntry
+import com.aicode.core.workspace.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceType
 import kotlinx.serialization.Serializable
 
 /**

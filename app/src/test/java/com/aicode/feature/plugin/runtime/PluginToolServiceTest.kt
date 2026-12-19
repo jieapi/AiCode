@@ -36,12 +36,12 @@ import com.aicode.feature.plugin.domain.PluginContent
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginShizukuDefinition
-import com.aicode.feature.settings.data.repository.ExecutionMode
-import com.aicode.feature.settings.data.repository.ExecutionModeHolder
+import com.aicode.feature.execution.data.ExecutionMode
+import com.aicode.feature.execution.data.ExecutionModeHolder
 import com.aicode.feature.execution.domain.TerminalSessionProvider
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.feature.workspace.domain.FileAccessProvider
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.model.Workspace
 import com.aicode.feature.workspace.domain.remote.RemoteAuth
 import io.mockk.coEvery
 import io.mockk.coVerify

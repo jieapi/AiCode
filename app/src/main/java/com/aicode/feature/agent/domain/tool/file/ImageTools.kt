@@ -37,7 +37,7 @@ import com.aicode.feature.settings.data.repository.VisionModelSettingsRepository
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement

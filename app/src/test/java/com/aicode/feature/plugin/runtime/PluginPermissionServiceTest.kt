@@ -10,7 +10,7 @@ import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk

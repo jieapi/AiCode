@@ -21,7 +21,7 @@ import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.settings.data.repository.ModelReasoningEffortRepository
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify

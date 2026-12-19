@@ -5,7 +5,7 @@ import com.aicode.feature.agent.domain.tool.FileVersionRegistry
 import com.aicode.feature.agent.domain.tool.STALE_FILE_CODE
 import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.agent.domain.tool.WorkspaceFileLock
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.testutil.TestFileAccessProvider
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray

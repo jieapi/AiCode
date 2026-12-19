@@ -1,5 +1,4 @@
-package com.aicode.feature.workspace.domain.model
-
+package com.aicode.core.workspace.model
 /** 工作区类型：内部（App 私有 projects 根下）/ 外部本地目录（用户所选设备目录）/ 远程。 */
 enum class WorkspaceType {
     INTERNAL,

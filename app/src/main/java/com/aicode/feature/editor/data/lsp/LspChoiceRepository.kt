@@ -6,7 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aicode.core.datastore.preferencesCorruptionHandler
 import com.aicode.feature.editor.domain.lsp.LspServerSpec
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceRef
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton

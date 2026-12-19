@@ -1,7 +1,7 @@
 package com.aicode.feature.editor.domain.lsp
 
 import com.aicode.feature.editor.data.lsp.LspServerChoice
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceRef
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

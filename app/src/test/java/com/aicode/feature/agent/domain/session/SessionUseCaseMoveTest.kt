@@ -10,9 +10,9 @@ import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicode.feature.settings.presentation.WorkspaceBucketSource
 import com.aicode.feature.settings.presentation.buildWorkspaceBuckets
 import com.aicode.feature.settings.presentation.classifyOfflineWorkspacePath
-import com.aicode.feature.workspace.domain.model.Workspace
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
-import com.aicode.feature.workspace.domain.model.WorkspaceType
+import com.aicode.core.workspace.model.Workspace
+import com.aicode.core.workspace.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After

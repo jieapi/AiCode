@@ -6,9 +6,9 @@ import com.aicode.feature.execution.domain.ContainerProfile
 import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.plugin.runtime.PluginTerminalPoll
 import com.aicode.feature.plugin.runtime.PluginTerminalRunner
-import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
-import com.aicode.feature.settings.data.repository.ExecutionMode
-import com.aicode.feature.settings.data.repository.ExecutionModeHolder
+import com.aicode.feature.execution.data.ContainerSettingsRepository
+import com.aicode.feature.execution.data.ExecutionMode
+import com.aicode.feature.execution.data.ExecutionModeHolder
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every

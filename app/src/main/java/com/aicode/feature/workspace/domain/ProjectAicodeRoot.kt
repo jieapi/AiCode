@@ -4,7 +4,7 @@ import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.ContainerInstaller
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ProjectConfigLocation
-import com.aicode.feature.settings.data.repository.ExecutionModeHolder
+import com.aicode.feature.execution.data.ExecutionModeHolder
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import java.io.File
 import javax.inject.Inject

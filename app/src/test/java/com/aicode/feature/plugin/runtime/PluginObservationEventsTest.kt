@@ -6,7 +6,7 @@ import com.aicode.feature.agent.domain.tool.ToolPermissionManager
 import com.aicode.feature.agent.domain.tool.question.AskUserQuestionManager
 import com.aicode.feature.agent.domain.tool.question.PendingUserQuestion
 import com.aicode.feature.agent.domain.tool.question.UserQuestionAnswer
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceRef
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin

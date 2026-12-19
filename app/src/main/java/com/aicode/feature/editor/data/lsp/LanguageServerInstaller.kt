@@ -9,9 +9,9 @@ import com.aicode.feature.execution.domain.RootfsSource
 import com.aicode.feature.plugin.runtime.PluginTerminalException
 import com.aicode.feature.plugin.runtime.PluginTerminalPoll
 import com.aicode.feature.plugin.runtime.PluginTerminalRunner
-import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
-import com.aicode.feature.settings.data.repository.ExecutionMode
-import com.aicode.feature.settings.data.repository.ExecutionModeHolder
+import com.aicode.feature.execution.data.ContainerSettingsRepository
+import com.aicode.feature.execution.data.ExecutionMode
+import com.aicode.feature.execution.data.ExecutionModeHolder
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException

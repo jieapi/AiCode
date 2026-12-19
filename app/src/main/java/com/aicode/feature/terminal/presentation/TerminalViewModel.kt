@@ -13,7 +13,7 @@ import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.execution.domain.RemoteSshConnection
-import com.aicode.feature.settings.data.repository.ExecutionModeHolder
+import com.aicode.feature.execution.data.ExecutionModeHolder
 import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicode.feature.execution.domain.RunState
 import com.aicode.feature.terminal.domain.TerminalSessionManager
@@ -28,8 +28,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.terminal.data.repository.TerminalSettings
 import com.aicode.feature.terminal.data.repository.TerminalSettingsRepository
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.feature.workspace.domain.model.Workspace
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.Workspace
+import com.aicode.core.workspace.model.WorkspaceRef
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

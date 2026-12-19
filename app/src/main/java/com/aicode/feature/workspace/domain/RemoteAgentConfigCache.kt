@@ -18,6 +18,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.aicode.core.workspace.AgentConfigKind
+import com.aicode.core.workspace.AgentConfigSnapshot
 
 @Singleton
 class RemoteAgentConfigCache @Inject constructor(

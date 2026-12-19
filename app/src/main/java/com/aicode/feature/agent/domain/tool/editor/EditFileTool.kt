@@ -14,8 +14,8 @@ import com.aicode.feature.agent.domain.tool.WorkspaceFileLock
 import com.aicode.feature.agent.domain.tool.staleFileMessage
 import com.aicode.core.util.FileLogger
 import com.aicode.core.util.LineDiff
-import com.aicode.feature.workspace.domain.FileAccessProvider
-import com.aicode.feature.workspace.domain.sha256Fingerprint
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.sha256Fingerprint
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject

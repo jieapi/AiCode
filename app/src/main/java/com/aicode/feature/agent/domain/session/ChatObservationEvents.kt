@@ -1,6 +1,6 @@
 package com.aicode.feature.agent.domain.session
 
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceRef
 
 /**
  * agent 向插件等观察者发布会话事件的端口：agent 只依赖该接口，具体实现由观察方提供并通过 DI 绑定。

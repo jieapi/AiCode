@@ -3,7 +3,7 @@ package com.aicode.feature.agent.domain.tool.mode
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceRef
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton

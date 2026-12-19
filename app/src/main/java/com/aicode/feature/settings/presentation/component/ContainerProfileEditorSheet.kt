@@ -63,8 +63,8 @@ import com.aicode.core.ui.SegmentedTabs
 import com.aicode.feature.execution.domain.ContainerProfile
 import com.aicode.feature.execution.domain.ContainerRuntime
 import com.aicode.feature.execution.domain.RootfsSource
-import com.aicode.feature.settings.data.repository.ExecutionMode
-import com.aicode.feature.settings.data.repository.DEFAULT_REMOTE_WORKSPACE_ROOT
+import com.aicode.feature.execution.data.ExecutionMode
+import com.aicode.feature.execution.data.DEFAULT_REMOTE_WORKSPACE_ROOT
 import com.aicode.feature.workspace.domain.model.RemoteConnection
 import com.aicode.feature.workspace.domain.model.RemoteProtocol
 import compose.icons.FeatherIcons

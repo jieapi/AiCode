@@ -4,8 +4,8 @@ import com.aicode.feature.plugin.domain.PluginExecutionBackendDefinition
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginManager
-import com.aicode.feature.workspace.domain.model.Workspace
-import com.aicode.feature.workspace.domain.model.WorkspaceType
+import com.aicode.core.workspace.model.Workspace
+import com.aicode.core.workspace.model.WorkspaceType
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.serialization.json.JsonArray

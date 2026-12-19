@@ -29,9 +29,9 @@ import com.aicode.feature.execution.domain.ContainerInitState
 import com.aicode.feature.execution.domain.ContainerOsDetector
 import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.settings.data.repository.AgentSoundSettingsRepository
-import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
+import com.aicode.feature.execution.data.ContainerSettingsRepository
 import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
-import com.aicode.feature.settings.data.repository.ExecutionModeHolder
+import com.aicode.feature.execution.data.ExecutionModeHolder
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
 import com.aicode.feature.settings.data.repository.LiveNotificationSettingsRepository
@@ -86,9 +86,9 @@ import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.execution.domain.TerminalSessionProvider
 import com.aicode.feature.execution.domain.takeTailLines
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.feature.workspace.domain.FileAccessProvider
-import com.aicode.feature.workspace.domain.model.Workspace
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.model.Workspace
+import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.feature.agent.domain.workflow.AgentEvent
 import com.aicode.feature.agent.domain.tool.ToolPermissionManager
 import com.aicode.feature.agent.domain.tool.ToolRegistry

@@ -60,7 +60,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
 import com.aicode.feature.onboarding.domain.OnboardingStep
 import com.aicode.feature.settings.data.local.ProviderPreset
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 import androidx.compose.runtime.getValue
 import com.aicode.core.ui.settingsPageBackground
 
@@ -84,8 +84,8 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
     onStopAllAndCloseTerminal: () -> Unit = {},
-    onOpenSessionInWorkspace: (com.aicode.feature.workspace.domain.model.Workspace, String) -> Unit = { _, _ -> },
-    onFollowMovedSession: (com.aicode.feature.workspace.domain.model.Workspace, String) -> Unit = { _, _ -> },
+    onOpenSessionInWorkspace: (com.aicode.core.workspace.model.Workspace, String) -> Unit = { _, _ -> },
+    onFollowMovedSession: (com.aicode.core.workspace.model.Workspace, String) -> Unit = { _, _ -> },
     onSessionsMutated: () -> Unit = {},
     onRerunOnboarding: () -> Unit = {},
     onShowStarPrompt: () -> Unit = {},

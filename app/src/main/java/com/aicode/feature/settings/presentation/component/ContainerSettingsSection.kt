@@ -26,7 +26,7 @@ import com.aicode.feature.execution.domain.ContainerProfile
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.execution.domain.RootfsSource
-import com.aicode.feature.settings.data.repository.ExecutionMode
+import com.aicode.feature.execution.data.ExecutionMode
 import com.aicode.feature.settings.presentation.ContainerResetUiState
 import com.aicode.feature.workspace.domain.model.RemoteConnection
 import java.io.File

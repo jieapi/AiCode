@@ -8,7 +8,7 @@ import com.aicode.feature.editor.data.lsp.LspChoiceRepository
 import com.aicode.feature.editor.data.lsp.LspLocalRuntime
 import com.aicode.feature.plugin.domain.LspPluginRegistry
 import com.aicode.feature.plugin.overlay.AppForegroundMonitor
-import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
+import com.aicode.feature.execution.data.ContainerSettingsRepository
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -144,7 +144,7 @@ class LspCoordinator @Inject constructor(
 
     private fun context(
         binding: BackendExecutionBinding,
-        workspace: com.aicode.feature.workspace.domain.model.Workspace?
+        workspace: com.aicode.core.workspace.model.Workspace?
     ): LspSessionContext {
         return LspSessionContext(
             binding = binding,

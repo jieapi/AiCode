@@ -32,7 +32,7 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.runtime.PluginRuntimeStatus
-import com.aicode.feature.settings.data.repository.DownloadedImageRecord
+import com.aicode.feature.execution.data.DownloadedImageRecord
 import com.aicode.feature.settings.presentation.LogViewerUiState
 import com.aicode.feature.settings.presentation.SessionManagementViewModel
 import com.aicode.feature.settings.presentation.SettingsLogViewer
@@ -40,7 +40,7 @@ import com.aicode.feature.settings.presentation.SkillSaveState
 import com.aicode.feature.settings.presentation.SubAgentSaveState
 import com.aicode.feature.settings.presentation.SponsorViewModel
 import com.aicode.feature.settings.presentation.StorageViewModel
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 import androidx.compose.runtime.getValue
 import com.aicode.core.ui.settingsPageBackground
 

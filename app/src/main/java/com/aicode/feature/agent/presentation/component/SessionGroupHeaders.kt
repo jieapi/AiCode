@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicode.core.theme.Spacing
 import com.aicode.feature.agent.presentation.WorkspaceSessionGroup
-import com.aicode.feature.workspace.domain.model.WorkspaceType
+import com.aicode.core.workspace.model.WorkspaceType
 import com.aicode.core.ui.ChevronRotationStyle
 import com.aicode.core.ui.ExpandableChevronIcon
 import compose.icons.FeatherIcons

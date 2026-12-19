@@ -2,13 +2,17 @@ package com.aicode.feature.workspace.domain
 
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
-import com.aicode.feature.settings.data.repository.ExecutionMode
-import com.aicode.feature.settings.data.repository.ExecutionModeHolder
+import com.aicode.feature.execution.data.ExecutionMode
+import com.aicode.feature.execution.data.ExecutionModeHolder
 import java.io.File
 import java.io.InputStream
 import java.nio.charset.Charset
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.aicode.core.workspace.AgentConfigKind
+import com.aicode.core.workspace.AgentConfigSnapshot
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.FileEntry
 
 /**
  * [FileAccessProvider] 的委托层：每次方法调用时按 [ExecutionBackendRegistry.currentBackend]

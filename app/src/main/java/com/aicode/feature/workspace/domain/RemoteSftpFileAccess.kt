@@ -31,6 +31,13 @@ import java.nio.file.NoSuchFileException
 import java.util.ArrayDeque
 import java.util.EnumSet
 import javax.inject.Inject
+import com.aicode.core.workspace.AgentConfigKind
+import com.aicode.core.workspace.AgentConfigSnapshot
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.FileEntry
+import com.aicode.core.workspace.FileReadTooLargeException
+import com.aicode.core.workspace.readBytesBounded
+import com.aicode.core.workspace.sha256Fingerprint
 
 private const val TAG = "RemoteSftpFileAccess"
 

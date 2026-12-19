@@ -5,7 +5,7 @@ import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.runtime.PluginTerminalRunner
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every

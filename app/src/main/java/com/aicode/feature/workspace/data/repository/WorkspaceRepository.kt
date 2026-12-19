@@ -25,10 +25,10 @@ import com.aicode.feature.plugin.runtime.PluginWorkspaceRegistry
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.workspace.domain.PathHomeResolver
 import com.aicode.feature.workspace.domain.UriPathResolver
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 import com.aicode.feature.workspace.domain.model.WorkspaceSidebarPreferences
-import com.aicode.feature.workspace.domain.model.WorkspaceType
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceType
+import com.aicode.core.workspace.model.WorkspaceRef
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

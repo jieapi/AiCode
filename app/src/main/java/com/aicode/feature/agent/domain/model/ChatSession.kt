@@ -1,6 +1,6 @@
 package com.aicode.feature.agent.domain.model
 
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceRef
 
 /**
  * Agent 的工作模式。

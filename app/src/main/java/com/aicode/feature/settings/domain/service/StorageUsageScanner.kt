@@ -10,7 +10,7 @@ import com.aicode.feature.execution.domain.ContainerInstaller
 import com.aicode.feature.execution.domain.ContainerProfile
 import com.aicode.feature.agent.domain.tool.ToolOutputStore
 import com.aicode.feature.agent.domain.tool.file.VisionSessionStore
-import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
+import com.aicode.feature.execution.data.ContainerSettingsRepository
 import com.aicode.feature.settings.domain.model.CleanupKind
 import com.aicode.feature.settings.domain.model.DeviceSpace
 import com.aicode.feature.settings.domain.model.StorageCategory

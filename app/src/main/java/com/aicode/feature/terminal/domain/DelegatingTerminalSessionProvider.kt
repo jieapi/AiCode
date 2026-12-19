@@ -4,7 +4,7 @@ import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.BackendExecutionBinding
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceRef
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton

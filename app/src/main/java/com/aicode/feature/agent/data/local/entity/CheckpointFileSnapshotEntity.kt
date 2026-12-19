@@ -18,7 +18,7 @@ data class CheckpointFileSnapshotEntity(
     val changeType: String,
     val createdAt: Long = System.currentTimeMillis(),
     /**
-     * 拍摄快照时该文件的内容指纹（`sha256:...`，见 [com.aicode.feature.workspace.domain.sha256Fingerprint]）。
+     * 拍摄快照时该文件的内容指纹（`sha256:...`，见 [com.aicode.core.workspace.sha256Fingerprint]）。
      *
      * 回滚前用它判断「这个文件在快照之后是否被其他会话/用户改过」：不一致就跳过，
      * 避免用旧快照覆盖别人的改动。

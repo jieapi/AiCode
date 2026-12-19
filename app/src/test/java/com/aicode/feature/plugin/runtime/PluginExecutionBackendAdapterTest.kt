@@ -22,8 +22,8 @@ import com.aicode.feature.plugin.domain.PluginExecutionBackendDefinition
 import com.aicode.feature.plugin.domain.PluginExecutionBackendHandlersRef
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginRuntime
-import com.aicode.feature.workspace.domain.FileReadTooLargeException
-import com.aicode.feature.workspace.domain.model.WorkspaceType
+import com.aicode.core.workspace.FileReadTooLargeException
+import com.aicode.core.workspace.model.WorkspaceType
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify

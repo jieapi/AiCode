@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.domain.subagent
 
-import com.aicode.feature.workspace.domain.FileAccessProvider
-import com.aicode.feature.workspace.domain.AgentConfigKind
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.AgentConfigKind
 import com.aicode.feature.workspace.domain.WorkspacePathMapper
 import javax.inject.Inject
 import javax.inject.Singleton

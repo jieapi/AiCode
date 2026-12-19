@@ -19,8 +19,8 @@ import com.aicode.R
 import com.aicode.core.theme.Spacing
 import com.aicode.core.ui.AppTextField
 import com.aicode.core.ui.dialogTextFieldColors
-import com.aicode.feature.workspace.domain.model.Workspace
-import com.aicode.feature.workspace.domain.model.WorkspaceType
+import com.aicode.core.workspace.model.Workspace
+import com.aicode.core.workspace.model.WorkspaceType
 import com.aicode.feature.workspace.presentation.WorkspaceViewModel
 
 @Composable

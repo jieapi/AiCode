@@ -64,7 +64,7 @@ import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.agent.domain.provider.model.ModelContextPolicy
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable

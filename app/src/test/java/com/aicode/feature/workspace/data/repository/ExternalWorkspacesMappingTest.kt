@@ -1,6 +1,6 @@
 package com.aicode.feature.workspace.data.repository
 
-import com.aicode.feature.workspace.domain.model.WorkspaceType
+import com.aicode.core.workspace.model.WorkspaceType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

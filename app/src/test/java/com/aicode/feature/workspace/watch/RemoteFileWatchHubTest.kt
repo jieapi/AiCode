@@ -1,7 +1,7 @@
 package com.aicode.feature.workspace.watch
 
-import com.aicode.feature.workspace.domain.FileAccessProvider
-import com.aicode.feature.workspace.domain.FileEntry
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.FileEntry
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

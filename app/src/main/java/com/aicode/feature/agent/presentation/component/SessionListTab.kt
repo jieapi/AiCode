@@ -60,7 +60,7 @@ import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
 import com.aicode.feature.agent.presentation.ChatSearchHit
 import com.aicode.feature.agent.presentation.ChatSearchState
 import com.aicode.feature.agent.presentation.WorkspaceSessionGroup
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.feature.workspace.domain.model.WorkspaceSidebarPreferences
 import com.aicode.feature.workspace.presentation.component.WorkspaceSidebarDialog
 import com.aicode.core.ui.ChevronRotationStyle

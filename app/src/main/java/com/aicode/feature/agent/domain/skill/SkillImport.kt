@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.domain.skill
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import java.io.InputStream
 import java.util.zip.ZipInputStream
 

@@ -1,6 +1,6 @@
 package com.aicode.feature.plugin.domain
 
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.workspace.domain.PathHomeResolver
 import java.io.File
 import java.io.IOException

@@ -3,7 +3,7 @@ package com.aicode.feature.agent.domain.subagent
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.ReasoningEffort
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import org.yaml.snakeyaml.Yaml
 
 /**

@@ -440,7 +440,7 @@ fun AddRemoteConnectionDialog(
 fun AddRemoteMountDialog(
     initialMount: RemoteMount? = null,
     connections: List<RemoteConnection>,
-    workspaces: List<com.aicode.feature.workspace.domain.model.Workspace>,
+    workspaces: List<com.aicode.core.workspace.model.Workspace>,
     mounts: List<RemoteMount> = emptyList(),
     onDismiss: () -> Unit,
     onAdd: (String, String, String, Boolean) -> Unit,

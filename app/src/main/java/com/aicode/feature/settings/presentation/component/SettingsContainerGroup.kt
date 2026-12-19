@@ -6,7 +6,7 @@ import com.aicode.feature.settings.presentation.SettingsViewModel
 import com.aicode.feature.execution.domain.ContainerImageEntry
 import com.aicode.feature.execution.domain.ContainerProfile
 import com.aicode.feature.execution.domain.ExecutionBackend
-import com.aicode.feature.settings.data.repository.DownloadedImageRecord
+import com.aicode.feature.execution.data.DownloadedImageRecord
 import com.aicode.core.net.ProxyConfig
 import com.aicode.feature.settings.presentation.ContainerImageDownloadUiState
 import com.aicode.feature.settings.presentation.ContainerResetUiState

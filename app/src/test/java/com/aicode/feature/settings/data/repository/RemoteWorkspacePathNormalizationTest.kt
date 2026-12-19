@@ -2,6 +2,8 @@ package com.aicode.feature.settings.data.repository
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.aicode.feature.execution.data.DEFAULT_REMOTE_WORKSPACE_ROOT
+import com.aicode.feature.execution.data.normalizeRemoteWorkspacePath
 
 /** [normalizeRemoteWorkspacePath]：空值与历史默认值归一化为 [DEFAULT_REMOTE_WORKSPACE_ROOT]。 */
 class RemoteWorkspacePathNormalizationTest {

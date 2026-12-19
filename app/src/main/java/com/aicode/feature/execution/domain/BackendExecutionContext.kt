@@ -1,6 +1,6 @@
 package com.aicode.feature.execution.domain
-import com.aicode.feature.workspace.domain.FileAccessProvider
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.model.Workspace
 import com.aicode.feature.execution.domain.TerminalSessionProvider
 import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.asContextElement

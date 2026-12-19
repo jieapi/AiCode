@@ -1,5 +1,4 @@
-package com.aicode.feature.workspace.domain
-
+package com.aicode.core.workspace
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException

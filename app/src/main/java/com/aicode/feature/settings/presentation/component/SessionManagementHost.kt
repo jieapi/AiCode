@@ -30,7 +30,7 @@ import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.settings.presentation.MoveSessionsOutcome
 import com.aicode.feature.settings.presentation.SessionManagementViewModel
 import com.aicode.feature.settings.presentation.WorkspaceBucket
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

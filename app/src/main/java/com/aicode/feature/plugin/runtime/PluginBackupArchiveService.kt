@@ -9,7 +9,7 @@ import com.aicode.feature.plugin.domain.PluginHookModes
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginManifestParser
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.workspace.domain.PathHomeResolver
 import javax.inject.Inject
 import javax.inject.Singleton

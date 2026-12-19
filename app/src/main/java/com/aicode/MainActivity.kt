@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
     lateinit var remoteSshConnection: com.aicode.feature.execution.domain.RemoteSshConnection
 
     @Inject
-    lateinit var executionModeHolder: com.aicode.feature.settings.data.repository.ExecutionModeHolder
+    lateinit var executionModeHolder: com.aicode.feature.execution.data.ExecutionModeHolder
 
     /** 三端（UI/AI Bash/交互终端）git 缺凭据统一弹窗桥：在 AIEditorApp 启动后监听 helper 的文件 IPC 请求。 */
     @Inject

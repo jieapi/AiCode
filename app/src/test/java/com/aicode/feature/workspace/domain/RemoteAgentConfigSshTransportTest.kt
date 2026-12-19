@@ -22,6 +22,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import com.aicode.core.workspace.AgentConfigKind
 
 class RemoteAgentConfigSshTransportTest {
     @get:Rule val temporary = TemporaryFolder()

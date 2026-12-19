@@ -8,9 +8,9 @@ import com.aicode.feature.editor.data.lsp.LspChoiceRepository
 import com.aicode.feature.editor.data.lsp.LspLocalRuntime
 import com.aicode.feature.plugin.domain.LspPluginRegistry
 import com.aicode.feature.plugin.overlay.AppForegroundMonitor
-import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
+import com.aicode.feature.execution.data.ContainerSettingsRepository
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 import kotlinx.coroutines.CoroutineDispatcher
 
 internal class LspSessionContext(

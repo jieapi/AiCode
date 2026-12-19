@@ -1,5 +1,4 @@
-package com.aicode.feature.settings.data.repository
-
+package com.aicode.feature.execution.data
 import com.aicode.feature.execution.domain.BackendCapabilities
 import com.aicode.feature.execution.domain.BuiltinLocalProotBackend
 import com.aicode.feature.execution.domain.BuiltinRemoteSshBackend

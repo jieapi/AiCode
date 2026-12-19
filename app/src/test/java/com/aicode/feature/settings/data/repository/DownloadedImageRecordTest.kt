@@ -3,6 +3,8 @@ package com.aicode.feature.settings.data.repository
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.aicode.feature.execution.data.DownloadedImageRecord
+import com.aicode.feature.execution.data.effectiveVersion
 
 /**
  * 已下载记录的版本号解析。

@@ -6,8 +6,8 @@ import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.hashProjectKey
 import com.aicode.feature.plugin.domain.PluginExecutionBackendDefinition
 import com.aicode.feature.execution.domain.TerminalSessionProvider
-import com.aicode.feature.workspace.domain.FileAccessProvider
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.model.Workspace
 import java.util.Locale
 
 /**

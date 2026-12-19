@@ -2,7 +2,7 @@ package com.aicode.feature.workspace.data.repository
 
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.plugin.runtime.PluginExecutionBackendAdapter
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 
 /** 插件执行后端的工作区访问：委托后端提供的 workspace 处理器。 */
 internal class PluginWorkspaceAccess : WorkspaceAccess {

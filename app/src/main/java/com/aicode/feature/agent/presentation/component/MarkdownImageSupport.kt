@@ -21,7 +21,7 @@ import com.aicode.core.ui.LocalImageViewer
 import com.aicode.core.ui.MARKDOWN_MAX_EDGE
 import com.aicode.core.ui.decodeSampledBitmap
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import com.mikepenz.markdown.model.ImageData
 import com.mikepenz.markdown.model.ImageTransformer
 import kotlinx.coroutines.Dispatchers

@@ -63,8 +63,8 @@ import com.aicode.feature.execution.domain.ContainerImageEol
 import com.aicode.feature.execution.domain.displayLabel
 import com.aicode.feature.execution.domain.eolStatus
 import com.aicode.feature.execution.domain.hasNewerVersion
-import com.aicode.feature.settings.data.repository.DownloadedImageRecord
-import com.aicode.feature.settings.data.repository.effectiveVersion
+import com.aicode.feature.execution.data.DownloadedImageRecord
+import com.aicode.feature.execution.data.effectiveVersion
 import com.aicode.feature.settings.presentation.ContainerImageDownloadUiState
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight

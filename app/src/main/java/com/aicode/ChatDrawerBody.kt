@@ -26,7 +26,7 @@ import com.aicode.feature.agent.presentation.component.LocalChatAnimationsEnable
 import com.aicode.feature.agent.presentation.component.openSentAttachment
 import com.aicode.feature.plugin.domain.PluginUiEntry
 import com.aicode.feature.plugin.presentation.PluginEntryContext
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 import com.aicode.feature.workspace.presentation.WorkspaceViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

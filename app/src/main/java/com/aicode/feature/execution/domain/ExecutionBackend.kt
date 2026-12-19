@@ -1,6 +1,6 @@
 package com.aicode.feature.execution.domain
 import com.aicode.feature.execution.domain.TerminalSessionProvider
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 
 /** 工作区发现策略：扫描目录 / 由后端主动注册 / 混合模式。 */
 enum class WorkspaceDiscoveryMode {

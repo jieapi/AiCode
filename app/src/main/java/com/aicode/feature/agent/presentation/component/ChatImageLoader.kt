@@ -6,7 +6,7 @@ import com.aicode.core.ui.ImageViewerRequest
 import com.aicode.core.ui.decodeSampledBitmap
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.presentation.AgentAttachment
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers

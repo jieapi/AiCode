@@ -1,4 +1,5 @@
 package com.aicode.feature.workspace.domain
+import com.aicode.core.workspace.AgentConfigSnapshot
 
 class AgentConfigParseCache<T> {
     private data class Entry<T>(val revision: String, val value: T, val bytes: Long)

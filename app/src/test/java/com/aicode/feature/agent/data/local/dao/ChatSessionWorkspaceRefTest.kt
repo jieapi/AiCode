@@ -11,7 +11,7 @@ import com.aicode.feature.agent.data.local.entity.CheckpointFileSnapshotEntity
 import com.aicode.feature.agent.data.local.entity.DETACHED_FILE_SNAPSHOT
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.session.SessionUseCase
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceRef
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After

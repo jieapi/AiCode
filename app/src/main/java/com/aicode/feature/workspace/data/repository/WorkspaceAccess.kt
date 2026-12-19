@@ -2,7 +2,7 @@ package com.aicode.feature.workspace.data.repository
 
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.execution.domain.ExecutionBackend
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 import kotlinx.coroutines.CancellationException
 
 /** 工作区仓库相关日志标签。 */

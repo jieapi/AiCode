@@ -3,7 +3,7 @@ import com.aicode.core.util.BoundedLineReader
 import com.aicode.core.util.FileLogger
 import com.aicode.core.util.LINE_TRUNCATED_NOTE
 import com.aicode.R
-import com.aicode.feature.settings.data.repository.ExecutionMode
+import com.aicode.feature.execution.data.ExecutionMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -94,7 +94,7 @@ class LinuxContainerEngine @Inject constructor(
     @param:ApplicationContext private val context: android.content.Context,
     private val containerInstaller: ContainerInstaller,
     private val containerOsDetector: ContainerOsDetector,
-    private val containerSettingsRepository: com.aicode.feature.settings.data.repository.ContainerSettingsRepository,
+    private val containerSettingsRepository: com.aicode.feature.execution.data.ContainerSettingsRepository,
     private val pathHomeResolver: com.aicode.feature.workspace.domain.PathHomeResolver
 ) : CommandEngine {
     /** 容器初始化的实时进度，供所有入口（终端页/AI/后台终端/MCP）共享同一份状态。 */

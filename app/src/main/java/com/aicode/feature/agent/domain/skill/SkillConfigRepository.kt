@@ -4,7 +4,7 @@ import com.aicode.core.util.FileLogger
 import com.aicode.feature.workspace.watch.FileChange
 import com.aicode.feature.workspace.watch.FileChangeHub
 import com.aicode.feature.execution.domain.ContainerInstaller
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.workspace.domain.ProjectAicodeRoot
 import java.io.File
 import javax.inject.Inject

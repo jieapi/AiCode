@@ -1,9 +1,9 @@
 package com.aicode.feature.agent.domain.skill
 
 import com.aicode.feature.agent.domain.subagent.GlobalDirectoryAgentSource
-import com.aicode.feature.workspace.domain.AgentConfigKind
-import com.aicode.feature.workspace.domain.AgentConfigSnapshot
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.AgentConfigKind
+import com.aicode.core.workspace.AgentConfigSnapshot
+import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.testutil.TestFileAccessProvider
 import java.io.File
 import java.io.IOException

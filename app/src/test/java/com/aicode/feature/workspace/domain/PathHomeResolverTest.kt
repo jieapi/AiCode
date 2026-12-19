@@ -11,13 +11,14 @@ import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.execution.domain.RemoteSshEngine
 import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionManager
-import com.aicode.feature.settings.data.repository.ExecutionMode
-import com.aicode.feature.settings.data.repository.ExecutionModeHolder
+import com.aicode.feature.execution.data.ExecutionMode
+import com.aicode.feature.execution.data.ExecutionModeHolder
 import com.aicode.feature.execution.domain.TerminalSessionProvider
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.aicode.core.workspace.FileAccessProvider
 
 /**
  * PathHomeResolver：home 取源（远程/本地/回退）与 ~ 前缀展开。

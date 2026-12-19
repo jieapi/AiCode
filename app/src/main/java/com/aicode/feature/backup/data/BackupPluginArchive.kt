@@ -2,7 +2,7 @@ package com.aicode.feature.backup.data
 
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.plugin.runtime.PluginBackupArchiveService
-import com.aicode.feature.workspace.domain.FileReadTooLargeException
+import com.aicode.core.workspace.FileReadTooLargeException
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream

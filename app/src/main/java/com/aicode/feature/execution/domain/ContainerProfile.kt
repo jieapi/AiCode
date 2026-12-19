@@ -1,5 +1,5 @@
 package com.aicode.feature.execution.domain
-import com.aicode.feature.settings.data.repository.ExecutionMode
+import com.aicode.feature.execution.data.ExecutionMode
 import kotlinx.serialization.Serializable
 
 /**

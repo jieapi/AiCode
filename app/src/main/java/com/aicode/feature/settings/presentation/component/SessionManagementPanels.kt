@@ -40,7 +40,7 @@ import com.aicode.core.ui.AdaptiveModalBottomSheet
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.settings.presentation.WorkspaceBucket
 import com.aicode.feature.settings.presentation.WorkspaceBucketSource
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowRight
 import compose.icons.feathericons.Check

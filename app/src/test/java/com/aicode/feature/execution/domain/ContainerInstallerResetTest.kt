@@ -1,6 +1,6 @@
 package com.aicode.feature.execution.domain
 import android.content.ContextWrapper
-import com.aicode.feature.settings.data.repository.ExecutionMode
+import com.aicode.feature.execution.data.ExecutionMode
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals

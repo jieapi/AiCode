@@ -3,7 +3,7 @@ package com.aicode.feature.workspace.data.repository
 import android.content.Context
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.execution.domain.ExecutionBackend
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption

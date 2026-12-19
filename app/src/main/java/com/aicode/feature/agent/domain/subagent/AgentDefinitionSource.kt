@@ -1,10 +1,10 @@
 package com.aicode.feature.agent.domain.subagent
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.workspace.domain.FileAccessProvider
-import com.aicode.feature.workspace.domain.AgentConfigKind
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.AgentConfigKind
 import com.aicode.feature.workspace.domain.AgentConfigParseCache
-import com.aicode.feature.workspace.domain.AgentConfigSnapshot
+import com.aicode.core.workspace.AgentConfigSnapshot
 
 /** 子代理定义来源：一个目录下的 `*.md`，每个文件一个 agent。 */
 interface AgentDefinitionSource {

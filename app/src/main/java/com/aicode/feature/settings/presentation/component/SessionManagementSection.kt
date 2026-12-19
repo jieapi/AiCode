@@ -4,7 +4,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import com.aicode.core.ui.ListSelectionState
 import com.aicode.feature.settings.presentation.SessionManagementViewModel
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

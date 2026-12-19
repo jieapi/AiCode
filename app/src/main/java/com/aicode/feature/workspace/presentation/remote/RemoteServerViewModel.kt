@@ -31,7 +31,7 @@ import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.feature.settings.data.repository.SyncSettingsRepository
 import com.aicode.feature.workspace.domain.remote.ftp.FtpServerManager

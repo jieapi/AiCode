@@ -7,7 +7,7 @@ import android.webkit.WebResourceResponse
 import androidx.lifecycle.ViewModel
 import androidx.webkit.WebViewAssetLoader
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers

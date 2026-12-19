@@ -1,9 +1,9 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.workspace.domain.FileAccessProvider
-import com.aicode.feature.workspace.domain.FileEntry
-import com.aicode.feature.workspace.domain.FileReadTooLargeException
-import com.aicode.feature.workspace.domain.sha256Fingerprint
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.FileEntry
+import com.aicode.core.workspace.FileReadTooLargeException
+import com.aicode.core.workspace.sha256Fingerprint
 import java.io.File
 import java.io.IOException
 import java.io.InputStream

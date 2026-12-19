@@ -9,9 +9,9 @@ import com.aicode.feature.agent.data.local.entity.CheckpointFileSnapshotEntity
 import com.aicode.feature.agent.data.local.entity.DETACHED_FILE_SNAPSHOT
 import com.aicode.feature.agent.domain.tool.FileVersionRegistry
 import com.aicode.feature.agent.domain.tool.WorkspaceFileLock
-import com.aicode.feature.workspace.domain.FileAccessProvider
-import com.aicode.feature.workspace.domain.FileReadTooLargeException
-import com.aicode.feature.workspace.domain.sha256Fingerprint
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.FileReadTooLargeException
+import com.aicode.core.workspace.sha256Fingerprint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

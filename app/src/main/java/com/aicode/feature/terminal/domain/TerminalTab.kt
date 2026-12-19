@@ -1,7 +1,7 @@
 package com.aicode.feature.terminal.domain
 
 import com.aicode.feature.execution.domain.RunState
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceRef
 import com.termux.terminal.TerminalSession
 import com.termux.view.TerminalView
 

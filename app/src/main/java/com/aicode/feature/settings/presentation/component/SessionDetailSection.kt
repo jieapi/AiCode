@@ -67,7 +67,7 @@ import com.aicode.feature.agent.presentation.MessageRole
 import com.aicode.feature.settings.presentation.SessionDetailState
 import com.aicode.feature.settings.presentation.SessionManagementViewModel
 import com.aicode.feature.settings.presentation.WorkspaceBucket
-import com.aicode.feature.workspace.domain.model.Workspace
+import com.aicode.core.workspace.model.Workspace
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Copy
 import compose.icons.feathericons.Download

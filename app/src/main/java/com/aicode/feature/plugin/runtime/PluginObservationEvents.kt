@@ -4,7 +4,7 @@ import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.plugin.domain.PluginHookEvents
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceRef
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope

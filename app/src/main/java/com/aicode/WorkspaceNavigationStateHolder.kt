@@ -15,8 +15,8 @@ import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.presentation.AIAgentViewModel
 import com.aicode.feature.agent.presentation.WorkspaceSessionGroup
 import com.aicode.feature.editor.presentation.CodeEditorViewModel
-import com.aicode.feature.workspace.domain.model.Workspace
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.Workspace
+import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.feature.workspace.presentation.WorkspaceViewModel
 import com.aicode.feature.workspace.presentation.component.WorkspaceSidebarDialog
 

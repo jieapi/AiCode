@@ -21,11 +21,11 @@ import com.aicode.feature.editor.domain.lsp.LspPosition
 import com.aicode.feature.editor.domain.lsp.LspServerSpec
 import com.aicode.feature.editor.domain.lsp.LspStatus
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.feature.workspace.domain.FileAccessProvider
-import com.aicode.feature.workspace.domain.FileReadTooLargeException
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.FileReadTooLargeException
 import com.aicode.feature.workspace.domain.WorkspacePathMapper
-import com.aicode.feature.workspace.domain.model.Workspace
-import com.aicode.feature.workspace.domain.sha256Fingerprint
+import com.aicode.core.workspace.model.Workspace
+import com.aicode.core.workspace.sha256Fingerprint
 import io.github.rosemoe.sora.text.Content
 import io.github.rosemoe.sora.langs.textmate.TextMateLanguage
 import kotlinx.coroutines.CancellationException

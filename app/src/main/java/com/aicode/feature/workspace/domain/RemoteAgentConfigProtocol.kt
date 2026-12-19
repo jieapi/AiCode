@@ -7,6 +7,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
 import java.util.Base64
+import com.aicode.core.workspace.AgentConfigKind
 
 internal data class RemoteAgentConfigFingerprint(val sha256: String, val size: Int)
 

@@ -2,7 +2,7 @@ package com.aicode.feature.agent.domain.subagent
 
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.plugin.domain.PluginAgentSource
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import javax.inject.Inject
 import javax.inject.Singleton
 

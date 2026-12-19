@@ -6,8 +6,8 @@ import com.aicode.feature.execution.domain.ContainerNotInitializedException
 import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.plugin.data.PluginPackageReader
 import com.aicode.feature.plugin.domain.PluginRuntime
-import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
-import com.aicode.feature.settings.data.repository.ExecutionModeHolder
+import com.aicode.feature.execution.data.ContainerSettingsRepository
+import com.aicode.feature.execution.data.ExecutionModeHolder
 import com.aicode.feature.execution.domain.TerminalSessionProvider
 import java.io.File
 import java.io.IOException

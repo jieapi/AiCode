@@ -1,8 +1,8 @@
 package com.aicode.feature.agent.domain.tool.explorer
 
 import com.aicode.feature.agent.domain.tool.ToolResult
-import com.aicode.feature.workspace.domain.FileAccessProvider
-import com.aicode.feature.workspace.domain.FileEntry
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.FileEntry
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

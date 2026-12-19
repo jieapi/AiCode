@@ -16,7 +16,7 @@ import com.aicode.feature.editor.domain.lsp.LspNavigationTarget
 import com.aicode.feature.editor.domain.lsp.LspPosition
 import com.aicode.feature.editor.domain.lsp.LspServerSpec
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.SharingStarted

@@ -34,7 +34,7 @@ import com.aicode.feature.plugin.runtime.PluginTipManager
 import com.aicode.feature.plugin.runtime.PluginTerminalException
 import com.aicode.feature.plugin.runtime.PluginTerminalRunner
 import com.aicode.feature.plugin.runtime.PluginToolService
-import com.aicode.feature.workspace.domain.FileAccessProvider
+import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.workspace.domain.PathHomeResolver
 import java.io.File
 import kotlinx.coroutines.CancellationException

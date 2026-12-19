@@ -9,8 +9,8 @@ import com.aicode.feature.plugin.domain.PluginExecutionBackendHandlersRef
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginRuntime
-import com.aicode.feature.workspace.domain.model.Workspace
-import com.aicode.feature.workspace.domain.model.WorkspaceType
+import com.aicode.core.workspace.model.Workspace
+import com.aicode.core.workspace.model.WorkspaceType
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just

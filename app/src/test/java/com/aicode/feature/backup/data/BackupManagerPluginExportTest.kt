@@ -1,7 +1,7 @@
 package com.aicode.feature.backup.data
 
 import com.aicode.feature.plugin.runtime.PluginBackupArchiveService
-import com.aicode.feature.workspace.domain.FileReadTooLargeException
+import com.aicode.core.workspace.FileReadTooLargeException
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

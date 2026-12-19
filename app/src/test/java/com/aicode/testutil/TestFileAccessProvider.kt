@@ -1,10 +1,10 @@
 package com.aicode.testutil
 
-import com.aicode.feature.workspace.domain.FileAccessProvider
-import com.aicode.feature.workspace.domain.FileEntry
-import com.aicode.feature.workspace.domain.FileReadTooLargeException
-import com.aicode.feature.workspace.domain.readBytesBounded
-import com.aicode.feature.workspace.domain.sha256Fingerprint
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.FileEntry
+import com.aicode.core.workspace.FileReadTooLargeException
+import com.aicode.core.workspace.readBytesBounded
+import com.aicode.core.workspace.sha256Fingerprint
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream

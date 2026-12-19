@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.domain.tool.question
 
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
-import com.aicode.feature.workspace.domain.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceRef
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

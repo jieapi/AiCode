@@ -1,5 +1,4 @@
-package com.aicode.feature.workspace.domain.model
-
+package com.aicode.core.workspace.model
 import kotlinx.serialization.Serializable
 
 @Serializable
