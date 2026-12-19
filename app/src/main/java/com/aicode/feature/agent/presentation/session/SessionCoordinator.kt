@@ -7,7 +7,6 @@ import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.data.local.dao.ChatSessionDao
-import com.aicode.feature.agent.data.local.dao.TodoItemDao
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
 import com.aicode.feature.agent.domain.mcp.McpManager
@@ -20,6 +19,7 @@ import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicode.feature.agent.domain.notification.NotificationOutcome
 import com.aicode.feature.agent.domain.notification.PendingNotification
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
+import com.aicode.feature.agent.domain.repository.TodoRepository
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.SessionSelectionStore
 import com.aicode.feature.agent.domain.session.SessionUseCase
@@ -67,7 +67,7 @@ import javax.inject.Inject
 class SessionCoordinator @Inject constructor(
     private val chatSessionDao: ChatSessionDao,
     private val agentMessageDao: AgentMessageDao,
-    private val todoItemDao: TodoItemDao,
+    private val todoRepository: TodoRepository,
     private val sessionUseCase: SessionUseCase,
     private val sessionSelectionStore: SessionSelectionStore,
     private val workspaceRepository: WorkspaceRepository,
@@ -711,7 +711,7 @@ class SessionCoordinator @Inject constructor(
     fun todoItems(currentSessionId: StateFlow<String?>): Flow<List<TodoItem>> = currentSessionId
         .flatMapLatest { id ->
             if (id.isNullOrBlank()) flowOf(emptyList())
-            else todoItemDao.getBySession(id).map { entities -> entities.map { it.toDomain() } }
+            else todoRepository.observeBySession(id)
         }
 
     private suspend fun nextSessionIdInCurrentWorkspace(): String? {

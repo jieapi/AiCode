@@ -2,7 +2,6 @@ package com.aicode.feature.agent.presentation.history
 
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
-import com.aicode.feature.agent.data.local.dao.CheckpointDao
 import com.aicode.feature.agent.data.local.dao.UserMessageAnchor
 import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
@@ -12,6 +11,7 @@ import com.aicode.feature.agent.presentation.ChatMessagesState
 import com.aicode.feature.agent.presentation.ChatSearchHit
 import com.aicode.feature.agent.presentation.ChatSearchState
 import com.aicode.feature.agent.domain.model.MessageRole
+import com.aicode.feature.agent.domain.repository.CheckpointRepository
 import com.aicode.feature.agent.presentation.component.RewindOption
 import com.aicode.feature.agent.presentation.hasVisibleContent
 import com.aicode.feature.agent.presentation.run.AgentRunManager
@@ -44,7 +44,7 @@ import javax.inject.Inject
 class ChatHistoryCoordinator @Inject constructor(
     private val agentMessageDao: AgentMessageDao,
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
-    private val checkpointDao: CheckpointDao,
+    private val checkpointRepository: CheckpointRepository,
     private val checkpointManager: CheckpointManager,
     private val agentRunManager: AgentRunManager
 ) {
@@ -310,7 +310,7 @@ class ChatHistoryCoordinator @Inject constructor(
             checkpointManager.setActiveCheckpointId(sessionId, null)
 
             if (option != RewindOption.RESTORE_CONVERSATION) {
-                val checkpoint = checkpointDao.getCheckpointBySessionAndMessage(sessionId, messageId)
+                val checkpoint = checkpointRepository.getCheckpointBySessionAndMessage(sessionId, messageId)
                 if (checkpoint != null) {
                     val result = checkpointManager.restoreCodeToCheckpoint(sessionId, checkpoint.id)
                     _rewindConflicts.value = result.skipped

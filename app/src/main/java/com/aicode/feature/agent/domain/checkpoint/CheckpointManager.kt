@@ -3,10 +3,10 @@ package com.aicode.feature.agent.domain.checkpoint
 import android.content.Context
 import com.aicode.R
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.data.local.dao.CheckpointDao
-import com.aicode.feature.agent.data.local.entity.CheckpointEntity
-import com.aicode.feature.agent.data.local.entity.CheckpointFileSnapshotEntity
-import com.aicode.feature.agent.data.local.entity.DETACHED_FILE_SNAPSHOT
+import com.aicode.feature.agent.domain.model.Checkpoint
+import com.aicode.feature.agent.domain.model.CheckpointFileSnapshot
+import com.aicode.feature.agent.domain.model.DETACHED_FILE_SNAPSHOT
+import com.aicode.feature.agent.domain.repository.CheckpointRepository
 import com.aicode.feature.agent.domain.tool.FileVersionRegistry
 import com.aicode.feature.agent.domain.tool.WorkspaceFileLock
 import com.aicode.core.workspace.FileAccessProvider
@@ -37,7 +37,7 @@ data class CheckpointRestoreResult(
 @Singleton
 class CheckpointManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val checkpointDao: CheckpointDao,
+    private val checkpointRepository: CheckpointRepository,
     private val fileAccess: FileAccessProvider,
     private val fileLock: WorkspaceFileLock,
     private val versions: FileVersionRegistry
@@ -58,19 +58,19 @@ class CheckpointManager @Inject constructor(
         sessionId: String,
         userMessageId: String,
         prompt: String
-    ): CheckpointEntity = withContext(Dispatchers.IO) {
+    ): Checkpoint = withContext(Dispatchers.IO) {
         val checkpointId = UUID.randomUUID().toString()
         val snippet = if (prompt.length > 60) prompt.take(60) + "..." else prompt
-        val entity = CheckpointEntity(
+        val checkpoint = Checkpoint(
             id = checkpointId,
             sessionId = sessionId,
             userMessageId = userMessageId,
             promptSnippet = snippet,
             createdAt = System.currentTimeMillis()
         )
-        checkpointDao.insertCheckpoint(entity)
+        checkpointRepository.insertCheckpoint(checkpoint)
         activeCheckpointIds[sessionId] = checkpointId
-        entity
+        checkpoint
     }
 
     fun setActiveCheckpointId(sessionId: String, checkpointId: String?) {
@@ -92,7 +92,7 @@ class CheckpointManager @Inject constructor(
         val checkpointId = activeCheckpointIds[sessionId] ?: return@withContext
 
         // 查重：同一个 checkpointId 内对同一文件只保留最原始的一次快照
-        if (checkpointDao.countSnapshot(checkpointId, filePath) > 0) {
+        if (checkpointRepository.countSnapshot(checkpointId, filePath) > 0) {
             return@withContext
         }
 
@@ -133,7 +133,7 @@ class CheckpointManager @Inject constructor(
         val snapshotFile = File(snapshotDir, snapshotFileName)
         snapshotFile.writeText(snapshotContent, Charsets.UTF_8)
 
-        val snapshotEntity = CheckpointFileSnapshotEntity(
+        val snapshot = CheckpointFileSnapshot(
             id = UUID.randomUUID().toString(),
             checkpointId = checkpointId,
             filePath = filePath,
@@ -141,7 +141,7 @@ class CheckpointManager @Inject constructor(
             changeType = changeType,
             fingerprint = fingerprint
         )
-        checkpointDao.insertFileSnapshot(snapshotEntity)
+        checkpointRepository.insertFileSnapshot(snapshot)
         FileLogger.i(TAG, "快照: session=$sessionId cp=$checkpointId type=$changeType path=$filePath")
     }
 
@@ -174,7 +174,7 @@ class CheckpointManager @Inject constructor(
         sessionId: String,
         targetCheckpointId: String
     ): CheckpointRestoreResult = withContext(Dispatchers.IO) {
-        val allCheckpoints = checkpointDao.getCheckpointsForSession(sessionId)
+        val allCheckpoints = checkpointRepository.getCheckpointsForSession(sessionId)
         val targetIndex = allCheckpoints.indexOfFirst { it.id == targetCheckpointId }
         if (targetIndex == -1) return@withContext CheckpointRestoreResult(0, emptyList())
 
@@ -188,7 +188,7 @@ class CheckpointManager @Inject constructor(
         )
 
         for (cp in checkpointsToRollback) {
-            val snapshots = checkpointDao.getFileSnapshotsForCheckpoint(cp.id)
+            val snapshots = checkpointRepository.getFileSnapshotsForCheckpoint(cp.id)
             for (snapshot in snapshots) {
                 if (snapshot.changeType == DETACHED_FILE_SNAPSHOT) continue
                 val snapshotFile = File(baseCheckpointDir, snapshot.snapshotRelativePath)
@@ -230,7 +230,7 @@ class CheckpointManager @Inject constructor(
                 } else if (snapshot.changeType == "CREATE") {
                     // 创建快照意味着「这个文件是本会话新建的」，因此常规回滚就是把它删掉。
                     //
-                    // 已知局限：CREATE 快照的 [CheckpointFileSnapshotEntity.fingerprint] 必然是 null
+                    // 已知局限：CREATE 快照的 [CheckpointFileSnapshot.fingerprint] 必然是 null
                     // （拍摄时文件还不存在），所以**无法**判断快照之后是否有人往这个文件里写过东西，
                     // 这里一律删除。要覆盖该场景需要在文件首次写入后补记一次指纹，属后续工作。
                     if (fileAccess.exists(snapshot.filePath)) {
@@ -256,8 +256,8 @@ class CheckpointManager @Inject constructor(
      */
     suspend fun clearSessionCheckpoints(sessionId: String) = withContext(Dispatchers.IO) {
         activeCheckpointIds.remove(sessionId)
-        checkpointDao.deleteFileSnapshotsForSession(sessionId)
-        checkpointDao.deleteCheckpointsForSession(sessionId)
+        checkpointRepository.deleteFileSnapshotsForSession(sessionId)
+        checkpointRepository.deleteCheckpointsForSession(sessionId)
         val sessionDir = File(baseCheckpointDir, sessionId)
         if (sessionDir.exists()) {
             sessionDir.deleteRecursively()

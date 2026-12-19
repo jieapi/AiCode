@@ -1,10 +1,10 @@
 package com.aicode.feature.agent.domain.tool.todo
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.data.local.dao.TodoItemDao
-import com.aicode.feature.agent.data.local.entity.TodoItemEntity
 import com.aicode.feature.agent.domain.model.AgentContext
+import com.aicode.feature.agent.domain.model.TodoItem
 import com.aicode.feature.agent.domain.model.TodoStatus
+import com.aicode.feature.agent.domain.repository.TodoRepository
 import com.aicode.feature.agent.domain.tool.AbstractContextualTool
 import com.aicode.feature.agent.domain.tool.ParameterType
 import com.aicode.feature.agent.domain.tool.ToolParameter
@@ -29,7 +29,7 @@ import javax.inject.Inject
  * AI 不需要查询或记忆 todo_id，也不需要区分创建、更新、删除动作。
  */
 class TodoTool @Inject constructor(
-    private val todoItemDao: TodoItemDao
+    private val todoRepository: TodoRepository
 ) : AbstractContextualTool() {
 
     private companion object {
@@ -95,11 +95,11 @@ class TodoTool @Inject constructor(
     private suspend fun replaceTodos(args: Map<String, JsonElement>, sessionId: String): ToolResult {
         val itemElements = args["items"] as? JsonArray
             ?: return ToolResult.Error("缺少必需参数：items", "MISSING_ITEMS")
-        val existingBySubject = todoItemDao.getBySessionOnce(sessionId)
+        val existingBySubject = todoRepository.getBySessionOnce(sessionId)
             .groupBy { normalizeSubject(it.subject) }
             .mapValues { (_, items) -> items.toMutableList() }
         val now = System.currentTimeMillis()
-        val entities = mutableListOf<TodoItemEntity>()
+        val items = mutableListOf<TodoItem>()
 
         for ((idx, element) in itemElements.withIndex()) {
             val draft = parseTodoDraft(element, idx) ?: return ToolResult.Error(
@@ -108,12 +108,12 @@ class TodoTool @Inject constructor(
             )
             val previous = existingBySubject[normalizeSubject(draft.subject)]?.removeFirstOrNull()
 
-            entities.add(TodoItemEntity(
+            items.add(TodoItem(
                 id = previous?.id ?: UUID.randomUUID().toString(),
                 sessionId = sessionId,
                 subject = draft.subject,
                 description = draft.description,
-                status = draft.status.name,
+                status = draft.status,
                 priority = draft.priority,
                 order = idx,
                 createdAt = previous?.createdAt ?: now,
@@ -121,32 +121,32 @@ class TodoTool @Inject constructor(
             ))
         }
 
-        todoItemDao.deleteBySession(sessionId)
-        if (entities.isNotEmpty()) {
-            todoItemDao.upsertAll(entities)
+        todoRepository.deleteBySession(sessionId)
+        if (items.isNotEmpty()) {
+            todoRepository.upsertAll(items)
         }
-        FileLogger.d(TAG, "todo replace: 同步了 ${entities.size} 项待办")
+        FileLogger.d(TAG, "todo replace: 同步了 ${items.size} 项待办")
 
         return listTodos(sessionId)
     }
 
     private suspend fun listTodos(sessionId: String): ToolResult {
-        val items = todoItemDao.getBySessionOnce(sessionId)
+        val items = todoRepository.getBySessionOnce(sessionId)
         val total = items.size
-        val completed = items.count { it.status == "COMPLETED" }
+        val completed = items.count { it.status == TodoStatus.COMPLETED }
 
         return ToolResult.Success(JsonObject(mapOf(
             "total" to JsonPrimitive(total),
             "completed" to JsonPrimitive(completed),
             "items" to JsonArray(
-                items.map { entity ->
+                items.map { item ->
                     JsonObject(mapOf(
-                        "id" to JsonPrimitive(entity.id),
-                        "subject" to JsonPrimitive(entity.subject),
-                        "description" to JsonPrimitive(entity.description),
-                        "status" to JsonPrimitive(entity.status.lowercase()),
-                        "priority" to JsonPrimitive(entity.priority),
-                        "order" to JsonPrimitive(entity.order)
+                        "id" to JsonPrimitive(item.id),
+                        "subject" to JsonPrimitive(item.subject),
+                        "description" to JsonPrimitive(item.description),
+                        "status" to JsonPrimitive(item.status.name.lowercase()),
+                        "priority" to JsonPrimitive(item.priority),
+                        "order" to JsonPrimitive(item.order)
                     ))
                 }
             )

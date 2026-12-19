@@ -3,8 +3,7 @@ package com.aicode.feature.agent.data.local.entity
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
-
-internal const val DETACHED_FILE_SNAPSHOT = "DETACHED"
+import com.aicode.feature.agent.domain.model.CheckpointFileSnapshot
 
 @Entity(
     tableName = "checkpoint_file_snapshots",
@@ -27,4 +26,24 @@ data class CheckpointFileSnapshotEntity(
      * [changeType] 为 CREATE 时该文件当时不存在，指纹为 null 属正常。
      */
     val fingerprint: String? = null
+)
+
+fun CheckpointFileSnapshotEntity.toDomain(): CheckpointFileSnapshot = CheckpointFileSnapshot(
+    id = id,
+    checkpointId = checkpointId,
+    filePath = filePath,
+    snapshotRelativePath = snapshotRelativePath,
+    changeType = changeType,
+    createdAt = createdAt,
+    fingerprint = fingerprint
+)
+
+fun CheckpointFileSnapshot.toEntity(): CheckpointFileSnapshotEntity = CheckpointFileSnapshotEntity(
+    id = id,
+    checkpointId = checkpointId,
+    filePath = filePath,
+    snapshotRelativePath = snapshotRelativePath,
+    changeType = changeType,
+    createdAt = createdAt,
+    fingerprint = fingerprint
 )

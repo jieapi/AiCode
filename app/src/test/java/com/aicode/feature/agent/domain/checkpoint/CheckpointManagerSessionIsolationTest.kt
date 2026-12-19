@@ -2,9 +2,9 @@ package com.aicode.feature.agent.domain.checkpoint
 
 import android.content.Context
 import com.aicode.R
-import com.aicode.feature.agent.data.local.dao.CheckpointDao
-import com.aicode.feature.agent.data.local.entity.CheckpointEntity
-import com.aicode.feature.agent.data.local.entity.CheckpointFileSnapshotEntity
+import com.aicode.feature.agent.domain.model.Checkpoint
+import com.aicode.feature.agent.domain.model.CheckpointFileSnapshot
+import com.aicode.feature.agent.domain.repository.CheckpointRepository
 import com.aicode.feature.agent.domain.tool.FileVersionRegistry
 import com.aicode.feature.agent.domain.tool.WorkspaceFileLock
 import com.aicode.core.workspace.FileAccessProvider
@@ -40,7 +40,7 @@ class CheckpointManagerSessionIsolationTest {
     private val filesDir = File(root, "files").apply { mkdirs() }
     private val workspace = File(root, "workspace").apply { mkdirs() }
 
-    private val dao = FakeCheckpointDao()
+    private val repository = FakeCheckpointRepository()
     private val fileAccess = LocalFileAccess()
     private val versions = FileVersionRegistry()
     private val context: Context = mockk()
@@ -55,7 +55,7 @@ class CheckpointManagerSessionIsolationTest {
 
     private val manager = CheckpointManager(
         context,
-        dao,
+        repository,
         fileAccess,
         WorkspaceFileLock(),
         versions
@@ -232,8 +232,8 @@ class CheckpointManagerSessionIsolationTest {
         manager.beforeFileModified("sessionA", pathA)
         manager.beforeFileModified("sessionB", pathB)
 
-        assertEquals(listOf(pathA), dao.getFileSnapshotsForCheckpoint(cpA.id).map { it.filePath })
-        assertEquals(listOf(pathB), dao.getFileSnapshotsForCheckpoint(cpB.id).map { it.filePath })
+        assertEquals(listOf(pathA), repository.getFileSnapshotsForCheckpoint(cpA.id).map { it.filePath })
+        assertEquals(listOf(pathB), repository.getFileSnapshotsForCheckpoint(cpB.id).map { it.filePath })
     }
 
     @Test
@@ -250,7 +250,7 @@ class CheckpointManagerSessionIsolationTest {
         assertEquals(1, fileAccess.boundedReadCalls)
         assertEquals(8L * 1024 * 1024, fileAccess.lastBoundedMaxBytes)
 
-        val snapshot = dao.getFileSnapshotsForCheckpoint(cpA.id).single()
+        val snapshot = repository.getFileSnapshotsForCheckpoint(cpA.id).single()
         assertEquals(
             "指纹应来自同一批原始字节",
             sha256Fingerprint(content.toByteArray(Charsets.UTF_8)),
@@ -291,7 +291,7 @@ class CheckpointManagerSessionIsolationTest {
         assertEquals("不得走不受限的 fingerprint", 0, fileAccess.fingerprintCalls)
         assertEquals("读取应受 8 MiB 上限约束", 1, fileAccess.boundedReadCalls)
         assertEquals(maxBytes, fileAccess.lastBoundedMaxBytes)
-        assertTrue("不得写 snapshot 行", dao.getFileSnapshotsForCheckpoint(cpA.id).isEmpty())
+        assertTrue("不得写 snapshot 行", repository.getFileSnapshotsForCheckpoint(cpA.id).isEmpty())
         val snapshotDir = File(filesDir, "checkpoints/sessionA/${cpA.id}")
         assertFalse("不得创建 snapshot 文件", snapshotDir.walkTopDown().any { it.isFile })
 
@@ -311,50 +311,43 @@ class CheckpointManagerSessionIsolationTest {
         manager.clearSessionCheckpoints("sessionA")
         manager.beforeFileModified("sessionA", path)
 
-        assertTrue(dao.getFileSnapshotsForCheckpoint(cpA.id).isEmpty())
+        assertTrue(repository.getFileSnapshotsForCheckpoint(cpA.id).isEmpty())
     }
 
-    private class FakeCheckpointDao : CheckpointDao {
-        private val checkpoints = mutableListOf<CheckpointEntity>()
-        private val snapshots = mutableListOf<CheckpointFileSnapshotEntity>()
+    private class FakeCheckpointRepository : CheckpointRepository {
+        private val checkpoints = mutableListOf<Checkpoint>()
+        private val snapshots = mutableListOf<CheckpointFileSnapshot>()
 
-        override suspend fun insertCheckpoint(checkpoint: CheckpointEntity) {
+        override suspend fun insertCheckpoint(checkpoint: Checkpoint) {
             checkpoints.removeAll { it.id == checkpoint.id }
             checkpoints += checkpoint
         }
 
-        override suspend fun insertFileSnapshot(snapshot: CheckpointFileSnapshotEntity) {
+        override suspend fun insertFileSnapshot(snapshot: CheckpointFileSnapshot) {
             snapshots.removeAll { it.id == snapshot.id }
             snapshots += snapshot
         }
 
         // 同一毫秒创建的 checkpoint 按插入顺序稳定排序，对齐 Room 的 createdAt ASC
-        override suspend fun getCheckpointsForSession(sessionId: String): List<CheckpointEntity> =
+        override suspend fun getCheckpointsForSession(sessionId: String): List<Checkpoint> =
             checkpoints.filter { it.sessionId == sessionId }.sortedBy { it.createdAt }
 
-        override suspend fun getCheckpointBySessionAndMessage(sessionId: String, messageId: String): CheckpointEntity? =
+        override suspend fun getCheckpointBySessionAndMessage(sessionId: String, messageId: String): Checkpoint? =
             checkpoints.firstOrNull { it.sessionId == sessionId && it.userMessageId == messageId }
 
-        override suspend fun getCheckpointById(checkpointId: String): CheckpointEntity? =
-            checkpoints.firstOrNull { it.id == checkpointId }
-
-        override suspend fun getFileSnapshotsForCheckpoint(checkpointId: String): List<CheckpointFileSnapshotEntity> =
+        override suspend fun getFileSnapshotsForCheckpoint(checkpointId: String): List<CheckpointFileSnapshot> =
             snapshots.filter { it.checkpointId == checkpointId }
 
         override suspend fun countSnapshot(checkpointId: String, filePath: String): Int =
             snapshots.count { it.checkpointId == checkpointId && it.filePath == filePath }
-
-        override suspend fun deleteCheckpointsForSession(sessionId: String) {
-            checkpoints.removeAll { it.sessionId == sessionId }
-        }
 
         override suspend fun deleteFileSnapshotsForSession(sessionId: String) {
             val ids = checkpoints.filter { it.sessionId == sessionId }.map { it.id }.toSet()
             snapshots.removeAll { it.checkpointId in ids }
         }
 
-        override suspend fun deleteCheckpointsBefore(cutoffTimestamp: Long) {
-            checkpoints.removeAll { it.createdAt < cutoffTimestamp }
+        override suspend fun deleteCheckpointsForSession(sessionId: String) {
+            checkpoints.removeAll { it.sessionId == sessionId }
         }
     }
 

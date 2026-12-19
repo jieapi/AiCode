@@ -8,8 +8,8 @@ import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
 import com.aicode.feature.agent.data.local.entity.CheckpointEntity
 import com.aicode.feature.agent.data.local.entity.CheckpointFileSnapshotEntity
-import com.aicode.feature.agent.data.local.entity.DETACHED_FILE_SNAPSHOT
 import com.aicode.feature.agent.domain.model.AgentMode
+import com.aicode.feature.agent.domain.model.DETACHED_FILE_SNAPSHOT
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.core.workspace.model.WorkspaceRef
 import kotlinx.coroutines.flow.first

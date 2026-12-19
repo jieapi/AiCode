@@ -43,3 +43,5 @@ data class TodoItemEntity(
         )
     }
 }
+
+fun TodoItem.toEntity(): TodoItemEntity = TodoItemEntity.fromDomain(this)
