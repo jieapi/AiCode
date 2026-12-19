@@ -1,11 +1,11 @@
 package com.aicode.feature.editor.domain.lsp
 
-import com.aicode.feature.agent.domain.container.BackendCapabilities
-import com.aicode.feature.agent.domain.container.BackendExecutionBinding
-import com.aicode.feature.agent.domain.container.ContainerProfile
-import com.aicode.feature.agent.domain.container.ExecutionBackend
-import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicode.feature.agent.domain.container.CommandEngine
+import com.aicode.feature.execution.domain.BackendCapabilities
+import com.aicode.feature.execution.domain.BackendExecutionBinding
+import com.aicode.feature.execution.domain.ContainerProfile
+import com.aicode.feature.execution.domain.ExecutionBackend
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.CommandEngine
 import com.aicode.feature.editor.data.EditorSettings
 import com.aicode.feature.editor.data.EditorSettingsRepository
 import com.aicode.feature.editor.data.lsp.LanguageServerInstallResult
@@ -17,7 +17,7 @@ import com.aicode.feature.editor.data.lsp.LspServerChoice
 import com.aicode.feature.plugin.domain.LspPluginRegistry
 import com.aicode.feature.plugin.overlay.AppForegroundMonitor
 import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
-import com.aicode.feature.terminal.domain.TerminalSessionProvider
+import com.aicode.feature.execution.domain.TerminalSessionProvider
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.feature.workspace.domain.FileAccessProvider
 import com.aicode.feature.workspace.domain.model.Workspace

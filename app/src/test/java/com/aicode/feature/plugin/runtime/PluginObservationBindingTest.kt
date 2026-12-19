@@ -1,7 +1,7 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.agent.domain.container.BackendExecutionContext
-import com.aicode.feature.agent.domain.container.ExecutionBackend
+import com.aicode.feature.execution.domain.BackendExecutionContext
+import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.workspace.domain.model.Workspace
 import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import io.mockk.every

@@ -2,9 +2,9 @@ package com.aicode.init
 
 import com.aicode.AIEditorApp
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.container.BuiltinDocsSync
-import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicode.feature.agent.domain.container.RemoteSshConnection
+import com.aicode.feature.execution.domain.BuiltinDocsSync
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.RemoteSshConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

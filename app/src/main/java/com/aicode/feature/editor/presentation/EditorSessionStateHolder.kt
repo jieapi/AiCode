@@ -3,9 +3,9 @@ package com.aicode.feature.editor.presentation
 import android.content.Context
 import android.os.SystemClock
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.container.BackendExecutionBinding
-import com.aicode.feature.agent.domain.container.BackendExecutionContext
-import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.BackendExecutionBinding
+import com.aicode.feature.execution.domain.BackendExecutionContext
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.agent.domain.tool.FileVersionRegistry
 import com.aicode.feature.editor.data.EditorSettings
 import com.aicode.feature.editor.domain.EditorCompletions

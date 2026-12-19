@@ -7,9 +7,9 @@ import com.aicode.feature.agent.data.local.dao.ChatSessionDao
 import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
 import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry
-import com.aicode.feature.agent.domain.container.ExecutionBackend
-import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicode.feature.agent.domain.container.LinuxContainerEngine
+import com.aicode.feature.execution.domain.ExecutionBackend
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.AgentMode
@@ -43,7 +43,7 @@ import com.aicode.feature.settings.data.repository.LiveNotificationSettingsRepos
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
 import com.aicode.feature.settings.domain.service.ModelCostCalculator
 import com.aicode.feature.terminal.domain.TerminalSessionManager
-import com.aicode.feature.terminal.domain.TerminalSessionProvider
+import com.aicode.feature.execution.domain.TerminalSessionProvider
 import io.mockk.Called
 import io.mockk.coVerify
 import io.mockk.every

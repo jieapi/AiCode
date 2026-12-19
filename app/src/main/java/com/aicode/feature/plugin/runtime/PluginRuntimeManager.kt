@@ -1,11 +1,11 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.container.CommandEngine
-import com.aicode.feature.agent.domain.container.ContainerInstaller
-import com.aicode.feature.agent.domain.container.ContainerProfile
-import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicode.feature.agent.domain.container.LinuxContainerEngine
+import com.aicode.feature.execution.domain.CommandEngine
+import com.aicode.feature.execution.domain.ContainerInstaller
+import com.aicode.feature.execution.domain.ContainerProfile
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginManager

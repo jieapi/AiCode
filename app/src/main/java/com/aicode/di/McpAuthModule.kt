@@ -1,6 +1,6 @@
 package com.aicode.di
 
-import com.aicode.feature.agent.domain.container.ContainerInstaller
+import com.aicode.feature.execution.domain.ContainerInstaller
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

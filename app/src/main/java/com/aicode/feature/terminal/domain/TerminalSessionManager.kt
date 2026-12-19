@@ -2,9 +2,9 @@ package com.aicode.feature.terminal.domain
 
 import android.content.Context
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.container.BackendExecutionContext
-import com.aicode.feature.agent.domain.container.ContainerNotInitializedException
-import com.aicode.feature.agent.domain.container.LinuxContainerEngine
+import com.aicode.feature.execution.domain.BackendExecutionContext
+import com.aicode.feature.execution.domain.ContainerNotInitializedException
+import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.terminal.presentation.component.AppTerminalSessionClient
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.feature.workspace.domain.model.Workspace
@@ -34,6 +34,13 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.aicode.feature.execution.domain.TerminalSessionProvider
+import com.aicode.feature.execution.domain.RunState
+import com.aicode.feature.execution.domain.TAIL_LINES
+import com.aicode.feature.execution.domain.takeTailLines
+import com.aicode.feature.execution.domain.TabFinishedEvent
+import com.aicode.feature.execution.domain.TabInfo
+import com.aicode.feature.execution.domain.TerminalTabStatus
 
 /**
  * 进程内常驻的终端会话池：所有 [TerminalSession] 的唯一所有者。

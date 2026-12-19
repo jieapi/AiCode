@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
 
     /** App 回到前台时，远程模式下若 SSH 断了触发重连。 */
     @Inject
-    lateinit var remoteSshConnection: com.aicode.feature.agent.domain.container.RemoteSshConnection
+    lateinit var remoteSshConnection: com.aicode.feature.execution.domain.RemoteSshConnection
 
     @Inject
     lateinit var executionModeHolder: com.aicode.feature.settings.data.repository.ExecutionModeHolder
@@ -356,7 +356,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // 远程模式回到前台时，若 SSH 断了立即触发重连，不等 supervisor 轮询
         val backend = executionModeHolder.currentBackend()
-        if (backend.id == com.aicode.feature.agent.domain.container.ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID &&
+        if (backend.id == com.aicode.feature.execution.domain.ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID &&
             backend.capabilities.isRemoteEnvironment
         ) {
             lifecycleScope.launch {

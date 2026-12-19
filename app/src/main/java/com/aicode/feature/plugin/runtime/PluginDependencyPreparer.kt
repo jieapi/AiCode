@@ -1,14 +1,14 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.container.ContainerInstaller
-import com.aicode.feature.agent.domain.container.ContainerNotInitializedException
-import com.aicode.feature.agent.domain.container.LinuxContainerEngine
+import com.aicode.feature.execution.domain.ContainerInstaller
+import com.aicode.feature.execution.domain.ContainerNotInitializedException
+import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.plugin.data.PluginPackageReader
 import com.aicode.feature.plugin.domain.PluginRuntime
 import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
 import com.aicode.feature.settings.data.repository.ExecutionModeHolder
-import com.aicode.feature.terminal.domain.TerminalSessionProvider
+import com.aicode.feature.execution.domain.TerminalSessionProvider
 import java.io.File
 import java.io.IOException
 import java.nio.file.FileVisitResult
@@ -140,7 +140,7 @@ class PluginDependencyPreparer @Inject constructor(
             return CommandResult(1, e.message ?: e.javaClass.simpleName)
         }
         var output = ""
-        var status: com.aicode.feature.terminal.domain.TerminalTabStatus? = null
+        var status: com.aicode.feature.execution.domain.TerminalTabStatus? = null
         return try {
             val completed = withTimeoutOrNull(PREPARE_TIMEOUT_MS) {
                 while (true) {

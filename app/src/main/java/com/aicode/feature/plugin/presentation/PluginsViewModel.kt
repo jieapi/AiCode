@@ -8,7 +8,7 @@ import com.aicode.R
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.workspace.watch.FileChangeHub
 import com.aicode.feature.workspace.watch.WatchFilter
-import com.aicode.feature.agent.domain.container.CommandEngine
+import com.aicode.feature.execution.domain.CommandEngine
 import com.aicode.feature.agent.domain.shizuku.ShizukuManager
 import com.aicode.feature.agent.domain.shizuku.ShizukuState
 import com.aicode.feature.agent.domain.session.AgentRunStateStore

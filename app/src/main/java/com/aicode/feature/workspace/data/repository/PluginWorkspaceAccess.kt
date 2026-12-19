@@ -1,6 +1,6 @@
 package com.aicode.feature.workspace.data.repository
 
-import com.aicode.feature.agent.domain.container.ExecutionBackend
+import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.plugin.runtime.PluginExecutionBackendAdapter
 import com.aicode.feature.workspace.domain.model.Workspace
 

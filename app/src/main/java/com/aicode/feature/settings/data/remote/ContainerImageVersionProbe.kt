@@ -13,7 +13,7 @@ import javax.inject.Singleton
 
 /**
  * 探测条目的「精确补丁版本」：读取 base URL 下同目录的一个纯文本版本文件（见
- * [com.aicode.feature.agent.domain.container.ContainerImageEntry.versionPath]）。
+ * [com.aicode.feature.execution.domain.ContainerImageEntry.versionPath]）。
  *
  * 典型场景是 Debian：其 rootfs 走 Jenkins `lastSuccessfulBuild`，内容随上游滚动，
  * 而内置目录里只有主版本（`12`），需读取 `rootfs.debian_version`（内容如 `12.15`）才能把

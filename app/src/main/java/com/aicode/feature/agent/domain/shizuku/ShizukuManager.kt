@@ -83,7 +83,7 @@ class ShizukuManager @Inject constructor(
         /** 兜底通道读取输出的线程等待上限（毫秒）。 */
         const val READER_JOIN_TIMEOUT_MS = 2_000L
 
-        /** 命令超时上限（毫秒），与 [com.aicode.feature.agent.domain.container.CommandEngine.MAX_TIMEOUT_MS] 对齐。 */
+        /** 命令超时上限（毫秒），与 [com.aicode.feature.execution.domain.CommandEngine.MAX_TIMEOUT_MS] 对齐。 */
         const val MAX_TIMEOUT_MS = 1_800_000L
 
         const val DOWNLOAD_URL = "https://shizuku.rikka.app/download/"

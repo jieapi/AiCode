@@ -1,8 +1,8 @@
 package com.aicode.feature.workspace.domain
 
 import android.content.Context
-import com.aicode.feature.agent.domain.container.RemoteConnectionConfig
-import com.aicode.feature.agent.domain.container.RemoteSshConnection
+import com.aicode.feature.execution.domain.RemoteConnectionConfig
+import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import io.mockk.every
 import io.mockk.mockk

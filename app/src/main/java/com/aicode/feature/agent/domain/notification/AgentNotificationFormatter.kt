@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.domain.notification
 
 import com.aicode.feature.agent.presentation.BACKGROUND_NOTIFICATION_PREFIX
-import com.aicode.feature.terminal.domain.TAIL_LINES
+import com.aicode.feature.execution.domain.TAIL_LINES
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive

@@ -44,11 +44,11 @@ class ExecutionBackendInitStep(private val appScope: CoroutineScope) : AppInitSt
             app.containerSettingsRepository.activeProfileFlow.distinctUntilChanged().collect { profile ->
                 if (profile.mode == com.aicode.feature.settings.data.repository.ExecutionMode.LOCAL_PROOT) {
                     app.executionBackendRegistry.updateBuiltinInstance(
-                        com.aicode.feature.agent.domain.container.ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID,
+                        com.aicode.feature.execution.domain.ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID,
                         profile.id
                     )
                     app.executionBackendRegistry.refreshBuiltinInstance(
-                        com.aicode.feature.agent.domain.container.ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID
+                        com.aicode.feature.execution.domain.ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID
                     )
                 }
             }

@@ -2,9 +2,9 @@ package com.aicode.feature.plugin.runtime
 
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginManager
-import com.aicode.feature.agent.domain.container.ContainerNotInitializedException
-import com.aicode.feature.terminal.domain.TerminalSessionProvider
-import com.aicode.feature.terminal.domain.TerminalTabStatus
+import com.aicode.feature.execution.domain.ContainerNotInitializedException
+import com.aicode.feature.execution.domain.TerminalSessionProvider
+import com.aicode.feature.execution.domain.TerminalTabStatus
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk

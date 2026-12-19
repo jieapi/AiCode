@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aicode.R
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.container.RemoteSshConnection
+import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
 import com.aicode.feature.credentials.data.remote.GitHubDeviceFlowClient
 import com.aicode.feature.credentials.data.remote.GitHubTokenPollResult

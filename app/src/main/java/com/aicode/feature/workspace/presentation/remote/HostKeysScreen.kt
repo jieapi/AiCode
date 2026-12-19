@@ -49,7 +49,7 @@ import com.aicode.core.ui.AdaptiveModalBottomSheet
 import com.aicode.core.ui.FloatingTabBar
 import com.aicode.core.ui.FloatingTabItem
 import com.aicode.core.ui.SwipeToDeleteRow
-import com.aicode.feature.agent.domain.container.SshLoginKey
+import com.aicode.feature.execution.domain.SshLoginKey
 import com.aicode.core.ui.SettingsDivider
 import com.aicode.core.ui.SettingsGroup
 import com.aicode.core.ui.SettingsRow

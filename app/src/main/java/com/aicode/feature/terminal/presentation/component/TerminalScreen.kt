@@ -74,9 +74,9 @@ import com.aicode.R
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.rememberImeBottomInset
-import com.aicode.feature.agent.domain.container.ContainerInitState
+import com.aicode.feature.execution.domain.ContainerInitState
 import com.aicode.feature.terminal.data.repository.TerminalSettings
-import com.aicode.feature.terminal.domain.RunState
+import com.aicode.feature.execution.domain.RunState
 import com.aicode.feature.terminal.domain.TerminalTab
 import com.aicode.feature.terminal.domain.font.TerminalFontManager
 import com.aicode.feature.terminal.domain.model.TerminalThemePreset

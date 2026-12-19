@@ -7,10 +7,10 @@ import com.aicode.core.util.FileLogger
 import com.aicode.core.util.GitIgnoreMatcher
 import com.aicode.feature.workspace.watch.FileChangeHub
 import com.aicode.feature.workspace.watch.asDirtySignal
-import com.aicode.feature.agent.domain.container.BackendExecutionContext
-import com.aicode.feature.agent.domain.container.ContainerOsDetector
-import com.aicode.feature.agent.domain.container.ExecutionBackend
-import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.BackendExecutionContext
+import com.aicode.feature.execution.domain.ContainerOsDetector
+import com.aicode.feature.execution.domain.ExecutionBackend
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.agent.presentation.BrowseClipboard
 import com.aicode.feature.agent.presentation.FileBrowseState
 import com.aicode.feature.agent.presentation.FileTreeNode

@@ -3,8 +3,8 @@ package com.aicode.feature.plugin.runtime
 import android.content.Context
 import com.aicode.R
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.container.BackendExecutionBinding
-import com.aicode.feature.agent.domain.container.BackendExecutionContext
+import com.aicode.feature.execution.domain.BackendExecutionBinding
+import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.PendingToolPermission
 import com.aicode.feature.agent.domain.tool.ToolCapability

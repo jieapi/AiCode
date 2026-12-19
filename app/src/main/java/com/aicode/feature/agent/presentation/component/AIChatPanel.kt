@@ -862,7 +862,7 @@ fun AIChatPanel(
     val connectionState = settingsViewModel?.connectionState?.collectAsStateWithLifecycle()?.value
     val isRemote = activeBackend?.capabilities?.isRemoteEnvironment == true
     val isBuiltinRemoteSsh =
-        activeBackend?.id == com.aicode.feature.agent.domain.container.ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
+        activeBackend?.id == com.aicode.feature.execution.domain.ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
 
     val markdownImageTransformer = remember(viewModel.fileAccess) {
         MarkdownImageTransformer(viewModel.fileAccess)
@@ -982,7 +982,7 @@ fun AIChatPanel(
             Box(modifier = Modifier.weight(1f)) {
                 if (!messagesReady) {
                     // 远程模式连接未就绪时显示连接状态占位，避免空白或旧工作区记录闪烁
-                    if (isRemote && isBuiltinRemoteSsh && connectionState != null && connectionState != com.aicode.feature.agent.domain.container.ConnectionState.CONNECTED) {
+                    if (isRemote && isBuiltinRemoteSsh && connectionState != null && connectionState != com.aicode.feature.execution.domain.ConnectionState.CONNECTED) {
                         RemoteConnectingPlaceholder(state = connectionState)
                     } else if (showMessagesLoading) {
                         // 本地模式读库偏慢时的占位：以前这里什么都不画，切会话会先闪一下空白。

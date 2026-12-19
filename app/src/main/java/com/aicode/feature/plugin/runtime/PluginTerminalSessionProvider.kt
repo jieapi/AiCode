@@ -1,9 +1,9 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.terminal.domain.TabFinishedEvent
-import com.aicode.feature.terminal.domain.TabInfo
-import com.aicode.feature.terminal.domain.TerminalSessionProvider
-import com.aicode.feature.terminal.domain.TerminalTabStatus
+import com.aicode.feature.execution.domain.TabFinishedEvent
+import com.aicode.feature.execution.domain.TabInfo
+import com.aicode.feature.execution.domain.TerminalSessionProvider
+import com.aicode.feature.execution.domain.TerminalTabStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow

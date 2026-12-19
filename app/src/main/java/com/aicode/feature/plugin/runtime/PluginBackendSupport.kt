@@ -1,9 +1,9 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.agent.domain.container.BackendCapabilities
-import com.aicode.feature.agent.domain.container.CommandEngine
-import com.aicode.feature.agent.domain.container.ProjectConfigLocation
-import com.aicode.feature.agent.domain.container.WorkspaceDiscoveryMode
+import com.aicode.feature.execution.domain.BackendCapabilities
+import com.aicode.feature.execution.domain.CommandEngine
+import com.aicode.feature.execution.domain.ProjectConfigLocation
+import com.aicode.feature.execution.domain.WorkspaceDiscoveryMode
 import com.aicode.feature.plugin.domain.PluginBackendConfigLocations
 import com.aicode.feature.plugin.domain.PluginBackendDiscoveryModes
 import com.aicode.feature.plugin.domain.PluginExecutionBackendDefinition

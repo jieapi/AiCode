@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.domain.tool.shizuku
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.container.BoundedOutput
+import com.aicode.feature.execution.domain.BoundedOutput
 import com.aicode.feature.agent.domain.shizuku.ShizukuManager
 import com.aicode.feature.agent.domain.shizuku.ShizukuState
 import com.aicode.feature.agent.domain.tool.AgentTool

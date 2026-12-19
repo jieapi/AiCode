@@ -22,7 +22,7 @@ import javax.inject.Singleton
 
 /**
  * 把镜像 rootfs 下载到 App 私有目录 filesDir/rootfs_images/（与手动导入镜像的副本同目录），
- * 返回 file:// uri，后续由 [com.aicode.feature.agent.domain.container.ContainerInstaller] 解压。
+ * 返回 file:// uri，后续由 [com.aicode.feature.execution.domain.ContainerInstaller] 解压。
  * 协程取消时同步 cancel 底层 call，半成品文件一并清理。
  */
 @Singleton

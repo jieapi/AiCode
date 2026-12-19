@@ -6,7 +6,7 @@ import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.widget.Toast
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.container.CommandEngine
+import com.aicode.feature.execution.domain.CommandEngine
 import com.aicode.feature.agent.domain.session.AgentRunEvent
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
 import com.aicode.feature.plugin.domain.PluginHookEvents

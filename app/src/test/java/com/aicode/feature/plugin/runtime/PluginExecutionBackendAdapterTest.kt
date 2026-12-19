@@ -1,15 +1,15 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.agent.domain.container.BuiltinLocalProotBackend
-import com.aicode.feature.agent.domain.container.BuiltinRemoteSshBackend
-import com.aicode.feature.agent.domain.container.CommandEvent
-import com.aicode.feature.agent.domain.container.ContainerInitState
-import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicode.feature.agent.domain.container.LinuxContainerEngine
-import com.aicode.feature.agent.domain.container.ProjectConfigLocation
-import com.aicode.feature.agent.domain.container.RemoteSshConnection
-import com.aicode.feature.agent.domain.container.RemoteSshEngine
-import com.aicode.feature.agent.domain.container.WorkspaceDiscoveryMode
+import com.aicode.feature.execution.domain.BuiltinLocalProotBackend
+import com.aicode.feature.execution.domain.BuiltinRemoteSshBackend
+import com.aicode.feature.execution.domain.CommandEvent
+import com.aicode.feature.execution.domain.ContainerInitState
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.LinuxContainerEngine
+import com.aicode.feature.execution.domain.ProjectConfigLocation
+import com.aicode.feature.execution.domain.RemoteSshConnection
+import com.aicode.feature.execution.domain.RemoteSshEngine
+import com.aicode.feature.execution.domain.WorkspaceDiscoveryMode
 import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.workspace.domain.LocalFileAccess
@@ -399,7 +399,7 @@ class PluginExecutionBackendAdapterTest {
 
         workspaceRegistry.set("demo.cloud:sandbox", listed)
         active = false
-        var cleanedBackend: com.aicode.feature.agent.domain.container.ExecutionBackend? = null
+        var cleanedBackend: com.aicode.feature.execution.domain.ExecutionBackend? = null
         registrar.sync("demo.cloud") { backend ->
             cleanedBackend = backend
             assertSame(backend, backendRegistry.currentBackend())

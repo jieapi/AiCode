@@ -1,6 +1,6 @@
 package com.aicode.feature.workspace.domain
 
-import com.aicode.feature.agent.domain.container.ContainerInstaller
+import com.aicode.feature.execution.domain.ContainerInstaller
 import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import io.mockk.every

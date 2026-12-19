@@ -206,7 +206,7 @@ data class PluginMcpServer(
     val key: String get() = "$pluginId:$localId:$originalName"
 }
 
-/** 已解析的插件执行后端定义；由适配器转成 [com.aicode.feature.agent.domain.container.ExecutionBackend]。 */
+/** 已解析的插件执行后端定义；由适配器转成 [com.aicode.feature.execution.domain.ExecutionBackend]。 */
 data class PluginExecutionBackendDefinition(
     val pluginId: String,
     val localId: String,

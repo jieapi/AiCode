@@ -1,6 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.agent.domain.container.BackendExecutionContext
+import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.plugin.domain.PluginHookEvents
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository

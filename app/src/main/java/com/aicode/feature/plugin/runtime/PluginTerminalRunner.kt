@@ -2,9 +2,9 @@ package com.aicode.feature.plugin.runtime
 
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginManager
-import com.aicode.feature.agent.domain.container.ContainerNotInitializedException
+import com.aicode.feature.execution.domain.ContainerNotInitializedException
 import com.aicode.feature.terminal.domain.DelegatingTerminalSessionProvider
-import com.aicode.feature.terminal.domain.TerminalSessionProvider
+import com.aicode.feature.execution.domain.TerminalSessionProvider
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction

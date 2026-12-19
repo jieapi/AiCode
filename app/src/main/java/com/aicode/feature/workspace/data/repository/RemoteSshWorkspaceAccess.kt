@@ -1,10 +1,10 @@
 package com.aicode.feature.workspace.data.repository
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.container.ConnectionState
-import com.aicode.feature.agent.domain.container.ExecutionBackend
-import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicode.feature.agent.domain.container.RemoteSshConnection
+import com.aicode.feature.execution.domain.ConnectionState
+import com.aicode.feature.execution.domain.ExecutionBackend
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
 import com.aicode.feature.credentials.domain.repository.CredentialRepository
 import com.aicode.feature.workspace.domain.PathHomeResolver

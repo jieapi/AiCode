@@ -5,8 +5,8 @@ import android.content.Context
 import android.os.Looper
 import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
-import com.aicode.feature.agent.domain.container.CommandEngine
-import com.aicode.feature.agent.domain.container.CommandResult
+import com.aicode.feature.execution.domain.CommandEngine
+import com.aicode.feature.execution.domain.CommandResult
 import com.aicode.feature.agent.domain.session.AgentRunEvent
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
 import com.aicode.feature.plugin.data.PluginRecord

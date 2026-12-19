@@ -1,7 +1,7 @@
 package com.aicode.feature.workspace.domain.remote.sftp
 
-import com.aicode.feature.agent.domain.container.SshHostKeyVerifier
-import com.aicode.feature.agent.domain.container.SshPrivateKeyStore
+import com.aicode.feature.execution.domain.SshHostKeyVerifier
+import com.aicode.feature.execution.domain.SshPrivateKeyStore
 import com.aicode.feature.workspace.domain.remote.RemoteAuth
 import com.aicode.feature.workspace.domain.remote.RemoteFileInfo
 import com.aicode.feature.workspace.domain.remote.RemoteSyncClient

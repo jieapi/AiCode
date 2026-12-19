@@ -3,9 +3,9 @@ package com.aicode.feature.settings.presentation.component
 import androidx.compose.runtime.Composable
 import com.aicode.core.util.LogLevel
 import com.aicode.feature.settings.presentation.SettingsViewModel
-import com.aicode.feature.agent.domain.container.ContainerImageEntry
-import com.aicode.feature.agent.domain.container.ContainerProfile
-import com.aicode.feature.agent.domain.container.ExecutionBackend
+import com.aicode.feature.execution.domain.ContainerImageEntry
+import com.aicode.feature.execution.domain.ContainerProfile
+import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.settings.data.repository.DownloadedImageRecord
 import com.aicode.core.net.ProxyConfig
 import com.aicode.feature.settings.presentation.ContainerImageDownloadUiState

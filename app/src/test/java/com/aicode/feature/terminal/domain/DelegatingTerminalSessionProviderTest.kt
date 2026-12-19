@@ -1,7 +1,7 @@
 package com.aicode.feature.terminal.domain
 
-import com.aicode.feature.agent.domain.container.BackendExecutionContext
-import com.aicode.feature.agent.domain.container.ExecutionBackend
+import com.aicode.feature.execution.domain.BackendExecutionContext
+import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.runtime.PluginTerminalRunner
@@ -28,6 +28,10 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.aicode.feature.execution.domain.TerminalSessionProvider
+import com.aicode.feature.execution.domain.TabFinishedEvent
+import com.aicode.feature.execution.domain.TabInfo
+import com.aicode.feature.execution.domain.TerminalTabStatus
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DelegatingTerminalSessionProviderTest {

@@ -18,7 +18,7 @@ import com.aicode.feature.editor.domain.lsp.LspCoordinator
 import com.aicode.feature.plugin.presentation.PluginWebViewCache
 import com.aicode.feature.plugin.presentation.PluginWebViewFactory
 import com.aicode.feature.settings.presentation.component.trimSponsorImageMemoryCache
-import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.agent.presentation.run.ExecutionBackendSwitchCoordinator
 import com.aicode.feature.agent.domain.mcp.McpManager
 import com.aicode.feature.plugin.domain.PluginManager
@@ -288,7 +288,7 @@ class AIEditorApp : Application(), Configuration.Provider {
 
     /** 远程 SSH 连接管理器：远程模式下启动即用配置建立连接。 */
     @Inject
-    lateinit var remoteSshConnection: com.aicode.feature.agent.domain.container.RemoteSshConnection
+    lateinit var remoteSshConnection: com.aicode.feature.execution.domain.RemoteSshConnection
 
     /** 全局网络可用性监听：网络恢复/切换链路时驱动即时重连。 */
     @Inject
@@ -299,7 +299,7 @@ class AIEditorApp : Application(), Configuration.Provider {
 
     /** 当前激活 profile 的连接配置解析器：连接/profile/模式变化时驱动重连。 */
     @Inject
-    lateinit var activeRemoteConnectionResolver: com.aicode.feature.agent.domain.container.ActiveRemoteConnectionResolver
+    lateinit var activeRemoteConnectionResolver: com.aicode.feature.execution.domain.ActiveRemoteConnectionResolver
 
     /** 工作区仓库：SSH 重连成功后重新加载工作区。 */
     @Inject
@@ -315,7 +315,7 @@ class AIEditorApp : Application(), Configuration.Provider {
 
     /** 可下载镜像目录：启动即异步从仓库 data 分支拉取最新版本清单（12h 缓存，失败静默，兜底内置 assets）。 */
     @Inject
-    lateinit var containerImageCatalog: com.aicode.feature.agent.domain.container.ContainerImageCatalog
+    lateinit var containerImageCatalog: com.aicode.feature.execution.domain.ContainerImageCatalog
 
     /** 提供商级代理注册表：启动即构建 provider→代理 索引，供 AppProxy 按 target host 分派。 */
     @Inject
@@ -405,7 +405,7 @@ class AIEditorApp : Application(), Configuration.Provider {
     /** 根据当前 SSH 连接态同步保活会话计数；后台重连被系统限制时保留未持有态，待回到前台补登记。 */
     internal fun syncSshKeepalive() {
         val connected = remoteSshConnection.connectionState.value ==
-            com.aicode.feature.agent.domain.container.ConnectionState.CONNECTED
+            com.aicode.feature.execution.domain.ConnectionState.CONNECTED
         synchronized(sshKeepaliveLock) {
             if (connected && !sshKeepaliveHeld) {
                 if (TerminalKeepaliveService.startSession(this)) {

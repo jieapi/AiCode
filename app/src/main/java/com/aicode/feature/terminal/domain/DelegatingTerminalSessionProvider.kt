@@ -1,9 +1,9 @@
 package com.aicode.feature.terminal.domain
 
-import com.aicode.feature.agent.domain.container.BackendExecutionContext
-import com.aicode.feature.agent.domain.container.BackendExecutionBinding
-import com.aicode.feature.agent.domain.container.ExecutionBackend
-import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.BackendExecutionContext
+import com.aicode.feature.execution.domain.BackendExecutionBinding
+import com.aicode.feature.execution.domain.ExecutionBackend
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.workspace.domain.model.WorkspaceRef
 import java.util.UUID
 import javax.inject.Inject
@@ -20,6 +20,10 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.aicode.feature.execution.domain.TerminalSessionProvider
+import com.aicode.feature.execution.domain.TabFinishedEvent
+import com.aicode.feature.execution.domain.TabInfo
+import com.aicode.feature.execution.domain.TerminalTabStatus
 
 /** 后端选择只用于创建和当前上下文的列表；已签发句柄始终绑定其创建方。 */
 @Singleton

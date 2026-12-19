@@ -1,11 +1,11 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.agent.domain.container.BackendCapabilities
-import com.aicode.feature.agent.domain.container.CommandEngine
-import com.aicode.feature.agent.domain.container.ExecutionBackend
-import com.aicode.feature.agent.domain.container.hashProjectKey
+import com.aicode.feature.execution.domain.BackendCapabilities
+import com.aicode.feature.execution.domain.CommandEngine
+import com.aicode.feature.execution.domain.ExecutionBackend
+import com.aicode.feature.execution.domain.hashProjectKey
 import com.aicode.feature.plugin.domain.PluginExecutionBackendDefinition
-import com.aicode.feature.terminal.domain.TerminalSessionProvider
+import com.aicode.feature.execution.domain.TerminalSessionProvider
 import com.aicode.feature.workspace.domain.FileAccessProvider
 import com.aicode.feature.workspace.domain.model.Workspace
 import java.util.Locale

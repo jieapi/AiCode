@@ -1,7 +1,7 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.agent.domain.container.ExecutionBackend
-import com.aicode.feature.agent.domain.container.RemoteSshConnection
+import com.aicode.feature.execution.domain.ExecutionBackend
+import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMode

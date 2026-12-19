@@ -1,8 +1,8 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.agent.domain.container.PortForwardException
-import com.aicode.feature.agent.domain.container.PortForwardInfo
-import com.aicode.feature.agent.domain.container.PortForwardManager
+import com.aicode.feature.execution.domain.PortForwardException
+import com.aicode.feature.execution.domain.PortForwardInfo
+import com.aicode.feature.execution.domain.PortForwardManager
 import com.aicode.feature.plugin.domain.PluginHostException
 import javax.inject.Inject
 import javax.inject.Singleton

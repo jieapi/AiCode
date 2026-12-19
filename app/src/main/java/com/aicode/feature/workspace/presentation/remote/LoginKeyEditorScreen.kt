@@ -45,7 +45,7 @@ import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.AppTextField
-import com.aicode.feature.agent.domain.container.SshLoginKey
+import com.aicode.feature.execution.domain.SshLoginKey
 import com.aicode.core.ui.SettingsGroup
 import com.aicode.core.ui.SettingsRow
 import com.aicode.core.ui.settingsPageBackground

@@ -4,8 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.container.BackendExecutionContext
-import com.aicode.feature.agent.domain.container.RemoteSshConnection
+import com.aicode.feature.execution.domain.BackendExecutionContext
+import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.agent.domain.tool.explorer.shellQuote
 import com.aicode.feature.settings.data.repository.ExecutionMode
 import com.aicode.feature.settings.data.repository.ExecutionModeHolder
@@ -38,6 +38,13 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.aicode.feature.execution.domain.TerminalSessionProvider
+import com.aicode.feature.execution.domain.RunState
+import com.aicode.feature.execution.domain.TAIL_LINES
+import com.aicode.feature.execution.domain.takeTailLines
+import com.aicode.feature.execution.domain.TabFinishedEvent
+import com.aicode.feature.execution.domain.TabInfo
+import com.aicode.feature.execution.domain.TerminalTabStatus
 
 private const val TAG = "RemoteTerminalSessionManager"
 private const val TRANSCRIPT_ROWS = 2000

@@ -42,7 +42,7 @@ import com.aicode.feature.workspace.domain.UriPathResolver
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.aicode.core.ui.AppTextField
-import com.aicode.feature.agent.domain.container.RemoteSshConnection
+import com.aicode.feature.execution.domain.RemoteSshConnection
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -66,7 +66,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.sp
 import com.aicode.feature.settings.presentation.component.rememberSheetFlingFix
-import com.aicode.feature.agent.domain.container.SshLoginKey
+import com.aicode.feature.execution.domain.SshLoginKey
 import com.aicode.feature.workspace.domain.model.RemoteConnection
 import com.aicode.feature.workspace.domain.model.RemoteMount
 import com.aicode.feature.workspace.domain.model.RemoteProtocol

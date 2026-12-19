@@ -1,9 +1,9 @@
 package com.aicode.feature.workspace.domain
 
-import com.aicode.feature.agent.domain.container.BackendExecutionContext
-import com.aicode.feature.agent.domain.container.ExecutionBackend
-import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicode.feature.agent.domain.container.RemoteSshConnection
+import com.aicode.feature.execution.domain.BackendExecutionContext
+import com.aicode.feature.execution.domain.ExecutionBackend
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.settings.data.repository.ExecutionMode
 import com.aicode.feature.settings.data.repository.ExecutionModeHolder
 import javax.inject.Inject
@@ -13,7 +13,7 @@ import javax.inject.Singleton
  * 当前执行环境（本地 PRoot 容器 / 远程 SSH 服务器）家目录的统一来源，供各工具展开 `~`。
  *
  * 各环境真实 home 的获取方式不同：本地容器就绪后查 `$HOME` 缓存（[containerHome]，由
- * [com.aicode.feature.agent.domain.container.LinuxContainerEngine] 写入）；远程连接成功后查
+ * [com.aicode.feature.execution.domain.LinuxContainerEngine] 写入）；远程连接成功后查
  * 远程 `$HOME` 缓存（[RemoteSshConnection.remoteHome]）。本类屏蔽差异，统一提供 [home] 与
  * [expandHome]，避免各工具各自硬编码（如 `/root`）或重复判断执行模式。
  */

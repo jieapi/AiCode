@@ -9,10 +9,10 @@ import com.aicode.feature.workspace.domain.model.RemoteConnection
 import com.aicode.feature.workspace.domain.model.RemoteMount
 import com.aicode.feature.workspace.domain.model.RemoteProtocol
 import com.aicode.feature.workspace.domain.remote.RemoteAuth
-import com.aicode.feature.agent.domain.container.RemoteSshConnection
-import com.aicode.feature.agent.domain.container.SshLoginKey
-import com.aicode.feature.agent.domain.container.SshLoginKeyStore
-import com.aicode.feature.agent.domain.container.SshPrivateKeyStore
+import com.aicode.feature.execution.domain.RemoteSshConnection
+import com.aicode.feature.execution.domain.SshLoginKey
+import com.aicode.feature.execution.domain.SshLoginKeyStore
+import com.aicode.feature.execution.domain.SshPrivateKeyStore
 import com.aicode.feature.workspace.domain.repository.RemoteRepository
 import com.aicode.feature.workspace.domain.repository.HostKeyConfirmationRequiredException
 import dagger.hilt.android.lifecycle.HiltViewModel

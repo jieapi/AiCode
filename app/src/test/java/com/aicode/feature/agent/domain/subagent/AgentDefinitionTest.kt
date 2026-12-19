@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.domain.subagent
 
 import com.aicode.feature.workspace.watch.FileChangeHub
-import com.aicode.feature.agent.domain.container.ContainerInstaller
+import com.aicode.feature.execution.domain.ContainerInstaller
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.workspace.domain.FileAccessProvider
 import com.aicode.feature.workspace.domain.ProjectAicodeRoot

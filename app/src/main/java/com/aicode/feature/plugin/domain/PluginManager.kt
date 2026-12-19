@@ -2,7 +2,7 @@ package com.aicode.feature.plugin.domain
 
 import android.content.Context
 import com.aicode.core.theme.ThemePackSlot
-import com.aicode.feature.agent.domain.container.ContainerInstaller
+import com.aicode.feature.execution.domain.ContainerInstaller
 import com.aicode.feature.agent.domain.skill.Skill
 import com.aicode.feature.agent.domain.subagent.AgentDefinition
 import com.aicode.feature.plugin.data.PluginDependencyStore

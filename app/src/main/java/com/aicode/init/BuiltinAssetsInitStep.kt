@@ -1,7 +1,7 @@
 package com.aicode.init
 
 import com.aicode.AIEditorApp
-import com.aicode.feature.agent.domain.container.ContainerInstaller
+import com.aicode.feature.execution.domain.ContainerInstaller
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 

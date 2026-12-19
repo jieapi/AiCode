@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.domain.skill
 
 import com.aicode.feature.workspace.watch.FileChangeHub
-import com.aicode.feature.agent.domain.container.ContainerInstaller
+import com.aicode.feature.execution.domain.ContainerInstaller
 import com.aicode.feature.workspace.domain.FileAccessProvider
 import com.aicode.feature.workspace.domain.ProjectAicodeRoot
 import io.mockk.Called

@@ -2,7 +2,7 @@ package com.aicode.feature.plugin.runtime
 
 import android.content.Context
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.agent.domain.tool.ToolRegistry
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginManager

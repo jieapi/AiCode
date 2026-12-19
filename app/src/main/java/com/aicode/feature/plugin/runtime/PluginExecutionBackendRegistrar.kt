@@ -1,7 +1,7 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.agent.domain.container.ExecutionBackend
-import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.ExecutionBackend
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.plugin.domain.PluginManager
 import javax.inject.Inject
 import javax.inject.Singleton

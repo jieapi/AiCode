@@ -58,11 +58,11 @@ import com.aicode.core.ui.FloatingSelectionBar
 import com.aicode.core.ui.ListSelectionState
 import com.aicode.core.ui.SelectionActionDangerButton
 import com.aicode.core.ui.SwipeToDeleteRow
-import com.aicode.feature.agent.domain.container.ContainerImageEntry
-import com.aicode.feature.agent.domain.container.ContainerImageEol
-import com.aicode.feature.agent.domain.container.displayLabel
-import com.aicode.feature.agent.domain.container.eolStatus
-import com.aicode.feature.agent.domain.container.hasNewerVersion
+import com.aicode.feature.execution.domain.ContainerImageEntry
+import com.aicode.feature.execution.domain.ContainerImageEol
+import com.aicode.feature.execution.domain.displayLabel
+import com.aicode.feature.execution.domain.eolStatus
+import com.aicode.feature.execution.domain.hasNewerVersion
 import com.aicode.feature.settings.data.repository.DownloadedImageRecord
 import com.aicode.feature.settings.data.repository.effectiveVersion
 import com.aicode.feature.settings.presentation.ContainerImageDownloadUiState

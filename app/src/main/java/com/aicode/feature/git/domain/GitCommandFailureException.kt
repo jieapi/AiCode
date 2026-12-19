@@ -9,7 +9,7 @@ package com.aicode.feature.git.domain
 open class GitCommandFailureException(val output: String) : Exception(output)
 
 /**
- * git 输出超过引擎上限（[com.aicode.feature.agent.domain.container.MAX_UNBOUNDED_CHARS]）被截断。
+ * git 输出超过引擎上限（[com.aicode.feature.execution.domain.MAX_UNBOUNDED_CHARS]）被截断。
  * 继承 [GitCommandFailureException]，既有的失败处理路径（toast）自动生效；需要完整内容的调用方
  * （diff 取文件内容）单独捕获它并降级为「文件过大」提示，而不是拿半截数据解析。
  */

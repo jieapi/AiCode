@@ -1,7 +1,7 @@
 package com.aicode.feature.editor.domain.lsp
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.container.ContainerProfile
+import com.aicode.feature.execution.domain.ContainerProfile
 import com.aicode.feature.editor.data.lsp.LspRuntimeException
 import com.aicode.feature.editor.data.lsp.LspRuntimeFailure
 import java.util.concurrent.atomic.AtomicBoolean

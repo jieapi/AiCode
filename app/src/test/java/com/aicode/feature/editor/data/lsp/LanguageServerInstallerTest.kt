@@ -1,9 +1,9 @@
 package com.aicode.feature.editor.data.lsp
 
-import com.aicode.feature.agent.domain.container.CommandResult
-import com.aicode.feature.agent.domain.container.ContainerInstaller
-import com.aicode.feature.agent.domain.container.ContainerProfile
-import com.aicode.feature.agent.domain.container.LinuxContainerEngine
+import com.aicode.feature.execution.domain.CommandResult
+import com.aicode.feature.execution.domain.ContainerInstaller
+import com.aicode.feature.execution.domain.ContainerProfile
+import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.plugin.runtime.PluginTerminalPoll
 import com.aicode.feature.plugin.runtime.PluginTerminalRunner
 import com.aicode.feature.settings.data.repository.ContainerSettingsRepository

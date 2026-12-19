@@ -1,7 +1,7 @@
 package com.aicode.feature.plugin.presentation
 
-import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicode.feature.agent.domain.container.RemoteSshConnection
+import com.aicode.feature.execution.domain.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.plugin.domain.PluginFileWatchSource
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginWatchTarget
@@ -58,7 +58,7 @@ class PluginPageEnvironment @Inject constructor(
 
     /**
      * 当前工作区在插件可见路径空间里的根：远程直接用远端绝对路径，本地容器用 `$HOME/workspace`，
-     * 其它后端使用 [com.aicode.feature.agent.domain.container.ExecutionBackend.workspaceRootDisplay]。
+     * 其它后端使用 [com.aicode.feature.execution.domain.ExecutionBackend.workspaceRootDisplay]。
      * 本地 `currentPath()` 是宿主路径，不能直接给插件。
      */
     fun workspaceRoot(): String {

@@ -2,7 +2,7 @@ package com.aicode.feature.agent.domain.permission
 
 import android.content.Context
 import com.aicode.R
-import com.aicode.feature.agent.domain.container.BackendExecutionContext
+import com.aicode.feature.execution.domain.BackendExecutionContext
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.ToolCapability

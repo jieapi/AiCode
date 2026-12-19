@@ -82,7 +82,7 @@ internal fun ChatHeader(
     onEnterTouchLock: () -> Unit = {},
     currentMode: AgentMode,
     onToggleMode: (AgentMode) -> Unit,
-    connectionState: com.aicode.feature.agent.domain.container.ConnectionState? = null,
+    connectionState: com.aicode.feature.execution.domain.ConnectionState? = null,
     onReconnect: (() -> Unit)? = null,
     showMenuButton: Boolean = true,
     terminalActive: Boolean = false,
@@ -314,17 +314,17 @@ private fun WorkbenchMenuItem(
 
 @Composable
 private fun ConnectionIndicator(
-    state: com.aicode.feature.agent.domain.container.ConnectionState,
+    state: com.aicode.feature.execution.domain.ConnectionState,
     onReconnect: (() -> Unit)?
 ) {
     val (dotColor, text) = when (state) {
-        com.aicode.feature.agent.domain.container.ConnectionState.CONNECTED ->
+        com.aicode.feature.execution.domain.ConnectionState.CONNECTED ->
             MaterialTheme.colorScheme.primary to stringResource(R.string.chat_ssh_connected)
-        com.aicode.feature.agent.domain.container.ConnectionState.CONNECTING ->
+        com.aicode.feature.execution.domain.ConnectionState.CONNECTING ->
             MaterialTheme.colorScheme.tertiary to stringResource(R.string.chat_ssh_connecting)
-        com.aicode.feature.agent.domain.container.ConnectionState.FAILED ->
+        com.aicode.feature.execution.domain.ConnectionState.FAILED ->
             MaterialTheme.colorScheme.error to stringResource(R.string.chat_ssh_failed)
-        com.aicode.feature.agent.domain.container.ConnectionState.DISCONNECTED ->
+        com.aicode.feature.execution.domain.ConnectionState.DISCONNECTED ->
             MaterialTheme.colorScheme.outline to stringResource(R.string.chat_ssh_disconnected)
     }
     Row(
@@ -344,7 +344,7 @@ private fun ConnectionIndicator(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        if (state == com.aicode.feature.agent.domain.container.ConnectionState.FAILED && onReconnect != null) {
+        if (state == com.aicode.feature.execution.domain.ConnectionState.FAILED && onReconnect != null) {
             TextButton(
                 onClick = onReconnect,
                 modifier = Modifier.height(24.dp),
@@ -373,13 +373,13 @@ private fun TokenStats(inputTokens: Int, outputTokens: Int) {
 
 @Composable
 internal fun RemoteConnectingPlaceholder(
-    state: com.aicode.feature.agent.domain.container.ConnectionState
+    state: com.aicode.feature.execution.domain.ConnectionState
 ) {
     val text = when (state) {
-        com.aicode.feature.agent.domain.container.ConnectionState.CONNECTING -> stringResource(R.string.chat_connecting_remote)
-        com.aicode.feature.agent.domain.container.ConnectionState.FAILED -> stringResource(R.string.chat_remote_connect_failed)
-        com.aicode.feature.agent.domain.container.ConnectionState.DISCONNECTED -> stringResource(R.string.chat_no_remote_connection)
-        com.aicode.feature.agent.domain.container.ConnectionState.CONNECTED -> ""
+        com.aicode.feature.execution.domain.ConnectionState.CONNECTING -> stringResource(R.string.chat_connecting_remote)
+        com.aicode.feature.execution.domain.ConnectionState.FAILED -> stringResource(R.string.chat_remote_connect_failed)
+        com.aicode.feature.execution.domain.ConnectionState.DISCONNECTED -> stringResource(R.string.chat_no_remote_connection)
+        com.aicode.feature.execution.domain.ConnectionState.CONNECTED -> ""
     }
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -389,7 +389,7 @@ internal fun RemoteConnectingPlaceholder(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            if (state == com.aicode.feature.agent.domain.container.ConnectionState.CONNECTING) {
+            if (state == com.aicode.feature.execution.domain.ConnectionState.CONNECTING) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(28.dp),
                     strokeWidth = 2.dp,
