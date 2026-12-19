@@ -21,7 +21,8 @@ import com.aicode.feature.agent.domain.provider.model.modelMetadataKey
 import com.aicode.feature.settings.domain.repository.AIProviderRepository
 import com.aicode.feature.settings.domain.service.ProviderDashboardRunner
 import com.aicode.feature.settings.presentation.FetchState
-import kotlinx.coroutines.CoroutineScope
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,10 +31,12 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
+@ViewModelScoped
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class ProviderSettingsStateHolder(
-    private val context: Context,
+class ProviderSettingsStateHolder @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val repository: AIProviderRepository,
     private val modelApiService: ModelApiService,
     private val requestConcurrencyLimiter: ProviderRequestConcurrencyLimiter,
@@ -44,9 +47,8 @@ class ProviderSettingsStateHolder(
     private val imageGenModelSettingsRepository: ImageGenModelSettingsRepository,
     private val compactionModelSettingsRepository: CompactionModelSettingsRepository,
     private val titleModelSettingsRepository: TitleModelSettingsRepository,
-    private val subagentTierSettingsRepository: SubagentTierSettingsRepository,
-    private val viewModelScope: CoroutineScope
-) {
+    private val subagentTierSettingsRepository: SubagentTierSettingsRepository
+) : SectionStateHolder() {
     private val _providers = MutableStateFlow<List<AIProviderConfig>>(emptyList())
     val providers: StateFlow<List<AIProviderConfig>> = _providers.asStateFlow()
 
@@ -73,7 +75,7 @@ class ProviderSettingsStateHolder(
     private val _providerDashboards = MutableStateFlow<Map<String, ProviderDashboardState>>(emptyMap())
     val providerDashboards: StateFlow<Map<String, ProviderDashboardState>> = _providerDashboards.asStateFlow()
 
-    init {
+    override fun onAttached() {
         viewModelScope.launch {
             repository.getAllProviders()
                 .collectLatest { _providers.value = it }

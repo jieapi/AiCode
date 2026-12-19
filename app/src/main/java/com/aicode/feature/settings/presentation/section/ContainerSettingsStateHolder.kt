@@ -29,8 +29,9 @@ import com.aicode.feature.settings.presentation.ContainerImageDownloadUiState
 import com.aicode.feature.settings.presentation.ContainerResetUiState
 import com.aicode.feature.workspace.domain.model.RemoteConnection
 import com.aicode.feature.workspace.domain.repository.RemoteRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,10 +43,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
+@ViewModelScoped
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class ContainerSettingsStateHolder(
-    private val context: Context,
+class ContainerSettingsStateHolder @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val containerSettingsRepository: ContainerSettingsRepository,
     private val containerImageCatalog: ContainerImageCatalog,
     private val containerImageDownloader: ContainerImageDownloader,
@@ -59,9 +62,10 @@ class ContainerSettingsStateHolder(
     private val remoteSshConnection: RemoteSshConnection,
     private val remoteRepository: RemoteRepository,
     private val lspLocalRuntime: LspLocalRuntime,
-    private val languageTag: StateFlow<String?>,
-    private val viewModelScope: CoroutineScope
-) {
+    generalHolder: GeneralSettingsStateHolder
+) : SectionStateHolder() {
+    private val languageTag: StateFlow<String?> = generalHolder.languageTag
+
     private val _activeProfileId = MutableStateFlow(ContainerProfile.BUILTIN_ID)
     val activeProfileId: StateFlow<String> = _activeProfileId.asStateFlow()
 
@@ -72,8 +76,8 @@ class ContainerSettingsStateHolder(
     val customProfiles: StateFlow<List<ContainerProfile>> = _customProfiles.asStateFlow()
 
     /** 全部 profile（内置 Alpine 也作为普通一项持久化在列表里，首次启动自动写入）。 */
-    val profiles: StateFlow<List<ContainerProfile>> = customProfiles
-        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, listOf(ContainerProfile.BUILTIN_ALPINE))
+    lateinit var profiles: StateFlow<List<ContainerProfile>>
+        private set
 
     /** 各容器已识别的系统类型（profile id → os id），UI 据此显示对应系统图标。 */
     val containerOsMap: StateFlow<Map<String, String>> = containerOsDetector.osMap
@@ -132,14 +136,8 @@ class ContainerSettingsStateHolder(
     val activeBackendId: StateFlow<String> = executionBackendRegistry.activeBackendId
 
     /** 插件注册的非内置执行后端列表。 */
-    val pluginExecutionBackends: StateFlow<List<ExecutionBackend>> = executionBackendRegistry.backends
-        .map { backends ->
-            backends.filter {
-                it.id != ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID &&
-                    it.id != ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    lateinit var pluginExecutionBackends: StateFlow<List<ExecutionBackend>>
+        private set
 
     /** 远程 SSH 连接状态，供 UI 显示指示器。 */
     val connectionState: StateFlow<ConnectionState> = remoteSshConnection.connectionState
@@ -159,10 +157,23 @@ class ContainerSettingsStateHolder(
     }
 
     /** 工作区已配置的远程连接通道，供容器镜像 SSH 模式下拉复用。 */
-    val remoteConnections: StateFlow<List<RemoteConnection>> = remoteRepository.getConnections()
-        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
+    lateinit var remoteConnections: StateFlow<List<RemoteConnection>>
+        private set
 
-    init {
+    override fun onAttached() {
+        profiles = customProfiles
+            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, listOf(ContainerProfile.BUILTIN_ALPINE))
+        pluginExecutionBackends = executionBackendRegistry.backends
+            .map { backends ->
+                backends.filter {
+                    it.id != ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID &&
+                        it.id != ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        remoteConnections = remoteRepository.getConnections()
+            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
+
         // 先同步拿本地目录（内存 → 磁盘缓存 → 内置 assets），保证首帧就有列表、断网也不为空
         containerImageCatalog.load()
         // 目录快照变化时同步刷新列表与源选项：启动预热从仓库拉到最新版本号后会在这里反映出来

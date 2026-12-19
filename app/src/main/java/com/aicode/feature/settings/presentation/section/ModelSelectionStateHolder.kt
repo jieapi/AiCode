@@ -8,7 +8,7 @@ import com.aicode.feature.settings.data.repository.ImageGenModelSettingsReposito
 import com.aicode.feature.settings.data.repository.SubagentTierSettingsRepository
 import com.aicode.feature.settings.data.repository.TitleModelSettingsRepository
 import com.aicode.feature.settings.data.repository.VisionModelSettingsRepository
-import kotlinx.coroutines.CoroutineScope
+import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -16,22 +16,23 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
+@ViewModelScoped
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class ModelSelectionStateHolder(
+class ModelSelectionStateHolder @Inject constructor(
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
     private val visionModelSettingsRepository: VisionModelSettingsRepository,
     private val compactionModelSettingsRepository: CompactionModelSettingsRepository,
     private val titleModelSettingsRepository: TitleModelSettingsRepository,
     private val subagentTierSettingsRepository: SubagentTierSettingsRepository,
-    private val imageGenModelSettingsRepository: ImageGenModelSettingsRepository,
-    private val viewModelScope: CoroutineScope
-) {
+    private val imageGenModelSettingsRepository: ImageGenModelSettingsRepository
+) : SectionStateHolder() {
     /** 新会话默认模型（主页空会话中选择后记忆），供未绑定会话回退。 */
-    val defaultModelProviderId: StateFlow<String> = defaultModelSettingsRepository.providerIdFlow
-        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
-    val defaultModel: StateFlow<String> = defaultModelSettingsRepository.modelFlow
-        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    lateinit var defaultModelProviderId: StateFlow<String>
+        private set
+    lateinit var defaultModel: StateFlow<String>
+        private set
 
     /** 识图模型选择：providerId 为空即「跟随当前聊天模型」。 */
     private val _visionProviderId = MutableStateFlow("")
@@ -71,7 +72,12 @@ class ModelSelectionStateHolder(
     private val _imageGenModel = MutableStateFlow("")
     val imageGenModel: StateFlow<String> = _imageGenModel.asStateFlow()
 
-    init {
+    override fun onAttached() {
+        defaultModelProviderId = defaultModelSettingsRepository.providerIdFlow
+            .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+        defaultModel = defaultModelSettingsRepository.modelFlow
+            .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
         viewModelScope.launch {
             visionModelSettingsRepository.providerIdFlow.collectLatest {
                 _visionProviderId.value = it

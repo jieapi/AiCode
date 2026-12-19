@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.execution.domain.ConnectionState
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.agent.domain.skill.SkillConfigRepository
 import com.aicode.feature.agent.domain.skill.SkillForm
 import com.aicode.feature.agent.domain.skill.SkillImportError
@@ -23,7 +24,8 @@ import com.aicode.feature.settings.presentation.SkillUiEntry
 import com.aicode.feature.settings.presentation.SubAgentSaveState
 import com.aicode.feature.settings.presentation.SubAgentUiEntry
 import com.aicode.feature.workspace.domain.RemoteAgentConfigIdentityChangedException
-import kotlinx.coroutines.CoroutineScope
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,19 +35,20 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
+@ViewModelScoped
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class SkillsAndSubAgentsStateHolder(
-    private val context: Context,
+class SkillsAndSubAgentsStateHolder @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val skillRepository: SkillRepository,
     private val skillConfigRepository: SkillConfigRepository,
     private val agentDefinitionRepository: AgentDefinitionRepository,
     private val agentDefinitionConfigRepository: AgentDefinitionConfigRepository,
     private val toolRegistry: ToolRegistry,
     private val executionBackendRegistry: ExecutionBackendRegistry,
-    private val connectionState: StateFlow<ConnectionState>,
-    private val viewModelScope: CoroutineScope
-) {
+    private val remoteSshConnection: RemoteSshConnection
+) : SectionStateHolder() {
     private companion object {
         /** 技能文件导入接受的扩展名（小写，不含点）。 */
         val MARKDOWN_EXTENSIONS = setOf("md", "markdown", "txt")
@@ -53,6 +56,8 @@ class SkillsAndSubAgentsStateHolder(
         /** 技能压缩包导入接受的扩展名（小写，不含点）。 */
         val ZIP_EXTENSIONS = setOf("zip")
     }
+
+    private val connectionState: StateFlow<ConnectionState> = remoteSshConnection.connectionState
 
     private val _skills = MutableStateFlow<List<SkillUiEntry>>(emptyList())
     val skills: StateFlow<List<SkillUiEntry>> = _skills.asStateFlow()
@@ -80,7 +85,7 @@ class SkillsAndSubAgentsStateHolder(
     private val _subAgentDeleting = MutableStateFlow<Set<String>>(emptySet())
     val subAgentDeleting: StateFlow<Set<String>> = _subAgentDeleting.asStateFlow()
 
-    init {
+    override fun onAttached() {
         viewModelScope.launch {
             skillConfigRepository.changes.collectLatest {
                 refreshSkills()

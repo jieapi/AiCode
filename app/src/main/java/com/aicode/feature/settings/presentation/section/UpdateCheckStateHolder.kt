@@ -13,22 +13,24 @@ import com.aicode.feature.settings.data.remote.UpdateCheckService
 import com.aicode.feature.settings.data.repository.UpdateChannel
 import com.aicode.feature.settings.data.repository.UpdateCheckSettingsRepository
 import com.aicode.feature.settings.presentation.UpdateCheckUiState
-import kotlinx.coroutines.CoroutineScope
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
+@ViewModelScoped
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class UpdateCheckStateHolder(
-    private val context: Context,
+class UpdateCheckStateHolder @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val updateCheckSettingsRepository: UpdateCheckSettingsRepository,
     private val updateCheckService: UpdateCheckService,
     private val apkDownloader: ApkDownloader,
-    private val apkVerifier: ApkVerifier,
-    private val viewModelScope: CoroutineScope
-) {
+    private val apkVerifier: ApkVerifier
+) : SectionStateHolder() {
     private companion object {
         /** 正式包的 applicationId：只有它能应用内覆盖安装 GitHub Releases 里的包。 */
         const val RELEASE_APPLICATION_ID = "com.aicode"

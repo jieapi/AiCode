@@ -6,7 +6,7 @@ import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.settings.domain.service.ModelCostCalculator
 import com.aicode.feature.settings.presentation.TokenStatsPeriod
 import com.aicode.feature.settings.presentation.TokenStatsUiState
-import kotlinx.coroutines.CoroutineScope
+import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,18 +17,21 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
+@ViewModelScoped
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class TokenStatsStateHolder(
+class TokenStatsStateHolder @Inject constructor(
     private val llmCallRecordDao: LlmCallRecordDao,
     private val modelCostCalculator: ModelCostCalculator,
-    private val providers: StateFlow<List<AIProviderConfig>>,
-    private val viewModelScope: CoroutineScope
-) {
+    providerHolder: ProviderSettingsStateHolder
+) : SectionStateHolder() {
     private companion object {
         const val CALLS_PAGE_SIZE = 10
         const val STATS_PAGE_SIZE = 5
     }
+
+    private val providers: StateFlow<List<AIProviderConfig>> = providerHolder.providers
 
     /** Token 统计：当前选中的统计周期。 */
     private val _tokenStatsPeriod = MutableStateFlow(TokenStatsPeriod.LAST_7_DAYS)
@@ -58,7 +61,7 @@ class TokenStatsStateHolder(
     private val _filterCallKind = MutableStateFlow<String?>(null)
     private val _filterCallStatus = MutableStateFlow<String?>(null)
 
-    init {
+    override fun onAttached() {
         viewModelScope.launch {
             combine(
                 combine(_tokenStatsPeriod, _filterProviderId, _filterModel) { period, providerId, model ->

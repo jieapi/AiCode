@@ -1,94 +1,41 @@
 package com.aicode.feature.settings.presentation
 
-import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aicode.core.net.ProxyConfig
+import com.aicode.core.net.ProxyType
 import com.aicode.core.theme.ThemePackSlot
 import com.aicode.core.util.LogLevel
-import com.aicode.feature.agent.data.local.dao.ChatSessionDao
-import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
-import com.aicode.feature.execution.domain.ConnectionState
-import com.aicode.feature.execution.domain.ContainerImageCatalog
-import com.aicode.feature.execution.domain.ContainerImageEntry
-import com.aicode.feature.execution.domain.ContainerInstaller
-import com.aicode.feature.execution.domain.ContainerOsDetector
-import com.aicode.feature.execution.domain.ContainerProfile
-import com.aicode.feature.execution.domain.ExecutionBackend
-import com.aicode.feature.execution.domain.ExecutionBackendRegistry
-import com.aicode.feature.execution.domain.RemoteSshConnection
-import com.aicode.feature.agent.domain.mcp.McpConfigRepository
-import com.aicode.feature.agent.domain.mcp.McpManager
 import com.aicode.feature.agent.domain.mcp.McpScope
 import com.aicode.feature.agent.domain.mcp.McpServerConfig
 import com.aicode.feature.agent.domain.mcp.McpServerEntry
 import com.aicode.feature.agent.domain.mcp.McpServerStatus
 import com.aicode.feature.agent.domain.mcp.McpToolDescriptor
 import com.aicode.feature.agent.domain.permission.PermissionRule
-import com.aicode.feature.agent.domain.permission.PermissionRulesRepository
-import com.aicode.feature.agent.domain.provider.ProviderRequestConcurrencyLimiter
-import com.aicode.feature.agent.domain.skill.SkillConfigRepository
-import com.aicode.feature.agent.domain.skill.SkillForm
-import com.aicode.feature.agent.domain.skill.SkillRepository
-import com.aicode.feature.agent.domain.skill.SkillScope
-import com.aicode.feature.agent.domain.subagent.AgentDefinitionConfigRepository
-import com.aicode.feature.agent.domain.subagent.AgentDefinitionForm
-import com.aicode.feature.agent.domain.subagent.AgentDefinitionRepository
-import com.aicode.feature.agent.domain.subagent.AgentDefinitionScope
-import com.aicode.feature.agent.domain.subagent.SubagentModelTier
-import com.aicode.feature.agent.domain.subagent.SubagentTierSelection
-import com.aicode.feature.agent.domain.tool.ToolRegistry
-import com.aicode.feature.agent.presentation.run.ExecutionBackendSwitchCoordinator
-import com.aicode.feature.editor.data.lsp.LspLocalRuntime
-import com.aicode.feature.plugin.domain.PluginManager
-import com.aicode.feature.plugin.domain.PluginTheme
-import com.aicode.feature.settings.data.remote.ApkDownloader
-import com.aicode.feature.settings.data.remote.ApkVerifier
-import com.aicode.feature.settings.data.remote.ContainerImageDownloader
-import com.aicode.feature.settings.data.remote.ContainerImageVersionProbe
-import com.aicode.feature.settings.data.remote.ModelApiService
-import com.aicode.feature.settings.data.remote.ModelMetadataService
-import com.aicode.feature.settings.data.remote.ModelTestResult
-import com.aicode.feature.settings.data.remote.UpdateCheckService
-import com.aicode.feature.settings.data.repository.AgentSoundSettingsRepository
-import com.aicode.feature.settings.data.repository.AppThemeMode
-import com.aicode.feature.settings.data.repository.AppearanceConfiguration
-import com.aicode.feature.settings.data.repository.ApprovalNotificationSettingsRepository
-import com.aicode.feature.settings.data.repository.BackgroundSettingsRepository
-import com.aicode.feature.settings.data.repository.CompactionModelSettingsRepository
-import com.aicode.feature.execution.data.ContainerSettingsRepository
-import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepository
-import com.aicode.feature.execution.data.DownloadedImageRecord
-import com.aicode.feature.execution.data.ExecutionMode
-import com.aicode.feature.execution.data.ExecutionModeHolder
-import com.aicode.feature.execution.data.ExecutionModeRepository
-import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
-import com.aicode.feature.settings.data.repository.ImageGenModelSettingsRepository
-import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
-import com.aicode.feature.settings.data.repository.LanguageSettingsRepository
-import com.aicode.feature.settings.data.repository.LiveNotificationSettingsRepository
-import com.aicode.feature.settings.data.repository.LogSettingsRepository
-import com.aicode.core.net.ProxyConfig
-import com.aicode.feature.settings.data.repository.ProxySettingsRepository
-import com.aicode.feature.settings.data.repository.ScreenOnSettingsRepository
-import com.aicode.feature.settings.data.repository.StartupSessionMode
-import com.aicode.feature.settings.data.repository.SubagentTierSettingsRepository
-import com.aicode.feature.settings.data.repository.ThemePackRepository
-import com.aicode.feature.settings.data.repository.ThemeSettingsRepository
-import com.aicode.feature.settings.data.repository.TitleModelSettingsRepository
-import com.aicode.feature.settings.data.repository.ToolSafetySettingsRepository
-import com.aicode.feature.settings.data.repository.UpdateChannel
-import com.aicode.feature.settings.data.repository.UpdateCheckSettingsRepository
-import com.aicode.feature.settings.data.repository.VisionModelSettingsRepository
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.DashboardContext
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import com.aicode.feature.agent.domain.provider.model.ProviderDashboardState
 import com.aicode.feature.agent.domain.provider.model.ProviderType
-import com.aicode.core.net.ProxyType
-import com.aicode.feature.settings.domain.repository.AIProviderRepository
-import com.aicode.feature.settings.domain.service.ModelCostCalculator
-import com.aicode.feature.settings.domain.service.ProviderDashboardRunner
+import com.aicode.feature.agent.domain.skill.SkillForm
+import com.aicode.feature.agent.domain.skill.SkillScope
+import com.aicode.feature.agent.domain.subagent.AgentDefinitionForm
+import com.aicode.feature.agent.domain.subagent.AgentDefinitionScope
+import com.aicode.feature.agent.domain.subagent.SubagentModelTier
+import com.aicode.feature.agent.domain.subagent.SubagentTierSelection
+import com.aicode.feature.execution.data.DownloadedImageRecord
+import com.aicode.feature.execution.data.ExecutionMode
+import com.aicode.feature.execution.domain.ConnectionState
+import com.aicode.feature.execution.domain.ContainerImageEntry
+import com.aicode.feature.execution.domain.ContainerProfile
+import com.aicode.feature.execution.domain.ExecutionBackend
+import com.aicode.feature.plugin.domain.PluginTheme
+import com.aicode.feature.settings.data.remote.ModelTestResult
+import com.aicode.feature.settings.data.repository.AppThemeMode
+import com.aicode.feature.settings.data.repository.AppearanceConfiguration
+import com.aicode.feature.settings.data.repository.StartupSessionMode
+import com.aicode.feature.settings.data.repository.UpdateChannel
 import com.aicode.feature.settings.presentation.section.AppearanceSettingsStateHolder
 import com.aicode.feature.settings.presentation.section.ContainerSettingsStateHolder
 import com.aicode.feature.settings.presentation.section.GeneralSettingsStateHolder
@@ -103,183 +50,43 @@ import com.aicode.feature.settings.presentation.section.TokenStatsStateHolder
 import com.aicode.feature.settings.presentation.section.UpdateCheckStateHolder
 import com.aicode.feature.settings.plugin.PluginSettingsContribution
 import com.aicode.feature.terminal.data.repository.TerminalSettings
-import com.aicode.feature.terminal.data.repository.TerminalSettingsRepository
 import com.aicode.feature.workspace.domain.model.RemoteConnection
-import com.aicode.feature.workspace.domain.repository.RemoteRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    @param:ApplicationContext context: Context,
-    repository: AIProviderRepository,
-    modelApiService: ModelApiService,
-    requestConcurrencyLimiter: ProviderRequestConcurrencyLimiter,
-    modelMetadataService: ModelMetadataService,
-    logSettingsRepository: LogSettingsRepository,
-    themeSettingsRepository: ThemeSettingsRepository,
-    themePacks: ThemePackRepository,
-    pluginManager: PluginManager,
-    backgroundSettingsRepository: BackgroundSettingsRepository,
-    keepaliveSettingsRepository: KeepaliveSettingsRepository,
-    screenOnSettingsRepository: ScreenOnSettingsRepository,
-    agentSoundSettingsRepository: AgentSoundSettingsRepository,
-    liveNotificationSettingsRepository: LiveNotificationSettingsRepository,
-    approvalNotificationSettingsRepository: ApprovalNotificationSettingsRepository,
-    generalSettingsRepository: GeneralSettingsRepository,
-    languageSettingsRepository: LanguageSettingsRepository,
-    mcpConfigRepository: McpConfigRepository,
-    mcpManager: McpManager,
-    permissionRulesRepository: PermissionRulesRepository,
-    toolSafetySettingsRepository: ToolSafetySettingsRepository,
-    skillRepository: SkillRepository,
-    agentDefinitionRepository: AgentDefinitionRepository,
-    agentDefinitionConfigRepository: AgentDefinitionConfigRepository,
-    toolRegistry: ToolRegistry,
-    skillConfigRepository: SkillConfigRepository,
-    visionModelSettingsRepository: VisionModelSettingsRepository,
-    imageGenModelSettingsRepository: ImageGenModelSettingsRepository,
-    compactionModelSettingsRepository: CompactionModelSettingsRepository,
-    titleModelSettingsRepository: TitleModelSettingsRepository,
-    subagentTierSettingsRepository: SubagentTierSettingsRepository,
-    defaultModelSettingsRepository: DefaultModelSettingsRepository,
-    containerSettingsRepository: ContainerSettingsRepository,
-    containerImageCatalog: ContainerImageCatalog,
-    containerImageDownloader: ContainerImageDownloader,
-    containerImageVersionProbe: ContainerImageVersionProbe,
-    containerInstaller: ContainerInstaller,
-    containerOsDetector: ContainerOsDetector,
-    executionModeRepository: ExecutionModeRepository,
-    executionModeHolder: ExecutionModeHolder,
-    executionBackendRegistry: ExecutionBackendRegistry,
-    executionBackendSwitchCoordinator: ExecutionBackendSwitchCoordinator,
-    remoteSshConnection: RemoteSshConnection,
-    remoteRepository: RemoteRepository,
-    chatSessionDao: ChatSessionDao,
-    llmCallRecordDao: LlmCallRecordDao,
-    modelCostCalculator: ModelCostCalculator,
-    updateCheckSettingsRepository: UpdateCheckSettingsRepository,
-    updateCheckService: UpdateCheckService,
-    apkDownloader: ApkDownloader,
-    apkVerifier: ApkVerifier,
-    providerDashboardRunner: ProviderDashboardRunner,
-    terminalSettingsRepository: TerminalSettingsRepository,
-    proxySettingsRepository: ProxySettingsRepository,
-    lspLocalRuntime: LspLocalRuntime,
+    private val generalHolder: GeneralSettingsStateHolder,
+    private val appearanceHolder: AppearanceSettingsStateHolder,
+    private val proxyHolder: ProxySettingsStateHolder,
+    private val providerHolder: ProviderSettingsStateHolder,
+    private val modelSelectionHolder: ModelSelectionStateHolder,
+    private val logHolder: LogSettingsStateHolder,
+    private val mcpHolder: McpSettingsStateHolder,
+    private val skillsHolder: SkillsAndSubAgentsStateHolder,
+    private val containerHolder: ContainerSettingsStateHolder,
+    private val tokenStatsHolder: TokenStatsStateHolder,
+    private val updateHolder: UpdateCheckStateHolder,
+    private val permissionHolder: PermissionSettingsStateHolder,
     pluginSettings: PluginSettingsContribution
 ) : ViewModel() {
-    private val generalHolder = GeneralSettingsStateHolder(
-        context = context,
-        generalSettingsRepository = generalSettingsRepository,
-        keepaliveSettingsRepository = keepaliveSettingsRepository,
-        screenOnSettingsRepository = screenOnSettingsRepository,
-        agentSoundSettingsRepository = agentSoundSettingsRepository,
-        liveNotificationSettingsRepository = liveNotificationSettingsRepository,
-        approvalNotificationSettingsRepository = approvalNotificationSettingsRepository,
-        languageSettingsRepository = languageSettingsRepository,
-        viewModelScope = viewModelScope
-    )
-    private val appearanceHolder = AppearanceSettingsStateHolder(
-        themeSettingsRepository = themeSettingsRepository,
-        themePacks = themePacks,
-        pluginManager = pluginManager,
-        backgroundSettingsRepository = backgroundSettingsRepository,
-        terminalSettingsRepository = terminalSettingsRepository,
-        viewModelScope = viewModelScope
-    )
-    private val proxyHolder = ProxySettingsStateHolder(
-        context = context,
-        proxySettingsRepository = proxySettingsRepository,
-        viewModelScope = viewModelScope
-    )
-    private val providerHolder = ProviderSettingsStateHolder(
-        context = context,
-        repository = repository,
-        modelApiService = modelApiService,
-        requestConcurrencyLimiter = requestConcurrencyLimiter,
-        modelMetadataService = modelMetadataService,
-        providerDashboardRunner = providerDashboardRunner,
-        defaultModelSettingsRepository = defaultModelSettingsRepository,
-        visionModelSettingsRepository = visionModelSettingsRepository,
-        imageGenModelSettingsRepository = imageGenModelSettingsRepository,
-        compactionModelSettingsRepository = compactionModelSettingsRepository,
-        titleModelSettingsRepository = titleModelSettingsRepository,
-        subagentTierSettingsRepository = subagentTierSettingsRepository,
-        viewModelScope = viewModelScope
-    )
-    private val modelSelectionHolder = ModelSelectionStateHolder(
-        defaultModelSettingsRepository = defaultModelSettingsRepository,
-        visionModelSettingsRepository = visionModelSettingsRepository,
-        compactionModelSettingsRepository = compactionModelSettingsRepository,
-        titleModelSettingsRepository = titleModelSettingsRepository,
-        subagentTierSettingsRepository = subagentTierSettingsRepository,
-        imageGenModelSettingsRepository = imageGenModelSettingsRepository,
-        viewModelScope = viewModelScope
-    )
-    private val logHolder = LogSettingsStateHolder(
-        context = context,
-        logSettingsRepository = logSettingsRepository,
-        chatSessionDao = chatSessionDao,
-        viewModelScope = viewModelScope
-    )
-    private val mcpHolder = McpSettingsStateHolder(
-        context = context,
-        mcpConfigRepository = mcpConfigRepository,
-        mcpManager = mcpManager,
-        viewModelScope = viewModelScope
-    )
-    private val skillsHolder = SkillsAndSubAgentsStateHolder(
-        context = context,
-        skillRepository = skillRepository,
-        skillConfigRepository = skillConfigRepository,
-        agentDefinitionRepository = agentDefinitionRepository,
-        agentDefinitionConfigRepository = agentDefinitionConfigRepository,
-        toolRegistry = toolRegistry,
-        executionBackendRegistry = executionBackendRegistry,
-        connectionState = remoteSshConnection.connectionState,
-        viewModelScope = viewModelScope
-    )
-    private val containerHolder = ContainerSettingsStateHolder(
-        context = context,
-        containerSettingsRepository = containerSettingsRepository,
-        containerImageCatalog = containerImageCatalog,
-        containerImageDownloader = containerImageDownloader,
-        containerImageVersionProbe = containerImageVersionProbe,
-        containerInstaller = containerInstaller,
-        containerOsDetector = containerOsDetector,
-        executionModeRepository = executionModeRepository,
-        executionModeHolder = executionModeHolder,
-        executionBackendRegistry = executionBackendRegistry,
-        executionBackendSwitchCoordinator = executionBackendSwitchCoordinator,
-        remoteSshConnection = remoteSshConnection,
-        remoteRepository = remoteRepository,
-        lspLocalRuntime = lspLocalRuntime,
-        languageTag = generalHolder.languageTag,
-        viewModelScope = viewModelScope
-    )
-    private val tokenStatsHolder = TokenStatsStateHolder(
-        llmCallRecordDao = llmCallRecordDao,
-        modelCostCalculator = modelCostCalculator,
-        providers = providerHolder.providers,
-        viewModelScope = viewModelScope
-    )
-    private val updateHolder = UpdateCheckStateHolder(
-        context = context,
-        updateCheckSettingsRepository = updateCheckSettingsRepository,
-        updateCheckService = updateCheckService,
-        apkDownloader = apkDownloader,
-        apkVerifier = apkVerifier,
-        viewModelScope = viewModelScope
-    )
-    private val permissionHolder = PermissionSettingsStateHolder(
-        permissionRulesRepository = permissionRulesRepository,
-        toolSafetySettingsRepository = toolSafetySettingsRepository,
-        viewModelScope = viewModelScope
-    )
-
     val pluginSettings: PluginSettingsContribution = pluginSettings
+
+    init {
+        generalHolder.attach(viewModelScope)
+        appearanceHolder.attach(viewModelScope)
+        proxyHolder.attach(viewModelScope)
+        providerHolder.attach(viewModelScope)
+        modelSelectionHolder.attach(viewModelScope)
+        logHolder.attach(viewModelScope)
+        mcpHolder.attach(viewModelScope)
+        skillsHolder.attach(viewModelScope)
+        containerHolder.attach(viewModelScope)
+        tokenStatsHolder.attach(viewModelScope)
+        updateHolder.attach(viewModelScope)
+        permissionHolder.attach(viewModelScope)
+    }
 
     // ── 终端 / 外观 ──
 

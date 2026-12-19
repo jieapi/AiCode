@@ -11,26 +11,28 @@ import com.aicode.feature.settings.data.repository.LanguageSettingsRepository
 import com.aicode.feature.settings.data.repository.LiveNotificationSettingsRepository
 import com.aicode.feature.settings.data.repository.ScreenOnSettingsRepository
 import com.aicode.feature.settings.data.repository.StartupSessionMode
-import kotlinx.coroutines.CoroutineScope
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
+@ViewModelScoped
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class GeneralSettingsStateHolder(
-    private val context: Context,
+class GeneralSettingsStateHolder @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val generalSettingsRepository: GeneralSettingsRepository,
     private val keepaliveSettingsRepository: KeepaliveSettingsRepository,
     private val screenOnSettingsRepository: ScreenOnSettingsRepository,
     private val agentSoundSettingsRepository: AgentSoundSettingsRepository,
     private val liveNotificationSettingsRepository: LiveNotificationSettingsRepository,
     private val approvalNotificationSettingsRepository: ApprovalNotificationSettingsRepository,
-    private val languageSettingsRepository: LanguageSettingsRepository,
-    private val viewModelScope: CoroutineScope
-) {
+    private val languageSettingsRepository: LanguageSettingsRepository
+) : SectionStateHolder() {
     private val _keepaliveEnabled = MutableStateFlow(false)
     val keepaliveEnabled: StateFlow<Boolean> = _keepaliveEnabled.asStateFlow()
 
@@ -100,7 +102,7 @@ class GeneralSettingsStateHolder(
     private val _promptsAnnouncementOutdated = MutableStateFlow(false)
     val promptsAnnouncementOutdated: StateFlow<Boolean> = _promptsAnnouncementOutdated.asStateFlow()
 
-    init {
+    override fun onAttached() {
         // 「提示词」页公告同样按「内容哈希比对」判断是否弹出。
         viewModelScope.launch {
             combine(_languageTag, generalSettingsRepository.promptsAnnouncementShownHashFlow) { tag, storedHash ->

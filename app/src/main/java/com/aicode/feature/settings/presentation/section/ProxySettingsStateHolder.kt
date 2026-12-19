@@ -6,18 +6,20 @@ import com.aicode.core.net.ProxyConfig
 import com.aicode.feature.settings.data.repository.ProxySettingsRepository
 import com.aicode.core.net.ProxyType
 import com.aicode.feature.settings.presentation.SettingsViewModel
-import kotlinx.coroutines.CoroutineScope
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
+@ViewModelScoped
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class ProxySettingsStateHolder(
-    private val context: Context,
-    private val proxySettingsRepository: ProxySettingsRepository,
-    private val viewModelScope: CoroutineScope
-) {
+class ProxySettingsStateHolder @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val proxySettingsRepository: ProxySettingsRepository
+) : SectionStateHolder() {
     // ── 全局代理 ──
 
     /** 全局代理配置快照（SharedPreferences 即时读写，改即对新连接生效）。 */

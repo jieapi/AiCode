@@ -11,8 +11,8 @@ import com.aicode.feature.settings.data.repository.ThemePackRepository
 import com.aicode.feature.settings.data.repository.ThemeSettingsRepository
 import com.aicode.feature.terminal.data.repository.TerminalSettings
 import com.aicode.feature.terminal.data.repository.TerminalSettingsRepository
+import dagger.hilt.android.scopes.ViewModelScoped
 import java.io.IOException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -24,24 +24,25 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
+@ViewModelScoped
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class AppearanceSettingsStateHolder(
+class AppearanceSettingsStateHolder @Inject constructor(
     private val themeSettingsRepository: ThemeSettingsRepository,
     private val themePacks: ThemePackRepository,
     private val pluginManager: PluginManager,
     private val backgroundSettingsRepository: BackgroundSettingsRepository,
-    private val terminalSettingsRepository: TerminalSettingsRepository,
-    private val viewModelScope: CoroutineScope
-) {
+    private val terminalSettingsRepository: TerminalSettingsRepository
+) : SectionStateHolder() {
     private companion object {
         /** 背景透明度停止拖动后的落盘延迟。 */
         const val BACKGROUND_ALPHA_WRITE_DEBOUNCE_MS = 80L
     }
 
     /** 终端个性化配置。 */
-    val terminalSettings: StateFlow<TerminalSettings> = terminalSettingsRepository.settingsFlow
-        .stateIn(viewModelScope, SharingStarted.Eagerly, TerminalSettings())
+    lateinit var terminalSettings: StateFlow<TerminalSettings>
+        private set
 
     fun setTerminalTheme(themeId: String) {
         viewModelScope.launch { terminalSettingsRepository.setThemeId(themeId) }
@@ -72,11 +73,10 @@ class AppearanceSettingsStateHolder(
     private val _dynamicColorEnabled = MutableStateFlow(false)
     val dynamicColorEnabled: StateFlow<Boolean> = _dynamicColorEnabled.asStateFlow()
 
-    internal val appearance = themePacks.appearanceFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppearanceConfiguration.Default)
-    internal val availableThemePacks = pluginManager.plugins
-        .map { installed -> installed.filter { it.isActive }.flatMap { it.content.themes }.sortedBy { it.spec.name } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    internal lateinit var appearance: StateFlow<AppearanceConfiguration>
+        private set
+    internal lateinit var availableThemePacks: StateFlow<List<PluginTheme>>
+        private set
     internal val themePacksLoaded = pluginManager.isLoaded
 
     /** 全局自定义背景图文件路径（null=未设置），供设置弹窗展示与预览。 */
@@ -90,7 +90,15 @@ class AppearanceSettingsStateHolder(
     /** 透明度落盘的节流 job，见 [setBackgroundAlpha]。 */
     private var backgroundAlphaWriteJob: Job? = null
 
-    init {
+    override fun onAttached() {
+        terminalSettings = terminalSettingsRepository.settingsFlow
+            .stateIn(viewModelScope, SharingStarted.Eagerly, TerminalSettings())
+        appearance = themePacks.appearanceFlow
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppearanceConfiguration.Default)
+        availableThemePacks = pluginManager.plugins
+            .map { installed -> installed.filter { it.isActive }.flatMap { it.content.themes }.sortedBy { it.spec.name } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
         viewModelScope.launch {
             themeSettingsRepository.themeModeFlow.collectLatest {
                 _themeMode.value = it

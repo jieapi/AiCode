@@ -12,20 +12,22 @@ import com.aicode.feature.agent.domain.mcp.McpToolDescriptor
 import com.aicode.feature.agent.domain.mcp.auth.McpOAuthCancelledException
 import com.aicode.feature.settings.presentation.McpAuthUiState
 import com.aicode.feature.settings.presentation.McpImportUiState
-import kotlinx.coroutines.CoroutineScope
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
+@ViewModelScoped
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class McpSettingsStateHolder(
-    private val context: Context,
+class McpSettingsStateHolder @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val mcpConfigRepository: McpConfigRepository,
-    private val mcpManager: McpManager,
-    private val viewModelScope: CoroutineScope
-) {
+    private val mcpManager: McpManager
+) : SectionStateHolder() {
     private val _mcpEntries = MutableStateFlow<List<McpServerEntry>>(emptyList())
     val mcpEntries: StateFlow<List<McpServerEntry>> = _mcpEntries.asStateFlow()
 
@@ -40,7 +42,7 @@ class McpSettingsStateHolder(
     private val _mcpImportState = MutableStateFlow(McpImportUiState())
     val mcpImportState: StateFlow<McpImportUiState> = _mcpImportState.asStateFlow()
 
-    init {
+    override fun onAttached() {
         viewModelScope.launch {
             mcpConfigRepository.effectiveEntriesFlow.collectLatest {
                 _mcpEntries.value = it
