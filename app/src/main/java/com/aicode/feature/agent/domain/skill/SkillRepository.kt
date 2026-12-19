@@ -1,7 +1,6 @@
 package com.aicode.feature.agent.domain.skill
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.plugin.domain.PluginSkillSource
 import com.aicode.core.workspace.FileAccessProvider
 import java.io.InputStream
 import javax.inject.Inject
@@ -21,7 +20,7 @@ class SkillRepository @Inject constructor(
     private val projectDirectorySkillSource: ProjectDirectorySkillSource,
     private val skillConfigRepository: SkillConfigRepository,
     private val fileAccess: FileAccessProvider,
-    private val pluginSkillSource: PluginSkillSource
+    private val pluginSkillSource: SkillContributionSource
 ) {
     fun refreshDirectoryCache() {
         fileAccess.invalidateAgentConfigCache(globalDirectorySkillSource.skillsRoot)

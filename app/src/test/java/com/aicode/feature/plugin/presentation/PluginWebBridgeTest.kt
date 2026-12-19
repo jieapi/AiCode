@@ -11,11 +11,11 @@ import com.aicode.feature.agent.domain.session.AgentRunEvent
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
 import com.aicode.feature.plugin.data.PluginRecord
 import com.aicode.feature.plugin.domain.InstalledPlugin
-import com.aicode.feature.plugin.domain.LocalizedText
+import com.aicode.core.plugin.LocalizedText
 import com.aicode.feature.plugin.domain.PluginContent
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
-import com.aicode.feature.plugin.domain.PluginPage
+import com.aicode.core.plugin.PluginPage
 import com.aicode.feature.plugin.domain.PluginStatus
 import com.aicode.feature.plugin.runtime.PluginEventBus
 import com.aicode.feature.plugin.runtime.PluginModelService
@@ -169,7 +169,7 @@ class PluginWebBridgeTest {
                 any(),
                 com.aicode.feature.plugin.runtime.PluginHostApiOrigin.PAGE,
                 any(),
-                "page:${env.bridge.javaClass.getDeclaredField("page").let { it.isAccessible = true; (it.get(env.bridge) as com.aicode.feature.plugin.domain.PluginPage).cacheKey } }"
+                "page:${env.bridge.javaClass.getDeclaredField("page").let { it.isAccessible = true; (it.get(env.bridge) as com.aicode.core.plugin.PluginPage).cacheKey } }"
             )
         }
     }

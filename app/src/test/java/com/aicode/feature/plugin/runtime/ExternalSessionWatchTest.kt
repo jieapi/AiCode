@@ -3,6 +3,9 @@ package com.aicode.feature.plugin.runtime
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.agent.domain.session.external.ExternalMessageBlock
 import com.aicode.feature.agent.domain.session.external.ExternalSessionMessage
+import com.aicode.feature.agent.domain.session.external.ExternalSessionWatchApply
+import com.aicode.feature.agent.domain.session.external.ExternalSessionWatchEvent
+import com.aicode.feature.agent.domain.session.external.ExternalSessionWatchState
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

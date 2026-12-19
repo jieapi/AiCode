@@ -1,6 +1,6 @@
 package com.aicode.feature.plugin.domain.manifest
 
-import com.aicode.feature.plugin.domain.LocalizedText
+import com.aicode.core.plugin.LocalizedText
 import com.aicode.feature.plugin.domain.PluginBackendConfigLocations
 import com.aicode.feature.plugin.domain.PluginBackendDiscoveryModes
 import com.aicode.feature.plugin.domain.PluginErrorCode

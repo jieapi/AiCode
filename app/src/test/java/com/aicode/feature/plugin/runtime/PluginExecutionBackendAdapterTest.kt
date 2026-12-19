@@ -15,7 +15,7 @@ import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.workspace.domain.LocalFileAccess
 import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
 import com.aicode.feature.plugin.domain.InstalledPlugin
-import com.aicode.feature.plugin.domain.LocalizedText
+import com.aicode.core.plugin.LocalizedText
 import com.aicode.feature.plugin.domain.PluginContent
 import com.aicode.feature.plugin.domain.PluginExecutionBackendCapabilitiesRef
 import com.aicode.feature.plugin.domain.PluginExecutionBackendDefinition

@@ -12,7 +12,7 @@ import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import com.aicode.R
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.plugin.domain.PluginPage
+import com.aicode.core.plugin.PluginPage
 import java.io.ByteArrayInputStream
 import java.io.File
 

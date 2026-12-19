@@ -9,6 +9,7 @@ import com.aicode.feature.agent.domain.session.external.ExternalSessionMessage
 import com.aicode.feature.agent.domain.session.external.ExternalSessionPage
 import com.aicode.feature.plugin.domain.session.ExternalSessionSource
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
+import com.aicode.feature.agent.domain.session.external.ExternalSessionWatchEvent
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton

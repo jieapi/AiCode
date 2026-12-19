@@ -1,10 +1,10 @@
 package com.aicode.feature.plugin.domain.manifest
 
-import com.aicode.feature.plugin.domain.LocalizedText
+import com.aicode.core.plugin.LocalizedText
 import com.aicode.feature.plugin.domain.PluginErrorCode
 import com.aicode.feature.plugin.domain.PluginUiEntryRef
-import com.aicode.feature.plugin.domain.PluginUiEntryWhenRef
-import com.aicode.feature.plugin.domain.PluginUiSlots
+import com.aicode.core.plugin.PluginUiEntryWhenRef
+import com.aicode.core.plugin.PluginUiSlots
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject

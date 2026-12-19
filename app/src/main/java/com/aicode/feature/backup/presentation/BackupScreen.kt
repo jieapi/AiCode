@@ -67,8 +67,8 @@ import com.aicode.feature.backup.domain.RestoreStats
 import com.aicode.feature.backup.domain.WorkspaceBackupMeta
 import com.aicode.feature.backup.domain.remote.BackupTarget
 import com.aicode.feature.backup.domain.remote.BackupTargetType
-import com.aicode.feature.plugin.domain.PluginUiEntry
-import com.aicode.feature.plugin.presentation.pluginPageIcon
+import com.aicode.core.plugin.PluginUiEntry
+import com.aicode.core.ui.pluginPageIcon
 import com.aicode.core.ui.SettingsDivider
 import com.aicode.core.ui.SettingsEmptyState
 import com.aicode.core.ui.SettingsGroup

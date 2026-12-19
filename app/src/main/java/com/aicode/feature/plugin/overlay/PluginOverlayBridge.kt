@@ -5,7 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import com.aicode.feature.plugin.domain.PluginHostException
-import com.aicode.feature.plugin.domain.PluginPage
+import com.aicode.core.plugin.PluginPage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

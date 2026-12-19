@@ -16,7 +16,7 @@ import com.aicode.feature.agent.domain.workflow.TurnPersistence
 import com.aicode.feature.agent.domain.workflow.WorkflowTurnContext
 import com.aicode.feature.agent.domain.workflow.WorkflowNotFoundException
 import com.aicode.feature.plugin.domain.InstalledPlugin
-import com.aicode.feature.plugin.domain.LocalizedText
+import com.aicode.core.plugin.LocalizedText
 import com.aicode.feature.plugin.domain.PluginContent
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginRuntime

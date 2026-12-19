@@ -2,7 +2,7 @@ package com.aicode.feature.settings.presentation.component
 
 import androidx.annotation.StringRes
 import com.aicode.R
-import com.aicode.feature.plugin.domain.PluginPage
+import com.aicode.core.plugin.PluginPage
 
 /** 设置页内部二级菜单分区。Menu 为首页菜单，其余为各自的二级页。 */
 internal enum class SettingsSection(@param:StringRes val titleRes: Int) {

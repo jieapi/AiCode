@@ -1,6 +1,6 @@
 package com.aicode.feature.plugin.data.index
 
-import com.aicode.feature.plugin.domain.LocalizedText
+import com.aicode.core.plugin.LocalizedText
 import com.aicode.feature.plugin.domain.PluginManifestParser
 import com.aicode.feature.plugin.domain.SemVer
 import kotlinx.serialization.decodeFromString

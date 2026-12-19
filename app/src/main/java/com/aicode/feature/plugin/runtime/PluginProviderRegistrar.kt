@@ -9,6 +9,7 @@ import com.aicode.feature.settings.domain.repository.AIProviderRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
+import com.aicode.feature.agent.domain.provider.PluginProviderIds
 
 /** 插件运行时注册提供商时传入的声明。 */
 data class PluginProviderSpec(

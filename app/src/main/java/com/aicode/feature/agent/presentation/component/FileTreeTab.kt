@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 import com.aicode.feature.agent.presentation.BrowseClipboard
 import com.aicode.feature.agent.presentation.FileBrowseState
 import com.aicode.feature.agent.presentation.FileTreeNode
-import com.aicode.feature.plugin.domain.PluginUiEntry
+import com.aicode.core.plugin.PluginUiEntry
 
 /** Tab1 文件页的渲染参数：文件树状态、剪贴板、插件入口与回调；列表/横向滚动状态由侧栏持有。 */
 internal class FileTreeTabState(

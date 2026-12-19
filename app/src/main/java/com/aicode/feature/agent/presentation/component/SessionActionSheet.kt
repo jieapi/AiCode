@@ -25,8 +25,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aicode.core.theme.Spacing
 import com.aicode.feature.agent.domain.model.ChatSession
-import com.aicode.feature.plugin.domain.PluginUiEntry
-import com.aicode.feature.plugin.presentation.pluginPageIcon
+import com.aicode.core.plugin.PluginUiEntry
+import com.aicode.core.ui.pluginPageIcon
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.CheckSquare
 import compose.icons.feathericons.Download

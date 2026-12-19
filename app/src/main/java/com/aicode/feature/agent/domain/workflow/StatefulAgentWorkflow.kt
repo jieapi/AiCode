@@ -9,9 +9,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicode.feature.agent.data.local.dao.LlmCallRecordDao
 import com.aicode.feature.agent.data.local.entity.LlmCallRecordEntity
 import com.aicode.feature.agent.domain.model.AgentContext
-import com.aicode.feature.plugin.runtime.PermissionReviewDecision
-import com.aicode.feature.plugin.runtime.PluginHookDispatcher
-import com.aicode.feature.plugin.runtime.ToolDelegation
+import com.aicode.feature.agent.domain.hook.AgentHookDispatcher
+import com.aicode.feature.agent.domain.hook.PermissionReviewDecision
+import com.aicode.feature.agent.domain.hook.ToolDelegation
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.AgentMode
@@ -59,7 +59,7 @@ import com.aicode.feature.agent.domain.provider.clampedFrom
 import com.aicode.feature.agent.domain.provider.reasoningPlanFor
 import com.aicode.feature.agent.domain.provider.toReasoningCapability
 import com.aicode.feature.agent.domain.provider.wireSummary
-import com.aicode.feature.plugin.runtime.PluginProviderIds
+import com.aicode.feature.agent.domain.provider.PluginProviderIds
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.agent.domain.provider.model.ModelContextPolicy
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
@@ -119,7 +119,7 @@ class StatefulAgentWorkflow @Inject constructor(
     private val agentNotificationCenter: AgentNotificationCenter,
     private val eventInjector: AgentEventInjector,
     private val fileAccess: FileAccessProvider,
-    private val pluginHookDispatcher: PluginHookDispatcher,
+    private val pluginHookDispatcher: AgentHookDispatcher,
     private val observationEvents: ChatObservationEvents,
     @param:ApplicationContext private val appContext: Context
 ) : AgentWorkflow {
@@ -580,7 +580,7 @@ class StatefulAgentWorkflow @Inject constructor(
                                 runId = hookRunId,
                                 scope = hookScope,
                                 agentName = hookAgentName,
-                                excludedPluginId = hookDecision?.delegation?.hook?.pluginId
+                                excludedPluginId = hookDecision?.delegation?.pluginId
                             )
                         }
 

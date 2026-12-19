@@ -1,6 +1,5 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.agent.domain.tool.question.PendingUserQuestion
 import com.aicode.feature.agent.domain.tool.question.QuestionItem
 import com.aicode.feature.agent.domain.tool.question.QuestionOption
 import com.aicode.feature.agent.domain.tool.question.SingleAnswer
@@ -10,6 +9,7 @@ import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
+import com.aicode.feature.agent.domain.session.external.PendingExternalQuestion
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,22 +34,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-
-/**
- * 待回答的外部会话结构化问题。[id] 是宿主生成的不透明本地 id；页面只应使用它提交答案，
- * 插件传入的 requestId 只用于进程侧的幂等判定。
- */
-data class PendingExternalQuestion(
-    val id: String,
-    val pluginId: String,
-    val pluginName: String,
-    /** 外部会话 composite id：`sourceKey|sessionId`。 */
-    val sessionId: String,
-    val questions: List<QuestionItem>
-) {
-    fun toPendingUserQuestion(): PendingUserQuestion =
-        PendingUserQuestion(id = id, questions = questions, sessionId = sessionId)
-}
 
 /**
  * 外部会话的原生结构化问答，仅服务插件已登记的外部会话，不经过本机

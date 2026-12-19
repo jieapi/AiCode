@@ -2,7 +2,7 @@ package com.aicode.feature.agent.presentation
 
 import androidx.lifecycle.ViewModel
 import com.aicode.feature.agent.domain.model.ChatDisplayText
-import com.aicode.feature.plugin.runtime.ChatMessageDisplayService
+import com.aicode.feature.agent.domain.session.ChatDisplayPort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.StateFlow
@@ -10,13 +10,13 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * 聊天显示转化的 UI 投影入口。
  *
- * 独立于 [AIAgentViewModel]：只把插件服务提供的纯文本投影暴露给聊天列表，不写回
- * `AgentUIMessage.content`、Markdown 缓存或任何消息操作。会话切换在这里转给服务，
- * 由服务清空缓存与在途任务。
+ * 独立于 [AIAgentViewModel]：只把 [ChatDisplayPort] 提供的纯文本投影暴露给聊天列表，不写回
+ * `AgentUIMessage.content`、Markdown 缓存或任何消息操作。会话切换在这里转给端口，
+ * 由实现方清空缓存与在途任务。
  */
 @HiltViewModel
 class ChatDisplayViewModel @Inject constructor(
-    private val service: ChatMessageDisplayService
+    private val service: ChatDisplayPort
 ) : ViewModel() {
 
     /** 当前会话的 messageId → 纯文本投影。调用方需先用 `sourceText` 精确比对原文。 */

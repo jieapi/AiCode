@@ -61,7 +61,7 @@ import com.aicode.feature.plugin.data.PluginChatDisplayGrant
 import com.aicode.feature.plugin.data.SOURCE_DEVELOPMENT
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginInstallOrigin
-import com.aicode.feature.plugin.domain.PluginPage
+import com.aicode.core.plugin.PluginPage
 import com.aicode.feature.plugin.domain.PluginStatus
 import com.aicode.feature.plugin.runtime.PluginDependencyUiState
 import com.aicode.feature.settings.presentation.component.McpPill

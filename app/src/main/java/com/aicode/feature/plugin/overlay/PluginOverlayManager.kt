@@ -15,7 +15,7 @@ import com.aicode.feature.plugin.data.PluginOverlayPosition
 import com.aicode.feature.plugin.data.PluginOverlayPositionRepository
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginOverlaySurface
-import com.aicode.feature.plugin.domain.PluginPage
+import com.aicode.core.plugin.PluginPage
 import com.aicode.feature.plugin.presentation.PluginWebBridgeInstaller
 import com.aicode.feature.plugin.presentation.PluginWebViewFactory
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -338,7 +338,7 @@ class PluginOverlayManager @Inject constructor(
         val page = PluginPage(
             pluginId = surface.pluginId,
             localId = surface.localId,
-            title = com.aicode.feature.plugin.domain.LocalizedText.single(surface.localId),
+            title = com.aicode.core.plugin.LocalizedText.single(surface.localId),
             slot = null,
             pageFile = surface.pageFile,
             icon = "circle",

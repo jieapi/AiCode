@@ -23,7 +23,7 @@ import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import com.aicode.feature.settings.presentation.SettingsViewModel
 import com.aicode.feature.settings.presentation.SkillUiEntry
 import com.aicode.feature.settings.presentation.SubAgentUiEntry
-import com.aicode.feature.plugin.domain.PluginUiEntry
+import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.feature.plugin.presentation.PluginDevProject
 import com.aicode.feature.plugin.presentation.PluginPageHost
 import com.aicode.feature.plugin.presentation.PluginsViewModel

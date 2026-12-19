@@ -16,7 +16,7 @@ import com.aicode.feature.plugin.domain.PluginOverlayRef
 import com.aicode.feature.plugin.domain.PluginShizukuRef
 import com.aicode.feature.plugin.domain.PluginToolRef
 import com.aicode.feature.plugin.domain.PluginUiEntryRef
-import com.aicode.feature.plugin.domain.PluginUiSlots
+import com.aicode.core.plugin.PluginUiSlots
 import com.aicode.feature.plugin.domain.PluginWorkspaceToolRef
 import com.aicode.feature.plugin.domain.PluginWorkflowRef
 import kotlinx.serialization.json.JsonArray

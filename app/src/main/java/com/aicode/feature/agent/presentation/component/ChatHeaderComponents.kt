@@ -56,9 +56,9 @@ import com.aicode.core.ui.BetaBuildBadge
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.onboarding.domain.OnboardingStep
 import com.aicode.feature.onboarding.presentation.onboardingTarget
-import com.aicode.feature.plugin.domain.PluginUiEntry
-import com.aicode.feature.plugin.domain.PluginUiEntryKind
-import com.aicode.feature.plugin.presentation.pluginPageIcon
+import com.aicode.core.plugin.PluginUiEntry
+import com.aicode.core.plugin.PluginUiEntryKind
+import com.aicode.core.ui.pluginPageIcon
 import com.aicode.feature.settings.presentation.component.ModelLogoIcon
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check

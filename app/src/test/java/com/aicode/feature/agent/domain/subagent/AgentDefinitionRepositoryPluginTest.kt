@@ -1,6 +1,5 @@
 package com.aicode.feature.agent.domain.subagent
 
-import com.aicode.feature.plugin.domain.PluginAgentSource
 import com.aicode.testutil.TestFileAccessProvider
 import io.mockk.every
 import io.mockk.mockk
@@ -22,7 +21,7 @@ class AgentDefinitionRepositoryPluginTest {
     private val config = mockk<AgentDefinitionConfigRepository>().apply {
         every { disabledNames() } returns emptySet()
     }
-    private val plugin = mockk<PluginAgentSource>().apply {
+    private val plugin = mockk<AgentDefinitionContributionSource>().apply {
         every { listDefinitions() } returns emptyList()
         every { listAllDefinitions() } returns emptyList()
         every { revision } returns 0L

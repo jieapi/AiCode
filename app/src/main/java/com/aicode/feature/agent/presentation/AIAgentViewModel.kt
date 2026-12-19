@@ -69,16 +69,10 @@ import com.aicode.feature.agent.domain.session.external.ExternalMessageBlock
 import com.aicode.feature.agent.domain.session.external.ExternalSessionGroup
 import com.aicode.feature.agent.domain.session.external.ExternalSessionMessage
 import com.aicode.feature.agent.domain.session.external.ExternalSessionPage
+import com.aicode.feature.agent.domain.session.external.ExternalSessionPort
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
-import com.aicode.feature.plugin.runtime.ExternalSessionQuestionService
-import com.aicode.feature.plugin.runtime.ExternalSessionService
-import com.aicode.feature.plugin.runtime.ExternalSessionStore
-import com.aicode.feature.plugin.runtime.ExternalSessionWatchApply
-import com.aicode.feature.plugin.runtime.ExternalSessionWatchProtocol
-import com.aicode.feature.plugin.runtime.ExternalSessionWatchRetry
-import com.aicode.feature.plugin.runtime.ExternalSessionWatchState
-import com.aicode.feature.plugin.runtime.PendingExternalQuestion
-import com.aicode.feature.plugin.runtime.PluginProcessException
+import com.aicode.feature.agent.domain.session.external.ExternalSessionWatch
+import com.aicode.feature.agent.domain.session.external.PendingExternalQuestion
 import com.aicode.feature.execution.domain.TabFinishedEvent
 import com.aicode.feature.terminal.domain.TerminalKeepaliveService
 import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
@@ -213,9 +207,8 @@ class AIAgentViewModel @Inject constructor(
     private val workspaceRepository: WorkspaceRepository,
     private val agentRunManager: AgentRunManager,
     private val workflowRegistry: AgentWorkflowRegistry,
-    private val externalSessionStore: ExternalSessionStore,
-    private val externalSessionService: ExternalSessionService,
-    private val externalSessionQuestionService: ExternalSessionQuestionService,
+    private val externalSessionPort: ExternalSessionPort,
+    private val externalSessionWatch: ExternalSessionWatch,
     private val observationEvents: ChatObservationEvents,
     @param:ApplicationContext private val context: Context
 ) : ViewModel(), SlashCommandContext {
@@ -252,14 +245,14 @@ class AIAgentViewModel @Inject constructor(
         super.onCleared()
     }
 
-    val externalSessionGroups: StateFlow<List<ExternalSessionGroup>> = externalSessionStore.groups
+    val externalSessionGroups: StateFlow<List<ExternalSessionGroup>> = externalSessionPort.groups
 
     private val _currentWorkspace = MutableStateFlow("")
 
     val externalSessions = ExternalSessionController(
         context = context,
-        externalSessionStore = externalSessionStore,
-        externalSessionService = externalSessionService,
+        externalSessionPort = externalSessionPort,
+        externalSessionWatch = externalSessionWatch,
         agentRunManager = agentRunManager,
         workflowRegistry = workflowRegistry,
         currentWorkspace = _currentWorkspace,
@@ -272,7 +265,7 @@ class AIAgentViewModel @Inject constructor(
 
     val pluginThinkingLabel: StateFlow<String?> = combine(
         externalSessions.activeSession,
-        externalSessionStore.thinking
+        externalSessionPort.thinking
     ) { active, thinkingMap ->
         active?.let { thinkingMap[it.id] }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -1045,7 +1038,7 @@ class AIAgentViewModel @Inject constructor(
 
     /** 插件外部会话中等待用户回答的结构化问题；页面按当前外部会话 id 过滤展示。 */
     val externalPendingQuestions: StateFlow<List<PendingExternalQuestion>> =
-        externalSessionQuestionService.pendingQuestions
+        externalSessionPort.pendingQuestions
 
     val queuedRequests: StateFlow<List<QueuedRequest>> = combine(_currentSessionId, agentRunManager.queuedRequests) { id, queues ->
         if (id == null) emptyList() else queues[id] ?: emptyList()
@@ -1367,7 +1360,7 @@ class AIAgentViewModel @Inject constructor(
 
     fun resolveExternalQuestion(id: String, answer: UserQuestionAnswer): Boolean {
         val selectedSessionId = externalSessions.activeSession.value?.id ?: return false
-        return externalSessionQuestionService.resolve(id, selectedSessionId, answer)
+        return externalSessionPort.resolveQuestion(id, selectedSessionId, answer)
     }
 
     /** 停止当前工作区所有正在运行的 AI 会话并关闭所有终端标签（切换工作区/后端前调用）。 */

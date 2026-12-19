@@ -372,7 +372,7 @@ class OpenAIAdapter @Inject constructor(
 
                             val remoteMessageId = delta.get("aicode_message_id")
                                 ?.takeIf {
-                                    com.aicode.feature.plugin.runtime.PluginProviderIds.isPluginId(providerId) &&
+                                    PluginProviderIds.isPluginId(providerId) &&
                                         it.isJsonPrimitive && it.asJsonPrimitive.isString
                                 }?.asString
                             if (remoteMessageId != null) send(AIStreamChunk.TextDelta("", remoteMessageId))

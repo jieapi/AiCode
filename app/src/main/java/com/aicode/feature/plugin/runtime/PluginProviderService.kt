@@ -28,6 +28,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import com.aicode.feature.agent.domain.provider.PluginProviderIds
 
 /**
  * 插件运行时的提供商注册与维护入口。

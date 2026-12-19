@@ -60,7 +60,7 @@ class StatefulAgentWorkflowTest {
     private val defaultSettings = mockk<DefaultModelSettingsRepository>()
     private val provider = mockk<AIProvider>(relaxed = true)
     private val context = AgentContext(null, null, "/workspace", null)
-    private val hooks = mockk<com.aicode.feature.plugin.runtime.PluginHookDispatcher>(relaxed = true)
+    private val hooks = mockk<com.aicode.feature.agent.domain.hook.AgentHookDispatcher>(relaxed = true)
     private val checkpoints = mockk<com.aicode.feature.agent.domain.checkpoint.CheckpointManager>(relaxed = true)
     private val outputStore = mockk<com.aicode.feature.agent.domain.tool.ToolOutputStore>(relaxed = true)
     private val policy = mockk<com.aicode.feature.agent.domain.permission.ToolPermissionPolicyEngine>(relaxed = true)
@@ -193,11 +193,11 @@ class StatefulAgentWorkflowTest {
         coEvery { sessions.getSessionById(any()) } returns null
         val finalArgs = kotlinx.serialization.json.JsonObject(mapOf("path" to kotlinx.serialization.json.JsonPrimitive("remote.txt")))
         coEvery { hooks.beforeToolCall(any(), any(), any(), any(), any(), any(), any(), any()) } answers {
-            com.aicode.feature.plugin.runtime.ToolBeforeHookResult(
+            com.aicode.feature.agent.domain.hook.ToolBeforeHookResult(
                 arguments = finalArgs,
-                delegation = com.aicode.feature.plugin.runtime.ToolDelegation(
-                    mockk(relaxed = true), "1", "remote", arg(1), arg(2), "writeFile", "execution"
-                )
+                delegation = object : com.aicode.feature.agent.domain.hook.ToolDelegation {
+                    override val pluginId = "demo.hooks"
+                }
             )
         }
         coEvery { policy.evaluate(tool, "writeFile", any(), any()) } returns
@@ -696,7 +696,7 @@ class StatefulAgentWorkflowTest {
         every { prompts.resolvePrompt(any()) } returns ""
         every { outputStore.process(any(), any(), any()) } answers { thirdArg() }
         coEvery { hooks.beforeToolCall(any(), any(), any(), any(), any(), any(), any(), any()) } returns
-            com.aicode.feature.plugin.runtime.ToolBeforeHookResult()
+            com.aicode.feature.agent.domain.hook.ToolBeforeHookResult()
 
         val planTool = mockk<com.aicode.feature.agent.domain.tool.AgentTool>(relaxed = true)
         every { planTool.name } returns "planMode"
@@ -769,7 +769,7 @@ class StatefulAgentWorkflowTest {
         every { outputStore.process(any(), any(), any()) } answers { thirdArg() }
         every { eventInjector.inject(any(), any()) } answers { firstArg() }
         coEvery { hooks.beforeToolCall(any(), any(), any(), any(), any(), any(), any(), any()) } returns
-            com.aicode.feature.plugin.runtime.ToolBeforeHookResult()
+            com.aicode.feature.agent.domain.hook.ToolBeforeHookResult()
 
         val bashTool = mockk<com.aicode.feature.agent.domain.tool.AgentTool>(relaxed = true)
         every { bashTool.name } returns "Bash"
@@ -826,7 +826,7 @@ class StatefulAgentWorkflowTest {
         every { prompts.resolvePrompt(any()) } returns ""
         every { outputStore.process(any(), any(), any()) } answers { thirdArg() }
         coEvery { hooks.beforeToolCall(any(), any(), any(), any(), any(), any(), any(), any()) } returns
-            com.aicode.feature.plugin.runtime.ToolBeforeHookResult()
+            com.aicode.feature.agent.domain.hook.ToolBeforeHookResult()
 
         val planTool = mockk<com.aicode.feature.agent.domain.tool.AgentTool>(relaxed = true)
         every { planTool.name } returns "planMode"

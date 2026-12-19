@@ -24,7 +24,7 @@ import com.aicode.feature.agent.presentation.WorkspaceSessionGroup
 import com.aicode.feature.agent.presentation.component.ChatDrawerContent
 import com.aicode.feature.agent.presentation.component.LocalChatAnimationsEnabled
 import com.aicode.feature.agent.presentation.component.openSentAttachment
-import com.aicode.feature.plugin.domain.PluginUiEntry
+import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.feature.plugin.presentation.PluginEntryContext
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.feature.workspace.presentation.WorkspaceViewModel

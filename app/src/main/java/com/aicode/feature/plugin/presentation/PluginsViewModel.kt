@@ -25,7 +25,7 @@ import com.aicode.feature.plugin.data.index.PluginIndexSourceRepository
 import com.aicode.feature.plugin.domain.PluginManifestParser
 import com.aicode.feature.plugin.domain.ManifestParseResult
 import com.aicode.feature.plugin.domain.InstalledPlugin
-import com.aicode.feature.plugin.domain.LocalizedText
+import com.aicode.core.plugin.LocalizedText
 import com.aicode.feature.plugin.domain.PluginError
 import com.aicode.feature.plugin.domain.PluginErrorCode
 import com.aicode.feature.plugin.domain.PluginInstallOrigin
@@ -33,8 +33,8 @@ import com.aicode.feature.plugin.domain.PluginInstallResult
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginPreview
 import com.aicode.feature.plugin.domain.PluginPreviewResult
-import com.aicode.feature.plugin.domain.PluginPage
-import com.aicode.feature.plugin.domain.PluginUiEntry
+import com.aicode.core.plugin.PluginPage
+import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.feature.plugin.domain.declaresChatDisplayTransform
 import com.aicode.feature.plugin.overlay.PluginOverlayManager
 import com.aicode.feature.plugin.runtime.PluginDependencyCoordinator

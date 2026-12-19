@@ -6,7 +6,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import com.aicode.feature.plugin.domain.PluginPage
+import com.aicode.core.plugin.PluginPage
 
 /** 插件页面宿主：设置页、侧栏、顶栏与大屏右栏共用同一套 WebView 与桥接逻辑。 */
 @Composable

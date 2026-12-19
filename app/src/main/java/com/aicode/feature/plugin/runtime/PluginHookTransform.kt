@@ -1,5 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
+import com.aicode.feature.agent.domain.hook.ToolDelegation as AgentToolDelegation
 import com.aicode.feature.plugin.domain.PluginHook
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -7,17 +8,18 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** `agent.tool.before` 返回的受限变更；[arguments] 为 null 表示不改参数。 */
-data class ToolBeforeHookResult(
-    val denied: Boolean = false,
-    val denyReason: String? = null,
-    val arguments: JsonObject? = null,
-    val delegate: ToolDelegateDescriptor? = null,
-    val delegation: ToolDelegation? = null
-)
+/** 插件运行时内部沿用原名称引用 agent 侧的 hook 结果类型，定义见 `agent/domain/hook/HookResults.kt`。 */
+typealias ToolBeforeHookResult = com.aicode.feature.agent.domain.hook.ToolBeforeHookResult
 
-data class ToolDelegateDescriptor(val handler: String)
+typealias ToolDelegateDescriptor = com.aicode.feature.agent.domain.hook.ToolDelegateDescriptor
 
+typealias ToolAfterHookResult = com.aicode.feature.agent.domain.hook.ToolAfterHookResult
+
+typealias PermissionReviewDecision = com.aicode.feature.agent.domain.hook.PermissionReviewDecision
+
+typealias PermissionReviewHookResult = com.aicode.feature.agent.domain.hook.PermissionReviewHookResult
+
+/** 插件侧的委托凭据：携带目标 hook 与绑定的运行身份，由 [PluginHookDispatcher.executeDelegatedTool] 还原后执行。 */
 data class ToolDelegation internal constructor(
     val hook: PluginHook,
     val version: String,
@@ -26,24 +28,15 @@ data class ToolDelegation internal constructor(
     val callId: String,
     val toolName: String,
     val executionId: String
-)
-
-/** `agent.tool.after` 返回的受限变更；[data] 为 null 表示不改结果。 */
-data class ToolAfterHookResult(val data: JsonElement? = null)
+) : AgentToolDelegation {
+    override val pluginId: String get() = hook.pluginId
+}
 
 /** `agent.http.before` 返回的受限变更；字段为 null 表示不修改。 */
 data class HttpRequestHookResult(
     val url: String? = null,
     val headers: Map<String, String>? = null,
     val body: String? = null
-)
-
-enum class PermissionReviewDecision { ALLOW, DENY, PASS }
-
-/** `agent.permission.review` 的三态决定；[reason] 只用于展示与日志。 */
-data class PermissionReviewHookResult(
-    val decision: PermissionReviewDecision,
-    val reason: String? = null
 )
 
 /** `chat.message.display` 的一条结构化还原；[token] 是原始正文中的完整占位符。 */

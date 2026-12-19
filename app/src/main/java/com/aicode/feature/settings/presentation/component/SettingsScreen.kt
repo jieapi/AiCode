@@ -46,8 +46,8 @@ import com.aicode.core.ui.pageExit
 import com.aicode.R
 import com.aicode.feature.settings.presentation.SettingsViewModel
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.plugin.domain.PluginUiEntry
-import com.aicode.feature.plugin.domain.PluginUiSlots
+import com.aicode.core.plugin.PluginUiEntry
+import com.aicode.core.plugin.PluginUiSlots
 import com.aicode.feature.plugin.presentation.PluginThemeTokens
 import com.aicode.feature.plugin.presentation.PluginWebBridgeInstaller
 import com.aicode.feature.plugin.presentation.PluginWebViewCache

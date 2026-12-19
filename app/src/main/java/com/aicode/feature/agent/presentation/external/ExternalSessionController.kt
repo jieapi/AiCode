@@ -14,16 +14,14 @@ import com.aicode.feature.agent.presentation.MessageRole
 import com.aicode.feature.agent.presentation.run.AgentRunManager
 import com.aicode.feature.agent.domain.session.external.ExternalAttachmentContext
 import com.aicode.feature.agent.domain.session.external.ExternalMessageBlock
+import com.aicode.feature.agent.domain.session.external.ExternalSessionException
 import com.aicode.feature.agent.domain.session.external.ExternalSessionMessage
 import com.aicode.feature.agent.domain.session.external.ExternalSessionPage
+import com.aicode.feature.agent.domain.session.external.ExternalSessionPort
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
-import com.aicode.feature.plugin.runtime.ExternalSessionService
-import com.aicode.feature.plugin.runtime.ExternalSessionStore
-import com.aicode.feature.plugin.runtime.ExternalSessionWatchApply
-import com.aicode.feature.plugin.runtime.ExternalSessionWatchProtocol
-import com.aicode.feature.plugin.runtime.ExternalSessionWatchRetry
-import com.aicode.feature.plugin.runtime.ExternalSessionWatchState
-import com.aicode.feature.plugin.runtime.PluginProcessException
+import com.aicode.feature.agent.domain.session.external.ExternalSessionWatch
+import com.aicode.feature.agent.domain.session.external.ExternalSessionWatchApply
+import com.aicode.feature.agent.domain.session.external.ExternalSessionWatchState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,8 +38,8 @@ import java.util.UUID
 
 class ExternalSessionController(
     private val context: Context,
-    private val externalSessionStore: ExternalSessionStore,
-    private val externalSessionService: ExternalSessionService,
+    private val externalSessionPort: ExternalSessionPort,
+    private val externalSessionWatch: ExternalSessionWatch,
     private val agentRunManager: AgentRunManager,
     private val workflowRegistry: AgentWorkflowRegistry,
     private val currentWorkspace: StateFlow<String>,
@@ -72,7 +70,7 @@ class ExternalSessionController(
     init {
         // 外部会话源刷新可能移除摘要或改变 backend/workspace：尽早停掉被动订阅，不触碰本机轮次与历史。
         scope.launch {
-            externalSessionStore.groups.collect { groups ->
+            externalSessionPort.groups.collect { groups ->
                 val active = _activeExternalSession.value ?: return@collect
                 val current = groups.asSequence()
                     .flatMap { it.sessions.asSequence() }
@@ -102,8 +100,8 @@ class ExternalSessionController(
     fun refreshSessions() {
         scope.launch(Dispatchers.IO) {
             runCatching {
-                externalSessionService.syncDeclaredSources()
-                externalSessionService.requestRefresh()
+                externalSessionPort.syncDeclaredSources()
+                externalSessionPort.requestRefresh()
             }.onFailure {
                 FileLogger.w(TAG, "刷新外部会话列表失败", it)
             }
@@ -164,7 +162,7 @@ class ExternalSessionController(
         scope.launch(Dispatchers.IO) {
             runCatching {
                 agentRunManager.stopAgentSession(session.id)
-                externalSessionService.deleteSession(session.sourceKey, session.sessionId)
+                externalSessionPort.deleteSession(session.sourceKey, session.sessionId)
             }.onFailure {
                 FileLogger.w(TAG, "删除外部会话失败: ${session.id}", it)
             }
@@ -179,7 +177,7 @@ class ExternalSessionController(
         if (trimmed.isEmpty()) return
         scope.launch(Dispatchers.IO) {
             runCatching {
-                externalSessionService.renameSession(session.sourceKey, session.sessionId, trimmed)
+                externalSessionPort.renameSession(session.sourceKey, session.sessionId, trimmed)
             }.onSuccess { updated ->
                 if (updated != null && _activeExternalSession.value?.id == session.id) {
                     _activeExternalSession.value = updated
@@ -193,7 +191,7 @@ class ExternalSessionController(
     fun togglePin(session: ExternalSessionSummary) {
         scope.launch(Dispatchers.IO) {
             runCatching {
-                externalSessionService.pinSession(session.sourceKey, session.sessionId, !session.isPinned)
+                externalSessionPort.pinSession(session.sourceKey, session.sessionId, !session.isPinned)
             }.onSuccess { updated ->
                 if (updated != null && _activeExternalSession.value?.id == session.id) {
                     _activeExternalSession.value = updated
@@ -207,7 +205,7 @@ class ExternalSessionController(
     fun updateSummary(transform: (ExternalSessionSummary) -> ExternalSessionSummary) {
         val session = _activeExternalSession.value ?: return
         _activeExternalSession.value = transform(session)
-        externalSessionStore.updateSummary(session.sourceKey, session.sessionId) { current ->
+        externalSessionPort.updateSummary(session.sourceKey, session.sessionId) { current ->
             transform(current)
         }
     }
@@ -286,7 +284,7 @@ class ExternalSessionController(
         }
         if (attachment.externalPluginId != active.pluginId) return false
         if (attachment.externalSelectionToken != externalSelectionToken(active)) return false
-        val registered = externalSessionStore.findSession(active.id) ?: return false
+        val registered = externalSessionPort.findSession(active.id) ?: return false
         if (registered.pluginId != attachment.externalPluginId) return false
         return loadedAttachmentBlock(attachment) != null
     }
@@ -303,8 +301,8 @@ class ExternalSessionController(
         val sessionId = attachment.externalSessionId ?: return null
         val messageId = attachment.externalMessageId ?: return null
         val attachmentId = attachment.externalAttachmentId ?: return null
-        val source = externalSessionStore.findSource(sourceKey) ?: return null
-        if (source.pluginId != pluginId || source.handlers.readAttachment.isNullOrBlank()) return null
+        val source = externalSessionPort.findSource(sourceKey) ?: return null
+        if (source.pluginId != pluginId || !source.readAttachmentSupported) return null
         val block = loadedAttachmentBlock(attachment) ?: return null
         val declaredSize = (block.size ?: 0L).takeIf { it > 0L }
             ?: attachment.sizeBytes.takeIf { it > 0L }
@@ -323,7 +321,7 @@ class ExternalSessionController(
                 var offset = 0L
                 var totalSize = declaredSize ?: 0L
                 while (true) {
-                    val chunk = externalSessionService.readAttachment(
+                    val chunk = externalSessionPort.readAttachment(
                         sourceKey = sourceKey,
                         sessionId = sessionId,
                         messageId = messageId,
@@ -357,8 +355,8 @@ class ExternalSessionController(
                 file.delete()
                 return null
             }
-            val latestSource = externalSessionStore.findSource(sourceKey)
-            if (latestSource?.pluginId != pluginId || latestSource.handlers.readAttachment.isNullOrBlank()) {
+            val latestSource = externalSessionPort.findSource(sourceKey)
+            if (latestSource?.pluginId != pluginId || !latestSource.readAttachmentSupported) {
                 file.delete()
                 return null
             }
@@ -424,7 +422,7 @@ class ExternalSessionController(
     }
 
     private fun isExternalSessionStillBound(request: ExternalSessionSummary): Boolean =
-        isExternalSessionBound(request, externalSessionStore.findSession(request.id))
+        isExternalSessionBound(request, externalSessionPort.findSession(request.id))
 
     /** 快照/分页回包同时受选中代际与会话绑定约束，旧代际不能把正文写进新选中会话。 */
     private fun isExternalPageRequestCurrent(
@@ -464,7 +462,7 @@ class ExternalSessionController(
             pluginId = session.pluginId,
             sessionId = session.id,
             selectionToken = externalSelectionToken(session),
-            readSupported = externalSessionService.supportsAttachmentRead(session.sourceKey)
+            readSupported = externalSessionPort.supportsAttachmentRead(session.sourceKey)
         )
 
     private class ExternalWatchBudgetExceededException : Exception()
@@ -494,7 +492,7 @@ class ExternalSessionController(
         startWatchAfterSnapshot: Boolean = !appendOlder && cursor == null
     ): ExternalSessionPage? {
         try {
-            val page = externalSessionService.readMessages(
+            val page = externalSessionPort.readMessages(
                 sourceKey = session.sourceKey,
                 sessionId = session.sessionId,
                 cursor = cursor,
@@ -581,8 +579,8 @@ class ExternalSessionController(
         val watchState = externalWatchState ?: return
         if (!isExternalWatchCurrent(session, watchState, selectionGeneration, updateEpoch)) return
         if (agentRunManager.isSessionRunning(session.id)) return
-        val source = externalSessionStore.findSource(session.sourceKey) ?: return
-        if (source.handlers.watchMessages.isNullOrBlank()) return
+        val source = externalSessionPort.findSource(session.sourceKey) ?: return
+        if (!source.watchMessagesSupported) return
         externalWatchJob?.cancel()
         externalWatchJob = scope.launch(Dispatchers.IO) {
             var failures = 0
@@ -604,7 +602,7 @@ class ExternalSessionController(
                 }
                 var received = false
                 try {
-                    externalSessionService.watchMessages(
+                    externalSessionWatch.watchMessages(
                         sourceKey = session.sourceKey,
                         sessionId = session.sessionId,
                         afterCursor = watchState.lastCursor()
@@ -622,7 +620,7 @@ class ExternalSessionController(
                             ) {
                                 publishExternalMessages(session, watchState, selectionGeneration, updateEpoch)
                                 runCatching {
-                                    externalSessionService.registerWatchAttachments(
+                                    externalSessionWatch.registerWatchAttachments(
                                         sourceKey = session.sourceKey,
                                         sessionId = session.sessionId,
                                         messages = listOf(event.message)
@@ -649,12 +647,12 @@ class ExternalSessionController(
                     FileLogger.i(TAG, "外部会话订阅超出被动窗口，重取快照: ${session.id}")
                     needsSnapshot = true
                     failures = 0
-                    delay(ExternalSessionWatchRetry.backoffMs(1))
+                    delay(externalSessionWatch.backoffMs(1))
                     continue
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (ExternalSessionWatchProtocol.shouldFallBackToHistory(e)) {
+                    if (externalSessionWatch.shouldFallBackToHistory(e)) {
                         FileLogger.i(TAG, "外部会话被动订阅不可用，保留历史分页: ${session.id}")
                         return@launch
                     }
@@ -663,12 +661,12 @@ class ExternalSessionController(
                 if (!isExternalWatchCurrent(session, watchState, selectionGeneration, updateEpoch)) return@launch
                 if (agentRunManager.isSessionRunning(session.id)) return@launch
                 if (received) failures = 0 else failures += 1
-                if (failures >= ExternalSessionWatchRetry.MAX_FAILURES_WITHOUT_PROGRESS) {
+                if (failures >= externalSessionWatch.maxFailuresWithoutProgress) {
                     FileLogger.w(TAG, "外部会话订阅连续无进展，停止重试: ${session.id}")
                     return@launch
                 }
                 if (watchState.lastCursor() == null) needsSnapshot = true
-                delay(ExternalSessionWatchRetry.backoffMs(if (received) 1 else failures))
+                delay(externalSessionWatch.backoffMs(if (received) 1 else failures))
             }
         }
     }
@@ -694,7 +692,7 @@ class ExternalSessionController(
     }
 
     private fun watchErrorSummary(error: Throwable): String =
-        (error as? PluginProcessException)?.code
+        (error as? ExternalSessionException)?.code
             ?: error.message?.take(120)
             ?: error.javaClass.simpleName
 
@@ -814,7 +812,7 @@ class ExternalSessionController(
                 }
             },
             onFinished = {
-                externalSessionStore.clearThinking(session.id)
+                externalSessionPort.clearThinking(session.id)
                 if (_activeExternalSession.value?.id == session.id) {
                     loadExternalMessagesPage(session, cursor = null, appendOlder = false)
                 }

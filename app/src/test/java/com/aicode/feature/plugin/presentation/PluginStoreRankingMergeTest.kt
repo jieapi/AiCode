@@ -5,7 +5,7 @@ import com.aicode.feature.plugin.data.index.PluginIndexSource
 import com.aicode.feature.plugin.data.index.PluginStoreRankSlot
 import com.aicode.feature.plugin.data.index.PluginStoreRanking
 import com.aicode.feature.plugin.data.index.PluginStoreRankingPeriod
-import com.aicode.feature.plugin.domain.LocalizedText
+import com.aicode.core.plugin.LocalizedText
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

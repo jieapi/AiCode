@@ -3,6 +3,9 @@ package com.aicode.feature.plugin.domain
 import android.content.Context
 import com.aicode.core.theme.ThemePackSlot
 import com.aicode.feature.execution.domain.ContainerInstaller
+import com.aicode.feature.agent.domain.command.PluginSlashCommandContributions
+import com.aicode.feature.agent.domain.mcp.McpServerConfig
+import com.aicode.feature.agent.domain.mcp.PluginMcpContributions
 import com.aicode.feature.agent.domain.skill.Skill
 import com.aicode.feature.agent.domain.subagent.AgentDefinition
 import com.aicode.feature.plugin.data.PluginDependencyStore
@@ -20,9 +23,12 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -98,7 +104,7 @@ class PluginManager internal constructor(
     internal val dependencyPreparer: PluginDependencyPreparer? = null,
     internal val themePackRepository: ThemePackRepository? = null,
     internal val stagingDir: File = File(rootDir, "staging")
-) {
+) : PluginSlashCommandContributions, PluginMcpContributions {
     @Inject
     constructor(
         @ApplicationContext context: Context,
@@ -131,6 +137,12 @@ class PluginManager internal constructor(
     internal val _plugins = MutableStateFlow<List<InstalledPlugin>>(emptyList())
     val plugins: StateFlow<List<InstalledPlugin>> = _plugins.asStateFlow()
 
+    override val changes: Flow<Unit> = plugins.map { Unit }
+
+    override val activeServerConfigChanges: Flow<List<McpServerConfig>> = plugins
+        .map { list -> list.filter { it.isActive }.flatMap { it.content.mcp }.map { it.config } }
+        .distinctUntilChanged()
+
     internal val _isLoaded = MutableStateFlow(false)
 
     /** 安装记录是否已从磁盘读完。读完之前 [plugins] 为空不代表没有插件，界面据此避免闪一下空状态。 */
@@ -145,6 +157,8 @@ class PluginManager internal constructor(
 
     /** 首次调用时从磁盘读取安装记录；会做文件 IO，调用方不要放在主线程。 */
     fun activeMcpServers(): List<PluginMcpServer> = collectActiveMcpServers()
+
+    override fun activeServerConfigs(): List<McpServerConfig> = activeMcpServers().map { it.config }
 
     fun activeHooks(): List<PluginHook> = collectActiveHooks()
 

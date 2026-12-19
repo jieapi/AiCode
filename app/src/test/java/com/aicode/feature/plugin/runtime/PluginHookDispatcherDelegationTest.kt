@@ -69,8 +69,9 @@ class PluginHookDispatcherDelegationTest : PluginHookDispatcherTestBase() {
         coEvery { runtime.invoke(any(), any(), any(), "hooks.second", any(), any(), any()) } returns
             JsonObject(mapOf("delegate" to JsonObject(mapOf("handler" to JsonPrimitive("remote.second"))), "arguments" to finalArgs))
         val result = dispatcher.beforeToolCall("session", "run", "call", "readFile", "BUILD", "main", null, JsonObject(emptyMap()))
-        assertEquals("remote.first", result.delegation!!.handler)
-        assertEquals(PLUGIN_ID, result.delegation!!.hook.pluginId)
+        val delegation = requireNotNull(result.delegation as ToolDelegation?)
+        assertEquals("remote.first", delegation.handler)
+        assertEquals(PLUGIN_ID, delegation.hook.pluginId)
         assertEquals(finalArgs, result.arguments)
         coVerify(exactly = 0) { runtime.invoke(any(), any(), any(), any(), any(), "tool.invoke", any()) }
     }

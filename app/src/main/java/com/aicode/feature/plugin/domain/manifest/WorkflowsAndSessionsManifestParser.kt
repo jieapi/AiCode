@@ -1,6 +1,6 @@
 package com.aicode.feature.plugin.domain.manifest
 
-import com.aicode.feature.plugin.domain.LocalizedText
+import com.aicode.core.plugin.LocalizedText
 import com.aicode.feature.plugin.domain.PluginErrorCode
 import com.aicode.feature.plugin.domain.PluginExternalSessionHandlersRef
 import com.aicode.feature.plugin.domain.PluginExternalSessionRef

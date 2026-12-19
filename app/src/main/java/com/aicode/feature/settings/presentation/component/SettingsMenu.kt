@@ -20,9 +20,9 @@ import com.aicode.core.theme.semanticColors
 import com.aicode.R
 import com.aicode.feature.settings.data.repository.AppThemeMode
 import com.aicode.feature.settings.data.repository.BackgroundSettingsRepository
-import com.aicode.feature.plugin.domain.PluginPage
-import com.aicode.feature.plugin.domain.PluginUiSlots
-import com.aicode.feature.plugin.presentation.pluginPageIcon
+import com.aicode.core.plugin.PluginPage
+import com.aicode.core.plugin.PluginUiSlots
+import com.aicode.core.ui.pluginPageIcon
 import com.aicode.feature.plugin.presentation.currentLanguageTag
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.BarChart2

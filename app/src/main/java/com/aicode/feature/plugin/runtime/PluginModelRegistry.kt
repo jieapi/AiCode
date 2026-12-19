@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.aicode.feature.agent.domain.provider.PluginProviderIds
 
 /** 插件安装版本快照：版本变化后旧句柄与流全部失效。 */
 internal data class InstallRevision(

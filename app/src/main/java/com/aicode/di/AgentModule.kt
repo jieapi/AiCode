@@ -452,7 +452,7 @@ object AgentModule {
         agentNotificationCenter: AgentNotificationCenter,
         eventInjector: AgentEventInjector,
         fileAccess: FileAccessProvider,
-        pluginHookDispatcher: com.aicode.feature.plugin.runtime.PluginHookDispatcher,
+        pluginHookDispatcher: com.aicode.feature.agent.domain.hook.AgentHookDispatcher,
         observationEvents: com.aicode.feature.agent.domain.session.ChatObservationEvents,
         @ApplicationContext context: Context
     ): AgentWorkflow {

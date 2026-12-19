@@ -12,7 +12,7 @@ import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.settings.presentation.SkillUiEntry
 import com.aicode.feature.agent.domain.skill.SkillScope
 import com.aicode.feature.settings.presentation.SubAgentUiEntry
-import com.aicode.feature.plugin.domain.PluginPage
+import com.aicode.core.plugin.PluginPage
 import com.aicode.feature.plugin.presentation.PluginDevProject
 import com.aicode.feature.plugin.presentation.PluginStoreItem
 import kotlinx.coroutines.launch

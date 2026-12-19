@@ -7,7 +7,7 @@ import android.view.ViewGroup
 import android.widget.PopupMenu
 import android.widget.TextView
 import com.aicode.R
-import com.aicode.feature.plugin.domain.PluginUiEntry
+import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.feature.plugin.presentation.PluginEntryContext
 import io.github.rosemoe.sora.event.ColorSchemeUpdateEvent
 import io.github.rosemoe.sora.widget.CodeEditor

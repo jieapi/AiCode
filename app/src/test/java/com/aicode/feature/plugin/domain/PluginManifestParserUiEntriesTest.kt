@@ -12,6 +12,8 @@ import org.junit.Test
 import com.aicode.feature.plugin.domain.PluginManifestParserTestFixtures.success
 import com.aicode.feature.plugin.domain.PluginManifestParserTestFixtures.assertRejected
 import com.aicode.feature.plugin.domain.PluginManifestParserTestFixtures.base
+import com.aicode.core.plugin.PluginUiSlots
+import com.aicode.core.plugin.PluginUiEntryKind
 
 class PluginManifestParserUiEntriesTest {
 

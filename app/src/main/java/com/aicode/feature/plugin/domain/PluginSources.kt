@@ -1,9 +1,9 @@
 package com.aicode.feature.plugin.domain
 
 import com.aicode.feature.agent.domain.skill.Skill
-import com.aicode.feature.agent.domain.skill.SkillSource
+import com.aicode.feature.agent.domain.skill.SkillContributionSource
 import com.aicode.feature.agent.domain.subagent.AgentDefinition
-import com.aicode.feature.agent.domain.subagent.AgentDefinitionSource
+import com.aicode.feature.agent.domain.subagent.AgentDefinitionContributionSource
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -14,12 +14,12 @@ import javax.inject.Singleton
 @Singleton
 class PluginSkillSource @Inject constructor(
     private val manager: PluginManager
-) : SkillSource {
+) : SkillContributionSource {
 
     override fun listSkills(): List<Skill> = manager.activeSkills()
 
     /** 全部插件技能，不论插件是否启用，供设置页全量展示。 */
-    fun listAllSkills(): List<Skill> = manager.allSkills()
+    override fun listAllSkills(): List<Skill> = manager.allSkills()
 
     override fun loadInstructions(name: String): String? =
         listSkills().firstOrNull { it.name.equals(name, ignoreCase = true) }?.instructions
@@ -29,13 +29,13 @@ class PluginSkillSource @Inject constructor(
 @Singleton
 class PluginAgentSource @Inject constructor(
     private val manager: PluginManager
-) : AgentDefinitionSource {
+) : AgentDefinitionContributionSource {
 
     override fun listDefinitions(): List<AgentDefinition> = manager.activeAgents()
 
     /** 含已停用插件的定义，供还原在途子会话使用。 */
-    fun listAllDefinitions(): List<AgentDefinition> = manager.allAgents()
+    override fun listAllDefinitions(): List<AgentDefinition> = manager.allAgents()
 
     /** 插件集合的变更序号，并入子代理清单的缓存版本。 */
-    val revision: Long get() = manager.revision
+    override val revision: Long get() = manager.revision
 }

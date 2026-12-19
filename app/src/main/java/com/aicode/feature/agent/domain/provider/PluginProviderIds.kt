@@ -1,7 +1,8 @@
-package com.aicode.feature.plugin.runtime
+package com.aicode.feature.agent.domain.provider
 
 /**
- * 插件提供商的全局 ID：`plugin:<插件ID>:<局部ID>`。
+ * 插件提供商的全局 ID：`plugin:<插件ID>:<局部ID>`。会话与默认模型可能绑定这类 ID，
+ * agent 据此在找不到配置时区分「插件提供商已失效」与普通配置缺失。
  *
  * 插件与局部 ID 都只含字母、数字、`-`、`_`（插件 ID 另含 `.`），不含冒号，
  * 因此前缀之后可以安全切分。ID 前缀同时是插件归属的唯一标记，持久化后不依赖

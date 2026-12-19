@@ -1,6 +1,8 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.hook.AgentHookDispatcher
+import com.aicode.feature.agent.domain.hook.ToolDelegation as AgentToolDelegation
 import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.tool.ToolResult
@@ -44,7 +46,7 @@ class PluginHookDispatcher @Inject constructor(
     runtime: PluginRuntimeManager,
     private val appForegroundMonitor: AppForegroundMonitor,
     chatDisplayPermissions: PluginChatDisplayPermissionRepository
-) {
+) : AgentHookDispatcher {
     private val engine = HookDispatchEngine(pluginManager, runtime)
     private val transformHandlers = HookTransformHandlers(
         engine = engine,
@@ -194,7 +196,7 @@ class PluginHookDispatcher @Inject constructor(
         )
     }
 
-    fun dispatchRunStarted(
+    override fun dispatchRunStarted(
         sessionId: String,
         runId: String,
         mode: String,
@@ -212,7 +214,7 @@ class PluginHookDispatcher @Inject constructor(
     }
 
     /** [status] 取 `success` / `error` / `cancelled`；[toolCalls] 是本次运行的工具调用次数。 */
-    fun dispatchRunFinished(
+    override fun dispatchRunFinished(
         sessionId: String,
         runId: String,
         mode: String,
@@ -233,7 +235,7 @@ class PluginHookDispatcher @Inject constructor(
     }
 
     /** 一次模型请求即将发出。 */
-    fun dispatchRequestStarted(
+    override fun dispatchRequestStarted(
         sessionId: String?,
         runId: String,
         requestId: String,
@@ -257,7 +259,7 @@ class PluginHookDispatcher @Inject constructor(
     }
 
     /** 一次模型响应结束（成功、失败或取消）。 */
-    fun dispatchRequestFinished(
+    override fun dispatchRequestFinished(
         sessionId: String?,
         runId: String,
         requestId: String,
@@ -289,7 +291,7 @@ class PluginHookDispatcher @Inject constructor(
     }
 
     /** 一次工具调用真正开始执行。 */
-    fun dispatchToolStarted(
+    override fun dispatchToolStarted(
         sessionId: String?,
         runId: String,
         callId: String,
@@ -309,7 +311,7 @@ class PluginHookDispatcher @Inject constructor(
     }
 
     /** 一次工具调用结束；[status] 取 `success` / `error`。 */
-    fun dispatchToolFinished(
+    override fun dispatchToolFinished(
         sessionId: String?,
         runId: String,
         callId: String,
@@ -333,7 +335,7 @@ class PluginHookDispatcher @Inject constructor(
     }
 
     /** 上下文压缩实际发生。 */
-    fun dispatchCompaction(
+    override fun dispatchCompaction(
         sessionId: String?,
         runId: String,
         mode: String,
@@ -355,7 +357,7 @@ class PluginHookDispatcher @Inject constructor(
      * 工具执行前的可写 hook。按插件安装顺序依次等待结果：可拒绝调用或改写参数，
      * 改写后的参数由调用方重新走完整权限判断；超时、异常与格式错误都按“未改动”跳过。
      */
-    suspend fun beforeToolCall(
+    override suspend fun beforeToolCall(
         sessionId: String?,
         runId: String,
         callId: String,
@@ -375,27 +377,31 @@ class PluginHookDispatcher @Inject constructor(
         arguments = arguments
     )
 
-    suspend fun executeDelegatedTool(
-        delegation: ToolDelegation,
+    override suspend fun executeDelegatedTool(
+        delegation: AgentToolDelegation,
         runId: String,
         callId: String,
         toolName: String,
         arguments: JsonObject,
         onProgress: suspend (String) -> Unit
-    ): ToolResult = transformHandlers.executeDelegatedTool(
-        delegation = delegation,
-        runId = runId,
-        callId = callId,
-        toolName = toolName,
-        arguments = arguments,
-        onProgress = onProgress
-    )
+    ): ToolResult {
+        val pluginDelegation = delegation as? ToolDelegation
+            ?: return ToolResult.Error("Tool delegate is no longer active", "PLUGIN_DELEGATE_INACTIVE")
+        return transformHandlers.executeDelegatedTool(
+            delegation = pluginDelegation,
+            runId = runId,
+            callId = callId,
+            toolName = toolName,
+            arguments = arguments,
+            onProgress = onProgress
+        )
+    }
 
     /**
      * 工具成功结束后的可写 hook。只允许改写结果的 `data`；每个 hook 拿到上一个 hook 改写后的值，
      * 失败或超时保持当前值。只应传入 `status=success` 的结果；按需求值 [data]，避免无 hook 时解析结果。
      */
-    suspend fun afterToolCall(
+    override suspend fun afterToolCall(
         sessionId: String?,
         runId: String,
         callId: String,
@@ -441,7 +447,7 @@ class PluginHookDispatcher @Inject constructor(
      * allow/deny 立即生效，pass 继续下一个；全部不处理则回到 UI。超时、异常与格式错误都按 pass。
      * 插件不能审核自己提供的工具，避免自批。
      */
-    suspend fun reviewPermission(
+    override suspend fun reviewPermission(
         runId: String,
         sessionId: String?,
         mode: String,
@@ -450,7 +456,7 @@ class PluginHookDispatcher @Inject constructor(
         callId: String,
         toolName: String,
         arguments: JsonObject,
-        excludedPluginId: String? = null
+        excludedPluginId: String?
     ): PermissionReviewHookResult = transformHandlers.reviewPermission(
         runId = runId,
         sessionId = sessionId,

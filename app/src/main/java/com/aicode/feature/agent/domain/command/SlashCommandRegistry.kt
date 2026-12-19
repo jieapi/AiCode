@@ -6,7 +6,6 @@ import com.aicode.feature.agent.domain.skill.Skill
 import com.aicode.feature.agent.domain.skill.SkillRepository
 import com.aicode.feature.workspace.domain.RemoteAgentConfigIdentityChangedException
 import dagger.hilt.android.qualifiers.ApplicationContext
-import com.aicode.feature.plugin.domain.PluginManager
 import javax.inject.Inject
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -35,9 +34,9 @@ class SlashCommandRegistry @Inject constructor(
     actionHandlers: Set<@JvmSuppressWildcards ActionCommandHandler>,
     private val skillRepository: SkillRepository,
     @param:ApplicationContext private val context: Context,
-    private val pluginManager: PluginManager? = null
+    private val pluginContributions: PluginSlashCommandContributions? = null
 ) {
-    /** 供单测等不注入插件管理器的场景使用。 */
+    /** 供单测等不注入插件贡献的场景使用。 */
     constructor(
         actionHandlers: Set<ActionCommandHandler>,
         skillRepository: SkillRepository,
@@ -66,9 +65,9 @@ class SlashCommandRegistry @Inject constructor(
 
     init {
         refreshScope.launch { refresh() }
-        pluginManager?.let { pm ->
+        pluginContributions?.let { contributions ->
             refreshScope.launch {
-                pm.plugins.collect { refresh() }
+                contributions.changes.collect { refresh() }
             }
         }
     }

@@ -20,6 +20,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.aicode.feature.agent.domain.provider.PluginProviderIds
 
 /** 模型请求参数：思考强度、输出上限与温度。 */
 internal data class ModelParams(

@@ -63,8 +63,8 @@ import com.aicode.feature.agent.presentation.BrowseClipboard
 import com.aicode.feature.agent.presentation.FileBrowseState
 import com.aicode.feature.agent.presentation.FileTreeNode
 import com.aicode.feature.agent.presentation.FileTreeRoot
-import com.aicode.feature.plugin.domain.PluginUiEntry
-import com.aicode.feature.plugin.presentation.pluginPageIcon
+import com.aicode.core.plugin.PluginUiEntry
+import com.aicode.core.ui.pluginPageIcon
 import com.aicode.feature.workspace.domain.WorkspacePathMapper
 import com.aicode.core.workspace.isValidFileEntryName
 import com.aicode.core.ui.ChevronRotationStyle

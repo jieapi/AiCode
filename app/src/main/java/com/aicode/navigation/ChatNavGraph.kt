@@ -35,9 +35,10 @@ import com.aicode.feature.editor.presentation.EditorEditSessionRegistry
 import com.aicode.feature.onboarding.domain.OnboardingCoordinator
 import com.aicode.feature.onboarding.domain.OnboardingStep
 import com.aicode.feature.onboarding.domain.OnboardingUiState
-import com.aicode.feature.plugin.domain.PluginPage
-import com.aicode.feature.plugin.domain.PluginUiEntry
+import com.aicode.core.plugin.PluginPage
+import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.feature.plugin.presentation.PluginEntryContext
+import com.aicode.feature.plugin.presentation.PluginTipBanner
 import com.aicode.feature.plugin.presentation.PluginsViewModel
 import com.aicode.feature.settings.presentation.SettingsViewModel
 import com.aicode.feature.workspace.presentation.WorkspaceViewModel
@@ -112,6 +113,7 @@ internal fun NavGraphBuilder.chatNavGraph(state: ChatNavGraphState) {
                     pluginLanguageTag = state.pluginLanguageTag,
                     onPluginEntry = { entry -> state.runPluginEntry(entry, PluginEntryContext()) },
                     welcomePluginEntries = state.welcomePluginEntries,
+                    pluginTipBanner = { modifier -> PluginTipBanner(modifier = modifier) },
                     terminalActive = paneOpen && state.editorSurface.paneKind == WorkbenchPaneKind.TERMINAL,
                     gitActive = paneOpen && state.editorSurface.paneKind == WorkbenchPaneKind.GIT,
                     onboardingStep = if (state.onboardingUiState.active) state.onboardingUiState.step else null,

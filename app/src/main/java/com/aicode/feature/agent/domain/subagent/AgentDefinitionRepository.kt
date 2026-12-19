@@ -1,7 +1,6 @@
 package com.aicode.feature.agent.domain.subagent
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.plugin.domain.PluginAgentSource
 import com.aicode.core.workspace.FileAccessProvider
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,7 +20,7 @@ class AgentDefinitionRepository @Inject constructor(
     private val projectSource: ProjectDirectoryAgentSource,
     private val configRepository: AgentDefinitionConfigRepository,
     private val fileAccess: FileAccessProvider,
-    private val pluginSource: PluginAgentSource
+    private val pluginSource: AgentDefinitionContributionSource
 ) {
     /**
      * 定义内容版本：经本仓库的 save/delete/setDisabled 修改定义后递增，插件集合变化也会使它变化。

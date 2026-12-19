@@ -7,7 +7,6 @@ import com.aicode.feature.execution.domain.LinuxContainerEngine
 import com.aicode.feature.agent.domain.mcp.auth.McpOAuthException
 import com.aicode.feature.agent.domain.mcp.auth.McpOAuthManager
 import com.aicode.feature.agent.domain.tool.ToolRegistry
-import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.execution.data.ContainerSettingsRepository
 import com.aicode.feature.execution.data.ExecutionModeHolder
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
@@ -21,10 +20,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.dropWhile
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,7 +50,7 @@ class McpManager @Inject constructor(
     private val containerSettingsRepository: ContainerSettingsRepository,
     private val executionModeHolder: ExecutionModeHolder,
     private val oauthManager: McpOAuthManager,
-    private val pluginManager: PluginManager
+    private val pluginContributions: PluginMcpContributions
 ) {
     private companion object {
         const val TAG = "McpManager"
@@ -97,13 +94,7 @@ class McpManager @Inject constructor(
         // 只看活跃插件实际贡献的 MCP 配置：首帧只作基线，插件列表的无关刷新
         //（以及 reload 内部 ensureLoaded 的首次 publish）不再触发整轮重建。
         scope.launch {
-            pluginManager.plugins
-                .map { plugins ->
-                    plugins.filter { it.isActive }
-                        .flatMap { it.content.mcp }
-                        .map { it.config }
-                }
-                .distinctUntilChanged()
+            pluginContributions.activeServerConfigChanges
                 .drop(1)
                 .collect { reloadIfChanged() }
         }
@@ -381,7 +372,7 @@ class McpManager @Inject constructor(
     private suspend fun effectiveServers(): List<McpServerConfig> {
         val userServers = configRepository.getEffectiveServers()
         val userNames = userServers.map { it.name }.toSet()
-        val pluginServers = pluginManager.activeMcpServers().map { it.config }
+        val pluginServers = pluginContributions.activeServerConfigs()
         val conflicts = pluginServers.filter { it.name in userNames }
         if (conflicts.isNotEmpty()) {
             FileLogger.w(TAG, "插件 MCP server 与用户配置同名，跳过插件项: ${conflicts.joinToString { it.name }}")

@@ -1,6 +1,7 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.feature.agent.domain.model.ChatDisplayText
+import com.aicode.feature.agent.domain.session.ChatDisplayPort
 import com.aicode.feature.plugin.data.PluginChatDisplayGrant
 import com.aicode.feature.plugin.data.PluginChatDisplayPermissionRepository
 import com.aicode.feature.plugin.data.matches
@@ -38,7 +39,7 @@ class ChatMessageDisplayService internal constructor(
     private val permissionRepository: PluginChatDisplayPermissionRepository,
     private val pluginManager: PluginManager,
     private val scope: CoroutineScope
-) {
+) : ChatDisplayPort {
     @Inject
     constructor(
         dispatcher: PluginHookDispatcher,
@@ -60,17 +61,17 @@ class ChatMessageDisplayService internal constructor(
     private val _displays = MutableStateFlow<Map<String, ChatDisplayText>>(emptyMap())
 
     /** 当前会话的 messageId → 显示投影；调用方必须先用 [ChatDisplayText.sourceText] 精确比对原文。 */
-    val displays: StateFlow<Map<String, ChatDisplayText>> = _displays.asStateFlow()
+    override val displays: StateFlow<Map<String, ChatDisplayText>> = _displays.asStateFlow()
 
     private val _active = MutableStateFlow(false)
 
     /** 当前是否存在仍生效的授权目标；任一有效授权增删都会触发 [revision] 变化。 */
-    val active: StateFlow<Boolean> = _active.asStateFlow()
+    override val active: StateFlow<Boolean> = _active.asStateFlow()
 
     private val _revision = MutableStateFlow(0L)
 
     /** 授权/插件/会话变化时递增；聊天列表据此重试当前可见消息。 */
-    val revision: StateFlow<Long> = _revision.asStateFlow()
+    override val revision: StateFlow<Long> = _revision.asStateFlow()
 
     private var currentSessionId: String? = null
     private var lastActiveGrants: Map<String, PluginChatDisplayGrant> = emptyMap()
@@ -105,7 +106,7 @@ class ChatMessageDisplayService internal constructor(
     }
 
     /** 切换当前会话；不同会话会丢弃全部缓存、在途任务与界面投影。 */
-    fun setSession(sessionId: String?) {
+    override fun setSession(sessionId: String?) {
         val jobs = synchronized(lock) {
             if (currentSessionId == sessionId) {
                 null
@@ -121,7 +122,7 @@ class ChatMessageDisplayService internal constructor(
      * 请求一条已完成助手消息的显示投影。可重复调用：无有效授权时不触发插件调用；命中缓存、
      * 已有在途/排队调用或同一原文已失败时直接返回；并发已满时进入有界队列，队列也满则保持原文。
      */
-    fun request(sessionId: String?, messageId: String, text: String) {
+    override fun request(sessionId: String?, messageId: String, text: String) {
         if (sessionId == null || messageId.isBlank() || text.isBlank()) return
         if (text.length > PluginHookTransform.MAX_CHAT_DISPLAY_CHARS) return
         val key = CacheKey(sessionId, messageId, text.hashCode(), text.length)
