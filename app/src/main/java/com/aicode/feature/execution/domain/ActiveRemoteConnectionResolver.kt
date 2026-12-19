@@ -4,7 +4,7 @@ import com.aicode.feature.execution.data.ContainerSettingsRepository
 import com.aicode.feature.execution.data.normalizeRemoteWorkspacePath
 import com.aicode.feature.workspace.data.local.dao.RemoteConnectionDao
 import com.aicode.feature.workspace.data.local.entity.RemoteConnectionEntity
-import com.aicode.feature.workspace.domain.remote.RemoteAuth
+import com.aicode.feature.execution.domain.RemoteAuth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged

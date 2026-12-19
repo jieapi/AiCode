@@ -12,6 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import com.aicode.feature.execution.domain.RemoteAuth
 
 /**
  * [SyncEngine] 全量同步的忽略规则（自定义忽略 + .gitignore）行为验证，

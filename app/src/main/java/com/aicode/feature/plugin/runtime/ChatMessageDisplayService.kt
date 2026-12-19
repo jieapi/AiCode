@@ -1,5 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
+import com.aicode.feature.agent.domain.model.ChatDisplayText
 import com.aicode.feature.plugin.data.PluginChatDisplayGrant
 import com.aicode.feature.plugin.data.PluginChatDisplayPermissionRepository
 import com.aicode.feature.plugin.data.matches
@@ -18,13 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-
-/** 一条助手消息的纯文本显示投影；[sessionId]/[sourceText] 用于精确匹配当前会话与原文。 */
-data class ChatDisplayText(
-    val sessionId: String,
-    val sourceText: String,
-    val text: String
-)
 
 /**
  * 聊天显示转化的内存投影与缓存。

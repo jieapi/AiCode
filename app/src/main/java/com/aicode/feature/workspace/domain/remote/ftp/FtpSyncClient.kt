@@ -1,7 +1,7 @@
 package com.aicode.feature.workspace.domain.remote.ftp
 
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.workspace.domain.remote.RemoteAuth
+import com.aicode.feature.execution.domain.RemoteAuth
 import com.aicode.feature.workspace.domain.remote.RemoteFileInfo
 import com.aicode.feature.workspace.domain.remote.RemoteFileRejectedException
 import com.aicode.feature.workspace.domain.remote.RemoteSyncClient

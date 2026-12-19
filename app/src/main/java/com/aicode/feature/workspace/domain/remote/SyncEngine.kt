@@ -23,6 +23,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.aicode.feature.execution.domain.RemoteAuth
 
 class SyncEngine(
     private val mount: com.aicode.feature.workspace.domain.model.RemoteMount,

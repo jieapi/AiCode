@@ -30,7 +30,7 @@ import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.workspace.domain.PathHomeResolver
 import com.aicode.feature.workspace.domain.WorkspacePathMapper
 import com.aicode.core.workspace.model.Workspace
-import com.aicode.feature.workspace.domain.remote.RemoteAuth
+import com.aicode.feature.execution.domain.RemoteAuth
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File

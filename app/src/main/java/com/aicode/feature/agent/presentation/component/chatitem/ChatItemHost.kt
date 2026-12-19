@@ -7,7 +7,7 @@ import com.aicode.feature.agent.presentation.RunningToolOutput
 import com.aicode.feature.agent.presentation.component.MarkdownRenderCache
 import com.aicode.feature.agent.presentation.component.TurnUsage
 import com.aicode.feature.plugin.domain.session.ExternalSessionSummary
-import com.aicode.feature.plugin.runtime.ChatDisplayText
+import com.aicode.feature.agent.domain.model.ChatDisplayText
 
 /**
  * 渲染聊天列表项时共享的宿主状态：一次重组内各 item 需要的值都在这里取，避免逐层散参透传。

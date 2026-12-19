@@ -1,7 +1,7 @@
 package com.aicode.feature.agent.presentation
 
 import androidx.lifecycle.ViewModel
-import com.aicode.feature.plugin.runtime.ChatDisplayText
+import com.aicode.feature.agent.domain.model.ChatDisplayText
 import com.aicode.feature.plugin.runtime.ChatMessageDisplayService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject

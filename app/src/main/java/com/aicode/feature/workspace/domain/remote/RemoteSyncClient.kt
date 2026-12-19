@@ -1,5 +1,7 @@
 package com.aicode.feature.workspace.domain.remote
 
+import com.aicode.feature.execution.domain.RemoteAuth
+
 class RemoteFileRejectedException(message: String) : Exception(message)
 
 interface RemoteSyncClient {
@@ -28,7 +30,3 @@ data class RemoteFileInfo(
     val lastModified: Long
 )
 
-sealed class RemoteAuth {
-    data class Password(val password: String): RemoteAuth()
-    data class PrivateKey(val privateKeyPath: String, val passphrase: String? = null): RemoteAuth()
-}

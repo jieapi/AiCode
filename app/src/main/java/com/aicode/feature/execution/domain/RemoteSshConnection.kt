@@ -1,7 +1,7 @@
 package com.aicode.feature.execution.domain
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.tool.explorer.shellQuote
-import com.aicode.feature.workspace.domain.remote.RemoteAuth
+import com.aicode.feature.execution.domain.RemoteAuth
 import com.aicode.feature.credentials.domain.model.GitCredential
 import com.aicode.feature.settings.data.repository.DEFAULT_SFTP_CHANNEL_LIMIT
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository

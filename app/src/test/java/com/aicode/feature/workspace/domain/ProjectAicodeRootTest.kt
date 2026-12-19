@@ -19,7 +19,7 @@ import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
 import com.aicode.feature.execution.data.ExecutionModeHolder
 import com.aicode.feature.execution.domain.TerminalSessionProvider
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
-import com.aicode.feature.workspace.domain.remote.RemoteAuth
+import com.aicode.feature.execution.domain.RemoteAuth
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File

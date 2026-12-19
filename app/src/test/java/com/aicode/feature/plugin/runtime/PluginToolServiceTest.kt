@@ -42,7 +42,7 @@ import com.aicode.feature.execution.domain.TerminalSessionProvider
 import com.aicode.feature.workspace.data.repository.WorkspaceRepository
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.core.workspace.model.Workspace
-import com.aicode.feature.workspace.domain.remote.RemoteAuth
+import com.aicode.feature.execution.domain.RemoteAuth
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
