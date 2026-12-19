@@ -1,4 +1,4 @@
-package com.aicode.feature.terminal.domain
+package com.aicode.feature.terminal.service
 
 import android.app.ActivityManager
 import android.app.PendingIntent
@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import com.aicode.MainActivity
 import com.aicode.core.util.FileLogger
 import com.aicode.R
+import com.aicode.feature.terminal.domain.KeepalivePreferences
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

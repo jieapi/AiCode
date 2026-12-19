@@ -1,6 +1,7 @@
-package com.aicode.feature.plugin.runtime
+package com.aicode.feature.plugin.di
 
 import com.aicode.feature.agent.domain.hook.AgentHookDispatcher
+import com.aicode.feature.plugin.runtime.PluginHookDispatcher
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

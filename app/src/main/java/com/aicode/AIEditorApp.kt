@@ -32,7 +32,7 @@ import com.aicode.feature.settings.data.repository.LanguageSettingsRepository
 import com.aicode.feature.settings.data.repository.LogSettingsRepository
 import com.aicode.feature.settings.data.repository.ProxySettingsRepository
 import com.aicode.feature.settings.data.remote.ModelMetadataService
-import com.aicode.feature.terminal.domain.TerminalKeepaliveService
+import com.aicode.feature.terminal.service.TerminalKeepaliveService
 import com.aicode.init.AgentRuntimeInitStep
 import com.aicode.init.BouncyCastleInitStep
 import com.aicode.init.BuiltinAssetsInitStep

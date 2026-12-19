@@ -1,4 +1,4 @@
-package com.aicode.feature.plugin.runtime
+package com.aicode.feature.plugin.di
 
 import com.aicode.feature.plugin.presentation.PluginSettingsContributionImpl
 import com.aicode.feature.settings.plugin.PluginSettingsContribution

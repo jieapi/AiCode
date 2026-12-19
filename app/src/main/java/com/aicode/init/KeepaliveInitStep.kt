@@ -2,8 +2,8 @@ package com.aicode.init
 
 import com.aicode.AIEditorApp
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.terminal.domain.KeepaliveWorker
-import com.aicode.feature.terminal.domain.TerminalKeepaliveService
+import com.aicode.feature.terminal.service.KeepaliveWorker
+import com.aicode.feature.terminal.service.TerminalKeepaliveService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collectLatest

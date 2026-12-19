@@ -63,7 +63,7 @@ import com.aicode.feature.settings.data.repository.ThemePackRepository
 import com.aicode.feature.settings.domain.model.AppThemeMode
 import com.aicode.feature.settings.presentation.component.decodeBackgroundBitmap
 import com.aicode.feature.starprompt.domain.StarPromptCoordinator
-import com.aicode.feature.terminal.domain.TerminalKeepaliveService
+import com.aicode.feature.terminal.service.TerminalKeepaliveService
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow

@@ -1,4 +1,4 @@
-package com.aicode.feature.plugin.runtime
+package com.aicode.feature.plugin.di
 
 import com.aicode.feature.agent.domain.command.PluginSlashCommandContributions
 import com.aicode.feature.agent.domain.mcp.PluginMcpContributions

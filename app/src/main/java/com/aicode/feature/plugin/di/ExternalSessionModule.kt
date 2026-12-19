@@ -1,7 +1,8 @@
-package com.aicode.feature.plugin.runtime
+package com.aicode.feature.plugin.di
 
 import com.aicode.feature.agent.domain.session.external.ExternalSessionPort
 import com.aicode.feature.agent.domain.session.external.ExternalSessionWatch
+import com.aicode.feature.plugin.runtime.ExternalSessionPortAdapter
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
