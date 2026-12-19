@@ -41,7 +41,7 @@ class ArchitectureRulesTest {
 
     // 棘轮：只拦新增，存量随修复逐步下调
     private val DOMAIN_TO_DATA_BASELINE = mapOf(
-        "agent" to 73,
+        "agent" to 36,
         "backup" to 1,
         "editor" to 2,
         "git" to 2,
