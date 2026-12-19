@@ -17,9 +17,9 @@ import com.aicode.feature.execution.domain.RemoteConnectionConfig
 import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.execution.domain.WorkspaceDiscoveryMode
 import com.aicode.feature.agent.domain.session.SessionUseCase
+import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceState
 import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceToken
 import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
-import com.aicode.feature.credentials.domain.repository.CredentialRepository
 import com.aicode.feature.plugin.runtime.PluginExecutionBackendAdapter
 import com.aicode.feature.plugin.runtime.PluginWorkspaceRegistry
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
@@ -78,6 +78,7 @@ private val Context.workspaceDataStore by preferencesDataStore(
 class WorkspaceRepository internal constructor(
     private val context: Context,
     private val executionBackendRegistry: ExecutionBackendRegistry,
+    private val browserWorkspaceState: BrowserWorkspaceState,
     private val pluginWorkspaceRegistry: PluginWorkspaceRegistry,
     private val remoteSshConnection: RemoteSshConnection,
     private val pathHomeResolver: PathHomeResolver,
@@ -85,24 +86,24 @@ class WorkspaceRepository internal constructor(
     private val chatSessionDao: ChatSessionDao,
     private val generalSettingsRepository: GeneralSettingsRepository,
     private val credentialInjectSettings: CredentialInjectSettingsRepository,
-    private val credentialRepository: CredentialRepository,
     private val scope: CoroutineScope
 ) {
     @Inject
     constructor(
         @ApplicationContext context: Context,
         executionBackendRegistry: ExecutionBackendRegistry,
+        browserWorkspaceState: BrowserWorkspaceState,
         pluginWorkspaceRegistry: PluginWorkspaceRegistry,
         remoteSshConnection: RemoteSshConnection,
         pathHomeResolver: PathHomeResolver,
         sessionUseCase: SessionUseCase,
         chatSessionDao: ChatSessionDao,
         generalSettingsRepository: GeneralSettingsRepository,
-        credentialInjectSettings: CredentialInjectSettingsRepository,
-        credentialRepository: CredentialRepository
+        credentialInjectSettings: CredentialInjectSettingsRepository
     ) : this(
         context = context,
         executionBackendRegistry = executionBackendRegistry,
+        browserWorkspaceState = browserWorkspaceState,
         pluginWorkspaceRegistry = pluginWorkspaceRegistry,
         remoteSshConnection = remoteSshConnection,
         pathHomeResolver = pathHomeResolver,
@@ -110,7 +111,6 @@ class WorkspaceRepository internal constructor(
         chatSessionDao = chatSessionDao,
         generalSettingsRepository = generalSettingsRepository,
         credentialInjectSettings = credentialInjectSettings,
-        credentialRepository = credentialRepository,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     )
 
@@ -119,8 +119,7 @@ class WorkspaceRepository internal constructor(
         executionBackendRegistry,
         remoteSshConnection,
         pathHomeResolver,
-        credentialInjectSettings,
-        credentialRepository
+        credentialInjectSettings
     )
     private val pluginAccess = PluginWorkspaceAccess()
 
@@ -143,7 +142,7 @@ class WorkspaceRepository internal constructor(
         var initializedRemoteConfig: RemoteConnectionConfig? = null
     }
 
-    private val browserWorkspace = executionBackendRegistry.browserWorkspaceState
+    private val browserWorkspace = browserWorkspaceState
     private val operationLock = browserWorkspace.lock
     private val currentTransition = Mutex()
     @Volatile

@@ -1,4 +1,4 @@
-package com.aicode.feature.plugin.domain
+package com.aicode.core.plugin
 
 /**
  * 面向使用者展示的插件文本：清单里写成单一字符串（对所有语言生效），

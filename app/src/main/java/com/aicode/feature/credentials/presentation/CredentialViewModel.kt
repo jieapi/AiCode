@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -218,16 +217,15 @@ class CredentialViewModel @Inject constructor(
         }
     }
 
-    /** 开启时上传远程注入配置（凭据 + includeIf 限定的 gitconfig），关闭时撤销。 */
+    /** 开启时上传远程注入配置（凭据 + includeIf 限定的 gitconfig），关闭时撤销；凭据列表由 execution 侧的凭据来源提供。 */
     private suspend fun applyInjection(enabled: Boolean): Boolean {
         if (!enabled) {
             return remoteSshConnection.removeGitCredentialConfig()
         }
-        val creds = credentialRepository.getAll().first()
         val workspaceRoot = workspaceRepository.currentPath()
             .takeIf { it.isNotBlank() && it != "/" }
             ?: remoteSshConnection.config?.remoteWorkspacePath.orEmpty()
-        return remoteSshConnection.uploadGitCredentialConfig(creds, workspaceRoot)
+        return remoteSshConnection.uploadGitCredentialConfig(workspaceRoot)
     }
 
     /** 凭据增删后若当前服务器已开启注入，重新同步到远程。 */

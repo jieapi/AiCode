@@ -57,7 +57,7 @@ class ContainerInstaller @Inject constructor(
          * 从 assets 提取内置提示词到 ~/.aicode/prompts/，每次启动全量覆盖，使 App 升级后提示词随之更新。
          *
          * 用户自定义覆盖放在 ~/.aicode/prompts.custom/（同名即覆盖），本方法不触碰该目录，
-         * 故用户重写的片段不会被升级覆盖。参见 [com.aicode.feature.agent.domain.prompt.SystemPromptProvider]。
+         * 故用户重写的片段不会被升级覆盖。参见 agent 侧的 SystemPromptProvider。
          */
         fun extractPrompts(context: Context) {
             val destDir = File(File(context.filesDir, "aicode"), "prompts")
@@ -280,7 +280,7 @@ class ContainerInstaller @Inject constructor(
      * AI 配置数据根目录（skill 指令 + MCP 配置），固定在 app 私有 filesDir。
      *
      * 刻意**独立于 [rootfsDir]**：rootfs 在容器版本升级时会被整体删除重装（见 [installRootfsIfNeed]），
-     * 而本目录承载用户数据，必须跨升级保留。它由 [com.aicode.feature.execution.domain.LinuxContainerEngine]
+     * 而本目录承载用户数据，必须跨升级保留。它由 [LinuxContainerEngine]
      * 绑定到容器内 `/root/.aicode`，故 AI / 终端看到的 `/root/.aicode` 实际落在这里。
      */
     val aicodeDir: File

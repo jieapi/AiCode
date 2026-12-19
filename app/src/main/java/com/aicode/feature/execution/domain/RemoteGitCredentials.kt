@@ -1,7 +1,6 @@
 package com.aicode.feature.execution.domain
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.tool.explorer.shellQuote
-import com.aicode.feature.credentials.domain.model.GitCredential
+import com.aicode.core.util.shellQuote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -19,17 +18,19 @@ private const val TAG = "RemoteSshConnection"
 internal class RemoteGitCredentials(
     private val connection: RemoteSshConnection,
     private val containerInstaller: ContainerInstaller,
-    private val fileWriter: RemoteFileWriter
+    private val fileWriter: RemoteFileWriter,
+    private val credentialSource: SshCredentialSource
 ) {
     private val credentialSyncMutex = Mutex()
 
-    /** 注入凭据；语义与参数见 [RemoteSshConnection.uploadGitCredentialConfig]。 */
-    suspend fun upload(credentials: List<GitCredential>, workspaceRoot: String): Boolean =
+    /** 注入凭据（列表取自 [SshCredentialSource]）；语义与参数见 [RemoteSshConnection.uploadGitCredentialConfig]。 */
+    suspend fun upload(workspaceRoot: String): Boolean =
         credentialSyncMutex.withLock {
             if (connection.execClient == null) return@withLock false
             val home = connection.remoteHome ?: return@withLock false
             val aicodeDir = home.trimEnd('/') + "/.aicode"
             val wsRoot = workspaceRoot.trimEnd('/').ifEmpty { return@withLock false }
+            val credentials = credentialSource.gitCredentials()
             withContext(Dispatchers.IO) {
                 try {
                     val creds = credentials.joinToString("\n") { c ->

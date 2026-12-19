@@ -95,7 +95,7 @@ class LinuxContainerEngine @Inject constructor(
     private val containerInstaller: ContainerInstaller,
     private val containerOsDetector: ContainerOsDetector,
     private val containerSettingsRepository: com.aicode.feature.execution.data.ContainerSettingsRepository,
-    private val pathHomeResolver: com.aicode.feature.workspace.domain.PathHomeResolver
+    private val homeResolver: HomeResolver
 ) : CommandEngine {
     /** 容器初始化的实时进度，供所有入口（终端页/AI/后台终端/MCP）共享同一份状态。 */
     private val _initProgress = MutableStateFlow<ContainerInitState>(ContainerInitState.Idle)
@@ -140,7 +140,7 @@ class LinuxContainerEngine @Inject constructor(
     /**
      * 当前正在途的凭据请求计数（自定义 credential helper 阻塞等 app 弹窗回填的对数）。
      *
-     * 由 [com.aicode.feature.credentials.data.CredentialRequestBridge] 在收到 helper 的 cred-req 时 inc、
+     * 由凭据模块的 CredentialRequestBridge 在收到 helper 的 cred-req 时 inc、
      * 写回 cred-resp 时 dec。[launchKillWatchdog] 据此放宽超时——helper 在途时用户的 git 命令是「正等
      * 用户填凭据」而非「卡死」，watchdog 不应按常规超时强杀，详见其改造注释。
      */
@@ -637,12 +637,12 @@ class LinuxContainerEngine @Inject constructor(
         containerInstaller.installRootfsIfNeed(profile) { _initProgress.value = it }
     }
 
-    /** 查容器内 $HOME 并缓存到 [com.aicode.feature.workspace.domain.PathHomeResolver]，供各工具展开 ~。 */
+    /** 查容器内 $HOME 并写入 [HomeResolver] 缓存，供各工具展开 ~。 */
     private suspend fun refreshContainerHome() {
         runCatching {
             val result = execCaptured("echo \$HOME", projectPath = null, timeoutMs = 3000)
             val home = result.output.trim().ifEmpty { null }
-            if (home != null) pathHomeResolver.containerHome = home
+            if (home != null) homeResolver.containerHome = home
         }.onFailure { FileLogger.w(TAG, "查容器 \$HOME 失败", it) }
     }
 

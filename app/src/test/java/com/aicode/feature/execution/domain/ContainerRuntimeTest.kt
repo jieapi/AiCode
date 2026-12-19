@@ -1,7 +1,6 @@
 package com.aicode.feature.execution.domain
 import android.content.Context
 import com.aicode.feature.execution.data.ContainerSettingsRepository
-import com.aicode.feature.workspace.domain.PathHomeResolver
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.flowOf
@@ -66,7 +65,7 @@ class ContainerRuntimeTest {
         val installer = mockk<ContainerInstaller>(relaxed = true)
         val detector = mockk<ContainerOsDetector>(relaxed = true)
         val settingsRepo = mockk<ContainerSettingsRepository>(relaxed = true)
-        val homeResolver = mockk<PathHomeResolver>(relaxed = true)
+        val homeResolver = mockk<HomeResolver>(relaxed = true)
 
         every { settingsRepo.activeProfileFlow } returns flowOf(ContainerProfile.BUILTIN_ALPINE)
         every { installer.rootfsDirFor(any()) } returns rootfs

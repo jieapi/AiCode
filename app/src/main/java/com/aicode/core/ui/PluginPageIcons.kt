@@ -1,4 +1,4 @@
-package com.aicode.feature.plugin.presentation
+package com.aicode.core.ui
 
 import androidx.compose.ui.graphics.vector.ImageVector
 import compose.icons.FeatherIcons

@@ -3,7 +3,7 @@ import com.aicode.core.util.BoundedLineReader
 import com.aicode.core.util.FileLogger
 import com.aicode.core.util.LINE_TRUNCATED_NOTE
 import com.aicode.core.util.StreamLine
-import com.aicode.feature.agent.domain.tool.explorer.shellQuote
+import com.aicode.core.util.shellQuote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable

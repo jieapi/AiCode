@@ -290,7 +290,7 @@ class ContainerImageCatalog @Inject constructor(
         const val REMOTE_BRANCH = "data"
         const val REMOTE_PATH = "data/container-images.json"
 
-        /** 与 [com.aicode.feature.execution.domain.ContainerInstaller] 一致的架构判定：x86 设备走 x86_64，其余走 arm64。 */
+        /** 与 [ContainerInstaller] 一致的架构判定：x86 设备走 x86_64，其余走 arm64。 */
         val CURRENT_ABI: String = if (Build.SUPPORTED_ABIS.any { it.contains("x86") }) "x86_64" else "arm64"
     }
 }

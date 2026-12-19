@@ -1,10 +1,7 @@
 package com.aicode.feature.execution.domain
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.agent.domain.tool.explorer.shellQuote
+import com.aicode.core.util.shellQuote
 import com.aicode.feature.execution.domain.RemoteAuth
-import com.aicode.feature.credentials.domain.model.GitCredential
-import com.aicode.feature.settings.data.repository.DEFAULT_SFTP_CHANNEL_LIMIT
-import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -75,7 +72,8 @@ class RemoteSshConnection @Inject constructor(
     private val hostKeyVerifier: SshHostKeyVerifier,
     private val privateKeyStore: SshPrivateKeyStore,
     private val containerInstaller: ContainerInstaller,
-    private val generalSettingsRepository: GeneralSettingsRepository
+    private val sshTuning: SshTuning,
+    private val credentialSource: SshCredentialSource
 ) {
 
     @Volatile
@@ -117,13 +115,13 @@ class RemoteSshConnection @Inject constructor(
     private val sftpScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var sftpSweeper: Job? = null
 
-    /** 通道上限，来自「偏好设置」；启动时订阅一次。 */
+    /** 通道上限，来自 [SshTuning]；启动时订阅一次。 */
     @Volatile
     private var sftpChannelLimit: Int = DEFAULT_SFTP_CHANNEL_LIMIT
 
     init {
         sftpScope.launch {
-            generalSettingsRepository.sftpChannelLimitFlow.collectLatest { sftpChannelLimit = it }
+            sshTuning.sftpChannelLimit.collectLatest { sftpChannelLimit = it }
         }
     }
 
@@ -169,7 +167,7 @@ class RemoteSshConnection @Inject constructor(
     private val fileWriter = RemoteFileWriter(this)
 
     /** Git 凭据的注入、撤销与命令环境前缀，见 [RemoteGitCredentials]。 */
-    private val gitCredentials = RemoteGitCredentials(this, containerInstaller, fileWriter)
+    private val gitCredentials = RemoteGitCredentials(this, containerInstaller, fileWriter, credentialSource)
 
     suspend fun connect(config: RemoteConnectionConfig) = mutex.withLock {
         if (isConnected() && this.config == config) return@withLock
@@ -767,17 +765,17 @@ class RemoteSshConnection @Inject constructor(
     /**
      * 把 App 的 git 凭据注入远程服务器（仅当用户开启「自动注入」时调用）：
      * 写 `~/.aicode/git-credentials`（store 格式）+ `~/.aicode/gitconfig.credential`。
+     * 凭据列表由 [SshCredentialSource] 提供（每 host 一条）。
      *
      * 生效机制：[RemoteSshEngine] 执行命令时用 `GIT_CONFIG_*` 环境变量指向 credential 文件，
      * 并经 `includeIf "gitdir:<工作区根>/"` 限定只有工作区根目录下的仓库才加载 store helper。
      * 不接管 `GIT_CONFIG_GLOBAL`——服务器用户自己的全局配置（署名、代理等）照常生效，
      * App 里的 `git config --global` 也仍写用户自己的配置，不会被后续注入覆盖。
      *
-     * @param credentials 要注入的凭据列表（每 host 一条）。
      * @param workspaceRoot 远程工作区根路径（AI 的 ~/workspace 映射目录），限定注入范围。
      */
-    suspend fun uploadGitCredentialConfig(credentials: List<GitCredential>, workspaceRoot: String): Boolean =
-        gitCredentials.upload(credentials, workspaceRoot)
+    suspend fun uploadGitCredentialConfig(workspaceRoot: String): Boolean =
+        gitCredentials.upload(workspaceRoot)
 
     /**
      * 撤销远程注入：删除 App 管理的凭据与 helper 文件，命令不再附加凭证配置。

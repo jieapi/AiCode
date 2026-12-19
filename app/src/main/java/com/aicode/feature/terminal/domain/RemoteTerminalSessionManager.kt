@@ -4,9 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import com.aicode.core.util.FileLogger
+import com.aicode.core.util.shellQuote
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.RemoteSshConnection
-import com.aicode.feature.agent.domain.tool.explorer.shellQuote
 import com.aicode.feature.execution.data.ExecutionMode
 import com.aicode.feature.execution.data.ExecutionModeHolder
 import dagger.hilt.android.qualifiers.ApplicationContext

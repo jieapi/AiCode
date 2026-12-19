@@ -2,8 +2,6 @@ package com.aicode.feature.execution.domain
 import com.aicode.core.security.KeystoreCipher
 import com.aicode.feature.execution.data.ContainerSettingsRepository
 import com.aicode.feature.execution.data.normalizeRemoteWorkspacePath
-import com.aicode.feature.workspace.data.local.dao.RemoteConnectionDao
-import com.aicode.feature.workspace.data.local.entity.RemoteConnectionEntity
 import com.aicode.feature.execution.domain.RemoteAuth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -18,20 +16,20 @@ import javax.inject.Singleton
  * 或连接表变化（改 host/端口/账号密码）都会重新解析，产出可直接交给 [RemoteSshConnection.connect] 的
  * [RemoteConnectionConfig]，因此改连接即时生效，无需切换容器再切回。
  *
- * 仅按连接自身的 authType 解析认证：密码连接解出密码，密钥连接解出私钥路径与口令，
- * 与工作区同步的 SFTP 通道保持一致。
+ * 连接表经 [RemoteConnectionSource] 读取；仅按连接自身的 authType 解析认证：密码连接解出密码，
+ * 密钥连接解出私钥路径与口令，与工作区同步的 SFTP 通道保持一致。
  */
 @Singleton
 class ActiveRemoteConnectionResolver @Inject constructor(
     private val containerSettingsRepository: ContainerSettingsRepository,
-    private val dao: RemoteConnectionDao,
+    private val remoteConnections: RemoteConnectionSource,
     private val loginKeyStore: SshLoginKeyStore
 ) {
     /** 激活 profile 解析出的连接配置；本地 profile、通道缺失或连接被删时为 null。 */
     val activeConfigFlow: Flow<RemoteConnectionConfig?> = combine(
         containerSettingsRepository.activeProfileIdFlow,
         containerSettingsRepository.customProfilesFlow,
-        dao.getAllConnections()
+        remoteConnections.connections()
     ) { activeId, profiles, connections ->
         resolve(activeId, profiles, connections)
     }.distinctUntilChanged()
@@ -39,7 +37,7 @@ class ActiveRemoteConnectionResolver @Inject constructor(
     private fun resolve(
         activeId: String,
         profiles: List<ContainerProfile>,
-        connections: List<RemoteConnectionEntity>
+        connections: List<SavedRemoteConnection>
     ): RemoteConnectionConfig? {
         val profile = profiles.firstOrNull { it.id == activeId }
             ?: ContainerProfile.BUILTIN_ALPINE.takeIf { it.id == activeId }

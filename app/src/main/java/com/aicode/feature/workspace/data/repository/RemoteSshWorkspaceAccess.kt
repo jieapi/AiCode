@@ -6,7 +6,6 @@ import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
-import com.aicode.feature.credentials.domain.repository.CredentialRepository
 import com.aicode.feature.workspace.domain.PathHomeResolver
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceType
@@ -22,8 +21,7 @@ internal class RemoteSshWorkspaceAccess(
     private val executionBackendRegistry: ExecutionBackendRegistry,
     private val remoteSshConnection: RemoteSshConnection,
     private val pathHomeResolver: PathHomeResolver,
-    private val credentialInjectSettings: CredentialInjectSettingsRepository,
-    private val credentialRepository: CredentialRepository
+    private val credentialInjectSettings: CredentialInjectSettingsRepository
 ) : WorkspaceAccess {
 
     /** 等待 SSH 连接进入 CONNECTED 或 FAILED；后端实例在等待期间变化时抛取消异常。 */
@@ -66,14 +64,13 @@ internal class RemoteSshWorkspaceAccess(
         return true
     }
 
-    /** 按 SSH 配置把凭证注入配置上传到工作区目录。 */
+    /** 按 SSH 配置把凭证注入配置上传到工作区目录（凭据列表由 execution 侧的凭据来源提供）。 */
     suspend fun syncCredentials(workspacePath: String, checkCurrent: suspend () -> Unit) {
         val config = remoteSshConnection.config ?: return
         val key = credentialInjectSettings.serverKey(config.host, config.port)
         if (!credentialInjectSettings.isAutoInjectEnabled(key)) return
-        val credentials = credentialRepository.getAll().first()
         checkCurrent()
-        remoteSshConnection.uploadGitCredentialConfig(credentials, workspacePath)
+        remoteSshConnection.uploadGitCredentialConfig(workspacePath)
     }
 
     /** exec 列出 remoteWorkspacePath 下的子目录作为工作区（不用 SFTP，避免 sshj Buffer bug）。 */

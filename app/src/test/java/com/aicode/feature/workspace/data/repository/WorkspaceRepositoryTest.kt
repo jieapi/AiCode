@@ -14,9 +14,10 @@ import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.workspace.domain.LocalFileAccess
 import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
 import com.aicode.feature.agent.data.local.dao.ChatSessionDao
+import com.aicode.feature.agent.di.BrowserBackendSwitchListener
 import com.aicode.feature.agent.domain.session.SessionUseCase
+import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceState
 import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
-import com.aicode.feature.credentials.domain.repository.CredentialRepository
 import com.aicode.feature.plugin.domain.LocalizedText
 import com.aicode.feature.plugin.domain.PluginExecutionBackendCapabilitiesRef
 import com.aicode.feature.plugin.domain.PluginExecutionBackendDefinition
@@ -85,7 +86,7 @@ class WorkspaceRepositoryTest {
     private lateinit var chatSessionDao: ChatSessionDao
     private lateinit var generalSettingsRepository: GeneralSettingsRepository
     private lateinit var credentialInjectSettings: CredentialInjectSettingsRepository
-    private lateinit var credentialRepository: CredentialRepository
+    private lateinit var browserState: BrowserWorkspaceState
     private lateinit var repoScope: CoroutineScope
 
     private val runtime = PluginRuntime(
@@ -105,6 +106,7 @@ class WorkspaceRepositoryTest {
             every { config } returns null
             every { isConnected() } returns false
         }
+        browserState = BrowserWorkspaceState()
         val localBackend = BuiltinLocalProotBackend(mockk<LinuxContainerEngine>(relaxed = true), mockk<LocalFileAccess>(relaxed = true), mockk<TerminalSessionManager>(relaxed = true))
         val remoteBackend = BuiltinRemoteSshBackend(
             mockk<RemoteSshEngine>(relaxed = true),
@@ -112,7 +114,7 @@ class WorkspaceRepositoryTest {
             mockk<RemoteTerminalSessionManager>(relaxed = true),
             remoteSshConnection
         )
-        backendRegistry = ExecutionBackendRegistry(localBackend, remoteBackend)
+        backendRegistry = ExecutionBackendRegistry(localBackend, remoteBackend, BrowserBackendSwitchListener(browserState))
         pluginWorkspaceRegistry = PluginWorkspaceRegistry()
         pathHomeResolver = mockk(relaxed = true) {
             every { expandHome(any()) } answers { firstArg() }
@@ -125,7 +127,6 @@ class WorkspaceRepositoryTest {
             every { deleteExternalWorkspaceSessionsFlow } returns flowOf(false)
         }
         credentialInjectSettings = mockk(relaxed = true)
-        credentialRepository = mockk(relaxed = true)
         repoScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
     }
 
@@ -137,6 +138,7 @@ class WorkspaceRepositoryTest {
     private fun createRepo(): WorkspaceRepository = WorkspaceRepository(
         context = context,
         executionBackendRegistry = backendRegistry,
+        browserWorkspaceState = browserState,
         pluginWorkspaceRegistry = pluginWorkspaceRegistry,
         remoteSshConnection = remoteSshConnection,
         pathHomeResolver = pathHomeResolver,
@@ -144,7 +146,6 @@ class WorkspaceRepositoryTest {
         chatSessionDao = chatSessionDao,
         generalSettingsRepository = generalSettingsRepository,
         credentialInjectSettings = credentialInjectSettings,
-        credentialRepository = credentialRepository,
         scope = repoScope
     )
 
@@ -216,7 +217,7 @@ class WorkspaceRepositoryTest {
         File(projects, "alpha").mkdirs()
         File(projects, "beta").mkdirs()
         val repo = createRepo()
-        val browser = backendRegistry.browserWorkspaceState
+        val browser = browserState
         repo.initialize()
         val first = checkNotNull(repo.current.value)
         val second = repo.workspaces.value.single { it.ref != first.ref }
@@ -266,7 +267,7 @@ class WorkspaceRepositoryTest {
         backendRegistry.register(adapter)
         backendRegistry.setActiveBackend(adapter.id)
         val cleared = CompletableDeferred<Unit>()
-        backendRegistry.browserWorkspaceState.registerTabCleanup { cleared.complete(Unit) }
+        browserState.registerTabCleanup { cleared.complete(Unit) }
         repoScope.cancel()
         repoScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
 
@@ -335,7 +336,7 @@ class WorkspaceRepositoryTest {
         }
         assertEquals(listOf(ws2), repo.workspaces.value)
         assertEquals(ws2, repo.current.value)
-        assertFalse(backendRegistry.browserWorkspaceState.isCurrent(originalBrowser))
+        assertFalse(browserState.isCurrent(originalBrowser))
         assertNotNull(repo.bindBrowserWorkspace(ws2.ref))
     }
 
@@ -540,7 +541,7 @@ class WorkspaceRepositoryTest {
         val second = checkNotNull(repo.current.value)
         assertEquals(first.path, second.path)
         assertNotEquals(first.ref, second.ref)
-        assertFalse(backendRegistry.browserWorkspaceState.isCurrent(browser))
+        assertFalse(browserState.isCurrent(browser))
         assertNotNull(repo.bindBrowserWorkspace(second.ref))
         assertNotEquals(second.path, second.id)
         repo.deleteWorkspace(first.ref)

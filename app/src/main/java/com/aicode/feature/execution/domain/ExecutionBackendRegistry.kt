@@ -1,12 +1,6 @@
 package com.aicode.feature.execution.domain
-import com.aicode.feature.agent.domain.tool.browser.BrowserWorkspaceState
-import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
-import com.aicode.feature.terminal.domain.TerminalSessionManager
-import com.aicode.feature.execution.domain.TerminalSessionProvider
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.core.workspace.model.WorkspaceRef
-import com.aicode.feature.workspace.domain.LocalFileAccess
-import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
 import dagger.Lazy
 import java.math.BigInteger
 import java.security.MessageDigest
@@ -25,18 +19,18 @@ import kotlinx.coroutines.flow.asStateFlow
 @Singleton
 class BuiltinLocalProotBackend @Inject constructor(
     private val localEngine: Lazy<LinuxContainerEngine>,
-    private val localFileAccess: Lazy<LocalFileAccess>,
-    private val localTerminalManager: Lazy<TerminalSessionManager>
+    private val fileAccesses: Lazy<BackendFileAccesses>,
+    private val terminalSessions: Lazy<BackendTerminalSessions>
 ) : ExecutionBackend {
 
     constructor(
         localEngine: LinuxContainerEngine,
-        localFileAccess: LocalFileAccess,
-        localTerminalManager: TerminalSessionManager
+        localFileAccess: FileAccessProvider,
+        localTerminalManager: TerminalSessionProvider
     ) : this(
         Lazy { localEngine },
-        Lazy { localFileAccess },
-        Lazy { localTerminalManager }
+        Lazy { BackendFileAccesses.localOnly(localFileAccess) },
+        Lazy { BackendTerminalSessions.localOnly(localTerminalManager) }
     )
 
     override val id: String = ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID
@@ -57,10 +51,10 @@ class BuiltinLocalProotBackend @Inject constructor(
         get() = localEngine.get()
 
     override val fileAccess: FileAccessProvider
-        get() = localFileAccess.get()
+        get() = fileAccesses.get().local
 
     override val terminalSessionProvider: TerminalSessionProvider
-        get() = localTerminalManager.get()
+        get() = terminalSessions.get().local
 
     companion object {
         val CAPABILITIES = BackendCapabilities(
@@ -82,20 +76,20 @@ class BuiltinLocalProotBackend @Inject constructor(
 @Singleton
 class BuiltinRemoteSshBackend @Inject constructor(
     private val remoteEngine: Lazy<RemoteSshEngine>,
-    private val remoteFileAccess: Lazy<RemoteSftpFileAccess>,
-    private val remoteTerminalManager: Lazy<RemoteTerminalSessionManager>,
+    private val fileAccesses: Lazy<BackendFileAccesses>,
+    private val terminalSessions: Lazy<BackendTerminalSessions>,
     private val remoteSshConnection: RemoteSshConnection
 ) : ExecutionBackend {
 
     constructor(
         remoteEngine: RemoteSshEngine,
-        remoteFileAccess: RemoteSftpFileAccess,
-        remoteTerminalManager: RemoteTerminalSessionManager,
+        remoteFileAccess: FileAccessProvider,
+        remoteTerminalManager: TerminalSessionProvider,
         remoteSshConnection: RemoteSshConnection
     ) : this(
         Lazy { remoteEngine },
-        Lazy { remoteFileAccess },
-        Lazy { remoteTerminalManager },
+        Lazy { BackendFileAccesses.remoteOnly(remoteFileAccess) },
+        Lazy { BackendTerminalSessions.remoteOnly(remoteTerminalManager) },
         remoteSshConnection
     )
 
@@ -129,10 +123,10 @@ class BuiltinRemoteSshBackend @Inject constructor(
         get() = remoteEngine.get()
 
     override val fileAccess: FileAccessProvider
-        get() = remoteFileAccess.get()
+        get() = fileAccesses.get().remote
 
     override val terminalSessionProvider: TerminalSessionProvider
-        get() = remoteTerminalManager.get()
+        get() = terminalSessions.get().remote
 
     companion object {
         val CAPABILITIES = BackendCapabilities(
@@ -151,15 +145,16 @@ class BuiltinRemoteSshBackend @Inject constructor(
 /**
  * 全局执行后端注册表：维护内置与插件动态注册的 [ExecutionBackend] 集合及当前激活后端。
  *
- * 切换未知或已卸载的后端 ID 时安全回退到 [BUILTIN_LOCAL_PROOT_ID]。
+ * 切换未知或已卸载的后端 ID 时安全回退到 [BUILTIN_LOCAL_PROOT_ID]；激活后端变化时经
+ * [BackendSwitchListener] 通知监听者，并与其共用一把锁。
  */
 @Singleton
 class ExecutionBackendRegistry @Inject constructor(
     private val localProotBackend: BuiltinLocalProotBackend,
     private val remoteSshBackend: BuiltinRemoteSshBackend,
-    internal val browserWorkspaceState: BrowserWorkspaceState = BrowserWorkspaceState()
+    private val switchListener: BackendSwitchListener = BackendSwitchListener.NONE
 ) {
-    private val lock = browserWorkspaceState.lock
+    private val lock = switchListener.lock
     private val builtinRevisions = mutableMapOf<String, Long>()
     private val registered = LinkedHashMap<String, ExecutionBackend>().apply {
         put(localProotBackend.id, localProotBackend)
@@ -182,7 +177,7 @@ class ExecutionBackendRegistry @Inject constructor(
      * 后台运行必须据此判断能否继续安全调用（内置后端按真实路径执行，不依赖该状态）。
      */
     fun isWorkspaceCurrent(ref: WorkspaceRef?): Boolean = synchronized(lock) {
-        browserWorkspaceState.token.value?.workspaceRef == ref
+        switchListener.isWorkspaceCurrent(ref)
     }
 
     /**
@@ -288,7 +283,7 @@ class ExecutionBackendRegistry @Inject constructor(
 
     private fun setActiveLocked(target: ExecutionBackend) {
         if (_activeBackend.value.instanceId != target.instanceId || _activeBackend.value.id != target.id) {
-            browserWorkspaceState.changeBackend { publishActiveLocked(target) }
+            switchListener.onBackendSwitch { publishActiveLocked(target) }
         } else {
             publishActiveLocked(target)
         }

@@ -3,6 +3,7 @@ package com.aicode.feature.workspace.domain
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.HomeResolver
 import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.execution.data.ExecutionMode
 import com.aicode.feature.execution.data.ExecutionModeHolder
@@ -21,10 +22,10 @@ import javax.inject.Singleton
 class PathHomeResolver @Inject constructor(
     private val executionModeHolder: ExecutionModeHolder,
     private val remoteSshConnection: RemoteSshConnection
-) {
+) : HomeResolver {
     /** 本地容器内真实 home（容器就绪后查 $HOME 缓存），未就绪为 null。 */
     @Volatile
-    var containerHome: String? = null
+    override var containerHome: String? = null
 
     /** 当前环境的 home：远程 SSH 取远程用户 home（连接后缓存），插件远端后端不读取本地/SSH 路径，本地取容器 home；未知时回退 /root。 */
     fun home(): String = homeFor(BackendExecutionContext.binding()?.backend)

@@ -6,6 +6,7 @@ import com.aicode.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicode.feature.terminal.domain.TerminalSessionManager
 import com.aicode.feature.execution.domain.TerminalSessionProvider
 import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.feature.workspace.domain.LocalFileAccess
 import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
 import io.mockk.coEvery
@@ -37,7 +38,9 @@ class ExecutionBackendRegistryTest {
         every { config } returns null
     }
 
-    private fun newRegistry(): ExecutionBackendRegistry {
+    private fun newRegistry(
+        switchListener: BackendSwitchListener = BackendSwitchListener.NONE
+    ): ExecutionBackendRegistry {
         val localBackend = BuiltinLocalProotBackend(localEngine, localFileAccess, localTerminal)
         val remoteBackend = BuiltinRemoteSshBackend(
             remoteEngine,
@@ -45,7 +48,7 @@ class ExecutionBackendRegistryTest {
             remoteTerminal,
             remoteSshConnection
         )
-        return ExecutionBackendRegistry(localBackend, remoteBackend)
+        return ExecutionBackendRegistry(localBackend, remoteBackend, switchListener)
     }
 
     private fun fakePluginBackend(
@@ -86,6 +89,29 @@ class ExecutionBackendRegistryTest {
         )
         assertEquals(ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID, registry.activeBackendId.value)
         assertSame(localEngine, registry.currentBackend().commandEngine)
+    }
+
+    @Test
+    fun switchListener_notifiedOnlyWhenActiveBackendChangesAndPublishesInsideHook() {
+        val events = mutableListOf<String>()
+        val registry = newRegistry(
+            switchListener = object : BackendSwitchListener {
+                override val lock: Any = Any()
+                override fun isWorkspaceCurrent(ref: WorkspaceRef?): Boolean = false
+                override fun onBackendSwitch(publish: () -> Unit) {
+                    events += "before"
+                    publish()
+                    events += "after"
+                }
+            }
+        )
+
+        registry.setActiveBackend(ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID)
+        registry.setActiveBackend(ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID)
+
+        assertEquals(ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID, registry.activeBackendId.value)
+        assertEquals(listOf("before", "after"), events)
+        assertFalse(registry.isWorkspaceCurrent(null))
     }
 
     @Test
