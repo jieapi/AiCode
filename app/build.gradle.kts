@@ -274,6 +274,9 @@ android {
         unitTests.isReturnDefaultValues = true
         // Robolectric（迁移测试）需要真实 Android resources
         unitTests.isIncludeAndroidResources = true
+        // 全量 2800+ 个 Robolectric 测试跑在同一个测试 JVM 里，Gradle 默认 512m 堆会 OOM
+        // （个别测试 OutOfMemoryError，后台线程 OOM 后甚至让测试进程挂死）。
+        unitTests.all { it.maxHeapSize = "2g" }
     }
 
     // 迁移测试（MigrationTestHelper）在 Robolectric 下从合并后的 assets 读 Room 导出的 schema，

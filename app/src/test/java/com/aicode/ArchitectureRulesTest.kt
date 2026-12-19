@@ -18,23 +18,24 @@ class ArchitectureRulesTest {
 
     // 棘轮：只拦新增，存量随修复逐步下调
     private val PRESENTATION_TO_DATA_BASELINE = mapOf(
-        "agent" to 41,
+        "agent" to 40,
         "agreement" to 1,
         "backup" to 1,
         "credentials" to 7,
         "editor" to 13,
         "git" to 2,
         "plugin" to 39,
-        "settings" to 167,
+        "settings" to 165,
         "terminal" to 6,
         "workspace" to 4,
     )
 
     // 棘轮：只拦新增，存量随修复逐步下调
     private val DOMAIN_TO_DATA_BASELINE = mapOf(
-        "agent" to 107,
+        "agent" to 95,
         "backup" to 1,
         "editor" to 12,
+        "execution" to 7,
         "git" to 3,
         "onboarding" to 2,
         "plugin" to 16,
@@ -46,18 +47,20 @@ class ArchitectureRulesTest {
 
     // 棘轮：只拦新增，存量随修复逐步下调
     private val FEATURE_TO_OTHER_PRESENTATION_BASELINE = mapOf(
-        "agent" to 17,
-        "backup" to 1,
+        "agent" to 12,
         "credentials" to 3,
         "editor" to 4,
         "plugin" to 6,
-        "settings" to 63,
+        "settings" to 38,
         "starprompt" to 2,
         "workspace" to 1,
     )
 
-    // 棘轮：只拦新增，存量随修复逐步下调
-    private val AGENT_TO_PLUGIN_BASELINE = 60
+    // 零容忍：agent 不得引用 plugin（hooks / 外部会话 / 聊天显示 / 贡献源均经 agent 侧端口）
+    private val AGENT_TO_PLUGIN_BASELINE = 0
+
+    // 零容忍：execution 作为共享内核不得引用任何其他 feature（自身 execution.* 除外）
+    private val EXECUTION_TO_OTHER_FEATURE_BASELINE = 0
 
     private val FEATURE_FILE = Regex("^feature/([a-z]+)/")
     private val PRESENTATION_FILE = Regex("^feature/([a-z]+)/presentation/")
@@ -66,6 +69,7 @@ class ArchitectureRulesTest {
     private val ANY_FEATURE_PRESENTATION = Regex("com\\.aicode\\.feature\\.([a-z]+)\\.presentation\\.")
     private val CORE_FORBIDDEN_REFERENCE = "com.aicode.feature."
     private val AGENT_FORBIDDEN_REFERENCE = "com.aicode.feature.plugin."
+    private val OTHER_FEATURE_FROM_EXECUTION = Regex("com\\.aicode\\.feature\\.(?!execution\\.)")
 
     @Test
     fun architectureRulesDoNotRegress() {
@@ -76,6 +80,7 @@ class ArchitectureRulesTest {
         ratchet.check("R3 domainMustNotReachData", scan.domainToData, DOMAIN_TO_DATA_BASELINE)
         ratchet.check("R4 featureMustNotReachOtherPresentation", scan.featureToOtherPresentation, FEATURE_TO_OTHER_PRESENTATION_BASELINE)
         ratchet.check("R5 agentMustNotReachPlugin", "feature/agent", scan.agentToPlugin, AGENT_TO_PLUGIN_BASELINE)
+        ratchet.check("R6 executionMustNotReachOtherFeatures", "feature/execution", scan.executionToOtherFeature, EXECUTION_TO_OTHER_FEATURE_BASELINE)
         val message = (ratchet.failures + ratchet.hints).joinToString("\n")
         assertTrue(message, ratchet.failures.isEmpty())
     }
@@ -90,6 +95,7 @@ class ArchitectureRulesTest {
                 countTable("R3 domainMustNotReachData", scan.domainToData, DOMAIN_TO_DATA_BASELINE),
                 countTable("R4 featureMustNotReachOtherPresentation", scan.featureToOtherPresentation, FEATURE_TO_OTHER_PRESENTATION_BASELINE),
                 countLine("R5 agentMustNotReachPlugin", "agent", scan.agentToPlugin.size, AGENT_TO_PLUGIN_BASELINE),
+                countLine("R6 executionMustNotReachOtherFeatures", "execution", scan.executionToOtherFeature.size, EXECUTION_TO_OTHER_FEATURE_BASELINE),
             ).joinToString("\n")
         )
     }
@@ -104,6 +110,7 @@ class ArchitectureRulesTest {
         val domainToData: Map<String, List<Violation>>,
         val featureToOtherPresentation: Map<String, List<Violation>>,
         val agentToPlugin: List<Violation>,
+        val executionToOtherFeature: List<Violation>,
     )
 
     private class Ratchet {
@@ -135,6 +142,7 @@ class ArchitectureRulesTest {
         val domainToData = mutableMapOf<String, MutableList<Violation>>()
         val featureToOtherPresentation = mutableMapOf<String, MutableList<Violation>>()
         val agentToPlugin = mutableListOf<Violation>()
+        val executionToOtherFeature = mutableListOf<Violation>()
 
         packageRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
@@ -161,9 +169,12 @@ class ArchitectureRulesTest {
                     if (path.startsWith("feature/agent/") && text.contains(AGENT_FORBIDDEN_REFERENCE)) {
                         agentToPlugin += violation
                     }
+                    if (path.startsWith("feature/execution/") && OTHER_FEATURE_FROM_EXECUTION.containsMatchIn(text)) {
+                        executionToOtherFeature += violation
+                    }
                 }
             }
-        return Scan(coreToFeature, presentationToData, domainToData, featureToOtherPresentation, agentToPlugin)
+        return Scan(coreToFeature, presentationToData, domainToData, featureToOtherPresentation, agentToPlugin, executionToOtherFeature)
     }
 
     private fun sourceRoot(): File {
