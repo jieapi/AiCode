@@ -1,6 +1,7 @@
 package com.aicode.feature.settings.data.remote
 
 import android.content.Context
+import com.aicode.R
 import com.aicode.core.net.AppProxy
 import com.aicode.feature.settings.data.repository.buildDownloadUrl
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -81,7 +82,8 @@ class ApkDownloader @Inject constructor(
                 fetch(candidate, dest, expectedSize, expectedSha256, onProgress)
             }
             result.getOrNull()?.let { return@withContext ApkDownloadResult.Success(dest, it) }
-            lastError = result.exceptionOrNull()?.message.orEmpty().ifBlank { UNKNOWN_ERROR }
+            lastError = result.exceptionOrNull()?.message.orEmpty()
+                .ifBlank { context.getString(R.string.about_update_download_failed) }
             dest.delete()
         }
         ApkDownloadResult.Failure(lastError)
@@ -106,7 +108,7 @@ class ApkDownloader @Inject constructor(
             override fun onResponse(call: Call, response: Response) {
                 try {
                     if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-                    val body = response.body ?: throw IOException("响应体为空")
+                    val body = response.body ?: throw IOException(context.getString(R.string.update_error_empty_body))
                     // 镜像可能不给 Content-Length，退回 API 报的大小用于进度显示
                     val total = body.contentLength().takeIf { it > 0 } ?: expectedSize
                     val digest = MessageDigest.getInstance("SHA-256")
@@ -132,11 +134,11 @@ class ApkDownloader @Inject constructor(
                     }
                     onProgress(read, total)
                     if (expectedSize > 0 && read != expectedSize) {
-                        throw IOException("安装包大小不符（$read/$expectedSize）")
+                        throw IOException(context.getString(R.string.update_error_size_mismatch, read, expectedSize))
                     }
                     val sha = digest.digest().joinToString("") { "%02x".format(it) }
                     if (!expectedSha256.isNullOrBlank() && !sha.equals(expectedSha256, ignoreCase = true)) {
-                        throw IOException("安装包摘要校验未通过")
+                        throw IOException(context.getString(R.string.update_error_digest_mismatch))
                     }
                     cont.resume(sha)
                 } catch (e: Exception) {
@@ -153,6 +155,5 @@ class ApkDownloader @Inject constructor(
         const val CONNECT_TIMEOUT_SECONDS = 15L
         const val READ_TIMEOUT_SECONDS = 30L
         const val PROGRESS_INTERVAL_MS = 100L
-        const val UNKNOWN_ERROR = "下载失败"
     }
 }

@@ -422,6 +422,19 @@ class AgentRunManagerSlashCommandTest {
 
     @Test
     fun enqueueUsage_persistsMarkdownSummaryWithoutInvokingWorkflow() {
+        // 用量表文案已资源化：stub 成可识别的标记，断言表格行按资源拼装。
+        // 注意 getString(res, vararg) 的 vararg 是一个数组（第二个调用参数），按下标取元素。
+        every { context.getString(R.string.usage_table_header) } returns "| 项目 | 今日 | 累计 |"
+        every { context.getString(R.string.usage_table_row, any(), any(), any()) } answers {
+            val args = secondArg<Array<Any>>()
+            "| ${args[0]} | ${args[1]} | ${args[2]} |"
+        }
+        every { context.getString(R.string.usage_table_calls) } returns "调用次数"
+        every { context.getString(R.string.usage_table_estimated_cost) } returns "预估费用"
+        every { context.getString(R.string.usage_table_input_tokens) } returns "输入"
+        every { context.getString(R.string.usage_table_output_tokens) } returns "输出"
+        every { context.getString(R.string.usage_table_cache_hit_tokens) } returns "缓存命中"
+
         manager.enqueueAgentRequest(
             request = "/usage",
             projectRoot = workspace,

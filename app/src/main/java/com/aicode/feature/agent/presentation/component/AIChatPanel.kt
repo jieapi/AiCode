@@ -258,7 +258,7 @@ fun AIChatPanel(
     val messageEntryDelays = remember(messages, entryScheduler) { entryScheduler.schedule(messages) }
     val currentSessionState by viewModel.currentSessionState.collectAsStateWithLifecycle()
     val currentSession = currentSessionState
-    val sessionTitle = currentSession?.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chat_new_session_btn)
+    val sessionTitle = currentSession?.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chat_default_session_title)
     val sessionInputTokens = currentSession?.totalInputTokens ?: 0
     val sessionOutputTokens = currentSession?.totalOutputTokens ?: 0
     val sessionLastInputTokens = currentSession?.lastInputTokens ?: 0
@@ -397,7 +397,7 @@ fun AIChatPanel(
         if (skipped.isEmpty()) return@LaunchedEffect
         val shown = skipped.take(MAX_REWIND_CONFLICT_LINES)
         val more = skipped.size - shown.size
-        val listText = shown.joinToString("\n") + if (more > 0) "\n…另有 $more 个" else ""
+        val listText = shown.joinToString("\n") + if (more > 0) "\n" + context.getString(R.string.rewind_conflicts_more, more) else ""
         val message = if (skipped.size == 1) {
             context.getString(R.string.checkpoint_skipped_single, listText)
         } else {

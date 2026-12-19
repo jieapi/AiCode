@@ -2,6 +2,7 @@ package com.aicode.feature.backup.data
 
 import android.content.Context
 import com.aicode.core.security.KeystoreCipher
+import com.aicode.R
 import com.aicode.core.util.FileLogger
 import com.aicode.core.util.GitIgnoreMatcher
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
@@ -266,9 +267,9 @@ class BackupManagerImpl @Inject constructor(
             is IllegalStateException -> throw e
             else -> throw IllegalArgumentException(
                 if (pw != null) {
-                    "备份文件已损坏，或口令与备份文件不匹配"
+                    context.getString(R.string.backup_import_corrupted_or_wrong_password)
                 } else {
-                    "不是有效的 AiCode 备份文件；如果这是加密备份，请输入导出口令"
+                    context.getString(R.string.backup_import_not_aicode_backup)
                 },
                 e
             )

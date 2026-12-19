@@ -1,5 +1,7 @@
 package com.aicode.feature.editor.data.lsp
 
+import android.content.Context
+import com.aicode.R
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.container.ContainerInstaller
 import com.aicode.feature.agent.domain.container.ContainerProfile
@@ -12,6 +14,7 @@ import com.aicode.feature.plugin.runtime.PluginTerminalRunner
 import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
 import com.aicode.feature.settings.data.repository.ExecutionMode
 import com.aicode.feature.settings.data.repository.ExecutionModeHolder
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -51,7 +54,8 @@ class LanguageServerInstaller @Inject constructor(
     private val containerInstaller: ContainerInstaller,
     private val terminalRunner: PluginTerminalRunner,
     private val containerSettingsRepository: ContainerSettingsRepository,
-    private val executionModeHolder: ExecutionModeHolder
+    private val executionModeHolder: ExecutionModeHolder,
+    @param:ApplicationContext private val appContext: Context
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -82,7 +86,7 @@ class LanguageServerInstaller @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 FileLogger.w(TAG, "安装 LSP server 失败: ${e.javaClass.simpleName}")
-                LanguageServerInstallResult(false, "安装失败")
+                LanguageServerInstallResult(false, appContext.getString(R.string.lsp_install_failed))
             }
             _states.update {
                 it + (
@@ -102,7 +106,7 @@ class LanguageServerInstaller @Inject constructor(
         profile: ContainerProfile? = null
     ): LanguageServerInstallResult {
         if (command.isNullOrEmpty()) {
-            return LanguageServerInstallResult(false, "插件未声明语言服务器安装命令")
+            return LanguageServerInstallResult(false, appContext.getString(R.string.lsp_install_no_command))
         }
         val target = profile ?: containerSettingsRepository.resolveRuntimeProfile(
             executionModeHolder.currentBackend().capabilities.isRemoteEnvironment
@@ -111,10 +115,10 @@ class LanguageServerInstaller @Inject constructor(
             target.runtime != ContainerRuntime.PROOT ||
             target.rootfsSource is RootfsSource.RemoteSsh
         ) {
-            return LanguageServerInstallResult(false, "语言服务器安装只支持本机 PRoot 容器")
+            return LanguageServerInstallResult(false, appContext.getString(R.string.lsp_install_local_proot_only))
         }
         if (!containerInstaller.isInstalledFor(target)) {
-            return LanguageServerInstallResult(false, "容器尚未就绪，请先在终端完成初始化")
+            return LanguageServerInstallResult(false, appContext.getString(R.string.lsp_install_container_not_ready))
         }
         FileLogger.i(TAG, "安装语言服务器: ${command.first()} (${command.size} 段)")
         val result = engine.runCommandSyncWithExit(
@@ -136,14 +140,14 @@ class LanguageServerInstaller @Inject constructor(
 
     private suspend fun localProfileError(): String? {
         if (executionModeHolder.mode.value != ExecutionMode.LOCAL_PROOT) {
-            return "语言服务器安装只支持本机 PRoot 容器"
+            return appContext.getString(R.string.lsp_install_local_proot_only)
         }
         val target = containerSettingsRepository.resolveRuntimeProfile(false)
         return if (target.mode != ExecutionMode.LOCAL_PROOT ||
             target.runtime != ContainerRuntime.PROOT ||
             target.rootfsSource is RootfsSource.RemoteSsh
         ) {
-            "语言服务器安装只支持本机 PRoot 容器"
+            appContext.getString(R.string.lsp_install_local_proot_only)
         } else {
             null
         }
@@ -160,7 +164,7 @@ class LanguageServerInstaller @Inject constructor(
             return LanguageServerInstallResult(false, terminalFailure(e))
         } catch (e: Exception) {
             FileLogger.w(TAG, "启动安装终端失败: ${e.javaClass.simpleName}")
-            return LanguageServerInstallResult(false, "安装终端启动失败")
+            return LanguageServerInstallResult(false, appContext.getString(R.string.lsp_install_terminal_start_failed))
         }
         val output = StringBuilder()
         return try {
@@ -184,7 +188,7 @@ class LanguageServerInstaller @Inject constructor(
                 null
             }
             if (finished == null) {
-                LanguageServerInstallResult(false, "安装超时，已停止")
+                LanguageServerInstallResult(false, appContext.getString(R.string.lsp_install_timeout))
             } else if (finished.exitCode == 0) {
                 LanguageServerInstallResult(true)
             } else {
@@ -199,9 +203,9 @@ class LanguageServerInstaller @Inject constructor(
     }
 
     private fun terminalFailure(error: PluginTerminalException): String = when (error.code) {
-        "PLUGIN_INACTIVE" -> "插件未启用，无法启动安装终端"
-        "CONTAINER_NOT_INITIALIZED" -> "容器尚未就绪，请先在终端完成初始化"
-        else -> "安装终端启动失败"
+        "PLUGIN_INACTIVE" -> appContext.getString(R.string.lsp_install_plugin_inactive)
+        "CONTAINER_NOT_INITIALIZED" -> appContext.getString(R.string.lsp_install_container_not_ready)
+        else -> appContext.getString(R.string.lsp_install_terminal_start_failed)
     }
 
     private fun failureMessage(exitCode: Int?, output: String): String {
@@ -209,11 +213,11 @@ class LanguageServerInstaller @Inject constructor(
             .joinToString("\n")
             .take(MAX_TAIL_CHARS)
         val headline = if (exitCode == null) {
-            "安装未正常结束"
+            appContext.getString(R.string.lsp_install_abnormal_exit)
         } else {
-            "安装失败（退出码 $exitCode）"
+            appContext.getString(R.string.lsp_install_exit_code, exitCode)
         }
-        return if (tail.isBlank()) headline else "$headline：\n$tail"
+        return if (tail.isBlank()) headline else appContext.getString(R.string.lsp_install_failed_with_output, headline, tail)
     }
 
     private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"

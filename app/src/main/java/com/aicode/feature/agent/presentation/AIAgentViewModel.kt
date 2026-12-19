@@ -39,6 +39,7 @@ import com.aicode.feature.settings.data.repository.DefaultModelSettingsRepositor
 import com.aicode.feature.settings.data.repository.ExecutionModeHolder
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
+import com.aicode.feature.settings.data.repository.LanguageSettingsRepository
 import com.aicode.feature.settings.data.repository.LiveNotificationSettingsRepository
 import com.aicode.feature.settings.data.repository.ApprovalNotificationSettingsRepository
 import com.aicode.feature.settings.data.repository.ModelReasoningEffortRepository
@@ -157,6 +158,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -231,6 +233,7 @@ class AIAgentViewModel @Inject constructor(
     private val externalSessionService: ExternalSessionService,
     private val externalSessionQuestionService: ExternalSessionQuestionService,
     private val pluginObservations: PluginObservationEvents,
+    private val languageSettings: LanguageSettingsRepository,
     @param:ApplicationContext private val context: Context
 ) : ViewModel(), SlashCommandContext {
 
@@ -276,6 +279,16 @@ class AIAgentViewModel @Inject constructor(
     )
     @Volatile
     private var externalRawMessages: List<ExternalSessionMessage> = emptyList()
+
+    /**
+     * languageFlow 的最新语言 tag：快照/订阅发布路径据此投影占位文案，不依赖 Application 资源
+     * 何时更新。tag 为 null 是合法值（跟随系统），用 [selectedLanguageReceived] 区分
+     * 「尚未收到任何值」——只有那时才回退到同步读取的已保存语言。
+     */
+    @Volatile
+    private var selectedLanguageTag: String? = null
+    @Volatile
+    private var selectedLanguageReceived = false
     private var externalNextCursor: kotlinx.serialization.json.JsonElement? = null
     private var externalLoadJob: Job? = null
     @Volatile
@@ -2014,6 +2027,29 @@ class AIAgentViewModel @Inject constructor(
             }
         }
 
+        // 语言切换后 VM 不重建（Activity recreate 不清 ViewModel）：空闲的外部会话重读一次
+        // 快照并按新语言重新投影占位文案。本地轮次进行中则跳过：轮次结束的重取快照会按新语言投影。
+        viewModelScope.launch {
+            languageSettings.languageFlow.drop(1).distinctUntilChanged().collect { tag ->
+                // 先记住新语言：随后到达的快照/订阅发布路径（currentLocaleContext）按它投影，
+                // 不等 MainActivity 更新 Application 资源。
+                // 先写 tag 再置标记（均为 volatile）：读到标记为 true 时一定能读到对应的 tag。
+                selectedLanguageTag = tag
+                selectedLanguageReceived = true
+                val session = _activeExternalSession.value ?: return@collect
+                if (agentRunManager.isSessionRunning(session.id)) return@collect
+                // 用 collector 收到的 tag 构建，而非 getLanguageSync()：DataStore 已发出
+                // 新值时同步 prefs 可能尚未写入，读它会取到旧语言。
+                loadExternalMessagesPage(
+                    session = session,
+                    cursor = null,
+                    appendOlder = false,
+                    localeContext = localeContextFor(tag),
+                    startWatchAfterSnapshot = false
+                )
+            }
+        }
+
         // 本机外部轮次启动时立即取消空闲长流，不等下一块；结束后由 onFinished 重取快照并重接。
         viewModelScope.launch {
             agentRunManager.agentStates.collect {
@@ -2908,6 +2944,27 @@ class AIAgentViewModel @Inject constructor(
             readSupported = externalSessionService.supportsAttachmentRead(session.sourceKey)
         )
 
+    /**
+     * 按语言 tag 构建的配置上下文：语言切换后 Application 资源更新与 Activity recreate
+     * 之间存在窗口期，直接用 application context 投影会取到旧语言的占位文案。
+     * tag 为空（跟随系统）时按当前系统 locale 构建。
+     */
+    private fun localeContextFor(tag: String?): Context {
+        val locale = if (tag.isNullOrBlank()) {
+            java.util.Locale.getDefault()
+        } else {
+            java.util.Locale.forLanguageTag(tag)
+        }
+        val config = android.content.res.Configuration(context.resources.configuration)
+        config.setLocale(locale)
+        return context.createConfigurationContext(config)
+    }
+
+    /** 快照/订阅发布路径用：按 languageFlow 的最新值投影附件占位文案（收到首帧前回退到已保存的语言）。 */
+    private fun currentLocaleContext(): Context = localeContextFor(
+        if (selectedLanguageReceived) selectedLanguageTag else languageSettings.getLanguageSync()
+    )
+
     private class ExternalWatchBudgetExceededException : Exception()
 
     /** 只接受与请求 id/source 完全一致的 readMessages 会话摘要，不能让普通回包重定向当前选中会话。 */
@@ -2932,7 +2989,8 @@ class AIAgentViewModel @Inject constructor(
         selectionGeneration: Long = externalSelectionGeneration,
         updateEpoch: Long = externalWatchState?.currentEpoch() ?: 0L,
         preserveExisting: Boolean = !appendOlder && cursor == null,
-        startWatchAfterSnapshot: Boolean = !appendOlder && cursor == null
+        startWatchAfterSnapshot: Boolean = !appendOlder && cursor == null,
+        localeContext: Context? = null
     ): ExternalSessionPage? {
         try {
             val page = externalSessionService.readMessages(
@@ -2954,7 +3012,12 @@ class AIAgentViewModel @Inject constructor(
                         preserveExisting = preserveExisting
                     )
                 }
-                if (!applied) return@withContext null
+                if (!applied) {
+                    if (_externalMessagesState.value.sessionId == session.id) {
+                        _externalMessagesState.value = _externalMessagesState.value.copy(isLoadingMore = false)
+                    }
+                    return@withContext null
+                }
                 page.session?.let { refreshed ->
                     if (externalSessionSummaryMatches(session, refreshed)) {
                         _activeExternalSession.value = mergeExternalSessionSummary(session, refreshed)
@@ -2973,7 +3036,8 @@ class AIAgentViewModel @Inject constructor(
                 }
                 val uiMessages = ExternalSessionUiMapper.toUiMessages(
                     externalRawMessages,
-                    externalAttachmentContext(session)
+                    externalAttachmentContext(session),
+                    ExternalSessionUiMapper.attachmentFallback(localeContext ?: currentLocaleContext())
                 )
                 _externalMessagesState.value = _externalMessagesState.value.copy(
                     sessionId = session.id,
@@ -3124,7 +3188,8 @@ class AIAgentViewModel @Inject constructor(
         externalRawMessages = watchState.messages()
         val uiMessages = ExternalSessionUiMapper.toUiMessages(
             externalRawMessages,
-            externalAttachmentContext(session)
+            externalAttachmentContext(session),
+            ExternalSessionUiMapper.attachmentFallback(currentLocaleContext())
         )
         _externalMessagesState.value = _externalMessagesState.value.copy(
             sessionId = session.id,
@@ -3149,6 +3214,14 @@ class AIAgentViewModel @Inject constructor(
     ) {
         if (agentRunManager.isSessionRunning(session.id)) return
         val selectionGeneration = externalSelectionGeneration
+        // 本机轮次启动即停掉空闲订阅并作废在途快照/分页：语言切换触发的重读若在本轮发送后才回来，
+        // 会整体替换 UI 消息，把刚发出的消息与流式回复从界面抹掉。订阅在这里同步取消，agentStates
+        // 收集器随后不会再推进 epoch，轮次结束的重取快照因此可以绑定本轮的 turnEpoch：下一轮若先于
+        // onFinished 启动，旧轮次迟到的快照会被新 epoch 拒绝。
+        externalWatchJob?.cancel()
+        externalWatchJob = null
+        externalWatchState?.invalidate()
+        val turnEpoch = externalWatchState?.currentEpoch() ?: 0L
         val now = System.currentTimeMillis()
         val userMsgId = "ext-user-$now-${UUID.randomUUID()}"
         val historySnapshot = ExternalSessionUiMapper.toAgentHistory(externalRawMessages)
@@ -3190,7 +3263,7 @@ class AIAgentViewModel @Inject constructor(
             )
         }
         val workspacePath = projectRoot.ifBlank { session.workspaceId ?: _currentWorkspace.value }
-        agentRunManager.launchExternalTurn(
+        val launchJob = agentRunManager.launchExternalTurn(
             externalSessionId = session.id,
             workflowId = session.workflowId,
             request = requestForTurn,
@@ -3249,10 +3322,20 @@ class AIAgentViewModel @Inject constructor(
             onFinished = {
                 externalSessionStore.clearThinking(session.id)
                 if (_activeExternalSession.value?.id == session.id) {
-                    loadExternalMessagesPage(session, cursor = null, appendOlder = false)
+                    loadExternalMessagesPage(session, cursor = null, appendOlder = false, updateEpoch = turnEpoch)
                 }
             }
         )
+        if (launchJob.isCompleted) {
+            // 启动被拒（rejectRun 返回已完成的 Job，onFinished 不会执行）：上面的 invalidate 已让
+            // watch 订阅的 epoch 失效，下一块即因 STALE 退出且无人重接；按当前 epoch 续接订阅。
+            startExternalWatch(
+                session = session,
+                selectionGeneration = selectionGeneration,
+                updateEpoch = turnEpoch,
+                snapshotJustLoaded = true
+            )
+        }
     }
 
     // endregion
@@ -3301,7 +3384,7 @@ class AIAgentViewModel @Inject constructor(
                 parentSessionId = sub.parentId!!,
                 subSessionId = sub.id,
                 title = sub.title,
-                detail = "用户删除了这个子代理会话，任务未完成，其对话记录已不可读取。"
+                detail = context.getString(R.string.chat_subagent_deleted_detail)
             )
         }
     }

@@ -62,7 +62,7 @@ class PluginDependencyCoordinator @Inject constructor(
             } catch (e: Exception) {
                 PluginDependencyUiState(
                     ready = false,
-                    message = e.message ?: "依赖准备失败"
+                    message = e.message ?: context.getString(R.string.plugin_deps_prepare_failed)
                 )
             }
             _states.update { it + (pluginId to state) }

@@ -37,11 +37,12 @@ class ToolPermissionPolicyEngineTest {
 
     private fun appContext(): Context = mockk {
         every { getString(any()) } answers { "resource:${firstArg<Int>()}" }
-        // 带格式参数的文案（拦截原因回显命中规则 / 触发片段）：记录参数，返回资源 id 便于断言。
+        // 带格式参数的文案（拦截原因回显命中规则 / 触发片段）：记录参数并按位置回显，
+        // 便于断言最终渲染文本确实包含各格式参数（如提权提示 elevate: true）。
         every { getString(any(), *anyVararg()) } answers {
             formatArgs.clear()
             formatArgs += secondArg<Array<Any?>>().map { it.toString() }
-            "resource:${firstArg<Int>()}"
+            "resource:${firstArg<Int>()}(${formatArgs.joinToString(" | ")})"
         }
     }
 
@@ -124,7 +125,13 @@ class ToolPermissionPolicyEngineTest {
         val e = engine()
         val r = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Bash", bash("rm -rf /"), AgentMode.AUTO)
         assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
-        assertTrue(r.denyReason?.startsWith("安全防护：禁止执行高危删除操作（根目录删除）") == true)
+        // 灾难性删除的拦截原因按资源回显，并作为提权提示的格式参数传入
+        assertEquals(
+            "resource:${R.string.tool_elevation_deny_reason}" +
+                "(resource:${R.string.tool_reason_rm_root} | elevate: true)",
+            r.denyReason
+        )
+        assertEquals(listOf("resource:${R.string.tool_reason_rm_root}", "elevate: true"), formatArgs.takeLast(2))
     }
 
     @Test
@@ -328,7 +335,13 @@ class ToolPermissionPolicyEngineTest {
         val e = engine()
         val r = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Bash", bash("rm -rf /"), AgentMode.BUILD)
         assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
-        assertTrue(r.denyReason?.contains("elevate") == true)
+        // 提权提示在资源文案里，断言渲染文本带上了 elevate 提示的格式参数
+        assertEquals(
+            "resource:${R.string.tool_elevation_deny_reason}" +
+                "(resource:${R.string.tool_reason_rm_root} | elevate: true)",
+            r.denyReason
+        )
+        assertEquals(listOf("resource:${R.string.tool_reason_rm_root}", "elevate: true"), formatArgs.takeLast(2))
     }
 
     @Test
@@ -617,7 +630,10 @@ class ToolPermissionPolicyEngineTest {
         )
 
         assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
-        assertEquals("resource:${R.string.tool_command_rule_denied_detail}", r.denyReason)
+        assertEquals(
+            "resource:${R.string.tool_command_rule_denied_detail}(Bash(git push) | git push origin main)",
+            r.denyReason
+        )
         assertEquals(listOf("Bash(git push)", "git push origin main"), formatArgs)
     }
 
@@ -633,8 +649,21 @@ class ToolPermissionPolicyEngineTest {
         )
 
         assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
-        assertTrue(r.denyReason!!.contains("触发构造：命令替换 \$(...)"))
-        assertTrue(r.denyReason!!.contains("elevate"))
+        // 拦截原因模板带上不可静态判定的破坏性原因（内层已嵌套构造资源），并提示可用提权参数重试
+        assertEquals(
+            "resource:${R.string.tool_elevation_deny_reason}" +
+                "(resource:${R.string.tool_reason_unanalyzable_destructive}" +
+                "(resource:${R.string.tool_construct_command_substitution}) | elevate: true)",
+            r.denyReason
+        )
+        assertEquals(
+            listOf(
+                "resource:${R.string.tool_reason_unanalyzable_destructive}" +
+                    "(resource:${R.string.tool_construct_command_substitution})",
+                "elevate: true"
+            ),
+            formatArgs.takeLast(2)
+        )
     }
 
     /** 非 AUTO 下不可静态判定走弹窗：弹窗也要说明为什么不能「始终允许」。 */
@@ -650,8 +679,12 @@ class ToolPermissionPolicyEngineTest {
 
         assertEquals(ToolPermissionPolicyEngine.Verdict.ASK, r.verdict)
         assertTrue(r.rememberablePatterns.isEmpty())
-        assertEquals("resource:${R.string.tool_command_unanalyzable_reason}", r.rememberDisabledReason)
-        assertEquals(listOf("命令替换 \$(...)"), formatArgs)
+        assertEquals(
+            "resource:${R.string.tool_command_unanalyzable_reason}" +
+                "(resource:${R.string.tool_construct_command_substitution})",
+            r.rememberDisabledReason
+        )
+        assertEquals(listOf("resource:${R.string.tool_construct_command_substitution}"), formatArgs)
     }
 
     @Test

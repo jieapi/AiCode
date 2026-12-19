@@ -274,6 +274,11 @@ android {
         unitTests.isReturnDefaultValues = true
         // Robolectric（迁移测试）需要真实 Android resources
         unitTests.isIncludeAndroidResources = true
+        // 单测全部跑在同一个 Test worker JVM 里：Robolectric sandbox + Compose + MockK 的存活集实测
+        // 已贴近 Gradle 默认的 512m 上限（GC 后仍约 480MB），再多一点分配就 OOM——CI 曾在
+        // PluginWorkflowAttachmentRegistryTest 上整类 OutOfMemoryError。给 worker 留足余量；
+        // 16GB runner 上 daemon（≤7g 堆 + 1g metaspace）+ 这个 worker 仍在内存预算内。
+        unitTests.all { it.maxHeapSize = "2g" }
     }
 
     // 迁移测试（MigrationTestHelper）在 Robolectric 下从合并后的 assets 读 Room 导出的 schema，

@@ -418,8 +418,16 @@ internal object LogViewerHelper {
         }
     }
 
-    /** 按 [AiLogBlock.byteRanges] 从文件精确读取单次交互正文。 */
-    fun readAiBlockDetail(file: File, block: AiLogBlock): AiLogDetail {
+    /**
+     * 按 [AiLogBlock.byteRanges] 从文件精确读取单次交互正文。
+     *
+     * @param truncatedNotice 单块超过 2MB 被截断时追加的提示；UI 调用方传本地化文案。
+     */
+    fun readAiBlockDetail(
+        file: File,
+        block: AiLogBlock,
+        truncatedNotice: String = "\n… (内容超过 2MB 已截断，可通过右上角分享查看完整文件)\n"
+    ): AiLogDetail {
         if (!file.exists() || block.byteRanges.isEmpty()) {
             return AiLogDetail("", null, "")
         }
@@ -434,7 +442,7 @@ internal object LogViewerHelper {
                     raf.seek(range.first)
                     raf.readFully(buf)
                     append(String(buf, Charsets.UTF_8))
-                    if (len > capped) append("\n… (内容超过 2MB 已截断，可通过右上角分享查看完整文件)\n")
+                    if (len > capped) append(truncatedNotice)
                 }
             }
         }.trimEnd()
@@ -484,13 +492,17 @@ internal object LogViewerHelper {
     }
 
     /** 把崩溃追踪文件转为可读文本；`.pb` tombstone 经 [TombstoneParser] 解析。 */
-    fun readCrashTraceText(file: File): String {
+    /** @param tombstoneFailure `.pb` 无法解析时的占位文案，入参为文件名和字节数；UI 调用方传本地化文案。 */
+    fun readCrashTraceText(
+        file: File,
+        tombstoneFailure: (fileName: String, bytes: Int) -> String = { name, size -> "(无法解析 tombstone: $name, $size bytes)" }
+    ): String {
         if (!file.exists()) return ""
         if (file.name.endsWith(".pb", ignoreCase = true)) {
             val bytes = file.readBytes()
             return TombstoneParser.parse(bytes)
                 ?: extractPrintableSummary(bytes)
-                ?: "(无法解析 tombstone: ${file.name}, ${bytes.size} bytes)"
+                ?: tombstoneFailure(file.name, bytes.size)
         }
         return file.readText(Charsets.UTF_8)
     }
