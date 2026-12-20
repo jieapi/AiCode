@@ -35,9 +35,7 @@ internal fun PluginSettingsSheet(
     devMode: Boolean,
     devRootPath: String,
     indexSourceText: String,
-    downloadMirror: String,
     onSetIndexSourceText: (String) -> Unit,
-    onSetDownloadMirror: (String) -> Unit,
     onSetDevMode: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -63,9 +61,7 @@ internal fun PluginSettingsSheet(
             )
             PluginIndexSettingsSection(
                 indexSourceText = indexSourceText,
-                downloadMirror = downloadMirror,
-                onSetIndexSourceText = onSetIndexSourceText,
-                onSetDownloadMirror = onSetDownloadMirror
+                onSetIndexSourceText = onSetIndexSourceText
             )
             Spacer(modifier = Modifier.height(Spacing.md))
             PluginDeveloperSection(
@@ -80,9 +76,7 @@ internal fun PluginSettingsSheet(
 @Composable
 private fun PluginIndexSettingsSection(
     indexSourceText: String,
-    downloadMirror: String,
-    onSetIndexSourceText: (String) -> Unit,
-    onSetDownloadMirror: (String) -> Unit
+    onSetIndexSourceText: (String) -> Unit
 ) {
     SettingsGroup {
         Column(
@@ -100,24 +94,6 @@ private fun PluginIndexSettingsSection(
                 singleLine = false,
                 minLines = 3,
                 maxLines = 6,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
-            )
-            val mirrorInvalid = downloadMirror.isNotBlank() &&
-                !downloadMirror.trim().let { it.startsWith("http://") || it.startsWith("https://") }
-            AppTextField(
-                value = downloadMirror,
-                onValueChange = onSetDownloadMirror,
-                label = stringResource(R.string.plugins_store_mirror_label),
-                placeholder = "https://gh-proxy.com/",
-                supportingText = {
-                    Text(
-                        stringResource(
-                            if (mirrorInvalid) R.string.plugins_store_mirror_invalid
-                            else R.string.plugins_store_mirror_hint
-                        )
-                    )
-                },
-                isError = mirrorInvalid,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
             )
         }

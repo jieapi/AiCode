@@ -1,7 +1,9 @@
 package com.aicode.feature.plugin.data.index
 
 import android.content.Context
-import com.aicode.feature.plugin.data.PluginStoreSettingsRepository
+import com.aicode.core.net.GitHubApi
+import com.aicode.core.net.GitHubMirrorLookup
+import com.aicode.core.net.GitHubTokenLookup
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
@@ -28,6 +30,10 @@ import org.junit.rules.TemporaryFolder
 class PluginStoreOrderTest {
     @get:Rule
     val temp = TemporaryFolder()
+
+    private object NoToken : GitHubTokenLookup {
+        override suspend fun tokenFor(host: String): String? = null
+    }
 
     private val official = PluginIndexDefaults.official
 
@@ -393,8 +399,9 @@ class PluginStoreOrderTest {
         val context = mockk<Context>()
         every { context.filesDir } returns temp.root
         every { context.cacheDir } returns temp.root
-        val settings = mockk<PluginStoreSettingsRepository>()
-        every { settings.downloadMirror } returns flowOf(mirror)
+        val mirrorLookup = object : GitHubMirrorLookup {
+            override val mirror = flowOf(mirror)
+        }
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             onRequest(request)
@@ -406,6 +413,6 @@ class PluginStoreOrderTest {
                 .body(body().toResponseBody())
                 .build()
         }.build()
-        return PluginIndexClient(context, http, settings)
+        return PluginIndexClient(context, http, mirrorLookup, GitHubApi(NoToken))
     }
 }

@@ -3,9 +3,9 @@ package com.aicode.feature.plugin.data.index
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.aicode.feature.plugin.data.PluginStoreSettingsRepository
-import io.mockk.every
-import io.mockk.mockk
+import com.aicode.core.net.GitHubApi
+import com.aicode.core.net.GitHubMirrorLookup
+import com.aicode.core.net.GitHubTokenLookup
 import java.io.IOException
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
@@ -29,6 +29,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE, application = Application::class)
 class PluginIndexClientDownloadCancellationTest {
+
+    /** 直连（不走镜像）、不带 token：本测试只关心下载连接的取消。 */
+    private val directAccess = object : GitHubMirrorLookup {
+        override val mirror = flowOf("")
+    }
+
+    private val noToken = object : GitHubTokenLookup {
+        override suspend fun tokenFor(host: String): String? = null
+    }
 
     @Test
     fun cancellingDownloadClosesHttpConnection() = runBlocking {
@@ -72,9 +81,7 @@ class PluginIndexClientDownloadCancellationTest {
         }.apply { start() }
 
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val settings = mockk<PluginStoreSettingsRepository>()
-        every { settings.downloadMirror } returns flowOf("")
-        val client = PluginIndexClient(context, OkHttpClient.Builder().build(), settings)
+        val client = PluginIndexClient(context, OkHttpClient.Builder().build(), directAccess, GitHubApi(noToken))
         val progressReceived = CompletableDeferred<Unit>()
         val download = async(Dispatchers.IO) {
             client.download(

@@ -107,6 +107,14 @@
     <string name="settings_max_network_retries_desc">Exponential-backoff retries after a network failure</string>
     <string name="settings_retries_count">%1$d</string>
     <string name="settings_retries_input_hint">0 disables retries</string>
+    <string name="settings_github_mirror">GitHub mirror</string>
+    <string name="settings_github_mirror_desc">Accelerates update packages, plugins and repository data from GitHub</string>
+    <string name="github_mirror_state_proxy">Proxy</string>
+    <string name="github_mirror_state_direct">Direct</string>
+    <string name="github_mirror_preset_v6">gh-proxy v6</string>
+    <string name="github_mirror_preset_custom">Custom</string>
+    <string name="github_mirror_input_hint">Leave empty for direct access</string>
+    <string name="github_mirror_invalid">Address must start with http:// or https://</string>
     <string name="settings_general_remote">Remote</string>
     <string name="settings_sftp_channel_limit">SFTP channels</string>
     <string name="settings_sftp_channel_limit_desc">Concurrent file-transfer channels in remote mode; opened on demand, reclaimed after 30s idle</string>
@@ -675,6 +683,7 @@
     <string name="about_ok">OK</string>
     <string name="about_parse_version_failed">Cannot parse the latest version number</string>
     <string name="about_network_error">Network error</string>
+    <string name="about_github_rate_limited">GitHub API rate limit reached, retry in %1$d minutes; signing in to GitHub on the credentials page raises the limit</string>
     <string name="about_auto_check_update">Auto check for updates</string>
     <string name="about_auto_check_update_desc">Check for new versions when the app opens</string>
     <string name="about_update_channel">Update Channel</string>
@@ -683,13 +692,6 @@
     <string name="update_channel_latest">Preview</string>
     <string name="update_channel_latest_desc">Also detects pre-releases (RC)</string>
     <string name="about_no_changelog">No changelog available</string>
-    <string name="about_update_mirror">Download mirror</string>
-    <string name="about_update_mirror_desc">Speeds up update downloads; leave empty to use GitHub directly</string>
-    <string name="about_update_mirror_preset_cdn">gh-proxy CDN (default)</string>
-    <string name="about_update_mirror_preset_v6">gh-proxy preferred node</string>
-    <string name="about_update_mirror_preset_direct">GitHub direct</string>
-    <string name="about_update_mirror_invalid">Address must start with http:// or https://</string>
-    <string name="about_update_mirror_default">Restore default</string>
     <string name="about_update_download_install">Download &amp; install</string>
 
     <!-- Sponsor -->
@@ -719,7 +721,7 @@
     <string name="about_update_apk_ready">Update package is ready — tap Install to finish</string>
     <string name="about_update_need_permission">Allow “install unknown apps” first, then come back and tap Install</string>
     <string name="about_update_download_failed">Download failed</string>
-    <string name="about_update_download_failed_hint">Change the mirror in Settings → About → Download mirror and retry</string>
+    <string name="about_update_download_failed_hint">Change the mirror in Settings → Preferences → Network → GitHub mirror and retry</string>
     <string name="about_update_retry">Retry</string>
     <string name="about_update_verify_not_apk">The downloaded file is not a valid package</string>
     <string name="about_update_verify_package">The package does not match this app</string>
@@ -2496,9 +2498,6 @@
     <string name="plugins_store_changelog_prerelease">Pre-release</string>
     <string name="plugins_store_sources_label">Third-party sources</string>
     <string name="plugins_store_sources_hint">One URL per line; the official index is always kept first.</string>
-    <string name="plugins_store_mirror_label">Download mirror</string>
-    <string name="plugins_store_mirror_hint">Accelerates GitHub index and package downloads. Leave empty for direct access.</string>
-    <string name="plugins_store_mirror_invalid">Enter a URL starting with http:// or https://</string>
     <string name="plugins_install_source_official">Source: %1$s (official index)</string>
     <string name="plugins_install_source_community">Source: %1$s (community index)</string>
     <string name="plugins_install_repository_header">Confirm plugin source</string>

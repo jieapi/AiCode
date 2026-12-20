@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -14,11 +15,12 @@ import java.util.concurrent.TimeUnit
  * 专门从本仓库（或分支/Tag）拉取 JSON/文本静态数据（如供应商预设、模型列表等）。
  *
  * 节点调度与高可用策略：
- * 1. 优先使用 Fastly CDN / jsDelivr 等公共加速节点（国内直连访问速度快、免翻墙）；
- * 2. 依次降级到其他 CDN 镜像；
- * 3. 最终回退直连 GitHub raw 源站兜底；
- * 4. 内置本地磁盘持久化缓存（TTL）与轻量 ETag / If-None-Match 条件请求（防无脑重复下载）；
- * 5. 网络全挂时优雅回退本地已有磁盘缓存或内置 assets。
+ * 1. 偏好设置里配置了 GitHub 加速镜像时，先用镜像访问 raw 源站（仅对 raw 地址生效）；
+ * 2. 其次使用 Fastly CDN / jsDelivr 等公共加速节点（国内直连访问速度快、免翻墙）；
+ * 3. 依次降级到其他 CDN 镜像；
+ * 4. 最终回退直连 GitHub raw 源站兜底；
+ * 5. 内置本地磁盘持久化缓存（TTL）与轻量 ETag / If-None-Match 条件请求（防无脑重复下载）；
+ * 6. 网络全挂时优雅回退本地已有磁盘缓存或内置 assets。
  */
 class RepoDataFetcher(
     private val context: Context,
@@ -26,6 +28,7 @@ class RepoDataFetcher(
     private val repo: String = DEFAULT_REPO,
     private val branch: String = DEFAULT_BRANCH,
     private val defaultMaxAgeMs: Long = DEFAULT_CACHE_MAX_AGE_MS,
+    private val mirrorProvider: suspend () -> String? = { null },
     private val client: OkHttpClient = DEFAULT_CLIENT
 ) {
 
@@ -65,7 +68,7 @@ class RepoDataFetcher(
         }
 
         val cachedEtag = if (etagFile.isFile) runCatching { etagFile.readText(Charsets.UTF_8).trim() }.getOrNull() else null
-        val candidateUrls = buildCandidateUrls(cleanPath)
+        val candidateUrls = buildCandidateUrls(cleanPath, mirrorProvider().orEmpty())
 
         var lastError: Throwable? = null
 
@@ -91,7 +94,11 @@ class RepoDataFetcher(
 
                         response.isSuccessful -> {
                             val body = response.body?.string().orEmpty()
-                            if (body.isNotBlank()) {
+                            if (body.trimStart().startsWith("<")) {
+                                // 镜像对不存在的文件可能返回 HTML 错误页却给 200，不能当成有效数据落盘
+                                lastError = IOException("HTML response from $url")
+                                FileLogger.d(TAG, "节点返回 HTML 页面而非数据 url=$url")
+                            } else if (body.isNotBlank()) {
                                 // 写入磁盘缓存
                                 runCatching {
                                     cacheFile.parentFile?.mkdirs()
@@ -133,21 +140,27 @@ class RepoDataFetcher(
     }
 
     /**
-     * 生成候选节点 URL 列表：
+     * 生成候选节点 URL 列表（[mirror] 非空且合法时，套上镜像的 raw 地址排在最前）：
      * 1. jsDelivr (Fastly CDN 加速)
      * 2. jsDelivr (通用 CDN)
-     * 3. raw.githubusercontent.com (GitHub 官方直连兜底)
+     * 3. jsDelivr GCore 节点
+     * 4. raw.githubusercontent.com (GitHub 官方直连兜底)
      */
-    fun buildCandidateUrls(path: String): List<String> = listOf(
-        // Fastly 加速的 jsDelivr 节点
-        "https://fastly.jsdelivr.net/gh/$owner/$repo@$branch/$path",
-        // 通用 CDN 镜像
-        "https://cdn.jsdelivr.net/gh/$owner/$repo@$branch/$path",
-        // jsDelivr GCore 节点
-        "https://gcore.jsdelivr.net/gh/$owner/$repo@$branch/$path",
-        // GitHub 源站兜底
-        "https://raw.githubusercontent.com/$owner/$repo/$branch/$path"
-    )
+    fun buildCandidateUrls(path: String, mirror: String = ""): List<String> {
+        val raw = "https://raw.githubusercontent.com/$owner/$repo/$branch/$path"
+        val accelerated = applyGitHubMirror(raw, mirror)
+        return buildList {
+            if (accelerated != raw) add(accelerated)
+            // Fastly 加速的 jsDelivr 节点
+            add("https://fastly.jsdelivr.net/gh/$owner/$repo@$branch/$path")
+            // 通用 CDN 镜像
+            add("https://cdn.jsdelivr.net/gh/$owner/$repo@$branch/$path")
+            // jsDelivr GCore 节点
+            add("https://gcore.jsdelivr.net/gh/$owner/$repo@$branch/$path")
+            // GitHub 源站兜底
+            add(raw)
+        }
+    }
 
     /**
      * 同步读取磁盘缓存（不发网络）：存在则返回文本，否则 null。

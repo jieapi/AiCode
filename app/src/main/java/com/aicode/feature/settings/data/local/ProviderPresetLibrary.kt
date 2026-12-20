@@ -50,12 +50,16 @@ object ProviderPresetLibrary {
     /**
      * 仅供 App 启动阶段（AIEditorApp）在后台协程异步调用：
      * 走 RepoDataFetcher 测活拉取最新配置并持久化，失败完全静默。
+     * [mirrorProvider] 返回偏好设置里的 GitHub 加速镜像（空 / null 表示直连），由调用方经依赖注入提供。
      */
-    suspend fun refreshFromNetworkIfStale(context: Context) = withContext(Dispatchers.IO) {
+    suspend fun refreshFromNetworkIfStale(
+        context: Context,
+        mirrorProvider: suspend () -> String? = { null }
+    ) = withContext(Dispatchers.IO) {
         if (refreshAttemptedThisProcess) return@withContext
         refreshAttemptedThisProcess = true
 
-        val fetcher = RepoDataFetcher(context)
+        val fetcher = RepoDataFetcher(context, mirrorProvider = mirrorProvider)
         val remoteResult = runCatching { fetcher.fetch(REMOTE_PROVIDERS_PATH) }.getOrNull()
         val remoteContent = when (remoteResult) {
             is RepoDataFetcher.FetchResult.Success -> remoteResult.content

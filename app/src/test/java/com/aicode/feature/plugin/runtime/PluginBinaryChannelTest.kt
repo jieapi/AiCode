@@ -1,5 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
+import com.aicode.core.net.GitHubMirrorLookup
 import com.aicode.feature.execution.domain.ContainerInstaller
 import com.aicode.feature.execution.domain.ContainerProfile
 import com.aicode.feature.execution.domain.LinuxContainerEngine
@@ -31,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -699,7 +701,10 @@ class PluginBinaryChannelTest {
             eventBus = mockk(relaxed = true),
             workflowEventBus = mockk(relaxed = true),
             overlayManager = mockk(relaxed = true),
-            hostApiDispatcher = mockk(relaxed = true)
+            hostApiDispatcher = mockk(relaxed = true),
+            githubMirror = object : GitHubMirrorLookup {
+                override val mirror = flowOf("")
+            }
         )
 
     private fun createChannel(sockPath: File, token: String): PluginBinaryChannel =

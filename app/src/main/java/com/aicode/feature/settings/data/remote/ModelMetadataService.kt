@@ -1,6 +1,7 @@
 package com.aicode.feature.settings.data.remote
 
 import android.content.Context
+import com.aicode.core.net.GitHubMirrorLookup
 import com.aicode.core.net.RepoDataFetcher
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.settings.data.local.CustomModelMetadataStore
@@ -10,6 +11,7 @@ import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.agent.domain.provider.model.mergeModelMetadata
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -30,7 +32,8 @@ import javax.inject.Singleton
 @Singleton
 class ModelMetadataService @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val customModelMetadataStore: CustomModelMetadataStore
+    private val customModelMetadataStore: CustomModelMetadataStore,
+    private val mirrorLookup: GitHubMirrorLookup
 ) : ModelMetadataSource {
     private val json = Json { ignoreUnknownKeys = true }
     private val activeCatalogParses = java.util.concurrent.atomic.AtomicInteger(0)
@@ -39,7 +42,11 @@ class ModelMetadataService @Inject constructor(
     private val catalogLock = Mutex()
 
     /** 统一拉取器：模型元数据从独立数据分支拉取，避免每日机器产物污染 main。 */
-    private val repoFetcher = RepoDataFetcher(context, branch = MODELS_BRANCH)
+    private val repoFetcher = RepoDataFetcher(
+        context,
+        branch = MODELS_BRANCH,
+        mirrorProvider = { mirrorLookup.mirror.first() }
+    )
 
     @Volatile
     private var cached: Catalog? = null

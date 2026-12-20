@@ -1,12 +1,14 @@
 package com.aicode.feature.execution.domain
 import android.content.Context
 import android.os.Build
+import com.aicode.core.net.GitHubMirrorLookup
 import com.aicode.core.net.RepoDataFetcher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -180,7 +182,8 @@ internal fun parseContainerImageCatalog(raw: String?): ContainerImageCatalogData
  */
 @Singleton
 class ContainerImageCatalog @Inject constructor(
-    @param:ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context,
+    private val mirrorLookup: GitHubMirrorLookup
 ) {
     private val _catalog = MutableStateFlow(ContainerImageCatalogData())
 
@@ -203,7 +206,7 @@ class ContainerImageCatalog @Inject constructor(
      */
     fun load(): List<ContainerImageEntry> {
         if (!loaded) {
-            val fromDisk = runCatching { RepoDataFetcher(context, branch = REMOTE_BRANCH).readLocalCache(REMOTE_PATH) }
+            val fromDisk = runCatching { newFetcher().readLocalCache(REMOTE_PATH) }
                 .getOrNull()
             _catalog.value = parseContainerImageCatalog(fromDisk)
                 ?: parseContainerImageCatalog(readAsset())
@@ -222,7 +225,7 @@ class ContainerImageCatalog @Inject constructor(
         refreshAttempted = true
 
         val result = runCatching {
-            RepoDataFetcher(context, branch = REMOTE_BRANCH).fetch(REMOTE_PATH)
+            newFetcher().fetch(REMOTE_PATH)
         }.getOrNull()
         val content = when (result) {
             is RepoDataFetcher.FetchResult.Success -> result.content
@@ -239,6 +242,13 @@ class ContainerImageCatalog @Inject constructor(
     private fun readAsset(): String? = runCatching {
         context.assets.open(ASSET_FILE).bufferedReader().use { it.readText() }
     }.getOrNull()
+
+    /** 仓库 data 分支的统一拉取器；偏好设置里配置了 GitHub 加速镜像时先走镜像。 */
+    private fun newFetcher(): RepoDataFetcher = RepoDataFetcher(
+        context,
+        branch = REMOTE_BRANCH,
+        mirrorProvider = { mirrorLookup.mirror.first() }
+    )
 
     /** 全局源 id 列表（保持 JSON 顺序），供右上角源切换展示。 */
     val sourceIds: List<String>
