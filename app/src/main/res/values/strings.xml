@@ -1818,12 +1818,12 @@
     <string name="mcp_add_env_var">添加环境变量</string>
 
     <!-- Permissions Settings -->
-    <string name="perm_rules_short">对话中选「始终允许」会按命令或路径生成记忆规则</string>
+    <string name="perm_rules_short">对话中选「始终允许」会按命令或路径生成记忆规则；点 + 可添加整工具禁止规则，被禁止的工具不下发给 AI，任何模式下都不能调用</string>
     <string name="perm_current_project">当前项目：%1$s</string>
     <string name="perm_current_project_none">当前项目（未选择）</string>
-    <string name="perm_no_project_rules">本项目暂无规则</string>
+    <string name="perm_no_project_rules">本项目暂无规则，点右上角 + 可添加</string>
     <string name="perm_global">全局</string>
-    <string name="perm_no_global_rules">暂无全局规则</string>
+    <string name="perm_no_global_rules">暂无全局规则，点右上角 + 可添加</string>
     <string name="perm_entire_tool">整个工具</string>
     <string name="perm_deny">禁止</string>
     <string name="perm_promote_to_global">提升为全局</string>
@@ -1834,6 +1834,33 @@
     <string name="perm_safety_confirm_message">禁用后，AUTO 模式下连灾难性删除也不再拦截，Shizuku 工具也不再逐次确认。请谨慎操作。</string>
     <string name="perm_safety_confirm_action">确认（%1$d）</string>
     <string name="perm_safety_confirm_action_ready">确认</string>
+    <string name="perm_rules_group">授权规则</string>
+    <string name="perm_tool_denied_globally">全局已禁止</string>
+    <string name="perm_tool_add">添加要禁止的工具</string>
+    <string name="perm_tool_added">已添加</string>
+    <string name="perm_tool_add_sheet_title">添加要禁止的工具</string>
+    <string name="perm_tool_add_sheet_desc_global">选择要全局禁止的工具，对所有项目生效</string>
+    <string name="perm_tool_add_sheet_desc_project">选择要在当前项目禁止的工具</string>
+    <string name="perm_tool_add_sheet_empty">没有可添加的工具</string>
+    <string name="tool_desc_bash">执行短时命令，等待结束后返回输出</string>
+    <string name="tool_desc_shizuku">以 adb shell 身份操作宿主 Android 系统</string>
+    <string name="tool_desc_terminal">持久终端会话：构建、常驻服务与交互式任务</string>
+    <string name="tool_desc_list">列出目录内容</string>
+    <string name="tool_desc_search">搜索文本内容</string>
+    <string name="tool_desc_write_file">新建或整文件重写</string>
+    <string name="tool_desc_edit_file">局部修改文件</string>
+    <string name="tool_desc_send_file">把文件发送到聊天区展示</string>
+    <string name="tool_desc_view_image">查看图片</string>
+    <string name="tool_desc_generate_image">生成图片</string>
+    <string name="tool_desc_websearch">联网搜索</string>
+    <string name="tool_desc_webfetch">抓取网页内容</string>
+    <string name="tool_desc_browser">内置浏览器页面自动化</string>
+    <string name="tool_desc_load_skill">加载技能正文</string>
+    <string name="tool_desc_manage_mcp">安装、移除或列出 MCP server</string>
+    <string name="tool_desc_ask_user_question">向用户提出结构化问题</string>
+    <string name="tool_desc_todo">维护待办清单</string>
+    <string name="tool_desc_memory">读写长期记忆</string>
+    <string name="tool_desc_task">派发与管理子代理</string>
 
     <!-- Provider Editor -->
     <string name="provider_section_basic">基本信息</string>

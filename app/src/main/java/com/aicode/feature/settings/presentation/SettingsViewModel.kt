@@ -13,6 +13,7 @@ import com.aicode.feature.agent.domain.mcp.McpServerEntry
 import com.aicode.feature.agent.domain.mcp.McpServerStatus
 import com.aicode.feature.agent.domain.mcp.McpToolDescriptor
 import com.aicode.feature.agent.domain.permission.PermissionRule
+import com.aicode.feature.agent.domain.permission.PermissionScope
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.DashboardContext
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
@@ -352,6 +353,11 @@ class SettingsViewModel @Inject constructor(
     fun deleteProjectRule(rule: PermissionRule) = permissionHolder.deleteProjectRule(rule)
     fun promoteRuleToGlobal(rule: PermissionRule) = permissionHolder.promoteRuleToGlobal(rule)
     fun setDisableSafetyInterception(disabled: Boolean) = permissionHolder.setDisableSafetyInterception(disabled)
+
+    // ── 工具开关（整工具禁止规则，禁止即不下发给模型） ──
+
+    fun toggleableToolNames(): List<String> = permissionHolder.toggleableToolNames()
+    fun denyTool(scope: PermissionScope, toolName: String) = permissionHolder.denyTool(scope, toolName)
 
     // ── 容器与执行后端 ──
 

@@ -360,7 +360,9 @@ class StatefulAgentWorkflow @Inject constructor(
                                 }
                         }
                         actionQueue.addLast(
-                            toolPipeline.authorize(effect.toolCall, currentContext, hook, delegations) { send(it) }
+                            toolPipeline.authorize(
+                                effect.toolCall, currentContext, hook, delegations, currentTools.map { it.name }.toSet()
+                            ) { send(it) }
                         )
                     }
                     is AgentSideEffect.CancelToolBatch -> {

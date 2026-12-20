@@ -114,3 +114,25 @@ fun List<PermissionRule>.toPermissionFile(): PermissionFile {
         )
     )
 }
+
+// 整工具禁止规则
+
+/** 整工具禁止：不带模式、判定为 DENY。命中即从下发给模型的工具集中移除，见 [deniedWholeTools]。 */
+fun PermissionRule.isWholeToolDeny(): Boolean =
+    decision == PermissionDecision.DENY && pattern == PermissionRule.WHOLE_TOOL
+
+/** 当前规则集中被整工具禁止的工具名（全局与项目任一 scope 禁止即算）。 */
+fun List<PermissionRule>.deniedWholeTools(): Set<String> =
+    filter { it.isWholeToolDeny() }.map { it.toolName }.toSet()
+
+/**
+ * 不向用户开放开关的工具：工作流基础设施。关闭 readFile 会让截断的工具输出无法回读，
+ * 关闭 planMode / goalStatus / messageParent 会让模式切换、目标循环与子代理协作断裂。
+ */
+private val ALWAYS_ON_TOOLS = setOf("readFile", "planMode", "goalStatus", "messageParent")
+
+/** 可在「工具开关」中配置的只有内置工具：MCP 工具走 server 级 disabledTools，插件工具走插件启停。 */
+fun isUserToggleableTool(toolName: String): Boolean =
+    toolName !in ALWAYS_ON_TOOLS &&
+        !toolName.startsWith("mcp__") &&
+        !toolName.startsWith("plugin__")

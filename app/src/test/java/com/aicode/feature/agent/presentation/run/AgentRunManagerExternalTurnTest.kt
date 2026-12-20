@@ -12,6 +12,7 @@ import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.AgentMode
+import com.aicode.feature.agent.domain.permission.PermissionRulesRepository
 import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicode.feature.agent.domain.provider.RetryErrorInfo
 import com.aicode.feature.agent.domain.provider.RetryErrorKind
@@ -114,6 +115,7 @@ class AgentRunManagerExternalTurnTest {
         }
         val turnContextFactory = TurnContextFactory(
             toolRegistry = toolRegistry,
+            permissionRulesRepository = mockk<PermissionRulesRepository>(relaxed = true),
             sessionUseCase = sessionUseCase,
             messagePersistenceUseCase = messagePersistenceUseCase,
             llmCallUsageStore = LlmCallUsageStore(

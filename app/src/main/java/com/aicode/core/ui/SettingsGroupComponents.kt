@@ -63,12 +63,13 @@ import compose.icons.feathericons.Search
 internal fun settingsLightMode(): Boolean =
     MaterialTheme.colorScheme.background.luminance() > 0.5f
 
-/** 可折叠分组标题：点击展开/收起，右侧 chevron 指示状态。与工具授权页的分组一致。 */
+/** 可折叠分组标题：点击展开/收起，右侧 chevron 指示状态；[trailing] 插在 chevron 左侧（如添加按钮）。与工具授权页的分组一致。 */
 @Composable
 internal fun CollapsibleGroupHeader(
     text: String,
     expanded: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -83,6 +84,7 @@ internal fun CollapsibleGroupHeader(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f)
         )
+        trailing?.invoke(this)
         ExpandableChevronIcon(
             expanded = expanded,
             style = ChevronRotationStyle.RIGHT_DOWN,

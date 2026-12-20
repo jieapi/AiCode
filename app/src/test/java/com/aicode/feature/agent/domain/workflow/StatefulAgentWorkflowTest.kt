@@ -142,9 +142,12 @@ class StatefulAgentWorkflowTest {
         unmockkStatic(SystemClock::class)
     }
 
-    private suspend fun collectEvents(runContext: AgentContext = context): List<AgentEvent> {
+    private suspend fun collectEvents(
+        runContext: AgentContext = context,
+        availableTools: List<com.aicode.feature.agent.domain.tool.AgentTool> = emptyList()
+    ): List<AgentEvent> {
         val events = mutableListOf<AgentEvent>()
-        workflow.executeEvents("request", runContext, emptyList()).collect { event ->
+        workflow.executeEvents("request", runContext, availableTools).collect { event ->
             events.add(event)
             when (event) {
                 is AgentEvent.AssistantText -> event.persisted?.complete(Unit)
@@ -230,7 +233,7 @@ class StatefulAgentWorkflowTest {
             flowOf(AIStreamChunk.Final(AIResponse("", toolCalls = listOf(ToolCall("call", "writeFile", emptyMap()))))),
             flowOf(AIStreamChunk.Final(AIResponse("done")))
         )
-        val events = collectEvents(context.copy(sessionId = "session"))
+        val events = collectEvents(context.copy(sessionId = "session"), listOf(tool))
         assertTrue(events.filterIsInstance<AgentEvent.ToolCallFinished>().single().isError)
         io.mockk.coVerify(exactly = 1) { policy.evaluate(tool, "writeFile", finalArgs, any()) }
         io.mockk.coVerify(exactly = 1) { hooks.executeDelegatedTool(any(), any(), "call", "writeFile", finalArgs, any()) }
@@ -776,7 +779,7 @@ class StatefulAgentWorkflowTest {
             )
         )
 
-        val events = collectEvents(runContext)
+        val events = collectEvents(runContext, listOf(planTool, bashTool))
         val finished = events.filterIsInstance<AgentEvent.ToolCallFinished>()
         assertEquals(listOf(com.aicode.feature.agent.domain.model.AgentMode.AUTO), evaluatedModes)
         assertTrue(finished.none { it.isError })
@@ -833,7 +836,7 @@ class StatefulAgentWorkflowTest {
             )
         )
 
-        val events = collectEvents(runContext)
+        val events = collectEvents(runContext, listOf(bashTool))
         val finished = events.filterIsInstance<AgentEvent.ToolCallFinished>().single()
         assertEquals(listOf(com.aicode.feature.agent.domain.model.AgentMode.AUTO), evaluatedModes)
         assertTrue(!finished.isError)
@@ -915,7 +918,7 @@ class StatefulAgentWorkflowTest {
             )
         )
 
-        val events = collectEvents(runContext)
+        val events = collectEvents(runContext, listOf(planTool, bashTool))
         val finished = events.filterIsInstance<AgentEvent.ToolCallFinished>()
         assertEquals(
             listOf(
