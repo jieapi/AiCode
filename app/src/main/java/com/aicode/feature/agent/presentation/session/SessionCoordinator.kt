@@ -23,6 +23,7 @@ import com.aicode.feature.agent.domain.repository.TodoRepository
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.SessionSelectionStore
 import com.aicode.feature.agent.domain.session.SessionUseCase
+import com.aicode.feature.agent.domain.session.external.ExternalSessionGroup
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.agent.domain.subagent.SubAgentEventBus
 import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
@@ -93,6 +94,8 @@ class SessionCoordinator @Inject constructor(
 
         fun leaveExternalSession()
 
+        fun openExternalSession(session: ExternalSessionSummary)
+
         fun resetExternalForWorkspaceSwitch()
 
         fun onSessionsDeleted(sessionIds: Set<String>)
@@ -156,6 +159,16 @@ class SessionCoordinator @Inject constructor(
     @Volatile
     private var pendingFollowSession: PendingFollowSession? = null
 
+    private data class PendingExternalSession(
+        val ref: WorkspaceRef,
+        val workspacePath: String,
+        val session: ExternalSessionSummary
+    )
+
+    /** 归属到其他工作区的外部会话：切区落地后再打开。 */
+    @Volatile
+    private var pendingExternalSession: PendingExternalSession? = null
+
     /** 组内新建：切区落地后再创建会话，避免用旧工作区路径落库。 */
     @Volatile
     private var pendingNewSessionWorkspace: Pair<WorkspaceRef, String>? = null
@@ -169,6 +182,7 @@ class SessionCoordinator @Inject constructor(
     ) {
         if (workspacePath.isBlank() || sessionId.isBlank()) return
         pendingNewSessionWorkspace = null
+        pendingExternalSession = null
         val focus = _workspaceFocus.value
         if (focus.path == workspacePath && focus.ref == workspaceRef) {
             pendingFollowSession = null
@@ -185,11 +199,31 @@ class SessionCoordinator @Inject constructor(
     fun prepareNewSessionInWorkspace(workspaceRef: WorkspaceRef, workspacePath: String, host: Host): Boolean {
         if (workspacePath.isBlank()) return false
         pendingFollowSession = null
+        pendingExternalSession = null
         val focus = _workspaceFocus.value
         if (focus.ref == workspaceRef && focus.path == workspacePath) {
             return true
         }
         pendingNewSessionWorkspace = workspaceRef to workspacePath
+        host.leaveExternalSession()
+        return false
+    }
+
+    /** 打开归属到其他工作区的外部会话：切区落地后再打开；焦点已在目标工作区时返回 true，由调用方立即打开。 */
+    fun prepareOpenExternalSession(
+        workspaceRef: WorkspaceRef,
+        workspacePath: String,
+        session: ExternalSessionSummary,
+        host: Host
+    ): Boolean {
+        if (workspacePath.isBlank()) return true
+        pendingFollowSession = null
+        pendingNewSessionWorkspace = null
+        val focus = _workspaceFocus.value
+        if (focus.ref == workspaceRef && focus.path == workspacePath) {
+            return true
+        }
+        pendingExternalSession = PendingExternalSession(workspaceRef, workspacePath, session)
         host.leaveExternalSession()
         return false
     }
@@ -344,15 +378,28 @@ class SessionCoordinator @Inject constructor(
         }
         .onEach { _isLoadingSessions.value = false }
 
-    /** 侧边栏按当前执行后端的工作区分组，组内为根会话。 */
-    fun groups(sessions: Flow<List<ChatSession>>): Flow<List<WorkspaceSessionGroup>> =
-        combine(workspaceRepository.workspaces, _workspaceFocus, sessions) { workspaces, focus, sessionList ->
+    /** 侧栏分组：工作区组（含归属到它的外部会话）与未能对应已注册工作区的兜底外部会话组。 */
+    data class SidebarSessionGroups(
+        val workspace: List<WorkspaceSessionGroup>,
+        val unplacedExternal: List<ExternalSessionGroup>
+    )
+
+    /** 侧边栏按当前执行后端的工作区分组，组内为根会话与归属到该工作区的外部会话。 */
+    fun sidebarGroups(
+        sessions: Flow<List<ChatSession>>,
+        externalGroups: Flow<List<ExternalSessionGroup>>
+    ): Flow<SidebarSessionGroups> =
+        combine(workspaceRepository.workspaces, _workspaceFocus, sessions, externalGroups) { workspaces, focus, sessionList, extGroups ->
             val scope = buildQueryScope(workspaces, focus)
             val roots = sessionList.filter { it.parentId == null }
             val focusInstance = focus.ref?.backendInstanceId
             val visibleWorkspaces = if (focusInstance == null) workspaces
             else workspaces.filter { it.ref.backendInstanceId == focusInstance }
-            visibleWorkspaces.sortedWith(
+            val externalByRef = extGroups.asSequence()
+                .flatMap { it.sessions.asSequence() }
+                .mapNotNull { session -> ExternalSessionPlacement.workspaceRefOf(session, workspaces)?.let { it to session } }
+                .groupBy({ it.first }, { it.second })
+            val workspace = visibleWorkspaces.sortedWith(
                 compareBy<Workspace> { it.name.lowercase() }.thenBy { it.id }
             ).map { ws ->
                 WorkspaceSessionGroup(
@@ -362,9 +409,14 @@ class SessionCoordinator @Inject constructor(
                     type = ws.type,
                     available = ws.available,
                     sessions = if (scope == null) emptyList() else roots
-                        .filter { scope.belongsTo(it, ws.ref, ws.path) }
+                        .filter { scope.belongsTo(it, ws.ref, ws.path) },
+                    externalSessions = if (scope == null) emptyList() else externalByRef[ws.ref].orEmpty()
                 )
             }
+            SidebarSessionGroups(
+                workspace = workspace,
+                unplacedExternal = ExternalSessionPlacement.unplacedGroups(extGroups, workspaces)
+            )
         }
 
     /** 当前焦点工作区的根会话。 */
@@ -452,6 +504,10 @@ class SessionCoordinator @Inject constructor(
             }
             select(targetId)
             if (targetId == pendingSessionId) pending?.messageId?.let { host.revealMessage(targetId, it) }
+            pendingExternalSession?.takeIf { it.ref == ref && it.workspacePath == path }?.let { pendingExternal ->
+                pendingExternalSession = null
+                host.openExternalSession(pendingExternal.session)
+            }
             // 显式固定了初始模式时，复用的空会话也要跟上，否则改完设置回到聊天页看到的仍是旧模式；
             // 「记住上次选择」不动它：空会话自己的模式就是用户上次的选择。
             if (targetId == emptyRecentSessionId) {
