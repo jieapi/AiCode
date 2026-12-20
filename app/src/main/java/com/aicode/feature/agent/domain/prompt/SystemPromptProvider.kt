@@ -2,9 +2,12 @@ package com.aicode.feature.agent.domain.prompt
 
 import android.content.Context
 import com.aicode.core.util.FileLogger
+import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.execution.domain.ContainerInstaller
 import com.aicode.feature.execution.domain.ExecutionBackendRegistry
+import com.aicode.feature.execution.domain.ExecutionModeHolder
+import com.aicode.feature.execution.domain.WorkspacePathMapper
 import com.aicode.feature.agent.domain.memory.MemoryRepository
 import com.aicode.feature.agent.domain.memory.MemoryScope
 import com.aicode.feature.agent.domain.model.AgentContext
@@ -14,7 +17,6 @@ import com.aicode.feature.agent.domain.skill.SkillRepository
 import com.aicode.feature.agent.domain.subagent.AgentDefinition
 import com.aicode.feature.agent.domain.subagent.AgentDefinitionRepository
 import com.aicode.feature.agent.domain.subagent.InjectPart
-import com.aicode.feature.execution.domain.ExecutionModeHolder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -41,7 +43,8 @@ class SystemPromptProvider @Inject constructor(
     private val promptFragmentCatalog: PromptFragmentCatalog,
     private val containerInstaller: ContainerInstaller,
     private val agentDefinitionRepository: AgentDefinitionRepository,
-    private val executionModeHolder: ExecutionModeHolder
+    private val executionModeHolder: ExecutionModeHolder,
+    private val fileAccess: FileAccessProvider
 ) {
     // 抽象独立的 Source
     interface PromptSource {
@@ -145,51 +148,51 @@ class SystemPromptProvider @Inject constructor(
         }
     }
 
+    /**
+     * 项目规则：全局 `~/.aicode` 与工作区根各自 `AGENTS.md` 优先、`CLAUDE.md` 兜底。
+     * 以容器路径经 [FileAccessProvider] 访问，跟随当前执行后端——本地模式落 App 私有目录与宿主工作区，
+     * 远程模式经 SSH 读服务器 home 下的 `.aicode` 与远端工作区。
+     *
+     * 会话级缓存：同一 (sessionId, projectRoot, environment) 内只读一次，避免每轮 SFTP 往返；
+     * 读取失败不缓存，下一轮重试。两处都为空时返回 null。
+     */
     private inner class ProjectRuleSource {
-        @Volatile private var cached: ProjectRules? = null
-        private var lastSignature: String = ""
+        private val cachedByKey = ConcurrentHashMap<SourceCacheKey, ProjectRules>()
 
-        /**
-         * 同时读取全局规则（`~/.aicode`）与工作区规则（项目根目录）：各自 `AGENTS.md` 优先、`CLAUDE.md` 兜底。
-         * 任一来源为空则该项为 null；两处文件签名（路径 + mtime）未变时复用缓存。
-         */
         fun build(ctx: AgentContext): ProjectRules? {
-            val global = resolveRuleFile(containerInstaller.aicodeDir)
-            val project = ctx.projectRoot.takeIf { it.isNotBlank() }?.let { resolveRuleFile(File(it)) }
-            if (global == null && project == null) return null
-
-            val signature = buildString {
-                append(global?.first?.absolutePath).append(':').append(global?.first?.lastModified() ?: 0)
-                append('|')
-                append(project?.first?.absolutePath).append(':').append(project?.first?.lastModified() ?: 0)
+            val key = SourceCacheKey(ctx.sessionId, ctx.projectRoot, environment = cacheEnvironment())
+            cachedByKey[key]?.let { return it.takeIf { rules -> rules.global != null || rules.project != null } }
+            val rules = try {
+                ProjectRules(
+                    global = readRuleFile(GLOBAL_RULES_ROOT),
+                    project = if (ctx.projectRoot.isBlank()) null else readRuleFile(WorkspacePathMapper.CONTAINER_ROOT)
+                )
+            } catch (e: Exception) {
+                FileLogger.w(TAG, "读取项目规则失败: ${e.message}", e)
+                return null
             }
-            if (signature == lastSignature && cached != null) return cached
-
-            val rules = ProjectRules(
-                global = global?.first?.let { readRule(it) },
-                project = project?.first?.let { readRule(it) }
-            )
-            cached = rules
-            lastSignature = signature
-            return rules
+            cachedByKey[key] = rules
+            trimIfNeeded()
+            return rules.takeIf { it.global != null || it.project != null }
         }
 
-        private fun resolveRuleFile(dir: File): Pair<File, String>? {
-            val agents = File(dir, AGENTS_FILE)
-            if (agents.isFile && agents.canRead()) return agents to AGENTS_FILE
-            val claude = File(dir, CLAUDE_FILE)
-            if (claude.isFile && claude.canRead()) return claude to CLAUDE_FILE
-            return null
-        }
-
-        private fun readRule(file: File): String? {
-            val text = try { file.readText() } catch (e: Exception) { return null }
+        /** 目录下优先级最高的规则文件正文；没有文件或内容为空白时为 null，超过 [MAX_AGENTS_CHARS] 截断。 */
+        private fun readRuleFile(dir: String): String? {
+            val path = RULE_FILE_NAMES.asSequence()
+                .map { "$dir/$it" }
+                .firstOrNull { fileAccess.isFile(it) }
+                ?: return null
+            val text = fileAccess.readFile(path)
             if (text.isBlank()) return null
             return if (text.length > MAX_AGENTS_CHARS) {
                 (text.take(MAX_AGENTS_CHARS) + "\n…（规则过长，已截断）").trim()
             } else {
                 text.trim()
             }
+        }
+
+        private fun trimIfNeeded() {
+            if (cachedByKey.size > SOURCE_CACHE_LIMIT) cachedByKey.clear()
         }
     }
 
@@ -494,8 +497,10 @@ class SystemPromptProvider @Inject constructor(
 
     private companion object {
         const val TAG = "SystemPromptProvider"
-        const val AGENTS_FILE = "AGENTS.md"
-        const val CLAUDE_FILE = "CLAUDE.md"
+        /** 全局规则目录（容器路径）：本地模式映射到 App 私有 aicodeDir，远程模式映射到服务器 home 下的 `.aicode`。 */
+        const val GLOBAL_RULES_ROOT = "~/.aicode"
+        /** 规则文件名按优先级排列。 */
+        val RULE_FILE_NAMES = listOf("AGENTS.md", "CLAUDE.md")
         const val SUBAGENT_BASE_FILE = "agent/subagent-base.md"
         const val SUBAGENT_CONTEXT_FILE = "agent/subagent-context.md"
         const val MAX_AGENTS_CHARS = 32_000

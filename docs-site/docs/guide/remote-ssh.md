@@ -70,6 +70,7 @@ FTP 通道不能执行命令，不会出现在远程 SSH 的可选列表里。�
 
 - 全局技能、子代理与面板脚本：服务器上的 `~/.aicode/skills/`、`~/.aicode/agents/`、`~/.aicode/scripts/`。它们与本地模式的那份互相独立。
 - 项目级技能与子代理：服务器工作区里的 `<工作区>/.aicode/skills/`、`agents/`，可随代码库提交到 Git。
+- 项目规则：全局规则取服务器上的 `~/.aicode/AGENTS.md`（或 `CLAUDE.md`），工作区规则取服务器工作区根目录的 `AGENTS.md`（或 `CLAUDE.md`）；同一会话内只读取一次，修改后新开会话生效。
 
 连接成功或断线重连后，App 会在后台把内置说明文档同步到服务器的 `~/.aicode/docs/`。不会批量删除你自建的文档；如果已有同名文件且内容不同，会先把原内容备份到 `~/.aicode/docs/.builtin-docs-backups/`，再更新。首次同步还没完成时，AI 可能暂时读不到尚未上传的内置文档。
 
