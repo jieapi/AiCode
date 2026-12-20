@@ -19,6 +19,7 @@ import com.aicode.feature.agent.domain.provider.model.ProviderDashboardState
 import com.aicode.feature.agent.domain.provider.model.ProviderType
 import com.aicode.feature.agent.domain.provider.model.modelMetadataKey
 import com.aicode.feature.agent.domain.repository.AIProviderRepository
+import com.aicode.feature.agent.domain.repository.ProviderModelEvents
 import com.aicode.feature.settings.domain.service.ProviderDashboardRunner
 import com.aicode.feature.settings.presentation.FetchState
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -47,7 +48,8 @@ class ProviderSettingsStateHolder @Inject constructor(
     private val imageGenModelSettingsRepository: ImageGenModelSettingsRepository,
     private val compactionModelSettingsRepository: CompactionModelSettingsRepository,
     private val titleModelSettingsRepository: TitleModelSettingsRepository,
-    private val subagentTierSettingsRepository: SubagentTierSettingsRepository
+    private val subagentTierSettingsRepository: SubagentTierSettingsRepository,
+    private val providerModelEvents: ProviderModelEvents
 ) : SectionStateHolder() {
     private val _providers = MutableStateFlow<List<AIProviderConfig>>(emptyList())
     val providers: StateFlow<List<AIProviderConfig>> = _providers.asStateFlow()
@@ -98,10 +100,13 @@ class ProviderSettingsStateHolder @Inject constructor(
 
     fun saveProvider(provider: AIProviderConfig) {
         viewModelScope.launch {
-            val removedModels = (repository.getProviderById(provider.id)?.models ?: emptyList())
-                .toSet() - provider.models.toSet()
+            val previousModels = repository.getProviderById(provider.id)?.models ?: emptyList()
+            val removedModels = previousModels.toSet() - provider.models.toSet()
+            val addedModels = provider.models.toSet() - previousModels.toSet()
             repository.saveProvider(provider)
             if (removedModels.isNotEmpty()) cleanupRemovedModels(provider, removedModels)
+            // 插件注册的供应商：把使用者的增删定向通知给提供它的插件；非插件供应商由实现方忽略。
+            providerModelEvents.modelsChanged(provider.id, addedModels, removedModels)
             // 保存后重置该提供商在内存中的面板状态，以便主页即时以最新脚本与配置重新加载
             _providerDashboards.update { it - provider.id }
         }

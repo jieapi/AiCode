@@ -76,7 +76,24 @@ export const workspaces = {
   remove: (backendId: string, workspaceIds: string[]) =>
     hostCall('host.workspaces.remove', { backendId, workspaceIds }),
   set: (backendId: string, workspaceList: WorkspaceItem[]) =>
-    hostCall('host.workspaces.set', { backendId, workspaces: workspaceList })
+    hostCall('host.workspaces.set', { backendId, workspaces: workspaceList }),
+  setDefaultModel: (backendId: string, providerId: string, model: string, workspaceId?: string) =>
+    hostCall(
+      'host.workspaces.setDefaultModel',
+      workspaceId === undefined ? { backendId, providerId, model } : { backendId, workspaceId, providerId, model }
+    )
+};
+
+/** 本插件运行时注册的供应商；`providerId` 写局部 ID 即可，宿主会补成 `plugin:<插件ID>:<局部ID>`。 */
+export const providers = {
+  register: (params: HostParamsOf<'host.providers.register'>) =>
+    hostCall('host.providers.register', params),
+  setApiKey: (params: HostParamsOf<'host.providers.setApiKey'>) =>
+    hostCall('host.providers.setApiKey', params),
+  listModels: (params: HostParamsOf<'host.providers.listModels'>) =>
+    hostCall<HostResultOf<'host.providers.listModels'>>('host.providers.listModels', params),
+  addModel: (params: HostParamsOf<'host.providers.addModel'>) =>
+    hostCall('host.providers.addModel', params)
 };
 
 export const sessions = {

@@ -2,6 +2,7 @@ package com.aicode.feature.plugin.runtime
 
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.session.SessionUseCase
+import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.plugin.domain.PluginHook
 import com.aicode.feature.plugin.domain.PluginHookEvents
 import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
@@ -174,5 +175,68 @@ class PluginHookDispatcherLifecycleTest : PluginHookDispatcherTestBase() {
             IllegalStateException("boom")
 
         dispatcher.dispatchPluginUninstalled(PLUGIN_ID)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun externalSessionModelChangedIsPublishedForItsOwnWorkspaceOnly() = runTest {
+        stubPlugin(emptyList(), emptyList())
+        val backendId = "$PLUGIN_ID:codex"
+        val codex = Workspace(name = "124376", path = "/aicodex/124376", id = "124376", instanceId = backendId)
+        val current = MutableStateFlow<Workspace?>(codex)
+        val workspaces = mockk<WorkspaceRepository>()
+        every { workspaces.committedSelection } returns MutableStateFlow(codex)
+        every { workspaces.activeWorkspace() } answers { current.value }
+        val sessions = mockk<SessionUseCase>()
+        coEvery { sessions.getSessionById(any()) } returns null
+        externalSessionStore.upsert(
+            PLUGIN_ID, "codex",
+            listOf(
+                ExternalSessionSummary(
+                    id = "",
+                    sessionId = "s1",
+                    sourceKey = backendId,
+                    sourceTitle = "Codex",
+                    pluginId = PLUGIN_ID,
+                    pluginName = "Demo",
+                    pluginVersion = "1.0.0",
+                    title = "s1",
+                    backendId = backendId,
+                    workspaceId = "124376"
+                ),
+                ExternalSessionSummary(
+                    id = "",
+                    sessionId = "elsewhere",
+                    sourceKey = backendId,
+                    sourceTitle = "Codex",
+                    pluginId = PLUGIN_ID,
+                    pluginName = "Demo",
+                    pluginVersion = "1.0.0",
+                    title = "elsewhere",
+                    backendId = backendId,
+                    workspaceId = "other-ws"
+                )
+            )
+        )
+        val observations = PluginObservationEvents { current.value?.ref }
+        val events = mutableListOf<PluginObservationEvents.PageEvent>()
+        backgroundScope.launch { observations.pageChanges.collect { events.add(it) } }
+        dispatcher.startObserving(backgroundScope, observations, workspaces, sessions)
+        runCurrent()
+        assertTrue(events.isEmpty())
+
+        observations.modelChanged("$backendId|s1", null, null, "plugin:$PLUGIN_ID:main", "gpt-5", codex.ref)
+        runCurrent()
+        val event = events.single()
+        assertEquals("chat.model.changed", event.name)
+        assertEquals(JsonPrimitive("external"), event.payload["sessionSource"])
+        assertEquals(JsonPrimitive(PLUGIN_ID), event.payload["pluginId"])
+        assertEquals(JsonPrimitive(backendId), event.payload["sourceKey"])
+        assertEquals(JsonPrimitive("gpt-5"), event.payload["model"])
+
+        // 摘要声明的是别的工作区：即使事件带着当前工作区 ref 也不派发。
+        observations.modelChanged("$backendId|elsewhere", null, null, "plugin:$PLUGIN_ID:main", "o3", codex.ref)
+        runCurrent()
+        assertEquals(1, events.size)
     }
 }

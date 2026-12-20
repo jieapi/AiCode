@@ -1,5 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
+import com.aicode.feature.agent.domain.provider.PluginProviderIds
 import com.aicode.feature.plugin.domain.PluginExecutionBackendDefinition
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
@@ -24,7 +25,8 @@ import kotlinx.serialization.json.put
 @Singleton
 class PluginWorkspaceHostService @Inject constructor(
     private val pluginManager: PluginManager,
-    private val workspaceRegistry: PluginWorkspaceRegistry
+    private val workspaceRegistry: PluginWorkspaceRegistry,
+    private val workspaceModelRegistry: PluginWorkspaceModelRegistry
 ) {
 
     fun upsert(pluginId: String, params: JsonObject): JsonElement {
@@ -54,6 +56,35 @@ class PluginWorkspaceHostService @Inject constructor(
         return buildJsonObject {
             put("ok", true)
             put("count", items.size)
+        }
+    }
+
+    /**
+     * 为本插件的一个执行后端（或其下单个工作区）声明默认模型；只能指向本插件注册的供应商，
+     * 避免插件把使用者引到别人的渠道。
+     */
+    fun setDefaultModel(pluginId: String, params: JsonObject): JsonElement {
+        val backend = requireOwnedBackend(pluginId, params)
+        val providerId = PluginHostPaths.requireString(params, "providerId").trim()
+        if (PluginProviderIds.pluginIdOf(providerId) != pluginId) {
+            throw PluginHostException(
+                "FORBIDDEN",
+                "providerId does not belong to plugin $pluginId: $providerId"
+            )
+        }
+        val model = PluginHostPaths.requireString(params, "model").trim()
+        if (model.isEmpty()) {
+            throw PluginHostException("PARAM_INVALID", "model must not be empty")
+        }
+        val workspaceId = (params["workspaceId"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        workspaceModelRegistry.set(backend.key, workspaceId, providerId, model)
+        return buildJsonObject {
+            put("ok", true)
+            put("backendId", backend.key)
+            workspaceId?.let { put("workspaceId", it) }
+            put("providerId", providerId)
+            put("model", model)
         }
     }
 

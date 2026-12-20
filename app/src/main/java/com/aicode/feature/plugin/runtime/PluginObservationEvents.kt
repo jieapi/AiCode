@@ -75,6 +75,16 @@ class PluginObservationEvents internal constructor(private val currentWorkspaceR
         }
     }
 
+    override fun reasoningEffortChanged(
+        sessionId: String, previousEffort: String?, effort: String, workspaceRef: WorkspaceRef?
+    ) {
+        if (previousEffort == effort) return
+        emit(PluginHookEvents.CHAT_REASONING_EFFORT_CHANGED, sessionId, workspaceRef) {
+            put("previousEffort", previousEffort)
+            put("effort", effort)
+        }
+    }
+
     override fun modeChanged(sessionId: String, previousMode: String, mode: String, source: String, workspaceRef: WorkspaceRef?) {
         if (previousMode == mode) return
         emit(PluginHookEvents.CHAT_MODE_CHANGED, sessionId, workspaceRef) {

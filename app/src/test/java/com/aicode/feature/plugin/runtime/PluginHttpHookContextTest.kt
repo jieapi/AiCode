@@ -58,7 +58,8 @@ class PluginHttpHookContextTest {
         manager,
         runtime,
         foreground,
-        mockk<PluginChatDisplayPermissionRepository>(relaxed = true)
+        mockk<PluginChatDisplayPermissionRepository>(relaxed = true),
+        ExternalSessionStore()
     )
 
     private val runtimeRef = PluginRuntime(

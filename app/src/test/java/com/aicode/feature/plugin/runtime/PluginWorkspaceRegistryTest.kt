@@ -109,7 +109,7 @@ class PluginWorkspaceRegistryTest {
             every { ensureLoaded() } just Runs
             every { plugins } returns MutableStateFlow(listOf(plugin))
         }
-        val service = PluginWorkspaceHostService(pluginManager, registry)
+        val service = PluginWorkspaceHostService(pluginManager, registry, PluginWorkspaceModelRegistry())
 
         service.upsert(
             "demo.cloud",

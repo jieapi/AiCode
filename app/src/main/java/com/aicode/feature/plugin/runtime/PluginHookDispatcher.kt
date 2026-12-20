@@ -1,9 +1,11 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.core.util.FileLogger
+import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.feature.agent.domain.hook.AgentHookDispatcher
 import com.aicode.feature.agent.domain.hook.ToolDelegation as AgentToolDelegation
 import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
+import com.aicode.feature.agent.domain.provider.PluginProviderIds
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.plugin.data.PluginChatDisplayPermissionRepository
@@ -45,7 +47,8 @@ class PluginHookDispatcher @Inject constructor(
     pluginManager: PluginManager,
     runtime: PluginRuntimeManager,
     private val appForegroundMonitor: AppForegroundMonitor,
-    chatDisplayPermissions: PluginChatDisplayPermissionRepository
+    chatDisplayPermissions: PluginChatDisplayPermissionRepository,
+    private val externalSessionStore: ExternalSessionStore
 ) : AgentHookDispatcher {
     private val engine = HookDispatchEngine(pluginManager, runtime)
     private val transformHandlers = HookTransformHandlers(
@@ -129,18 +132,37 @@ class PluginHookDispatcher @Inject constructor(
                 if (!observations.hasPageObservers() &&
                     engine.hooksFor(event.name, PluginHookModes.OBSERVE).isEmpty()) return@collect
                 val workspace = workspaces.activeWorkspace()?.takeIf { it.ref == event.workspaceRef } ?: return@collect
-                val session = try {
+                // 本地会话按 Room 记录归属；外部会话不在 Room 里，按摘要声明的 backend + workspace 归属。
+                val localSession = try {
                     sessions.getSessionById(event.sessionId)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     FileLogger.w(TAG, "会话事件归属检查失败: ${e.javaClass.simpleName}")
                     null
-                } ?: return@collect
-                if (!session.belongsToPluginWorkspace(workspace)) return@collect
+                }
+                val external = if (localSession == null) externalSessionStore.findSession(event.sessionId) else null
+                val belongs = when {
+                    localSession != null -> localSession.belongsToPluginWorkspace(workspace)
+                    external != null -> external.backendId != null && external.workspaceId != null &&
+                        WorkspaceRef(external.backendId, external.workspaceId) == event.workspaceRef
+                    else -> false
+                }
+                if (!belongs) return@collect
                 if (workspaces.activeWorkspace()?.ref != event.workspaceRef) return@collect
-                observations.publishPage(event.name, event.payload, event.workspaceRef)
-                engine.dispatchObserve(event.name, event.payload) {
+                val payload = if (external != null) {
+                    JsonObject(
+                        event.payload + mapOf(
+                            "sessionSource" to JsonPrimitive("external"),
+                            "pluginId" to JsonPrimitive(external.pluginId),
+                            "sourceKey" to JsonPrimitive(external.sourceKey)
+                        )
+                    )
+                } else {
+                    JsonObject(event.payload + ("sessionSource" to JsonPrimitive("local")))
+                }
+                observations.publishPage(event.name, payload, event.workspaceRef)
+                engine.dispatchObserve(event.name, payload) {
                     workspaces.activeWorkspace()?.ref == event.workspaceRef
                 }
             }
@@ -173,6 +195,29 @@ class PluginHookDispatcher @Inject constructor(
             pluginId = pluginId,
             payload = { plugin -> pluginLifecyclePayload(plugin) }
         )
+    }
+
+    /** 使用者改动供应商模型列表；只派发给提供该供应商的插件，非插件注册的供应商不发。 */
+    internal fun dispatchProviderModelsChanged(providerId: String, added: Collection<String>, removed: Collection<String>) {
+        val pluginId = PluginProviderIds.pluginIdOf(providerId) ?: return
+        added.forEach { model ->
+            engine.dispatchPluginEvent(PluginHookEvents.PROVIDER_MODEL_ADDED, pluginId) {
+                buildJsonObject {
+                    put("providerId", providerId)
+                    put("model", model)
+                    put("source", "user")
+                }
+            }
+        }
+        removed.forEach { model ->
+            engine.dispatchPluginEvent(PluginHookEvents.PROVIDER_MODEL_REMOVED, pluginId) {
+                buildJsonObject {
+                    put("providerId", providerId)
+                    put("model", model)
+                    put("source", "user")
+                }
+            }
+        }
     }
 
     /**

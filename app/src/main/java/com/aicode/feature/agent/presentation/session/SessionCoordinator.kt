@@ -17,6 +17,7 @@ import com.aicode.feature.agent.domain.notification.NotificationOutcome
 import com.aicode.feature.agent.domain.notification.PendingNotification
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.agent.domain.preferences.SessionModeMemory
+import com.aicode.feature.agent.domain.provider.WorkspaceModelPreferences
 import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.repository.MessageRepository
 import com.aicode.feature.agent.domain.repository.TodoRepository
@@ -24,6 +25,7 @@ import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.SessionSelectionStore
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.session.external.ExternalSessionGroup
+import com.aicode.feature.agent.domain.session.external.ExternalSessionPort
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.agent.domain.subagent.SubAgentEventBus
 import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
@@ -77,11 +79,13 @@ class SessionCoordinator @Inject constructor(
     private val sessionModeMemory: SessionModeMemory,
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
     private val modelReasoningEffortRepository: ModelReasoningEffortRepository,
+    private val workspaceModelPreferences: WorkspaceModelPreferences,
     private val subAgentEventBus: SubAgentEventBus,
     private val checkpointManager: CheckpointManager,
     private val backupManager: BackupManager,
     private val agentNotificationCenter: AgentNotificationCenter,
     private val observationEvents: ChatObservationEvents,
+    private val externalSessionPort: ExternalSessionPort,
     private val agentRunManager: AgentRunManager,
     @param:ApplicationContext private val context: Context
 ) {
@@ -228,8 +232,8 @@ class SessionCoordinator @Inject constructor(
         return false
     }
 
-    /** 若当前选中的本地会话已被删除或移走，切到当前工作区其余会话或补建空会话。 */
-    suspend fun ensureCurrentSelection() {
+    /** 若当前选中的本地会话已被删除或移走，切到当前工作区其余会话；都没有时先问插件，再回退补建空会话。 */
+    suspend fun ensureCurrentSelection(host: Host) {
         val focus = _workspaceFocus.value
         val ref = focus.ref ?: return
         if (focus.path.isBlank()) return
@@ -240,8 +244,26 @@ class SessionCoordinator @Inject constructor(
             if (cur != null && scope != null && scope.belongsTo(cur, ref, focus.path)) return
         }
         val nextId = workspaceSessionsSnapshot(focus).firstOrNull { it.parentId == null }?.id
-            ?: createAndUpsertSession(ref, focus.path)
+            ?: createSessionForWorkspace(ref, focus.path, host)
+            ?: return
         select(nextId)
+    }
+
+    /**
+     * 自动补建会话前先问工作区所属插件：声明了 createSession 的来源接管时直接打开外部会话并返回 null；
+     * 不接管或调用失败时回退本地新建，保证自动路径总有可用会话。
+     */
+    private suspend fun createSessionForWorkspace(workspaceRef: WorkspaceRef, workspacePath: String, host: Host): String? {
+        val created = runCatching {
+            externalSessionPort.createSessionInWorkspace(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
+        }.onFailure {
+            FileLogger.w(TAG, "插件接管自动新建会话失败，回退本地新建: ${workspaceRef.stableKey}", it)
+        }.getOrNull()
+        if (created != null) {
+            host.openExternalSession(created)
+            return null
+        }
+        return createAndUpsertSession(workspaceRef, workspacePath)
     }
 
     internal data class WorkspaceFocus(val ref: WorkspaceRef?, val path: String)
@@ -486,7 +508,7 @@ class SessionCoordinator @Inject constructor(
             val emptyRecentSessionId = recent?.id?.takeIf {
                 startupSessionMode == StartupSessionMode.NEW_SESSION && sessionUseCase.isSessionEmpty(it)
             }
-            val targetId = if (pendingNew != null) {
+            val targetId: String? = if (pendingNew != null) {
                 mcpManager.reconnectUnconnectedAsync()
                 val newId = createAndUpsertSession(ref, path)
                 observationEvents.sessionCreated(newId, source = "user", workspaceRef = ref)
@@ -500,17 +522,17 @@ class SessionCoordinator @Inject constructor(
                     recentSessionId = recent?.id,
                     emptyRecentSessionId = emptyRecentSessionId,
                     startupSessionMode = startupSessionMode
-                ) ?: createAndUpsertSession(ref, path)
+                ) ?: createSessionForWorkspace(ref, path, host)
             }
-            select(targetId)
-            if (targetId == pendingSessionId) pending?.messageId?.let { host.revealMessage(targetId, it) }
+            if (targetId != null) select(targetId)
+            if (targetId != null && targetId == pendingSessionId) pending?.messageId?.let { host.revealMessage(targetId, it) }
             pendingExternalSession?.takeIf { it.ref == ref && it.workspacePath == path }?.let { pendingExternal ->
                 pendingExternalSession = null
                 host.openExternalSession(pendingExternal.session)
             }
             // 显式固定了初始模式时，复用的空会话也要跟上，否则改完设置回到聊天页看到的仍是旧模式；
             // 「记住上次选择」不动它：空会话自己的模式就是用户上次的选择。
-            if (targetId == emptyRecentSessionId) {
+            if (targetId != null && targetId == emptyRecentSessionId) {
                 val explicit = generalSettingsRepository.explicitSessionMode()
                 val current = roots.firstOrNull { it.id == targetId }?.mode
                 if (explicit != null && current != null && current != explicit) {
@@ -738,7 +760,14 @@ class SessionCoordinator @Inject constructor(
     }
 
     suspend fun setReasoningEffort(sessionId: String, effort: ReasoningEffort) {
+        val previous = sessionUseCase.getSessionById(sessionId)?.reasoningEffort?.name
         sessionUseCase.updateReasoningEffort(sessionId, effort.name)
+        observationEvents.reasoningEffortChanged(
+            sessionId = sessionId,
+            previousEffort = previous,
+            effort = effort.name,
+            workspaceRef = observationEvents.captureWorkspaceRef()
+        )
         // 同步记忆到模型级默认档位，供后续新建会话沿用
         val s = sessionUseCase.getSessionById(sessionId)
         val pid = s?.providerId
@@ -809,11 +838,14 @@ class SessionCoordinator @Inject constructor(
 
     /**
      * 创建新会话并按「新会话默认模型」绑定 provider/model、按「新会话默认模式」设定初始模式；未设置默认模型时回退全局 active provider。
-     * 所有新建会话的入口（冷启动、新建、删除兜底、ensureSession）都走这里。
+     * 所有新建会话的入口（冷启动、新建、删除兜底、ensureSession）都走这里；插件为该工作区声明过默认模型时优先用它。
      */
     private suspend fun createSession(workspaceRef: WorkspaceRef, workspacePath: String): ChatSession {
-        val providerId = defaultModelSettingsRepository.getDefaultProviderId().takeIf { it.isNotBlank() }
-        val model = defaultModelSettingsRepository.getDefaultModel().takeIf { it.isNotBlank() }
+        val declared = workspaceModelPreferences.defaultModelFor(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
+        val providerId = declared?.first
+            ?: defaultModelSettingsRepository.getDefaultProviderId().takeIf { it.isNotBlank() }
+        val model = declared?.second
+            ?: defaultModelSettingsRepository.getDefaultModel().takeIf { it.isNotBlank() }
         val effort = if (providerId != null && model != null) {
             modelReasoningEffortRepository.get(providerId, model) ?: ReasoningEffort.MEDIUM.name
         } else {

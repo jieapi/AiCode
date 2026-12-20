@@ -222,6 +222,7 @@ class ExternalSessionHostService @Inject constructor(
             val workspaceId = obj.string("workspaceId")
             val providerId = obj.string("providerId")
             val model = obj.string("model")
+            val reasoningEffort = obj.string("reasoningEffort")
             return ExternalSessionSummary(
                 id = ExternalSessionSummary.compositeId(sourceKey, sessionId),
                 sessionId = sessionId,
@@ -240,7 +241,8 @@ class ExternalSessionHostService @Inject constructor(
                 backendId = backendId,
                 workspaceId = workspaceId,
                 providerId = providerId,
-                model = model
+                model = model,
+                reasoningEffort = reasoningEffort
             )
         }
 

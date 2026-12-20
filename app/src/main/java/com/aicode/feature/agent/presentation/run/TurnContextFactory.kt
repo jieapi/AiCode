@@ -23,6 +23,7 @@ import com.aicode.feature.agent.domain.model.AgentAttachment
 import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.domain.permission.PermissionRulesRepository
 import com.aicode.feature.agent.domain.permission.deniedWholeTools
+import com.aicode.feature.agent.domain.provider.WorkspaceModelPreferences
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,6 +50,7 @@ class TurnContextFactory @Inject constructor(
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
     private val llmCallUsageStore: LlmCallUsageStore,
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
+    private val workspaceModelPreferences: WorkspaceModelPreferences,
     private val agentDefinitionRepository: AgentDefinitionRepository
 ) {
     /** Room 会话的回写端口：工作流状态、用户续写、模式变更与 LLM 调用记录落库。 */
@@ -98,11 +100,16 @@ class TurnContextFactory @Inject constructor(
         }
     }
 
-    /** 会话未绑定模型时回退到「新会话默认模型」。 */
+    /** 会话未绑定模型时：先取插件为该会话所在工作区声明的默认模型，再回退「新会话默认模型」。 */
     suspend fun effectiveRoomModel(session: ChatSession): Pair<String?, String?> {
         if (session.providerId.isNullOrBlank() || session.model.isNullOrBlank()) {
-            val providerId = defaultModelSettingsRepository.getDefaultProviderId().takeIf { it.isNotBlank() }
-            val model = defaultModelSettingsRepository.getDefaultModel().takeIf { it.isNotBlank() }
+            val declared = session.workspaceRef?.let { ref ->
+                workspaceModelPreferences.defaultModelFor(ref.backendInstanceId, ref.workspaceId)
+            }
+            val providerId = declared?.first
+                ?: defaultModelSettingsRepository.getDefaultProviderId().takeIf { it.isNotBlank() }
+            val model = declared?.second
+                ?: defaultModelSettingsRepository.getDefaultModel().takeIf { it.isNotBlank() }
             if (providerId != null && model != null) return providerId to model
         }
         return session.providerId to session.model
@@ -207,6 +214,7 @@ class TurnContextFactory @Inject constructor(
         inputAttachments: List<AgentAttachment>,
         providerId: String?,
         model: String?,
+        reasoningEffort: String?,
         mode: AgentMode,
         workflowState: String?,
         workspacePath: String,
@@ -223,6 +231,7 @@ class TurnContextFactory @Inject constructor(
             sessionId = sessionId,
             inputMessageId = UUID.randomUUID().toString(),
             mode = mode,
+            reasoningEffort = reasoningEffort,
             browserWorkspaceToken = browserToken,
             turn = WorkflowTurnContext(
                 runId = runId,

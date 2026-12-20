@@ -392,7 +392,9 @@ class PluginExecutionBackendAdapterTest {
             every { plugins } returns MutableStateFlow(listOf(plugin))
         }
 
-        val registrar = PluginExecutionBackendRegistrar(pluginManager, runtimeManager, backendRegistry, workspaceRegistry)
+        val registrar = PluginExecutionBackendRegistrar(
+            pluginManager, runtimeManager, backendRegistry, workspaceRegistry, PluginWorkspaceModelRegistry()
+        )
         registrar.sync("demo.cloud")
         val registeredBackend = checkNotNull(backendRegistry.find("demo.cloud:sandbox"))
         assertTrue(backendRegistry.setActiveBackend("demo.cloud:sandbox"))

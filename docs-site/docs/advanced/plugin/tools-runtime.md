@@ -234,6 +234,7 @@ const res = await fetch(githubUrl('https://github.com/owner/repo/releases/downlo
 | `host.workspaces.upsert` | `{backendId, workspaces}` | 按必填的工作区 `id` 增量插入或更新工作区；单次最多 500 条 |
 | `host.workspaces.remove` | `{backendId, workspaceIds}` | 按 ID 批量移除该执行后端下的工作区 |
 | `host.workspaces.set` | `{backendId, workspaces}` | 全量替换该执行后端下的工作区列表 |
+| `host.workspaces.setDefaultModel` | `{backendId, workspaceId?, providerId, model}` | 声明该后端（或其下单个工作区）的默认模型；`providerId` 必须是本插件注册的供应商。宿主在这些工作区里新建本地会话或会话尚未绑定模型时优先用它，再回退全局「新会话默认模型」；插件停用后随执行后端一起清理 |
 | `host.sessions.upsert` | `{sourceId, sessions}` | 按 `sessionId` 增量新增或更新外部会话摘要（局部 Diff 更新） |
 | `host.sessions.remove` | `{sourceId, sessionIds}` | 按 `sessionId` 批量移除指定外部会话 |
 | `host.sessions.replaceAll` | `{sourceId, sessions}` | 全量替换该会话源的会话列表（首次拉取或重同步使用） |
