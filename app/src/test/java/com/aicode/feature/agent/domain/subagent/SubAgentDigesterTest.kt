@@ -111,6 +111,7 @@ class SubAgentDigesterTest {
         )
 
         assertEquals(listOf("~/workspace/a.kt", "~/workspace/b.kt"), digest.changedFiles)
+        assertEquals(2, digest.changedFileCount)
     }
 
     /** 落库的 toolArgs 是 take(500) 预览，长参数会被截成非法 JSON：解析失败须退化为字面提取而不是丢数据。 */
@@ -146,5 +147,6 @@ class SubAgentDigesterTest {
         val digest = SubAgentDigester.digest(messages)
 
         assertEquals(SubAgentDigester.MAX_CHANGED_FILES, digest.changedFiles.size)
+        assertEquals(20, digest.changedFileCount)
     }
 }

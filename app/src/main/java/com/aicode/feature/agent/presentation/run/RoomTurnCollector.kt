@@ -27,7 +27,7 @@ internal class RoomTurnCollector(
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
     private val chatSessionRepository: ChatSessionRepository,
     private val startPendingTitle: () -> Unit,
-    private val onSubAgentEvent: suspend (SubAgentEventType, String?) -> Unit,
+    private val onSubAgentEvent: suspend (SubAgentEventType, String?, String?) -> Unit,
     private val onCompleted: suspend () -> Unit
 ) {
     /** 本轮是否收到 Failed 事件；收尾时据此决定不切到成功态。 */
@@ -84,14 +84,14 @@ internal class RoomTurnCollector(
                 failed = true
                 stream.setCompacting(sessionId, false)
                 stream.setState(sessionId, AgentUIState.Error(stream.describeFailure(event)))
-                if (isSubSession) onSubAgentEvent(SubAgentEventType.FAILED, event.error)
+                if (isSubSession) onSubAgentEvent(SubAgentEventType.FAILED, event.error, event.reasonCode)
             }
             AgentEvent.Completed -> {
                 stream.setRequestQueueState(sessionId, null)
                 stream.setRetryState(sessionId, null)
                 stream.setKeySwitchState(sessionId, null)
                 stream.setCompacting(sessionId, false)
-                if (isSubSession) onSubAgentEvent(SubAgentEventType.COMPLETED, null)
+                if (isSubSession) onSubAgentEvent(SubAgentEventType.COMPLETED, null, null)
                 onCompleted()
             }
             is AgentEvent.ModeChanged -> {

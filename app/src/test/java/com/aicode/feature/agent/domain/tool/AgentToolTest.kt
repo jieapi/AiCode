@@ -1,6 +1,7 @@
 package com.aicode.feature.agent.domain.tool
 
 import com.aicode.feature.agent.domain.subagent.SubagentModelTier
+import com.aicode.feature.agent.domain.subagent.SubagentTierFallbackNotice
 import com.aicode.feature.agent.domain.tool.subagent.TaskTool
 import io.mockk.mockk
 import kotlinx.serialization.json.JsonElement
@@ -82,6 +83,7 @@ class AgentToolTest {
             aiProviderRepository = mockk(relaxed = true),
             subagentTierSettings = mockk(relaxed = true),
             generalSettingsRepository = mockk(relaxed = true),
+            tierFallbackNotice = SubagentTierFallbackNotice(),
             appContext = mockk(relaxed = true)
         )
 
