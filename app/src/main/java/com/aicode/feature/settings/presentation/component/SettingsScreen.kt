@@ -101,6 +101,7 @@ fun SettingsScreen(
     val projectRules by viewModel.projectRules.collectAsStateWithLifecycle()
     val currentProjectName by viewModel.currentProjectName.collectAsStateWithLifecycle()
     val disableSafetyInterception by viewModel.disableSafetyInterception.collectAsStateWithLifecycle()
+    val toggleableToolNames = remember { viewModel.toggleableToolNames() }
     val keepaliveEnabled by viewModel.keepaliveEnabled.collectAsStateWithLifecycle()
     val screenOnEnabled by viewModel.screenOnEnabled.collectAsStateWithLifecycle()
     val agentSoundEnabled by viewModel.agentSoundEnabled.collectAsStateWithLifecycle()
@@ -493,7 +494,8 @@ fun SettingsScreen(
             currentProjectName = currentProjectName,
             globalRules = globalRules,
             projectRules = projectRules,
-            disableSafetyInterception = disableSafetyInterception
+            disableSafetyInterception = disableSafetyInterception,
+            toggleableToolNames = toggleableToolNames
         ),
         providers = SettingsProvidersState(
             viewModel = viewModel,

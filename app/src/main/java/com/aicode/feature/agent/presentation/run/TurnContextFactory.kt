@@ -21,6 +21,8 @@ import com.aicode.feature.agent.domain.workflow.TurnPersistence
 import com.aicode.feature.agent.domain.workflow.WorkflowTurnContext
 import com.aicode.feature.agent.domain.model.AgentAttachment
 import com.aicode.feature.agent.domain.model.MessageRole
+import com.aicode.feature.agent.domain.permission.PermissionRulesRepository
+import com.aicode.feature.agent.domain.permission.deniedWholeTools
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -42,6 +44,7 @@ internal data class PreparedTurnContext(
 @Singleton
 class TurnContextFactory @Inject constructor(
     private val toolRegistry: ToolRegistry,
+    private val permissionRulesRepository: PermissionRulesRepository,
     private val sessionUseCase: SessionUseCase,
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
     private val llmCallUsageStore: LlmCallUsageStore,
@@ -111,8 +114,16 @@ class TurnContextFactory @Inject constructor(
             session?.takeIf { it.parentId != null }?.subagentType?.let { agentDefinitionRepository.findIncludingDisabled(it) }
         }
 
-    /** 按会话角色过滤工具：子代理只留定义允许的，普通会话去掉父子消息工具；目标未激活时隐藏 goalStatus。 */
-    fun toolsForRoomSession(definition: AgentDefinition?, isSub: Boolean, goalActive: Boolean): List<AgentTool> =
+    /**
+     * 按会话角色过滤工具：子代理只留定义允许的，普通会话去掉父子消息工具；目标未激活时隐藏 goalStatus；
+     * 最后去掉被整工具禁止的工具（[deniedWholeTools]，禁止即不下发给模型）。
+     */
+    fun toolsForRoomSession(
+        definition: AgentDefinition?,
+        isSub: Boolean,
+        goalActive: Boolean,
+        disabledTools: Set<String>
+    ): List<AgentTool> =
         toolRegistry.getAvailableTools().let { all ->
             when {
                 definition != null -> {
@@ -122,6 +133,7 @@ class TurnContextFactory @Inject constructor(
                 isSub -> all.filterNot { it.name == AgentDefinition.NESTED_TOOL }
                 else -> all.filterNot { it.name == AgentDefinition.PARENT_MESSAGE_TOOL }
             }.filterNot { it.name == if (goalActive) "planMode" else "goalStatus" }
+                .filterNot { it.name in disabledTools }
         }
 
     internal suspend fun forRoomTurn(
@@ -173,10 +185,19 @@ class TurnContextFactory @Inject constructor(
                 attachments = inputAttachments.map { it.toTurnAttachment() }
             )
         )
-        return PreparedTurnContext(context, toolsForRoomSession(agentDefinition, isSub, goalActive), goalActive)
+        return PreparedTurnContext(
+            context,
+            toolsForRoomSession(agentDefinition, isSub, goalActive, deniedToolsFor(workspacePath)),
+            goalActive
+        )
     }
 
-    internal fun forExternalTurn(
+    /** 该工作区生效规则（项目 + 全局）中被整工具禁止的工具名。 */
+    private suspend fun deniedToolsFor(workspacePath: String): Set<String> =
+        permissionRulesRepository.loadEffectiveForProject(permissionRulesRepository.captureProject(workspacePath))
+            .deniedWholeTools()
+
+    internal suspend fun forExternalTurn(
         sessionId: String,
         runId: String,
         sessionRef: SessionRef,
@@ -215,9 +236,11 @@ class TurnContextFactory @Inject constructor(
                 attachments = inputAttachments.map { it.toTurnAttachment() }
             )
         )
+        val disabledTools = deniedToolsFor(workspacePath)
         val tools = toolRegistry.getAvailableTools()
             .filterNot { it.name == AgentDefinition.PARENT_MESSAGE_TOOL }
             .filterNot { it.name == "goalStatus" }
+            .filterNot { it.name in disabledTools }
         return PreparedTurnContext(context, tools)
     }
 
@@ -252,7 +275,12 @@ class TurnContextFactory @Inject constructor(
         )
         return PreparedTurnContext(
             context,
-            toolsForRoomSession(definition, session.parentId != null, session.goalStatus == GoalStatus.ACTIVE),
+            toolsForRoomSession(
+                definition,
+                session.parentId != null,
+                session.goalStatus == GoalStatus.ACTIVE,
+                deniedToolsFor(workspacePath)
+            ),
             session.goalStatus == GoalStatus.ACTIVE
         )
     }

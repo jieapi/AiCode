@@ -18,6 +18,7 @@ import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.model.GoalStatus
 import com.aicode.feature.agent.domain.model.CallSummary
+import com.aicode.feature.agent.domain.permission.PermissionRulesRepository
 import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicode.feature.agent.domain.repository.ChatSessionRepository
@@ -175,6 +176,7 @@ class AgentRunManagerSlashCommandTest {
         )
         val turnContextFactory = TurnContextFactory(
             toolRegistry = toolRegistry,
+            permissionRulesRepository = mockk<PermissionRulesRepository>(relaxed = true),
             sessionUseCase = sessionUseCase,
             messagePersistenceUseCase = messagePersistenceUseCase,
             llmCallUsageStore = LlmCallUsageStore(

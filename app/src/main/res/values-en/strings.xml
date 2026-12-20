@@ -1819,12 +1819,12 @@
     <string name="mcp_add_env_var">Add Environment Variable</string>
 
     <!-- Permissions Settings -->
-    <string name="perm_rules_short">Choosing "Always Allow" in chat creates remembered rules matched by command or path</string>
+    <string name="perm_rules_short">Choosing "Always Allow" in chat creates remembered rules matched by command or path. Tap + to add a whole-tool deny rule; denied tools are never sent to the AI and cannot be called in any mode</string>
     <string name="perm_current_project">Current project: %1$s</string>
     <string name="perm_current_project_none">Current project (not selected)</string>
-    <string name="perm_no_project_rules">No rules for this project</string>
+    <string name="perm_no_project_rules">No rules for this project. Tap + to add one</string>
     <string name="perm_global">Global</string>
-    <string name="perm_no_global_rules">No global rules</string>
+    <string name="perm_no_global_rules">No global rules. Tap + to add one</string>
     <string name="perm_entire_tool">Entire tool</string>
     <string name="perm_deny">Deny</string>
     <string name="perm_promote_to_global">Promote to global</string>
@@ -1835,6 +1835,33 @@
     <string name="perm_safety_confirm_message">Once disabled, AUTO mode no longer blocks catastrophic deletes and no longer prompts for the Shizuku tool. Proceed with caution.</string>
     <string name="perm_safety_confirm_action">Confirm (%1$d)</string>
     <string name="perm_safety_confirm_action_ready">Confirm</string>
+    <string name="perm_rules_group">Permission rules</string>
+    <string name="perm_tool_denied_globally">Denied globally</string>
+    <string name="perm_tool_add">Add a tool to deny</string>
+    <string name="perm_tool_added">Added</string>
+    <string name="perm_tool_add_sheet_title">Add a tool to deny</string>
+    <string name="perm_tool_add_sheet_desc_global">Pick a tool to deny for every project</string>
+    <string name="perm_tool_add_sheet_desc_project">Pick a tool to deny in the current project</string>
+    <string name="perm_tool_add_sheet_empty">Nothing left to add</string>
+    <string name="tool_desc_bash">Run short commands and wait for the output</string>
+    <string name="tool_desc_shizuku">Operate the host Android system via adb shell</string>
+    <string name="tool_desc_terminal">Persistent terminal sessions for builds, servers and interactive tasks</string>
+    <string name="tool_desc_list">List directory contents</string>
+    <string name="tool_desc_search">Search text content</string>
+    <string name="tool_desc_write_file">Create or rewrite a whole file</string>
+    <string name="tool_desc_edit_file">Edit part of a file</string>
+    <string name="tool_desc_send_file">Send a file to the chat</string>
+    <string name="tool_desc_view_image">View an image</string>
+    <string name="tool_desc_generate_image">Generate an image</string>
+    <string name="tool_desc_websearch">Search the web</string>
+    <string name="tool_desc_webfetch">Fetch a web page</string>
+    <string name="tool_desc_browser">Automate pages in the built-in browser</string>
+    <string name="tool_desc_load_skill">Load a skill body</string>
+    <string name="tool_desc_manage_mcp">Install, remove or list MCP servers</string>
+    <string name="tool_desc_ask_user_question">Ask the user a structured question</string>
+    <string name="tool_desc_todo">Maintain the todo list</string>
+    <string name="tool_desc_memory">Read and write long-term memory</string>
+    <string name="tool_desc_task">Dispatch and manage subagents</string>
 
     <!-- Provider Editor -->
     <string name="provider_section_basic">General</string>

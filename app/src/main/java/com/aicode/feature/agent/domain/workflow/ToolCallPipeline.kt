@@ -74,23 +74,29 @@ class ToolCallPipeline @Inject constructor(
         const val PROGRESS_INTERVAL_MS = 250L
         const val PLUGIN_HOOK_DENIED = "PLUGIN_HOOK_DENIED"
         const val PLUGIN_REVIEW_DENIED = "PLUGIN_REVIEW_DENIED"
+        const val TOOL_NOT_AVAILABLE = "TOOL_NOT_AVAILABLE"
     }
 
     /**
-     * 工具执行前的放行判定：先跑 `agent.tool.before` hook（可拒绝、改写参数或委托执行），
+     * 工具执行前的放行判定：本轮未下发的工具直接拒绝；其余先跑 `agent.tool.before` hook（可拒绝、改写参数或委托执行），
      * 再按最终参数走完整权限判断；批准的委托登记进 [delegations] 供执行阶段取用。
      * 补发 ToolCallStarted / ToolCallFinished 事件，并返回给状态机的 PermissionEvaluated。
+     *
+     * [availableToolNames] 是本轮真正下发给模型的工具名。注册表里仍有但未下发的工具（用户关闭、按会话角色隐藏）
+     * 若被模型幻觉调用，不得走 hook 与权限链放行，否则 AUTO 模式与自动批准工具会让「关闭」形同虚设。
      */
     suspend fun authorize(
         toolCall: ToolCall,
         context: AgentContext,
         hook: RunHookContext,
         delegations: MutableMap<String, ToolDelegation>,
+        availableToolNames: Set<String>,
         sendEvent: suspend (AgentEvent) -> Unit
     ): AgentAction.PermissionEvaluated {
         val tool = toolRegistry.getTool(toolCall.name)
         var finalCall = toolCall
-        val hookDecision = if (tool != null && hook.sessionId != null) {
+        val unavailable = toolCall.name !in availableToolNames
+        val hookDecision = if (tool != null && hook.sessionId != null && !unavailable) {
             pluginHookDispatcher.beforeToolCall(
                 sessionId = hook.sessionId,
                 runId = hook.runId,
@@ -111,14 +117,18 @@ class ToolCallPipeline @Inject constructor(
         }
         val argsPreview = JsonObject(finalCall.arguments).toString().take(500)
         // 参数可能已被插件改写：必须按最终参数重新走完整权限判断，原批准不沿用。
-        val checkResult = if (hookDecision?.denied == true) {
-            PermissionCheckResult(
+        val checkResult = when {
+            unavailable -> PermissionCheckResult(
+                approved = false,
+                denyReason = "工具 ${finalCall.name} 未启用，本轮不可调用",
+                errorCode = TOOL_NOT_AVAILABLE
+            )
+            hookDecision?.denied == true -> PermissionCheckResult(
                 approved = false,
                 denyReason = hookDecision.denyReason ?: "插件阻止了该工具调用",
                 errorCode = PLUGIN_HOOK_DENIED
             )
-        } else {
-            requestPermissionIfNeeded(
+            else -> requestPermissionIfNeeded(
                 tool = tool,
                 callId = finalCall.id,
                 arguments = finalCall.arguments,
