@@ -278,6 +278,7 @@ internal suspend fun BackupManagerImpl.restoreMeta(meta: BackupMetadata): Restor
         agentSoundSettingsRepository.restore(meta.agentSoundEnabled)
         generalSettingsRepository.restoreAutoRemoveStaleModels(meta.autoRemoveStaleModels)
         generalSettingsRepository.restoreStartupSessionMode(meta.startupSessionMode)
+        generalSettingsRepository.restoreDefaultSessionMode(meta.defaultSessionMode)
         generalSettingsRepository.restoreFirstByteTimeoutSec(meta.firstByteTimeoutSec)
         generalSettingsRepository.restoreStreamIdleTimeoutSec(meta.streamIdleTimeoutSec)
         generalSettingsRepository.restoreMaxNetworkRetries(meta.maxNetworkRetries)

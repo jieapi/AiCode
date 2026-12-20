@@ -90,6 +90,15 @@
     <string name="settings_startup_session_new_desc">Reuse an empty session, otherwise start a new one</string>
     <string name="settings_startup_session_recent">Recent session</string>
     <string name="settings_startup_session_recent_desc">Open the most recently updated session</string>
+    <string name="settings_default_session_mode">Default mode for new sessions</string>
+    <string name="settings_default_session_mode_remember">Remember last choice</string>
+    <string name="settings_default_session_mode_remember_desc">Reuse the BUILD or AUTO you last picked; PLAN applies to its session only</string>
+    <string name="settings_default_session_mode_build">BUILD</string>
+    <string name="settings_default_session_mode_build_desc">Every new session starts in BUILD; actions needing approval still ask</string>
+    <string name="settings_default_session_mode_plan">PLAN</string>
+    <string name="settings_default_session_mode_plan_desc">New sessions start read-only for planning; switch manually when ready to build</string>
+    <string name="settings_default_session_mode_auto">AUTO</string>
+    <string name="settings_default_session_mode_auto_desc">New sessions skip routine prompts; pick this only once the task scope is clear</string>
     <string name="settings_delete_external_workspace_sessions">Delete external workspace chats</string>
     <string name="settings_delete_external_workspace_sessions_desc">Also delete a workspace\'s chats when an external local workspace is removed</string>
     <string name="settings_general_reply">Reply</string>

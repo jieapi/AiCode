@@ -90,6 +90,15 @@
     <string name="settings_startup_session_new_desc">复用尚未发送过消息的空会话，否则新建</string>
     <string name="settings_startup_session_recent">打开最近会话</string>
     <string name="settings_startup_session_recent_desc">直接进入最近更新的会话</string>
+    <string name="settings_default_session_mode">新会话默认模式</string>
+    <string name="settings_default_session_mode_remember">记住上次选择</string>
+    <string name="settings_default_session_mode_remember_desc">沿用上次手动切到的 BUILD 或 AUTO；PLAN 只对当次会话生效</string>
+    <string name="settings_default_session_mode_build">BUILD</string>
+    <string name="settings_default_session_mode_build_desc">每个新会话都从 BUILD 开始，需要授权的操作会先询问</string>
+    <string name="settings_default_session_mode_plan">PLAN</string>
+    <string name="settings_default_session_mode_plan_desc">新会话先只读讨论方案，准备实施时再手动切换</string>
+    <string name="settings_default_session_mode_auto">AUTO</string>
+    <string name="settings_default_session_mode_auto_desc">新会话直接放行普通操作，确认任务范围后再选</string>
     <string name="settings_delete_external_workspace_sessions">删除外部工作区聊天记录</string>
     <string name="settings_delete_external_workspace_sessions_desc">移除外部本地工作区时，一并删除该工作区的聊天记录</string>
     <string name="settings_general_reply">回复</string>

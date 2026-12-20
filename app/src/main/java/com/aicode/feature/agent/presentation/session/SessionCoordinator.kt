@@ -16,6 +16,7 @@ import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicode.feature.agent.domain.notification.NotificationOutcome
 import com.aicode.feature.agent.domain.notification.PendingNotification
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
+import com.aicode.feature.agent.domain.preferences.SessionModeMemory
 import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.repository.MessageRepository
 import com.aicode.feature.agent.domain.repository.TodoRepository
@@ -72,6 +73,7 @@ class SessionCoordinator @Inject constructor(
     private val workspaceRepository: WorkspaceRepository,
     private val mcpManager: McpManager,
     private val generalSettingsRepository: AgentRuntimeSettings,
+    private val sessionModeMemory: SessionModeMemory,
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
     private val modelReasoningEffortRepository: ModelReasoningEffortRepository,
     private val subAgentEventBus: SubAgentEventBus,
@@ -450,6 +452,15 @@ class SessionCoordinator @Inject constructor(
             }
             select(targetId)
             if (targetId == pendingSessionId) pending?.messageId?.let { host.revealMessage(targetId, it) }
+            // 显式固定了初始模式时，复用的空会话也要跟上，否则改完设置回到聊天页看到的仍是旧模式；
+            // 「记住上次选择」不动它：空会话自己的模式就是用户上次的选择。
+            if (targetId == emptyRecentSessionId) {
+                val explicit = generalSettingsRepository.explicitSessionMode()
+                val current = roots.firstOrNull { it.id == targetId }?.mode
+                if (explicit != null && current != null && current != explicit) {
+                    sessionUseCase.updateMode(targetId, explicit.name)
+                }
+            }
 
             // 空会话回收每个工作区首次进入时执行一次；删除前重查 busy 家族与消息，避免刮掉刚开始执行的会话。
             val staleEmptyIds = if (recycledWorkspaceKeys.add(ref.stableKey)) {
@@ -650,6 +661,8 @@ class SessionCoordinator @Inject constructor(
     suspend fun setMode(sessionId: String, mode: AgentMode) {
         val workspaceRef = observationEvents.captureWorkspaceRef()
         val previous = sessionUseCase.updateMode(sessionId, mode.name) ?: return
+        // 只有用户在工具栏的主动切换才计入「上次选择」；AI 经 planMode 进出 PLAN 与 goal 强切 BUILD 都不算。
+        sessionModeMemory.rememberUserMode(mode)
         observationEvents.modeChanged(sessionId, previous.name, mode.name, source = "user", workspaceRef = workspaceRef)
         // 工作期间切换：把新模式作为系统事件投递给运行中的 agent，本轮即时生效（见 StatefulAgentWorkflow）。
         // 连续切换时队列只保留最新一次，AI 只看到最终模式而非中间状态。
@@ -739,7 +752,7 @@ class SessionCoordinator @Inject constructor(
     }
 
     /**
-     * 创建新会话并按「新会话默认模型」绑定 provider/model；未设置默认时回退全局 active provider。
+     * 创建新会话并按「新会话默认模型」绑定 provider/model、按「新会话默认模式」设定初始模式；未设置默认模型时回退全局 active provider。
      * 所有新建会话的入口（冷启动、新建、删除兜底、ensureSession）都走这里。
      */
     private suspend fun createSession(workspaceRef: WorkspaceRef, workspacePath: String): ChatSession {
@@ -755,7 +768,8 @@ class SessionCoordinator @Inject constructor(
             workspacePath = workspacePath,
             providerId = providerId,
             model = model,
-            reasoningEffort = effort
+            reasoningEffort = effort,
+            mode = generalSettingsRepository.newSessionMode()
         )
     }
 
