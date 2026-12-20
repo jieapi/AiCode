@@ -39,6 +39,12 @@ interface ExternalSessionPort {
 
     suspend fun deleteSession(sourceKey: String, sessionId: String): Boolean
 
+    /**
+     * 在插件注册的工作区里新建外部会话：目标后端所属插件有来源声明 `createSession` 时调用。
+     * 返回 null 表示插件不接管（非插件后端、未声明或明确拒绝），调用方走本地新建；插件报错原样抛出。
+     */
+    suspend fun createSessionInWorkspace(backendInstanceId: String, workspaceId: String): ExternalSessionSummary?
+
     suspend fun renameSession(sourceKey: String, sessionId: String, title: String): ExternalSessionSummary?
 
     suspend fun pinSession(sourceKey: String, sessionId: String, pinned: Boolean): ExternalSessionSummary?

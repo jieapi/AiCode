@@ -928,6 +928,7 @@
     <string name="chat_export_session">Export Session</string>
     <string name="chat_export_session_done">Session exported</string>
     <string name="chat_export_session_failed">Export failed</string>
+    <string name="chat_external_session_create_failed">Plugin failed to create the session</string>
 
     <!-- Subagent -->
     <string name="subagent_tab_sessions">Chats</string>

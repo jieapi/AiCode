@@ -1,9 +1,11 @@
 package com.aicode.feature.agent.presentation
 
 import android.content.Context
+import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aicode.R
+import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.command.SlashCommand
 import com.aicode.feature.agent.domain.command.SlashCommandRegistry
 import com.aicode.feature.agent.domain.mention.FileMentionRepository
@@ -49,6 +51,7 @@ import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.core.workspace.model.WorkspaceRef
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -67,6 +70,13 @@ enum class EnqueueAgentRequestResult {
     Accepted,
     ExternalSessionBusy,
     AttachmentsUnsupported
+}
+
+/** 在插件注册的工作区里新建会话时，插件侧的处理结果。 */
+sealed interface ExternalSessionCreateOutcome {
+    data class Created(val session: ExternalSessionSummary) : ExternalSessionCreateOutcome
+    data object NotHandled : ExternalSessionCreateOutcome
+    data class Failed(val error: Throwable) : ExternalSessionCreateOutcome
 }
 
 /**
@@ -228,9 +238,10 @@ class AIAgentViewModel @Inject constructor(
         sessionCoordinator.prepareFollowSession(workspaceRef, workspacePath, sessionId, messageId, sessionHost)
     }
 
+    /** 侧栏组头「新建」已先问过插件，这里只落本地新会话；焦点不在目标工作区时挂起到切区后。 */
     fun prepareNewSessionInWorkspace(workspaceRef: WorkspaceRef, workspacePath: String) {
         if (sessionCoordinator.prepareNewSessionInWorkspace(workspaceRef, workspacePath, sessionHost)) {
-            newSession()
+            newLocalSession()
         }
     }
 
@@ -679,7 +690,46 @@ class AIAgentViewModel @Inject constructor(
         agentRunManager.stopAgentSession(sessionId)
     }
 
-    fun newSession() = viewModelScope.launch { sessionCoordinator.newSession(sessionHost) }
+    /**
+     * 问插件是否接管在目标工作区新建会话：只有该后端所属插件有来源声明 `createSession` 才会发起 IPC。
+     * 插件报错映射为 [ExternalSessionCreateOutcome.Failed]，由调用方提示且不回退本地新建。
+     */
+    suspend fun createExternalSessionInWorkspace(workspaceRef: WorkspaceRef): ExternalSessionCreateOutcome =
+        try {
+            externalSessions.createSessionInWorkspace(workspaceRef)
+                ?.let { ExternalSessionCreateOutcome.Created(it) }
+                ?: ExternalSessionCreateOutcome.NotHandled
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FileLogger.w(TAG, "插件新建外部会话失败: ${workspaceRef.stableKey}", e)
+            ExternalSessionCreateOutcome.Failed(e)
+        }
+
+    /** 聊天页「新建会话」：当前工作区由插件接管时打开插件会话，否则本地新建；插件报错只提示不回退。 */
+    fun newSession() = viewModelScope.launch {
+        val ref = sessionCoordinator.currentWorkspaceModel.value?.ref
+        if (ref != null) {
+            when (val outcome = createExternalSessionInWorkspace(ref)) {
+                is ExternalSessionCreateOutcome.Created -> {
+                    externalSessions.open(outcome.session)
+                    return@launch
+                }
+                is ExternalSessionCreateOutcome.Failed -> {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.chat_external_session_create_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@launch
+                }
+                ExternalSessionCreateOutcome.NotHandled -> Unit
+            }
+        }
+        newLocalSession()
+    }
+
+    private fun newLocalSession() = viewModelScope.launch { sessionCoordinator.newSession(sessionHost) }
 
     fun setCurrentSessionId(id: String) {
         externalSessions.leaveForLocalSwitch()
@@ -856,6 +906,10 @@ class AIAgentViewModel @Inject constructor(
 
     fun deleteMessage(messageId: String) = viewModelScope.launch {
         history.deleteMessage(messageId)
+    }
+
+    private companion object {
+        const val TAG = "AIAgentViewModel"
     }
 }
 
