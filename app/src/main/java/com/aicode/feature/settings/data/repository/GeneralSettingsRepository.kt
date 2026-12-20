@@ -7,10 +7,15 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aicode.core.datastore.preferencesCorruptionHandler
+import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
+import com.aicode.feature.agent.domain.preferences.SessionModeMemory
 import com.aicode.feature.agent.domain.provider.RetryBackoff
 import com.aicode.feature.execution.domain.DEFAULT_SFTP_CHANNEL_LIMIT
+import com.aicode.feature.settings.domain.model.DefaultSessionMode
 import com.aicode.feature.settings.domain.model.StartupSessionMode
+import com.aicode.feature.settings.domain.model.explicitMode
+import com.aicode.feature.settings.domain.model.resolveNewSessionMode
 import com.aicode.feature.workspace.domain.WorkspaceRemovalSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -44,7 +49,8 @@ internal const val MAX_SUBAGENT_MAX_RUNNING = 100
  * 「偏好设置」里的用户偏好。
  *
  * 包括：拉取模型成功后是否自动移除远端已不存在的本地模型（默认开启）、
- * 启动时进入新会话还是最近会话（默认新开会话）、首字 / 数据块间隔超时（秒）、
+ * 启动时进入新会话还是最近会话（默认新开会话）、新会话的初始模式（默认 BUILD，可选 PLAN / AUTO 或记住上次手动切换的模式）、
+ * 首字 / 数据块间隔超时（秒）、
  * 网络请求的最大重试次数（默认 6）与重试退避的基础 / 最大延迟（默认 1 秒 / 10 秒）、回车发送、思考卡片是否默认展开（默认开启）、
  * 自动压缩阈值、sendFile 单个文件大小上限（默认 100MB）、
  * 移除外部本地工作区时是否一并删除其聊天记录（默认关闭）、
@@ -55,10 +61,12 @@ internal const val MAX_SUBAGENT_MAX_RUNNING = 100
 @Singleton
 class GeneralSettingsRepository @Inject constructor(
     @param:ApplicationContext private val context: Context
-) : AgentRuntimeSettings, WorkspaceRemovalSettings {
+) : AgentRuntimeSettings, WorkspaceRemovalSettings, SessionModeMemory {
     private companion object {
         val AUTO_REMOVE_STALE_MODELS_KEY = booleanPreferencesKey("auto_remove_stale_models")
         val STARTUP_SESSION_MODE_KEY = stringPreferencesKey("startup_session_mode")
+        val DEFAULT_SESSION_MODE_KEY = stringPreferencesKey("default_session_mode")
+        val LAST_SESSION_MODE_KEY = stringPreferencesKey("last_session_mode")
         val FIRST_BYTE_TIMEOUT_SEC_KEY = intPreferencesKey("first_byte_timeout_sec")
         val STREAM_IDLE_TIMEOUT_SEC_KEY = intPreferencesKey("stream_idle_timeout_sec")
         val MAX_NETWORK_RETRIES_KEY = intPreferencesKey("max_network_retries")
@@ -135,6 +143,40 @@ class GeneralSettingsRepository @Inject constructor(
         setStartupSessionMode(
             StartupSessionMode.entries.firstOrNull { it.name == mode } ?: StartupSessionMode.NEW_SESSION
         )
+    }
+
+    /** 新会话初始模式偏好流；未设置或值无法识别时回退到 [DefaultSessionMode.BUILD]。 */
+    val defaultSessionModeFlow: Flow<DefaultSessionMode> = context.generalDataStore.data.map { prefs ->
+        DefaultSessionMode.entries.firstOrNull { it.name == prefs[DEFAULT_SESSION_MODE_KEY] } ?: DefaultSessionMode.BUILD
+    }
+
+    suspend fun setDefaultSessionMode(mode: DefaultSessionMode) {
+        context.generalDataStore.edit { it[DEFAULT_SESSION_MODE_KEY] = mode.name }
+    }
+
+    /** 用户上次在工具栏手动切到的模式；从未切换过或值无法识别时为 null。 */
+    private val lastSessionModeFlow: Flow<AgentMode?> = context.generalDataStore.data.map { prefs ->
+        AgentMode.entries.firstOrNull { it.name == prefs[LAST_SESSION_MODE_KEY] }
+    }
+
+    /** 新建会话前读取一次初始模式。 */
+    override suspend fun newSessionMode(): AgentMode =
+        resolveNewSessionMode(defaultSessionModeFlow.first(), lastSessionModeFlow.first())
+
+    /** 偏好里显式固定的新会话模式；「记住上次选择」时为 null。 */
+    override suspend fun explicitSessionMode(): AgentMode? = defaultSessionModeFlow.first().explicitMode()
+
+    /** 用户在工具栏手动切换模式后记录，供「记住上次选择」沿用。 */
+    override suspend fun rememberUserMode(mode: AgentMode) {
+        context.generalDataStore.edit { it[LAST_SESSION_MODE_KEY] = mode.name }
+    }
+
+    /** 备份快照：当前新会话初始模式偏好名。 */
+    suspend fun defaultSessionModeSnapshot(): String = defaultSessionModeFlow.first().name
+
+    /** 从备份还原新会话初始模式；旧备份无此字段（null）或值无法识别时回退 BUILD。 */
+    suspend fun restoreDefaultSessionMode(mode: String?) {
+        setDefaultSessionMode(DefaultSessionMode.entries.firstOrNull { it.name == mode } ?: DefaultSessionMode.BUILD)
     }
 
     /** 首字超时（秒）；0 表示不限制，未设置时回退到 300 秒。 */

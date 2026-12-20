@@ -108,6 +108,7 @@ fun SettingsScreen(
     val approvalNotificationEnabled by viewModel.approvalNotificationEnabled.collectAsStateWithLifecycle()
     val autoRemoveStaleModels by viewModel.autoRemoveStaleModels.collectAsStateWithLifecycle()
     val startupSessionMode by viewModel.startupSessionMode.collectAsStateWithLifecycle()
+    val defaultSessionMode by viewModel.defaultSessionMode.collectAsStateWithLifecycle()
     val firstByteTimeoutSec by viewModel.firstByteTimeoutSec.collectAsStateWithLifecycle()
     val streamIdleTimeoutSec by viewModel.streamIdleTimeoutSec.collectAsStateWithLifecycle()
     val maxNetworkRetries by viewModel.maxNetworkRetries.collectAsStateWithLifecycle()
@@ -460,6 +461,7 @@ fun SettingsScreen(
             viewModel = viewModel,
             autoRemoveStaleModels = autoRemoveStaleModels,
             startupSessionMode = startupSessionMode,
+            defaultSessionMode = defaultSessionMode,
             firstByteTimeoutSec = firstByteTimeoutSec,
             streamIdleTimeoutSec = streamIdleTimeoutSec,
             maxNetworkRetries = maxNetworkRetries,

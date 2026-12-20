@@ -2,6 +2,7 @@ package com.aicode.feature.settings.presentation.component
 
 import androidx.compose.runtime.Composable
 import com.aicode.feature.settings.presentation.SettingsViewModel
+import com.aicode.feature.settings.domain.model.DefaultSessionMode
 import com.aicode.feature.settings.domain.model.StartupSessionMode
 import com.aicode.feature.settings.data.repository.UpdateChannel
 import com.aicode.feature.settings.presentation.TokenStatsUiState
@@ -11,6 +12,7 @@ internal data class SettingsGeneralState(
     val viewModel: SettingsViewModel,
     val autoRemoveStaleModels: Boolean,
     val startupSessionMode: StartupSessionMode,
+    val defaultSessionMode: DefaultSessionMode,
     val firstByteTimeoutSec: Int,
     val streamIdleTimeoutSec: Int,
     val maxNetworkRetries: Int,
@@ -52,6 +54,8 @@ internal fun SettingsGeneralGroupBody(
                     onToggleAutoRemoveStaleModels = { viewModel.setAutoRemoveStaleModels(it) },
                     startupSessionMode = startupSessionMode,
                     onSelectStartupSessionMode = { viewModel.setStartupSessionMode(it) },
+                    defaultSessionMode = defaultSessionMode,
+                    onSelectDefaultSessionMode = { viewModel.setDefaultSessionMode(it) },
                     firstByteTimeoutSec = firstByteTimeoutSec,
                     onSetFirstByteTimeoutSec = { viewModel.setFirstByteTimeoutSec(it) },
                     streamIdleTimeoutSec = streamIdleTimeoutSec,

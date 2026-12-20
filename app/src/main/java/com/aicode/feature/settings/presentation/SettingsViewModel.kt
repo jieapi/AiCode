@@ -35,6 +35,7 @@ import com.aicode.feature.plugin.domain.PluginTheme
 import com.aicode.feature.settings.data.repository.AppearanceConfiguration
 import com.aicode.feature.settings.data.repository.UpdateChannel
 import com.aicode.feature.settings.domain.model.AppThemeMode
+import com.aicode.feature.settings.domain.model.DefaultSessionMode
 import com.aicode.feature.settings.domain.model.StartupSessionMode
 import com.aicode.feature.settings.presentation.section.AppearanceSettingsStateHolder
 import com.aicode.feature.settings.presentation.section.ContainerSettingsStateHolder
@@ -222,6 +223,7 @@ class SettingsViewModel @Inject constructor(
     val approvalNotificationEnabled: StateFlow<Boolean> get() = generalHolder.approvalNotificationEnabled
     val autoRemoveStaleModels: StateFlow<Boolean> get() = generalHolder.autoRemoveStaleModels
     val startupSessionMode: StateFlow<StartupSessionMode> get() = generalHolder.startupSessionMode
+    val defaultSessionMode: StateFlow<DefaultSessionMode> get() = generalHolder.defaultSessionMode
     val firstByteTimeoutSec: StateFlow<Int> get() = generalHolder.firstByteTimeoutSec
     val streamIdleTimeoutSec: StateFlow<Int> get() = generalHolder.streamIdleTimeoutSec
     val maxNetworkRetries: StateFlow<Int> get() = generalHolder.maxNetworkRetries
@@ -246,6 +248,7 @@ class SettingsViewModel @Inject constructor(
     fun setApprovalNotificationEnabled(enabled: Boolean) = generalHolder.setApprovalNotificationEnabled(enabled)
     fun setAutoRemoveStaleModels(enabled: Boolean) = generalHolder.setAutoRemoveStaleModels(enabled)
     fun setStartupSessionMode(mode: StartupSessionMode) = generalHolder.setStartupSessionMode(mode)
+    fun setDefaultSessionMode(mode: DefaultSessionMode) = generalHolder.setDefaultSessionMode(mode)
     fun setFirstByteTimeoutSec(sec: Int) = generalHolder.setFirstByteTimeoutSec(sec)
     fun setStreamIdleTimeoutSec(sec: Int) = generalHolder.setStreamIdleTimeoutSec(sec)
     fun setMaxNetworkRetries(count: Int) = generalHolder.setMaxNetworkRetries(count)

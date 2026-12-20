@@ -42,6 +42,7 @@ import com.aicode.feature.settings.data.repository.MAX_SFTP_CHANNEL_LIMIT
 import com.aicode.feature.settings.data.repository.MAX_SUBAGENT_MAX_RUNNING
 import com.aicode.feature.settings.data.repository.MIN_SFTP_CHANNEL_LIMIT
 import com.aicode.feature.settings.data.repository.MIN_SUBAGENT_MAX_RUNNING
+import com.aicode.feature.settings.domain.model.DefaultSessionMode
 import com.aicode.feature.settings.domain.model.StartupSessionMode
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
@@ -59,6 +60,8 @@ internal fun GeneralSettingsSection(
     onToggleAutoRemoveStaleModels: (Boolean) -> Unit,
     startupSessionMode: StartupSessionMode,
     onSelectStartupSessionMode: (StartupSessionMode) -> Unit,
+    defaultSessionMode: DefaultSessionMode,
+    onSelectDefaultSessionMode: (DefaultSessionMode) -> Unit,
     firstByteTimeoutSec: Int,
     onSetFirstByteTimeoutSec: (Int) -> Unit,
     streamIdleTimeoutSec: Int,
@@ -91,6 +94,7 @@ internal fun GeneralSettingsSection(
     onSetGitHubMirror: (String) -> Unit
 ) {
     var showStartupSessionSheet by remember { mutableStateOf(false) }
+    var showDefaultSessionSheet by remember { mutableStateOf(false) }
     var editingFirstByteTimeout by remember { mutableStateOf(false) }
     var editingStreamIdleTimeout by remember { mutableStateOf(false) }
     var editingMaxNetworkRetries by remember { mutableStateOf(false) }
@@ -150,6 +154,19 @@ internal fun GeneralSettingsSection(
                 trailing = {
                     Text(
                         text = stringResource(startupSessionMode.labelRes()),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.semanticColors.subtleText
+                    )
+                }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = null,
+                title = stringResource(R.string.settings_default_session_mode),
+                onClick = { showDefaultSessionSheet = true },
+                trailing = {
+                    Text(
+                        text = stringResource(defaultSessionMode.labelRes()),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.semanticColors.subtleText
                     )
@@ -374,13 +391,32 @@ internal fun GeneralSettingsSection(
     }
 
     if (showStartupSessionSheet) {
-        StartupSessionSheet(
+        ChoiceSheet(
+            title = stringResource(R.string.settings_startup_session),
+            options = StartupSessionMode.entries,
             selected = startupSessionMode,
             onSelect = {
                 onSelectStartupSessionMode(it)
                 showStartupSessionSheet = false
             },
-            onDismiss = { showStartupSessionSheet = false }
+            onDismiss = { showStartupSessionSheet = false },
+            labelRes = StartupSessionMode::labelRes,
+            descRes = StartupSessionMode::descRes
+        )
+    }
+
+    if (showDefaultSessionSheet) {
+        ChoiceSheet(
+            title = stringResource(R.string.settings_default_session_mode),
+            options = DefaultSessionMode.entries,
+            selected = defaultSessionMode,
+            onSelect = {
+                onSelectDefaultSessionMode(it)
+                showDefaultSessionSheet = false
+            },
+            onDismiss = { showDefaultSessionSheet = false },
+            labelRes = DefaultSessionMode::labelRes,
+            descRes = DefaultSessionMode::descRes
         )
     }
 
@@ -611,10 +647,14 @@ private fun NumberInputDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StartupSessionSheet(
-    selected: StartupSessionMode,
-    onSelect: (StartupSessionMode) -> Unit,
-    onDismiss: () -> Unit
+private fun <T> ChoiceSheet(
+    title: String,
+    options: List<T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+    labelRes: (T) -> Int,
+    descRes: (T) -> Int
 ) {
     AdaptiveModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -627,7 +667,7 @@ private fun StartupSessionSheet(
                 .padding(bottom = Spacing.xl)
         ) {
             Text(
-                text = stringResource(R.string.settings_startup_session),
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -636,23 +676,23 @@ private fun StartupSessionSheet(
                     .padding(bottom = Spacing.md)
             )
 
-            StartupSessionMode.entries.forEach { mode ->
-                val isSelected = mode == selected
+            options.forEach { option ->
+                val isSelected = option == selected
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onSelect(mode) }
+                        .clickable { onSelect(option) }
                         .padding(horizontal = Spacing.lg, vertical = Spacing.md),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(mode.labelRes()),
+                            text = stringResource(labelRes(option)),
                             style = MaterialTheme.typography.bodyLarge,
                             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = stringResource(mode.descRes()),
+                            text = stringResource(descRes(option)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -679,4 +719,18 @@ private fun StartupSessionMode.labelRes(): Int = when (this) {
 private fun StartupSessionMode.descRes(): Int = when (this) {
     StartupSessionMode.NEW_SESSION -> R.string.settings_startup_session_new_desc
     StartupSessionMode.RECENT_SESSION -> R.string.settings_startup_session_recent_desc
+}
+
+private fun DefaultSessionMode.labelRes(): Int = when (this) {
+    DefaultSessionMode.REMEMBER_LAST -> R.string.settings_default_session_mode_remember
+    DefaultSessionMode.BUILD -> R.string.settings_default_session_mode_build
+    DefaultSessionMode.PLAN -> R.string.settings_default_session_mode_plan
+    DefaultSessionMode.AUTO -> R.string.settings_default_session_mode_auto
+}
+
+private fun DefaultSessionMode.descRes(): Int = when (this) {
+    DefaultSessionMode.REMEMBER_LAST -> R.string.settings_default_session_mode_remember_desc
+    DefaultSessionMode.BUILD -> R.string.settings_default_session_mode_build_desc
+    DefaultSessionMode.PLAN -> R.string.settings_default_session_mode_plan_desc
+    DefaultSessionMode.AUTO -> R.string.settings_default_session_mode_auto_desc
 }

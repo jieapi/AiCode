@@ -4,6 +4,7 @@ import com.aicode.core.net.GitHubMirrorLookup
 import com.aicode.feature.agent.domain.preferences.AgentNotificationPreferences
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicode.feature.agent.domain.preferences.AppLanguageSettings
+import com.aicode.feature.agent.domain.preferences.SessionModeMemory
 import com.aicode.feature.agent.domain.preferences.ToolSafetyPreferences
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.settings.data.repository.GitHubMirrorSettingsRepository
@@ -25,6 +26,9 @@ abstract class SettingsPortsModule {
 
     @Binds
     abstract fun bindAgentRuntimeSettings(impl: GeneralSettingsRepository): AgentRuntimeSettings
+
+    @Binds
+    abstract fun bindSessionModeMemory(impl: GeneralSettingsRepository): SessionModeMemory
 
     @Binds
     abstract fun bindWorkspaceRemovalSettings(impl: GeneralSettingsRepository): WorkspaceRemovalSettings

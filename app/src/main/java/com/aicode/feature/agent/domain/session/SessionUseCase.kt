@@ -53,7 +53,8 @@ class SessionUseCase @Inject constructor(
         workspacePath: String,
         providerId: String? = null,
         model: String? = null,
-        reasoningEffort: String = ReasoningEffort.MEDIUM.name
+        reasoningEffort: String = ReasoningEffort.MEDIUM.name,
+        mode: AgentMode = AgentMode.BUILD
     ): ChatSession {
         val now = System.currentTimeMillis()
         return ChatSession(
@@ -62,6 +63,7 @@ class SessionUseCase @Inject constructor(
             workspacePath = workspacePath,
             createdAt = now,
             updatedAt = now,
+            mode = mode,
             providerId = providerId,
             model = model,
             reasoningEffort = runCatching { ReasoningEffort.valueOf(reasoningEffort) }.getOrDefault(ReasoningEffort.MEDIUM)
@@ -73,8 +75,9 @@ class SessionUseCase @Inject constructor(
         workspacePath: String,
         providerId: String? = null,
         model: String? = null,
-        reasoningEffort: String = ReasoningEffort.MEDIUM.name
-    ): ChatSession = newSession(workspacePath, providerId, model, reasoningEffort).copy(workspaceRef = workspaceRef)
+        reasoningEffort: String = ReasoningEffort.MEDIUM.name,
+        mode: AgentMode = AgentMode.BUILD
+    ): ChatSession = newSession(workspacePath, providerId, model, reasoningEffort, mode).copy(workspaceRef = workspaceRef)
 
     fun getSessionsOfWorkspace(workspaceRef: WorkspaceRef) =
         chatSessionRepository.getAllSessionsByWorkspaceRef(workspaceRef.backendInstanceId, workspaceRef.workspaceId)

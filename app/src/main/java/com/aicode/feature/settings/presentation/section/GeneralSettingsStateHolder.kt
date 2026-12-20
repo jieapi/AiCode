@@ -12,6 +12,7 @@ import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
 import com.aicode.feature.settings.data.repository.LanguageSettingsRepository
 import com.aicode.feature.settings.data.repository.LiveNotificationSettingsRepository
 import com.aicode.feature.settings.data.repository.ScreenOnSettingsRepository
+import com.aicode.feature.settings.domain.model.DefaultSessionMode
 import com.aicode.feature.settings.domain.model.StartupSessionMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.scopes.ViewModelScoped
@@ -55,6 +56,9 @@ class GeneralSettingsStateHolder @Inject constructor(
 
     private val _startupSessionMode = MutableStateFlow(StartupSessionMode.NEW_SESSION)
     val startupSessionMode: StateFlow<StartupSessionMode> = _startupSessionMode.asStateFlow()
+
+    private val _defaultSessionMode = MutableStateFlow(DefaultSessionMode.BUILD)
+    val defaultSessionMode: StateFlow<DefaultSessionMode> = _defaultSessionMode.asStateFlow()
 
     private val _firstByteTimeoutSec = MutableStateFlow(300)
     val firstByteTimeoutSec: StateFlow<Int> = _firstByteTimeoutSec.asStateFlow()
@@ -159,6 +163,12 @@ class GeneralSettingsStateHolder @Inject constructor(
         viewModelScope.launch {
             generalSettingsRepository.startupSessionModeFlow.collectLatest {
                 _startupSessionMode.value = it
+            }
+        }
+
+        viewModelScope.launch {
+            generalSettingsRepository.defaultSessionModeFlow.collectLatest {
+                _defaultSessionMode.value = it
             }
         }
 
@@ -296,6 +306,13 @@ class GeneralSettingsStateHolder @Inject constructor(
     fun setStartupSessionMode(mode: StartupSessionMode) {
         viewModelScope.launch {
             generalSettingsRepository.setStartupSessionMode(mode)
+        }
+    }
+
+    /** 新会话的初始模式：固定 BUILD / PLAN / AUTO，或记住上次手动切换的模式。 */
+    fun setDefaultSessionMode(mode: DefaultSessionMode) {
+        viewModelScope.launch {
+            generalSettingsRepository.setDefaultSessionMode(mode)
         }
     }
 
