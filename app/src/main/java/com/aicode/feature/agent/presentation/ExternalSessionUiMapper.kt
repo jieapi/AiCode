@@ -83,7 +83,10 @@ object ExternalSessionUiMapper {
                 content = text,
                 timestamp = timestamp,
                 reasoning = reasoning,
-                attachments = mappedAttachments
+                attachments = mappedAttachments,
+                inputTokens = message.usage?.inputTokens ?: 0,
+                outputTokens = message.usage?.outputTokens ?: 0,
+                cachedInputTokens = message.usage?.cachedInputTokens ?: 0
             )
         }
         message.blocks.filterIsInstance<ExternalMessageBlock.Tool>().forEachIndexed { index, tool ->

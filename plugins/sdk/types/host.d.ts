@@ -1197,6 +1197,10 @@ export type WorkflowStreamEvent =
       reasoning?: string;
       messageId?: string;
       toolCalls?: ChatToolCall[];
+      /** 本条消息的模型用量；宿主用它显示消息级 token 统计。 */
+      inputTokens?: number;
+      outputTokens?: number;
+      cachedInputTokens?: number;
     }
   | { type: 'tool.preparing'; callId: string; toolName: string }
   | {
