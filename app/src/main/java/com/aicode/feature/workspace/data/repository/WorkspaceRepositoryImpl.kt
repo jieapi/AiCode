@@ -777,8 +777,13 @@ class WorkspaceRepositoryImpl internal constructor(
             return@withContext null
         }
         val dir = File(path)
-        val existing = readExternalWorkspaces()
+        val existing = readExternalWorkspacesOrNull()
         checkCurrent(operation)
+        if (existing == null) {
+            _addError.value = context.getString(R.string.workspace_external_records_unreadable)
+            releaseUriGrant(uri, uriFlags)
+            return@withContext null
+        }
         if (existing.any { it.path == path }) {
             _addError.value = context.getString(R.string.workspace_external_exists)
             FileLogger.w(TAG, "添加本地工作区失败：目录已是工作区 $path")
@@ -851,7 +856,7 @@ class WorkspaceRepositoryImpl internal constructor(
         checkCurrent(operation)
         when {
             isBuiltinLocal(backend) && target.type == WorkspaceType.EXTERNAL_LOCAL -> {
-                val records = readExternalWorkspaces()
+                val records = readExternalWorkspacesOrNull() ?: return@withContext
                 checkCurrent(operation)
                 val removed = records.firstOrNull { it.path == target.path } ?: return@withContext
                 writeExternalWorkspaces(operation, records.filterNot { it.path == target.path })
@@ -902,14 +907,20 @@ class WorkspaceRepositoryImpl internal constructor(
         val uri: String
     )
 
-    private suspend fun readExternalWorkspaces(): List<ExternalWorkspaceRecord> {
+    /**
+     * 写路径从这里读：已落盘的内容解析不了时返回 null，调用方必须中止——
+     * 把 null 当空列表写回会把其他外部工作区记录全部覆盖掉。
+     */
+    private suspend fun readExternalWorkspacesOrNull(): List<ExternalWorkspaceRecord>? {
         val raw = context.workspaceDataStore.data.first()[externalWorkspacesKey] ?: return emptyList()
         return runCatching { json.decodeFromString<List<ExternalWorkspaceRecord>>(raw) }
-            .getOrElse {
-                FileLogger.w(TAG, "外部工作区记录解析失败，已忽略", it)
-                emptyList()
-            }
+            .onFailure { FileLogger.w(TAG, "外部工作区记录解析失败，已忽略", it) }
+            .getOrNull()
     }
+
+    /** 只读视图：解析不了时当空列表，仅用于枚举与展示，不写回。 */
+    private suspend fun readExternalWorkspaces(): List<ExternalWorkspaceRecord> =
+        readExternalWorkspacesOrNull() ?: emptyList()
 
     private suspend fun writeExternalWorkspaces(operation: BackendOperation, list: List<ExternalWorkspaceRecord>) {
         context.workspaceDataStore.edit {
@@ -971,7 +982,7 @@ class WorkspaceRepositoryImpl internal constructor(
         sidebarPreferencesMutex.withLock {
             val key = sidebarPreferencesKey(ref.backendInstanceId)
             context.workspaceDataStore.edit { prefs ->
-                val current = decodeSidebarPreferences(prefs[key], ref.backendInstanceId)
+                val current = decodeSidebarPreferencesOrNull(prefs[key], ref.backendInstanceId) ?: return@edit
                 val collides = _workspaces.value.asSequence()
                     .filter { it.instanceId == ref.backendInstanceId && it.ref != ref }
                     .map { current.names[it.id] ?: it.name }
@@ -1022,28 +1033,31 @@ class WorkspaceRepositoryImpl internal constructor(
         transform: (WorkspaceSidebarPreferences) -> WorkspaceSidebarPreferences
     ): WorkspaceSidebarPreferences = sidebarPreferencesMutex.withLock {
         val key = sidebarPreferencesKey(instanceId)
-        var updated = WorkspaceSidebarPreferences(backendInstanceId = instanceId)
+        var updated: WorkspaceSidebarPreferences? = null
         context.workspaceDataStore.edit { prefs ->
-            val current = decodeSidebarPreferences(prefs[key], instanceId)
+            val current = decodeSidebarPreferencesOrNull(prefs[key], instanceId) ?: return@edit
             val next = transform(current).normalizedFor(instanceId)
             if (next != current) prefs[key] = json.encodeToString(next)
             updated = next
         }
-        if (activeBackend().instanceId == instanceId) {
+        if (updated != null && activeBackend().instanceId == instanceId) {
             _sidebarPreferences.value = updated
         }
-        updated
+        updated ?: readSidebarPreferences(instanceId)
     }
 
-    private fun decodeSidebarPreferences(raw: String?, instanceId: String): WorkspaceSidebarPreferences {
+    /** 写路径从这里读：解析不了时返回 null，调用方必须中止，不得把默认空偏好写回覆盖用户的排序与别名。 */
+    private fun decodeSidebarPreferencesOrNull(raw: String?, instanceId: String): WorkspaceSidebarPreferences? {
         if (raw.isNullOrBlank()) return WorkspaceSidebarPreferences(backendInstanceId = instanceId)
         return runCatching { json.decodeFromString<WorkspaceSidebarPreferences>(raw) }
-            .getOrElse {
-                FileLogger.w(TAG, "侧栏偏好解析失败，已忽略", it)
-                WorkspaceSidebarPreferences(backendInstanceId = instanceId)
-            }
-            .normalizedFor(instanceId)
+            .onFailure { FileLogger.w(TAG, "侧栏偏好解析失败，已忽略", it) }
+            .getOrNull()
+            ?.normalizedFor(instanceId)
     }
+
+    /** 只读视图：解析不了时回退默认偏好，仅用于展示，不写回。 */
+    private fun decodeSidebarPreferences(raw: String?, instanceId: String): WorkspaceSidebarPreferences =
+        decodeSidebarPreferencesOrNull(raw, instanceId) ?: WorkspaceSidebarPreferences(backendInstanceId = instanceId)
 
     private fun WorkspaceSidebarPreferences.normalizedFor(instanceId: String): WorkspaceSidebarPreferences = copy(
         backendInstanceId = instanceId,

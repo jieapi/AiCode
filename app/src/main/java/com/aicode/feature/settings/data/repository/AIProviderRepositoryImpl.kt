@@ -35,9 +35,19 @@ class AIProviderRepositoryImpl @Inject constructor(
         private fun encodeMap(map: Map<String, String>): String =
             if (map.isEmpty()) "" else json.encodeToString(map)
 
-        private fun decodeMap(raw: String): Map<String, String> =
+        private fun decodeMap(raw: String): Map<String, String>? =
             if (raw.isBlank()) emptyMap()
-            else runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
+            else runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrNull()
+
+        /**
+         * 库里该列非空却解不出 map，且编辑页没带来新值时返回原列不动：
+         * 设置页以读出的空 map 为基底整行回写，放行会把这一列覆盖成空。
+         */
+        private fun keepUnreadableColumn(stored: String?, incoming: Map<String, String>): String? {
+            if (incoming.isNotEmpty()) return null
+            val decrypted = stored?.let { KeystoreCipher.decryptString(it) } ?: return null
+            return if (decrypted.isNotBlank() && decodeMap(decrypted) == null) stored else null
+        }
     }
 
     override fun getAllProviders(): Flow<List<AIProviderConfig>> {
@@ -59,7 +69,7 @@ class AIProviderRepositoryImpl @Inject constructor(
             val current = aiProviderDao.getProviderById(provider.id)
             val sortOrder = current?.sortOrder ?: (aiProviderDao.getMaxSortOrder() + 1)
             FileLogger.i(TAG, "保存提供商 id=${provider.id} name=${provider.name} sortOrder=$sortOrder")
-            aiProviderDao.insertProvider(provider.copy(sortOrder = sortOrder).sanitized().toEntity())
+            aiProviderDao.insertProvider(provider.copy(sortOrder = sortOrder).sanitized().toEntity(current))
         }
     }
 
@@ -147,12 +157,12 @@ class AIProviderRepositoryImpl @Inject constructor(
             proxyPort = proxyPort,
             proxyUsername = proxyUsername,
             proxyPassword = KeystoreCipher.decryptString(proxyPassword),
-            customHeaders = decodeMap(KeystoreCipher.decryptString(customHeaders)),
-            scriptParams = decodeMap(KeystoreCipher.decryptString(scriptParams))
+            customHeaders = decodeMap(KeystoreCipher.decryptString(customHeaders)) ?: emptyMap(),
+            scriptParams = decodeMap(KeystoreCipher.decryptString(scriptParams)) ?: emptyMap()
         ).sanitized()
     }
 
-    private fun AIProviderConfig.toEntity(): AIProviderEntity {
+    private fun AIProviderConfig.toEntity(current: AIProviderEntity?): AIProviderEntity {
         return AIProviderEntity(
             id = id,
             name = name,
@@ -184,8 +194,10 @@ class AIProviderRepositoryImpl @Inject constructor(
             proxyPort = proxyPort,
             proxyUsername = proxyUsername,
             proxyPassword = KeystoreCipher.encryptString(proxyPassword),
-            customHeaders = KeystoreCipher.encryptString(encodeMap(customHeaders)),
-            scriptParams = KeystoreCipher.encryptString(encodeMap(scriptParams))
+            customHeaders = keepUnreadableColumn(current?.customHeaders, customHeaders)
+                ?: KeystoreCipher.encryptString(encodeMap(customHeaders)),
+            scriptParams = keepUnreadableColumn(current?.scriptParams, scriptParams)
+                ?: KeystoreCipher.encryptString(encodeMap(scriptParams))
         )
     }
 }

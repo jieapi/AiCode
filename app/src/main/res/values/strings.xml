@@ -2185,6 +2185,7 @@
     <string name="workspace_external_unwritable">该目录不可写，请在系统设置中授予存储权限后重试</string>
     <string name="workspace_external_exists">该目录已作为工作区</string>
     <string name="workspace_external_unavailable_hint">该目录当前不可用（可能已被移动或删除），可移除该记录</string>
+    <string name="workspace_external_records_unreadable">工作区记录读取失败，已取消本次操作以保护现有数据</string>
     <string name="workspace_unavailable_current">工作区「%1$s」当前不可用（目录可能已被移动或删除）</string>
     <string name="workspace_unavailable_fallback">工作区「%1$s」当前不可用，已切换到「%2$s」</string>
 

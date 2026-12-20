@@ -38,7 +38,16 @@ class FileCredentialRepository @Inject constructor(
 
     private val mutex = Mutex()
 
-    private val _credentials = MutableStateFlow(parse(credentialsFile))
+    /** 启动时整文件读不出来；此后拒绝一切写回，否则会把磁盘上的凭据覆盖成空文件。 */
+    private val readable: Boolean
+    private val _credentials = MutableStateFlow<List<GitCredential>>(emptyList())
+
+    init {
+        val parsed = parse(credentialsFile)
+        readable = parsed != null
+        _credentials.value = parsed ?: emptyList()
+    }
+
     override fun getAll(): Flow<List<GitCredential>> = _credentials
 
     override suspend fun findForHost(host: String): GitCredential? {
@@ -50,6 +59,10 @@ class FileCredentialRepository @Inject constructor(
     override suspend fun save(credential: GitCredential) = mutex.withLock {
         val host = credential.host.trim().lowercase()
         if (host.isEmpty()) return@withLock
+        if (!readable) {
+            FileLogger.w(TAG, "git-credentials 启动时无法读取，已拒绝保存以免覆盖磁盘内容")
+            return@withLock
+        }
         val updated = _credentials.value
             .filterNot { it.host == host } +
             GitCredential(id = host, host = host, username = credential.username.trim(), token = credential.token)
@@ -59,39 +72,51 @@ class FileCredentialRepository @Inject constructor(
     }
 
     override suspend fun delete(id: String) = mutex.withLock {
+        if (!readable) {
+            FileLogger.w(TAG, "git-credentials 启动时无法读取，已拒绝删除以免覆盖磁盘内容")
+            return@withLock
+        }
         val updated = _credentials.value.filterNot { it.id == id }
         writeFile(updated)
         _credentials.value = updated
         FileLogger.i(TAG, "删除凭据 id=$id")
     }
 
-    /** 解析 git-credentials 文件；格式异常的行跳过。 */
-    private fun parse(file: File): List<GitCredential> {
+    /**
+     * 解析 git-credentials 文件；格式异常的行跳过，不影响其他凭据。
+     * 整文件读不出来，或非空文件一条都解不出（不是本程序的格式）时返回 null，调用方必须据此拒绝写回。
+     */
+    private fun parse(file: File): List<GitCredential>? {
         if (!file.isFile) return emptyList()
-        return runCatching {
-            // 文件内容为「base64 后整体反转」的编码串；解码失败（旧版明文）时按原文处理。
-            val content = tryDecode(file.readText()) ?: file.readText()
-            content.lines().mapNotNull { line ->
-                val trimmed = line.trim()
-                if (trimmed.isEmpty()) return@mapNotNull null
-                // https://user:token@host
-                val at = trimmed.lastIndexOf('@')
-                if (at < 0) return@mapNotNull null
-                val host = trimmed.substring(at + 1).trim().lowercase()
-                val cred = trimmed.substring(0, at)
-                val rest = cred.substringAfter("://", "")
-                val sep = rest.indexOf(':')
-                if (sep < 0) return@mapNotNull null
-                val username = URLDecoder.decode(rest.substring(0, sep), "UTF-8")
-                val token = URLDecoder.decode(rest.substring(sep + 1), "UTF-8")
-                if (host.isEmpty() || username.isEmpty()) null
-                else GitCredential(id = host, host = host, username = username, token = token)
-            }
-        }.getOrElse {
-            FileLogger.w(TAG, "解析 git-credentials 失败: ${it.message}")
-            emptyList()
+        val content = runCatching { file.readText() }.getOrElse {
+            FileLogger.w(TAG, "读取 git-credentials 失败: ${it.message}")
+            return null
         }
+        // 文件内容为「base64 后整体反转」的编码串；解码失败（旧版明文）时按原文处理。
+        val plain = tryDecode(content) ?: content
+        val credentials = plain.lines().mapNotNull { parseLine(it) }
+        if (credentials.isEmpty() && plain.isNotBlank()) {
+            FileLogger.w(TAG, "git-credentials 非空但解不出任何凭据，按无法读取处理")
+            return null
+        }
+        return credentials
     }
+
+    /** 单行 `https://user:token@host`；任一字段解析失败只丢这一行。 */
+    private fun parseLine(line: String): GitCredential? = runCatching {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty()) return@runCatching null
+        val at = trimmed.lastIndexOf('@')
+        if (at < 0) return@runCatching null
+        val host = trimmed.substring(at + 1).trim().lowercase()
+        val rest = trimmed.substring(0, at).substringAfter("://", "")
+        val sep = rest.indexOf(':')
+        if (sep < 0) return@runCatching null
+        val username = URLDecoder.decode(rest.substring(0, sep), "UTF-8")
+        val token = URLDecoder.decode(rest.substring(sep + 1), "UTF-8")
+        if (host.isEmpty() || username.isEmpty()) null
+        else GitCredential(id = host, host = host, username = username, token = token)
+    }.getOrNull()
 
     /** 按 git-credentials 格式写文件（先写 .tmp 再 rename，避免 git 读到半截文件）。 */
     private fun writeFile(list: List<GitCredential>) {
@@ -137,6 +162,10 @@ class FileCredentialRepository @Inject constructor(
     /** 把旧版明文凭据文件迁移为编码格式（幂等）。 */
     suspend fun migrateToEncoded() = mutex.withLock {
         if (!credentialsFile.isFile) return@withLock
+        if (!readable) {
+            FileLogger.w(TAG, "git-credentials 启动时无法读取，跳过明文迁移")
+            return@withLock
+        }
         val raw = runCatching { credentialsFile.readText() }.getOrNull() ?: return@withLock
         if (tryDecode(raw) != null) return@withLock
         writeFile(_credentials.value)

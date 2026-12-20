@@ -82,31 +82,40 @@ class McpTokenStore @Inject constructor(
         root.copy(serverIssuers = root.serverIssuers - serverName)
     }
 
+    /** 只读路径：磁盘读不出来时回退空存储，但不缓存，避免把空存储当成后续写入的基底。 */
     private suspend fun load(): StoreRoot {
         cache?.let { return it }
         return mutex.withLock {
-            cache ?: readFromDisk().also { cache = it }
+            val stored = readFromDisk()
+            if (stored != null) cache = stored
+            stored ?: StoreRoot()
         }
     }
 
+    /** 读-改-写：磁盘读不出来时中止，不把空存储写回去覆盖令牌。 */
     private suspend fun update(transform: (StoreRoot) -> StoreRoot) {
         mutex.withLock {
-            val next = transform(cache ?: readFromDisk())
+            val current = cache ?: readFromDisk()
+            if (current == null) {
+                FileLogger.w(TAG, "OAuth 存储读取失败，已拒绝写入以免覆盖磁盘内容")
+                return@withLock
+            }
+            val next = transform(current)
             writeToDisk(next)
             cache = next
         }
     }
 
-    private suspend fun readFromDisk(): StoreRoot = withContext(Dispatchers.IO) {
+    /** 文件不存在视为空存储；读取或解析失败返回 null，调用方必须据此拒绝写回。 */
+    private suspend fun readFromDisk(): StoreRoot? = withContext(Dispatchers.IO) {
         if (!file.isFile) return@withContext StoreRoot()
         runCatching {
             val raw = file.readText()
             val decoded = tryDecode(raw) ?: raw
             JSON.decodeFromString(StoreRoot.serializer(), decoded)
-        }.getOrElse {
-            FileLogger.w(TAG, "读取 OAuth 存储失败，按空处理：${it.message}")
-            StoreRoot()
-        }
+        }.onFailure {
+            FileLogger.w(TAG, "读取 OAuth 存储失败：${it.message}")
+        }.getOrNull()
     }
 
     private suspend fun writeToDisk(root: StoreRoot) = withContext(Dispatchers.IO) {

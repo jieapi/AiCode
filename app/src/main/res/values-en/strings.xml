@@ -2187,6 +2187,7 @@
     <string name="workspace_external_unwritable">This directory is not writable. Grant storage permission in system settings and try again</string>
     <string name="workspace_external_exists">This directory is already a workspace</string>
     <string name="workspace_external_unavailable_hint">This directory is currently unavailable (may have been moved or deleted). You can remove the record</string>
+    <string name="workspace_external_records_unreadable">Workspace records could not be read. The operation was cancelled to protect existing data</string>
     <string name="workspace_unavailable_current">Workspace "%1$s" is currently unavailable (the directory may have been moved or deleted)</string>
     <string name="workspace_unavailable_fallback">Workspace "%1$s" is unavailable; switched to "%2$s"</string>
 

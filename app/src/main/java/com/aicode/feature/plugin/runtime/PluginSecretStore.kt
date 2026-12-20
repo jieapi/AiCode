@@ -75,7 +75,7 @@ class PluginSecretStore internal constructor(
     suspend fun get(pluginId: String, key: String): JsonElement = withContext(Dispatchers.IO) {
         requireActive(pluginId)
         val name = requireKey(key)
-        val encrypted = load(fileFor(pluginId))[name]
+        val encrypted = load(fileFor(pluginId))?.get(name)
         buildJsonObject { put("value", encrypted?.let(cipher::decrypt).orEmpty()) }
     }
 
@@ -89,7 +89,7 @@ class PluginSecretStore internal constructor(
             }
             writeMutex.withLock {
                 val file = fileFor(pluginId)
-                val values = load(file)
+                val values = load(file) ?: throw unreadable(file)
                 values[name] = cipher.encrypt(value)
                 save(file, values)
             }
@@ -102,7 +102,7 @@ class PluginSecretStore internal constructor(
         val name = requireKey(key)
         writeMutex.withLock {
             val file = fileFor(pluginId)
-            val values = load(file)
+            val values = load(file) ?: throw unreadable(file)
             if (values.remove(name) != null) save(file, values)
         }
         buildJsonObject { put("ok", true) }
@@ -111,7 +111,7 @@ class PluginSecretStore internal constructor(
     /** 列出全部键名（按字典序），不返回值。 */
     suspend fun list(pluginId: String): JsonElement = withContext(Dispatchers.IO) {
         requireActive(pluginId)
-        val keys = load(fileFor(pluginId)).keys.sorted()
+        val keys = load(fileFor(pluginId))?.keys?.sorted().orEmpty()
         buildJsonObject { put("keys", JsonArray(keys.map { JsonPrimitive(it) })) }
     }
 
@@ -128,21 +128,28 @@ class PluginSecretStore internal constructor(
 
     private fun fileFor(pluginId: String): File = File(rootDir, "$pluginId.json")
 
-    /** 文件不存在或内容损坏时按空处理；只保留合法键名，手工改坏的文件不会带出非法键。 */
-    private fun load(file: File): MutableMap<String, String> {
+    /**
+     * 文件不存在按空处理；读不出来、解析失败或 schema 版本不支持时返回 null——
+     * 此时写入会把文件里其他密钥全部覆盖掉，写路径必须拒绝。
+     * 只保留合法键名，手工改坏的文件不会带出非法键。
+     */
+    private fun load(file: File): MutableMap<String, String>? {
         if (!file.isFile) return mutableMapOf()
         val parsed = try {
             JSON.decodeFromString<SecretFile>(file.readText(Charsets.UTF_8))
         } catch (e: Exception) {
-            FileLogger.e(TAG, "插件密钥文件无法读取或解析，按空处理: ${file.name}", e)
-            return mutableMapOf()
+            FileLogger.e(TAG, "插件密钥文件无法读取或解析，拒绝写入: ${file.name}", e)
+            return null
         }
         if (parsed.schema != SECRET_SCHEMA) {
-            FileLogger.w(TAG, "插件密钥文件版本不支持，按空处理: ${file.name}")
-            return mutableMapOf()
+            FileLogger.w(TAG, "插件密钥文件版本不支持，拒绝写入: ${file.name}")
+            return null
         }
         return parsed.values.filterKeys { KEY_PATTERN.matches(it) }.toMutableMap()
     }
+
+    private fun unreadable(file: File): PluginHostException =
+        PluginHostException("STORAGE_FAILED", "secret store unreadable, refusing to overwrite: ${file.name}")
 
     private fun save(file: File, values: Map<String, String>) {
         val dir = file.parentFile

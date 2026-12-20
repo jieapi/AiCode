@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aicode.core.datastore.preferencesCorruptionHandler
+import com.aicode.core.util.FileLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -15,6 +16,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+
+private const val TAG = "PluginBackupPermissionRepository"
 
 private val Context.pluginBackupDataStore by preferencesDataStore(
     name = "plugin_backup_permissions",
@@ -38,11 +41,12 @@ class PluginBackupPermissionRepository @Inject constructor(
     private val json = Json { ignoreUnknownKeys = true }
 
     val grants: Flow<Map<String, PluginBackupGrant>> =
-        context.pluginBackupDataStore.data.map { prefs -> decode(prefs[KEY]) }
+        context.pluginBackupDataStore.data.map { prefs -> decode(prefs[KEY]) ?: emptyMap() }
 
     suspend fun grant(pluginId: String, now: Long = System.currentTimeMillis()) {
         context.pluginBackupDataStore.edit { prefs ->
-            val next = decode(prefs[KEY]).toMutableMap()
+            val current = decode(prefs[KEY]) ?: return@edit
+            val next = current.toMutableMap()
             next[pluginId] = PluginBackupGrant(grantedAt = now)
             prefs[KEY] = json.encodeToString(next)
         }
@@ -50,7 +54,8 @@ class PluginBackupPermissionRepository @Inject constructor(
 
     suspend fun revoke(pluginId: String) {
         context.pluginBackupDataStore.edit { prefs ->
-            val next = decode(prefs[KEY]).toMutableMap()
+            val current = decode(prefs[KEY]) ?: return@edit
+            val next = current.toMutableMap()
             if (next.remove(pluginId) != null) prefs[KEY] = json.encodeToString(next)
         }
     }
@@ -58,11 +63,15 @@ class PluginBackupPermissionRepository @Inject constructor(
     suspend fun isGranted(pluginId: String): Boolean =
         grants.first().containsKey(pluginId)
 
-    private fun decode(raw: String?): Map<String, PluginBackupGrant> {
+    /** 键不存在视为空 Map；解析失败返回 null，写路径必须中止，否则会把旧授权覆盖掉。 */
+    private fun decode(raw: String?): Map<String, PluginBackupGrant>? {
         if (raw.isNullOrBlank()) return emptyMap()
         return runCatching {
             json.decodeFromString<Map<String, PluginBackupGrant>>(raw)
-        }.getOrDefault(emptyMap())
+        }.getOrElse {
+            FileLogger.w(TAG, "备份事件授权记录解析失败", it)
+            null
+        }
     }
 
     private companion object {

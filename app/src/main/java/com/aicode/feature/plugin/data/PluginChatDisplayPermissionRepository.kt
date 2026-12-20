@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aicode.core.datastore.preferencesCorruptionHandler
+import com.aicode.core.util.FileLogger
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -18,6 +19,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+
+private const val TAG = "PluginChatDisplayPermissionRepository"
 
 private val Context.pluginChatDisplayDataStore by preferencesDataStore(
     name = "plugin_chat_display_permission",
@@ -73,7 +76,7 @@ class PluginChatDisplayPermissionRepository internal constructor(
 
     /** 当前全部授权；未授权或记录损坏时为空 Map。 */
     val grants: Flow<Map<String, PluginChatDisplayGrant>> =
-        dataStore.data.map { prefs -> decode(prefs[KEY]) }
+        dataStore.data.map { prefs -> decode(prefs[KEY]) ?: emptyMap() }
 
     /** 选用一个已安装插件；只新增或替换该插件自己的授权。 */
     suspend fun select(plugin: InstalledPlugin, now: Long = System.currentTimeMillis()) {
@@ -88,7 +91,8 @@ class PluginChatDisplayPermissionRepository internal constructor(
             grantedAt = now
         )
         dataStore.edit { prefs ->
-            val nextGrants = decode(prefs[KEY]).toMutableMap()
+            val current = decode(prefs[KEY]) ?: return@edit
+            val nextGrants = current.toMutableMap()
             nextGrants[record.id] = next
             prefs[KEY] = encode(nextGrants.values)
         }
@@ -97,7 +101,7 @@ class PluginChatDisplayPermissionRepository internal constructor(
     /** 撤销指定插件的授权；其他插件的授权保持不变。 */
     suspend fun revoke(pluginId: String) {
         dataStore.edit { prefs ->
-            val current = decode(prefs[KEY])
+            val current = decode(prefs[KEY]) ?: return@edit
             if (!current.containsKey(pluginId)) return@edit
             val nextGrants = current.toMutableMap()
             nextGrants.remove(pluginId)
@@ -117,11 +121,15 @@ class PluginChatDisplayPermissionRepository internal constructor(
     /** 冷读当前全部授权。 */
     suspend fun current(): Map<String, PluginChatDisplayGrant> = grants.first()
 
-    private fun decode(raw: String?): Map<String, PluginChatDisplayGrant> {
+    /** 键不存在视为空 Map；解析失败返回 null，写路径必须中止，否则会把旧授权覆盖掉。 */
+    private fun decode(raw: String?): Map<String, PluginChatDisplayGrant>? {
         if (raw.isNullOrBlank()) return emptyMap()
-        val stored = runCatching {
+        val stored: List<PluginChatDisplayGrant> = runCatching {
             json.decodeFromString<List<PluginChatDisplayGrant>>(raw)
-        }.getOrDefault(emptyList())
+        }.getOrElse {
+            FileLogger.w(TAG, "聊天显示授权记录解析失败", it)
+            return null
+        }
         return stored
             .filter { grant ->
                 grant.pluginId.isNotBlank() &&

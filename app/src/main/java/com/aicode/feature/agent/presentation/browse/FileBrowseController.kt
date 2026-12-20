@@ -67,8 +67,14 @@ class FileBrowseController(
     private val localFolderPrefs =
         context.getSharedPreferences("file_tree_local_folders", Context.MODE_PRIVATE)
 
+    /** 构造时读到的本机文件夹记录；解析失败为 null，[_localFolders] 先按空列表展示，[addLocalFolder] 不写回。 */
+    private val initialLocalFolders: List<LocalFolderPref>? = readLocalFolders()
+
+    /** [initialLocalFolders] 是否读取成功；为 false 时 [addLocalFolder] 中止，不把空列表写回覆盖旧记录。 */
+    private val localFoldersReadable = initialLocalFolders != null
+
     /** 文件树「+」添加的本机文件夹根，按添加顺序排在容器根之后。 */
-    private val _localFolders = MutableStateFlow(readLocalFolders())
+    private val _localFolders = MutableStateFlow(initialLocalFolders ?: emptyList())
 
     /** 侧边栏「文件」Tab 已展开的目录集合（容器路径）。含工作区根：根也可折叠，默认展开；按工作区持久化。 */
     private val _expandedPaths = MutableStateFlow(setOf(WorkspacePathMapper.CONTAINER_ROOT))
@@ -465,6 +471,7 @@ class FileBrowseController(
     /** 文件树「+」选择本机文件夹：登记为根并整树重读；重复添加同一目录视为成功。 */
     fun addLocalFolder(uri: Uri, onResult: (Boolean) -> Unit) = scope.launch {
         val added = withContext(Dispatchers.IO) {
+            if (!localFoldersReadable) return@withContext false
             val hostPath = UriPathResolver.toFilePath(context, uri) ?: return@withContext false
             val normalized = WorkspacePathMapper.normalizeLocalFolderHostPath(hostPath)
             if (_localFolders.value.any { it.hostPath == normalized }) return@withContext true
@@ -914,12 +921,13 @@ class FileBrowseController(
         val localFolderJson = Json { ignoreUnknownKeys = true }
     }
 
-    private fun readLocalFolders(): List<LocalFolderPref> {
+    /** 键不存在视为空列表；解析失败返回 null，调用方不得据此写回。 */
+    private fun readLocalFolders(): List<LocalFolderPref>? {
         val raw = localFolderPrefs.getString(LOCAL_FOLDERS_KEY, null) ?: return emptyList()
         return runCatching { localFolderJson.decodeFromString<List<LocalFolderPref>>(raw) }
             .getOrElse {
                 FileLogger.w(TAG, "本机文件夹记录解析失败", it)
-                emptyList()
+                null
             }
     }
 

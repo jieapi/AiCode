@@ -16,14 +16,26 @@ import kotlinx.serialization.json.jsonObject
 object McpConfigParser {
     private val JSON = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    fun parse(raw: String, logTag: String = "McpConfig"): List<McpServerConfig> {
+    /** 解析失败（根不是 JSON 对象，或 mcpServers 不是对象）返回 null，调用方不得据此写回；合法的空配置返回空列表。 */
+    fun parseOrNull(raw: String, logTag: String = "McpConfig"): List<McpServerConfig>? {
         val root = runCatching { JSON.parseToJsonElement(raw).jsonObject }.getOrElse {
             FileLogger.w(logTag, "MCP 配置 JSON 解析失败: ${it.message}")
-            return emptyList()
+            return null
         }
-        val servers = (root["mcpServers"] as? JsonObject) ?: return emptyList()
+        val servers = root["mcpServers"] ?: return emptyList()
+        if (servers !is JsonObject) {
+            FileLogger.w(logTag, "MCP 配置的 mcpServers 不是对象，已拒绝解析")
+            return null
+        }
+        return parseServers(servers, logTag)
+    }
 
-        return servers.mapNotNull { (name, element) ->
+    fun parse(raw: String, logTag: String = "McpConfig"): List<McpServerConfig> =
+        parseOrNull(raw, logTag) ?: emptyList()
+
+    /** 单个 server 字段不合法只跳过它，不影响其余 server。 */
+    private fun parseServers(servers: JsonObject, logTag: String): List<McpServerConfig> =
+        servers.mapNotNull { (name, element) ->
             val obj = element as? JsonObject ?: return@mapNotNull null
             val enabled = (obj["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true
 
@@ -86,5 +98,4 @@ object McpConfigParser {
                 }
             }
         }
-    }
 }

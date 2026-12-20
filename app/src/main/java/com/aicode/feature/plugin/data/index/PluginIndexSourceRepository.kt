@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 
-private val Context.pluginIndexDataStore by preferencesDataStore(
+internal val Context.pluginIndexDataStore by preferencesDataStore(
     name = "plugin_index_sources",
     corruptionHandler = preferencesCorruptionHandler
 )
@@ -129,9 +129,12 @@ class PluginIndexSourceRepository @Inject constructor(
 
     private suspend fun updateStored(block: (StoredSources) -> StoredSources) {
         context.pluginIndexDataStore.edit { preferences ->
-            val current = preferences[KEY]?.let { raw ->
-                runCatching { PluginIndexJson.decodeFromString<StoredSources>(raw) }.getOrNull()
-            } ?: StoredSources()
+            val current = when (val raw = preferences[KEY]) {
+                null -> StoredSources()
+                // 读不出来就不动：把空列表写回会把用户自定义源永久覆盖掉
+                else -> runCatching { PluginIndexJson.decodeFromString<StoredSources>(raw) }.getOrNull()
+                    ?: return@edit
+            }
             preferences[KEY] = PluginIndexJson.encodeToString(block(current))
         }
     }
@@ -151,7 +154,7 @@ class PluginIndexSourceRepository @Inject constructor(
         lastFetchedAt = lastFetchedAt
     )
 
-    private companion object {
+    companion object {
         val KEY = stringPreferencesKey("sources_json")
 
         fun normalizeIndexUrl(raw: String): String {

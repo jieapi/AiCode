@@ -196,6 +196,11 @@ class McpConfigRepository @Inject constructor(
     }
 
     suspend fun setGlobalServers(servers: List<McpServerConfig>) {
+        ensureGlobalLoaded()
+        if (!isWritable(globalState.value)) {
+            FileLogger.w(TAG, "全局 MCP 配置无法解析，已拒绝写入以免覆盖磁盘上的其他 server")
+            return
+        }
         val json = serialize(servers)
         mutex.withLock {
             withContext(Dispatchers.IO) { writeFile(globalFile, json) }
@@ -205,12 +210,25 @@ class McpConfigRepository @Inject constructor(
 
     suspend fun setProjectServers(servers: List<McpServerConfig>) {
         val path = workspaceRepository.currentPath()
+        ensureProjectLoaded(path)
+        val state = getProjectState(path)
+        if (!isWritable(state.value)) {
+            FileLogger.w(TAG, "项目 MCP 配置无法解析，已拒绝写入以免覆盖磁盘上的其他 server")
+            return
+        }
         val json = serialize(servers)
         mutex.withLock {
             withContext(Dispatchers.IO) { writeFile(projectFileForPath(path), json) }
-            getProjectState(path).value = json
+            state.value = json
         }
     }
+
+    /**
+     * 当前缓存内容能否解析。设置页与 ManageMcpTool 都以「读出来的列表」为基底拼新全量再整体写回，
+     * 读不出来时那个基底是空的，放行会把磁盘上其余 server 全部覆盖掉。
+     */
+    private fun isWritable(raw: String?): Boolean =
+        McpConfigParser.parseOrNull(raw ?: DEFAULT_JSON, TAG) != null
 
     /** 当前项目生效的合并配置（项目优先覆盖同名），供 [McpManager] 连接使用。 */
     suspend fun getEffectiveServers(): List<McpServerConfig> =

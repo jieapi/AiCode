@@ -82,4 +82,30 @@ class PluginSecretStoreTest {
 
         assertTrue(store().list(pluginId).jsonObject["keys"]!!.jsonArray.isEmpty())
     }
+
+    @Test
+    fun corruptedFileRefusesWritesAndStaysIntact() = runTest {
+        File(tmp.root, "plugin-secrets").mkdirs()
+        val file = File(tmp.root, "plugin-secrets/$pluginId.json")
+        file.writeText("not json")
+        val store = store()
+
+        val setError = runCatching { store.set(pluginId, "token", "v") }.exceptionOrNull()
+        assertEquals("STORAGE_FAILED", (setError as PluginHostException).code)
+        val deleteError = runCatching { store.delete(pluginId, "token") }.exceptionOrNull()
+        assertEquals("STORAGE_FAILED", (deleteError as PluginHostException).code)
+
+        assertEquals("not json", file.readText())
+    }
+
+    @Test
+    fun unsupportedSchemaRefusesWrites() = runTest {
+        File(tmp.root, "plugin-secrets").mkdirs()
+        val file = File(tmp.root, "plugin-secrets/$pluginId.json")
+        file.writeText("""{"schema":2,"values":{"token":"enc:x"}}""")
+
+        val error = runCatching { store().set(pluginId, "other", "v") }.exceptionOrNull()
+        assertEquals("STORAGE_FAILED", (error as PluginHostException).code)
+        assertEquals("""{"schema":2,"values":{"token":"enc:x"}}""", file.readText())
+    }
 }

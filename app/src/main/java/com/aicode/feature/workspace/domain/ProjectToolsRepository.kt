@@ -59,6 +59,10 @@ class ProjectToolsRepository @Inject constructor(
     private val _tools = MutableStateFlow<List<ProjectToolItem>>(emptyList())
     val tools: StateFlow<List<ProjectToolItem>> = _tools.asStateFlow()
 
+    /** 最近一次成功解析出的 tools.json 内容；null 表示尚未成功加载过，此时拒绝写入以免覆盖磁盘内容。 */
+    @Volatile
+    private var lastLoaded: List<ProjectToolItem>? = null
+
     init {
         scope.launch { reload() }
         // 插件启停、安装卸载或更新后自动对账。安装记录读完之前 plugins 为空只代表「还没加载」，
@@ -79,7 +83,7 @@ class ProjectToolsRepository @Inject constructor(
 
     private fun configFile(): File = File(projectAicodeRoot.current(), CONFIG_FILE)
 
-    /** 重新加载当前工作区的工具配置。 */
+    /** 重新加载当前工作区的工具配置；解析失败时保留旧缓存并直接返回，不落盘。 */
     suspend fun reload() = withContext(Dispatchers.IO) {
         val file = configFile()
         val loaded = runCatching {
@@ -88,10 +92,9 @@ class ProjectToolsRepository @Inject constructor(
             } else {
                 emptyList()
             }
-        }.getOrElse {
+        }.onFailure {
             FileLogger.w(TAG, "读取 tools.json 失败: ${it.message}")
-            emptyList()
-        }
+        }.getOrNull() ?: return@withContext
         // 插件停用、卸载或更新后不再提供的工具，直接从项目配置里删掉，抽屉里不能留下失效项。
         val activeKeys = if (pluginManager.isLoaded.value) {
             pluginManager.activeWorkspaceTools().mapTo(HashSet()) { it.key }
@@ -100,12 +103,18 @@ class ProjectToolsRepository @Inject constructor(
         }
         val tools = if (activeKeys == null) loaded else loaded.filter { it.toolKey in activeKeys }
         if (tools.size != loaded.size) write(tools)
+        lastLoaded = tools
         _tools.value = tools
     }
 
-    /** 向当前项目添加一个工具。 */
+    /** 向当前项目添加一个工具；以最近一次成功加载的列表为基底，尚未成功加载时中止。 */
     suspend fun addTool(tool: PluginWorkspaceTool, languageTag: String = "zh-CN") = withContext(Dispatchers.IO) {
-        val current = _tools.value.toMutableList()
+        val base = lastLoaded
+        if (base == null) {
+            FileLogger.w(TAG, "tools.json 尚未成功加载，已拒绝添加工具以免覆盖磁盘内容")
+            return@withContext
+        }
+        val current = base.toMutableList()
         if (current.none { it.toolKey == tool.key }) {
             current.add(
                 ProjectToolItem(
@@ -122,14 +131,21 @@ class ProjectToolsRepository @Inject constructor(
         }
     }
 
-    /** 从当前项目移除工具。 */
+    /** 从当前项目移除工具；以最近一次成功加载的列表为基底，尚未成功加载时中止。 */
     suspend fun removeTool(toolKey: String) = withContext(Dispatchers.IO) {
-        val current = _tools.value.filterNot { it.toolKey == toolKey }
-        save(current)
+        val base = lastLoaded
+        if (base == null) {
+            FileLogger.w(TAG, "tools.json 尚未成功加载，已拒绝移除工具以免覆盖磁盘内容")
+            return@withContext
+        }
+        save(base.filterNot { it.toolKey == toolKey })
     }
 
     private fun save(items: List<ProjectToolItem>) {
-        if (write(items)) _tools.value = items
+        if (write(items)) {
+            lastLoaded = items
+            _tools.value = items
+        }
     }
 
     private fun write(items: List<ProjectToolItem>): Boolean = runCatching {
