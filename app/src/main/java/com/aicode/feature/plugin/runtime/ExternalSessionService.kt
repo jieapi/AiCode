@@ -301,10 +301,15 @@ class ExternalSessionService @Inject constructor(
         rememberAttachments(source, rawSessionId, messages)
     }
 
+    /**
+     * 调用来源的 `createSession`。返回 null 表示插件不接管（`handled: false`、`session` 缺失或为 null）；
+     * 插件抛错原样向上传递，由调用方决定是否提示。
+     */
     suspend fun createSession(
         sourceKey: String,
-        title: String? = null
-    ): ExternalSessionSummary {
+        title: String? = null,
+        workspaceId: String? = null
+    ): ExternalSessionSummary? {
         val source = requireSource(sourceKey)
         val handler = source.handlers.createSession
             ?: throw PluginHostException("UNSUPPORTED_OPERATION", "createSession is not supported: ${source.key}")
@@ -316,13 +321,14 @@ class ExternalSessionService @Inject constructor(
             args = buildJsonObject {
                 put("sourceId", localIdOf(source))
                 put("sourceKey", source.key)
+                workspaceId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("workspaceId", it) }
                 title?.trim()?.takeIf { it.isNotEmpty() }?.let { put("title", it) }
             },
             method = SESSIONS_INVOKE_METHOD
         )
         val obj = result as? JsonObject
             ?: throw PluginHostException("SESSION_SOURCE_INVALID", "createSession must return an object")
-        val sessionObj = (obj["session"] as? JsonObject) ?: obj
+        val sessionObj = parseCreatedSessionObject(obj) ?: return null
         val summary = ExternalSessionHostService.parseSummaryObject(
             obj = sessionObj,
             sourceKey = source.key,
@@ -333,6 +339,42 @@ class ExternalSessionService @Inject constructor(
         )
         store.upsert(source.pluginId, localIdOf(source), listOf(summary))
         return summary
+    }
+
+    /**
+     * 在插件注册的工作区里新建会话：只问该执行后端所属插件下声明了 `createSession` 的来源，
+     * 已有会话落在该工作区的来源优先；全部不接管时返回 null，由调用方走本地新建。
+     */
+    suspend fun createSessionInWorkspace(
+        backendInstanceId: String,
+        workspaceId: String,
+        title: String? = null
+    ): ExternalSessionSummary? {
+        val declared = syncDeclaredSources()
+        val pluginId = pluginManager.plugins.value
+            .filter { it.isActive }
+            .firstOrNull { plugin -> plugin.content.executionBackends.any { it.key == backendInstanceId } }
+            ?.id
+            ?: return null
+        val sources = declared
+            .filter { it.pluginId == pluginId && !it.handlers.createSession.isNullOrBlank() }
+            .sortedByDescending { source -> store.hasSessionIn(source.key, backendInstanceId, workspaceId) }
+        for (source in sources) {
+            val created = createSession(source.key, title, workspaceId) ?: continue
+            return created
+        }
+        return null
+    }
+
+    /** `{session: {...}}` 或平铺的摘要表示接管；`handled: false`、`session` 缺失/null 且无 `sessionId` 表示不接管。 */
+    private fun parseCreatedSessionObject(obj: JsonObject): JsonObject? {
+        if (obj["handled"]?.booleanVal() == false) return null
+        val session = obj["session"]
+        if (session != null && session !is JsonNull) {
+            return session as? JsonObject
+                ?: throw PluginHostException("SESSION_SOURCE_INVALID", "createSession session must be an object")
+        }
+        return obj.takeIf { !it["sessionId"]?.stringVal().isNullOrBlank() }
     }
 
     suspend fun deleteSession(sourceKey: String, sessionId: String): Boolean {

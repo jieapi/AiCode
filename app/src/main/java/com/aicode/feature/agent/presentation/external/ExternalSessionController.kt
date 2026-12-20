@@ -3,6 +3,7 @@ package com.aicode.feature.agent.presentation.external
 import android.content.Context
 import android.content.res.Configuration
 import com.aicode.core.util.FileLogger
+import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.feature.agent.domain.preferences.AppLanguageSettings
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.workflow.AgentEvent
@@ -145,6 +146,10 @@ class ExternalSessionController(
             }
         }
     }
+
+    /** 工作区组头「新建」与聊天页「新建」先问插件；返回 null 表示不接管，由调用方走本地新建。 */
+    suspend fun createSessionInWorkspace(workspaceRef: WorkspaceRef): ExternalSessionSummary? =
+        externalSessionPort.createSessionInWorkspace(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
 
     fun open(session: ExternalSessionSummary) {
         val previous = _activeExternalSession.value

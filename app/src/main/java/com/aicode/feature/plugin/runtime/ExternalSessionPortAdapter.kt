@@ -87,6 +87,9 @@ class ExternalSessionPortAdapter @Inject constructor(
     override suspend fun deleteSession(sourceKey: String, sessionId: String): Boolean =
         mappingPluginErrors { service.deleteSession(sourceKey, sessionId) }
 
+    override suspend fun createSessionInWorkspace(backendInstanceId: String, workspaceId: String): ExternalSessionSummary? =
+        mappingPluginErrors { service.createSessionInWorkspace(backendInstanceId, workspaceId) }
+
     override suspend fun renameSession(
         sourceKey: String,
         sessionId: String,

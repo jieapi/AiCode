@@ -302,6 +302,13 @@ class ExternalSessionStore @Inject constructor() {
         }
     }
 
+    /** 该来源下是否已有会话落在指定执行后端的这个工作区里。 */
+    fun hasSessionIn(sourceKey: String, backendId: String, workspaceId: String): Boolean =
+        synchronized(lock) {
+            sourcesByKey[sourceKey]?.sessions?.values
+                ?.any { it.backendId == backendId && it.workspaceId == workspaceId } == true
+        }
+
     fun allSources(): List<ExternalSessionSource> {
         synchronized(lock) {
             return sourcesByKey.values.mapNotNull { it.source }

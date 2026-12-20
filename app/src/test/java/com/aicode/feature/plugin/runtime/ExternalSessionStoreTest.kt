@@ -207,4 +207,20 @@ class ExternalSessionStoreTest {
         store.setLoading("demo.remote", "harness", true)
         assertFalse(store.groups.value.single().loading)
     }
+
+    @Test
+    fun hasSessionIn_matchesSourceBackendAndWorkspace() {
+        val store = ExternalSessionStore()
+        store.syncSources(listOf(source()))
+        store.upsert(
+            "demo.remote",
+            "harness",
+            listOf(summary("s1").copy(backendId = "demo.remote:box", workspaceId = "ws-1"))
+        )
+
+        assertTrue(store.hasSessionIn("demo.remote:harness", "demo.remote:box", "ws-1"))
+        assertFalse(store.hasSessionIn("demo.remote:harness", "demo.remote:box", "ws-2"))
+        assertFalse(store.hasSessionIn("demo.remote:harness", "other.plugin:box", "ws-1"))
+        assertFalse(store.hasSessionIn("demo.remote:missing", "demo.remote:box", "ws-1"))
+    }
 }

@@ -314,6 +314,24 @@ if (result.status === 'answered') {
 await sessions.cancelQuestion({ sessionId, requestId });
 ```
 
+### 新建会话
+
+声明了 `handlers.createSession` 的来源可以接管「新建会话」。用户在侧栏点插件注册的工作区旁的「＋」，或在属于该工作区的聊天页点「新建会话」时，宿主先调用该来源的 handler，而不是直接创建本地会话：
+
+```json
+{
+  "sourceId": "harness",
+  "sourceKey": "demo.remote:harness",
+  "workspaceId": "ws-1"
+}
+```
+
+`workspaceId` 是目标工作区在该执行后端下的 ID（与 `host.workspaces.set` 里的 `id` 一致）。handler 返回 `{ "session": { ...摘要 } }` 表示接管，宿主把摘要写入列表并直接打开它；返回 `{ "handled": false }`、`{ "session": null }` 或空对象表示不接管，宿主改为本地新建。handler 抛错时宿主提示失败，既不创建外部会话也不回退本地新建。
+
+- 同一插件的多个来源都声明了 `createSession` 时，已有会话落在该工作区的来源优先，其余按声明顺序依次询问，第一个接管的生效。
+- 目标后端不属于任何已激活插件，或该插件没有来源声明 `createSession`，宿主不会发起调用，直接本地新建。
+- 返回摘要里的 `backendId` / `workspaceId` 应与请求的工作区一致，否则新会话会落到侧栏的其它分组。
+
 ### 只读被动订阅
 
 打开外部会话时，宿主先通过 `readMessages` 拉取最新快照。`readMessages` 可额外返回 `watchCursor`，表示该快照对应的订阅起点；它与向前翻页的 `nextCursor` 相互独立，不能混用。随后宿主用 `watchMessages` 在二进制 IPC 上建立只读长流：

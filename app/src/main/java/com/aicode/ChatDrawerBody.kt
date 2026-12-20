@@ -19,6 +19,7 @@ import com.aicode.core.ui.ImageViewerRequest
 import com.aicode.core.ui.ImageViewerState
 import com.aicode.core.util.ApkInstaller
 import com.aicode.feature.agent.presentation.AIAgentViewModel
+import com.aicode.feature.agent.presentation.ExternalSessionCreateOutcome
 import com.aicode.feature.agent.domain.model.AgentAttachment
 import com.aicode.feature.agent.presentation.WorkspaceSessionGroup
 import com.aicode.feature.agent.presentation.component.ChatDrawerContent
@@ -239,9 +240,21 @@ internal fun ChatDrawerBody(
                 if (modalDrawerOpen) scope.launch { drawerState.close() }
             },
             onNewSessionInWorkspace = { group ->
-                workspaceNavigation.requestWorkspaceNavigation(
-                    WorkspaceNavigation(group.ref, group.path, newSession = true)
-                )
+                scope.launch {
+                    when (val outcome = agentViewModel.createExternalSessionInWorkspace(group.ref)) {
+                        is ExternalSessionCreateOutcome.Created -> workspaceNavigation.requestWorkspaceNavigation(
+                            WorkspaceNavigation(group.ref, group.path, externalSession = outcome.session)
+                        )
+                        is ExternalSessionCreateOutcome.Failed -> Toast.makeText(
+                            context,
+                            context.getString(R.string.chat_external_session_create_failed),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        ExternalSessionCreateOutcome.NotHandled -> workspaceNavigation.requestWorkspaceNavigation(
+                            WorkspaceNavigation(group.ref, group.path, newSession = true)
+                        )
+                    }
+                }
                 if (modalDrawerOpen) scope.launch { drawerState.close() }
             },
             onWorkspaceDialog = { workspaceNavigation.workspaceSidebarDialog = it },
