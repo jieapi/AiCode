@@ -13,6 +13,7 @@ import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.permission.PermissionRulesRepository
+import com.aicode.feature.agent.domain.provider.WorkspaceModelPreferences
 import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicode.feature.agent.domain.provider.RetryErrorInfo
 import com.aicode.feature.agent.domain.provider.RetryErrorKind
@@ -126,6 +127,7 @@ class AgentRunManagerExternalTurnTest {
                 messagePersistenceUseCase = messagePersistenceUseCase
             ),
             defaultModelSettingsRepository = defaultModelSettingsRepository,
+            workspaceModelPreferences = mockk<WorkspaceModelPreferences>(relaxed = true),
             agentDefinitionRepository = agentDefinitionRepository
         )
         manager = AgentRunManager(

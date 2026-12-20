@@ -172,6 +172,20 @@ export interface PluginObservationPayloads {
     previousModel: string | null;
     providerId: string;
     model: string;
+    /** `local` 为宿主本地会话；`external` 为插件会话源提供的外部会话。 */
+    sessionSource: 'local' | 'external';
+    /** 仅 `sessionSource` 为 `external` 时存在：该会话所属的插件与来源。 */
+    pluginId?: string;
+    sourceKey?: string;
+  };
+  /** 使用者改动会话的思考强度；`effort` 为 low / medium / high，空字符串表示清除。 */
+  'chat.reasoning_effort.changed': {
+    sessionId: string;
+    previousEffort: string | null;
+    effort: string;
+    sessionSource: 'local' | 'external';
+    pluginId?: string;
+    sourceKey?: string;
   };
   'chat.mode.changed': { sessionId: string; previousMode: ObservedChatMode; mode: ObservedChatMode; source: 'user' | 'agent' | 'goal' };
   'chat.messages.changed': { sessionId: string };
@@ -181,6 +195,9 @@ export interface PluginObservationPayloads {
     kind: 'tool' | 'question' | 'plan';
     status: 'pending' | 'resolved' | 'cancelled';
   };
+  /** 使用者在供应商设置里给本插件注册的供应商添加 / 删除模型；只发给提供该供应商的插件。 */
+  'provider.model.added': { providerId: string; model: string; source: 'user' };
+  'provider.model.removed': { providerId: string; model: string; source: 'user' };
 }
 
 /**
@@ -1056,6 +1073,8 @@ export interface ExternalSessionSummary {
   workspaceId?: string;
   providerId?: string;
   model?: string;
+  /** 使用者在宿主里为该会话选择的思考强度（low / medium / high）；回传后宿主选择器显示该值。 */
+  reasoningEffort?: string;
 }
 
 export interface ExternalSessionMessage {
@@ -1509,6 +1528,11 @@ export interface HostMethodMap {
   };
   'host.workspaces.set': {
     params: { backendId: string; workspaces: WorkspaceItem[] };
+    result: OkResult;
+  };
+  /** 为本插件的一个执行后端（或其下单个工作区）声明默认模型；providerId 必须是本插件注册的供应商。 */
+  'host.workspaces.setDefaultModel': {
+    params: { backendId: string; workspaceId?: string; providerId: string; model: string };
     result: OkResult;
   };
 

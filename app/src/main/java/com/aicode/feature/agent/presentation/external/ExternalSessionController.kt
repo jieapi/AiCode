@@ -485,6 +485,7 @@ class ExternalSessionController(
         workflowId = response.workflowId ?: request.workflowId,
         providerId = response.providerId ?: request.providerId,
         model = response.model ?: request.model,
+        reasoningEffort = response.reasoningEffort ?: request.reasoningEffort,
         pluginVersion = response.pluginVersion.ifBlank { request.pluginVersion }
     )
 
@@ -846,6 +847,7 @@ class ExternalSessionController(
             history = historySnapshot,
             providerId = session.providerId,
             model = session.model,
+            reasoningEffort = session.reasoningEffort,
             workspaceId = session.workspaceId,
             backendId = session.backendId,
             sessionRef = SessionRef.External(

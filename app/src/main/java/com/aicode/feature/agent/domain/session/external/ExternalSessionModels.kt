@@ -19,7 +19,9 @@ data class ExternalSessionSummary(
     val backendId: String? = null,
     val workspaceId: String? = null,
     val providerId: String? = null,
-    val model: String? = null
+    val model: String? = null,
+    /** 使用者在宿主里为该会话选择的思考强度（low / medium / high），随 startTurn 传给插件工作流。 */
+    val reasoningEffort: String? = null
 ) {
     companion object {
         fun compositeId(sourceKey: String, sessionId: String): String = "$sourceKey|$sessionId"

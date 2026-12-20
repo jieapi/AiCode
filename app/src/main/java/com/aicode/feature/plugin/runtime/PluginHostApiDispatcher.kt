@@ -238,6 +238,7 @@ class PluginHostApiDispatcher @Inject constructor(
             "workspaces.upsert" -> processOnly(origin, name) { workspaceHostService.upsert(pluginId, params) }
             "workspaces.remove" -> processOnly(origin, name) { workspaceHostService.remove(pluginId, params) }
             "workspaces.set" -> processOnly(origin, name) { workspaceHostService.set(pluginId, params) }
+            "workspaces.setDefaultModel" -> processOnly(origin, name) { workspaceHostService.setDefaultModel(pluginId, params) }
             "sessions.upsert" -> processOnly(origin, name) { externalSessionHostService.upsert(pluginId, params) }
             "sessions.remove" -> processOnly(origin, name) {
                 externalSessionHostService.remove(pluginId, params).also {

@@ -15,7 +15,8 @@ class PluginExecutionBackendRegistrar @Inject constructor(
     private val pluginManager: PluginManager,
     private val runtimeManager: PluginRuntimeManager,
     private val backendRegistry: ExecutionBackendRegistry,
-    private val workspaceRegistry: PluginWorkspaceRegistry
+    private val workspaceRegistry: PluginWorkspaceRegistry,
+    private val workspaceModelRegistry: PluginWorkspaceModelRegistry
 ) {
 
     /** 将指定插件当前激活状态下的执行后端同步到注册表；停用或不再声明时移除。 */
@@ -63,9 +64,10 @@ class PluginExecutionBackendRegistrar @Inject constructor(
         }
     }
 
-    /** 插件停用或卸载：移除它注册的全部执行后端与工作区。 */
+    /** 插件停用或卸载：移除它注册的全部执行后端、工作区与工作区默认模型。 */
     fun removeAll(pluginId: String) {
         backendRegistry.unregisterPlugin(pluginId)
         workspaceRegistry.clearPlugin(pluginId)
+        workspaceModelRegistry.clearPlugin(pluginId)
     }
 }

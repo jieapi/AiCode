@@ -34,11 +34,14 @@ abstract class PluginHookDispatcherTestBase {
 
     protected val chatDisplayPermissions = mockk<PluginChatDisplayPermissionRepository>(relaxed = true)
 
+    protected val externalSessionStore = ExternalSessionStore()
+
     protected val dispatcher = PluginHookDispatcher(
         pluginManager = manager,
         runtime = runtime,
         appForegroundMonitor = foreground,
-        chatDisplayPermissions = chatDisplayPermissions
+        chatDisplayPermissions = chatDisplayPermissions,
+        externalSessionStore = externalSessionStore
     )
 
     protected val record = PluginRecord(

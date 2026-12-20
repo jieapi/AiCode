@@ -17,6 +17,11 @@ interface ChatObservationEvents {
         workspaceRef: WorkspaceRef?
     )
 
+    /** 使用者改动会话的思考强度，成功写入后触发；[effort] 为空字符串表示清除。 */
+    fun reasoningEffortChanged(
+        sessionId: String, previousEffort: String?, effort: String, workspaceRef: WorkspaceRef?
+    )
+
     fun modeChanged(sessionId: String, previousMode: String, mode: String, source: String, workspaceRef: WorkspaceRef?)
 
     fun approvalChanged(sessionId: String?, requestId: String, kind: String, status: String, workspaceRef: WorkspaceRef?)

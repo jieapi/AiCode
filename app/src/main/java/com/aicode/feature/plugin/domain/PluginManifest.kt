@@ -136,6 +136,7 @@ object PluginHookEvents {
     const val CHAT_SESSION_CREATED = "chat.session.created"
     const val CHAT_SESSION_SELECTED = "chat.session.selected"
     const val CHAT_MODEL_CHANGED = "chat.model.changed"
+    const val CHAT_REASONING_EFFORT_CHANGED = "chat.reasoning_effort.changed"
     const val CHAT_MODE_CHANGED = "chat.mode.changed"
     const val CHAT_MESSAGES_CHANGED = "chat.messages.changed"
     const val CHAT_APPROVAL_CHANGED = "chat.approval.changed"
@@ -178,6 +179,12 @@ object PluginHookEvents {
     /** 插件停用生效前；此时插件仍可运行。 */
     const val PLUGIN_DISABLED = "plugin.disabled"
 
+    /** 使用者在供应商设置里给插件注册的供应商添加模型；只派发给提供该供应商的插件。 */
+    const val PROVIDER_MODEL_ADDED = "provider.model.added"
+
+    /** 使用者在供应商设置里删除插件注册的供应商的模型；只派发给提供该供应商的插件。 */
+    const val PROVIDER_MODEL_REMOVED = "provider.model.removed"
+
     /** 一次完整备份开始写入归档前；payload 带插件暂存目录，插件把额外数据写入其中。 */
     const val BACKUP_EXPORT_BEFORE = "backup.export.before"
 
@@ -200,6 +207,7 @@ object PluginHookEvents {
         CHAT_SESSION_CREATED,
         CHAT_SESSION_SELECTED,
         CHAT_MODEL_CHANGED,
+        CHAT_REASONING_EFFORT_CHANGED,
         CHAT_MODE_CHANGED,
         CHAT_MESSAGES_CHANGED,
         CHAT_APPROVAL_CHANGED,
@@ -219,6 +227,8 @@ object PluginHookEvents {
         PLUGIN_UNINSTALLED,
         PLUGIN_ENABLED,
         PLUGIN_DISABLED,
+        PROVIDER_MODEL_ADDED,
+        PROVIDER_MODEL_REMOVED,
         BACKUP_EXPORT_BEFORE,
         BACKUP_IMPORT_FINISHED
     )

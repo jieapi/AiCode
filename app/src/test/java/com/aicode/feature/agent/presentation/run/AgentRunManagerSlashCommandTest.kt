@@ -19,6 +19,7 @@ import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.model.GoalStatus
 import com.aicode.feature.agent.domain.model.CallSummary
 import com.aicode.feature.agent.domain.permission.PermissionRulesRepository
+import com.aicode.feature.agent.domain.provider.WorkspaceModelPreferences
 import com.aicode.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicode.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicode.feature.agent.domain.repository.ChatSessionRepository
@@ -187,6 +188,7 @@ class AgentRunManagerSlashCommandTest {
                 messagePersistenceUseCase = messagePersistenceUseCase
             ),
             defaultModelSettingsRepository = defaultModelSettingsRepository,
+            workspaceModelPreferences = mockk<WorkspaceModelPreferences>(relaxed = true),
             agentDefinitionRepository = agentDefinitionRepository
         )
         manager = AgentRunManager(

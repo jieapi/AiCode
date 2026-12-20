@@ -19,6 +19,7 @@ import com.aicode.feature.agent.domain.model.ReasoningEffort
 import com.aicode.feature.agent.domain.model.TodoItem
 import com.aicode.feature.agent.domain.permission.PermissionChoice
 import com.aicode.feature.agent.domain.session.AgentChatRequest
+import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.external.ExternalSessionGroup
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.agent.domain.session.external.ExternalSessionPort
@@ -106,6 +107,7 @@ class AIAgentViewModel @Inject constructor(
     private val externalSessionWatch: ExternalSessionWatch,
     private val languageSettings: AppLanguageSettings,
     private val sessionCoordinator: SessionCoordinator,
+    private val observationEvents: ChatObservationEvents,
     private val history: ChatHistoryCoordinator,
     private val approvals: ApprovalCoordinator,
     private val drafts: ChatDraftStore,
@@ -254,7 +256,7 @@ class AIAgentViewModel @Inject constructor(
     /** 若当前选中的本地会话已在会话管理页被删除或移走，切到当前工作区其余会话或补建空会话。 */
     fun ensureCurrentSessionStillInWorkspace() = viewModelScope.launch {
         if (externalSessions.activeSession.value != null) return@launch
-        sessionCoordinator.ensureCurrentSelection()
+        sessionCoordinator.ensureCurrentSelection(sessionHost)
     }
 
     private val backendSessions = sessionCoordinator.allSessions()
@@ -742,6 +744,19 @@ class AIAgentViewModel @Inject constructor(
     }
 
     fun setSessionReasoningEffort(effort: ReasoningEffort) {
+        val active = externalSessions.activeSession.value
+        if (active != null) {
+            if (active.reasoningEffort != effort.name) {
+                externalSessions.updateSummary { it.copy(reasoningEffort = effort.name) }
+                observationEvents.reasoningEffortChanged(
+                    sessionId = active.id,
+                    previousEffort = active.reasoningEffort,
+                    effort = effort.name,
+                    workspaceRef = observationEvents.captureWorkspaceRef()
+                )
+            }
+            return
+        }
         val sid = currentSessionId.value ?: return
         viewModelScope.launch { sessionCoordinator.setReasoningEffort(sid, effort) }
     }
@@ -764,8 +779,20 @@ class AIAgentViewModel @Inject constructor(
     }
 
     fun setSessionProviderModel(providerId: String, model: String) {
-        if (externalSessions.activeSession.value != null) {
+        val active = externalSessions.activeSession.value
+        if (active != null) {
             externalSessions.updateSummary { it.copy(providerId = providerId, model = model) }
+            // 外部会话同样向观察者发布模型切换，插件据此同步自己的会话模型。
+            if (active.providerId != providerId || active.model != model) {
+                observationEvents.modelChanged(
+                    sessionId = active.id,
+                    previousProviderId = active.providerId,
+                    previousModel = active.model,
+                    providerId = providerId,
+                    model = model,
+                    workspaceRef = observationEvents.captureWorkspaceRef()
+                )
+            }
             return
         }
         val sid = currentSessionId.value ?: return
