@@ -193,6 +193,8 @@ internal suspend fun BackupManagerImpl.buildMetadata(options: BackupOptions): Ba
     firstByteTimeoutSec = if (options.appSettings) generalSettingsRepository.firstByteTimeoutSecSnapshot() else 300,
     streamIdleTimeoutSec = if (options.appSettings) generalSettingsRepository.streamIdleTimeoutSecSnapshot() else 0,
     maxNetworkRetries = if (options.appSettings) generalSettingsRepository.maxNetworkRetriesSnapshot() else 6,
+    retryBaseDelaySec = if (options.appSettings) generalSettingsRepository.retryBaseDelaySecSnapshot() else 1,
+    retryMaxDelaySec = if (options.appSettings) generalSettingsRepository.retryMaxDelaySecSnapshot() else 10,
     enterToSend = if (options.appSettings) generalSettingsRepository.enterToSendSnapshot() else false,
     compactionThresholdPercent = if (options.appSettings) generalSettingsRepository.compactionThresholdPercentSnapshot() else 90,
     sendFileMaxSizeMb = if (options.appSettings) generalSettingsRepository.sendFileMaxSizeMbSnapshot() else 100,

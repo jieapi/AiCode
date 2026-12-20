@@ -113,6 +113,7 @@ internal suspend fun OpenAIAdapter.completeViaResponses(
     val response = try {
         retryStaircase(
             maxRetries = maxNetworkRetries,
+            backoff = retryBackoff,
             onKeyFailure = { e, _ -> switchKeyOnFailure(e, triedKeys) != null }
         ) {
             api.createResponses(url = resolveApiUrl(), authorization = "Bearer $apiKey", extraHeaders = extraHeaders(), request = request)
@@ -171,6 +172,7 @@ internal suspend fun ProducerScope<AIStreamChunk>.streamViaResponses(
         val triedKeys = mutableSetOf(currentKeyId())
         streamWithStaircaseRetry(
             maxRetries = maxNetworkRetries,
+            backoff = retryBackoff,
             onKeyFailure = { e, canRetry ->
                 val outcome = switchKeyOnFailure(e, triedKeys)
                 if (outcome != null && canRetry) {
@@ -375,7 +377,7 @@ private suspend fun ProducerScope<AIStreamChunk>.openResponsesSocket(
                 throw e
             }
             send(AIStreamChunk.Retrying(attempt + 1, adapter.maxNetworkRetries, e.toRetryErrorInfo()))
-            delay(retryDelayMillis(attempt, e))
+            delay(retryDelayMillis(attempt, e, adapter.retryBackoff))
             attempt++
         }
     }

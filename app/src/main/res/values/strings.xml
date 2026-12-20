@@ -107,6 +107,12 @@
     <string name="settings_max_network_retries_desc">网络失败后的指数退避重试次数</string>
     <string name="settings_retries_count">%1$d 次</string>
     <string name="settings_retries_input_hint">填 0 表示不重试</string>
+    <string name="settings_retry_base_delay">重试基础延迟</string>
+    <string name="settings_retry_base_delay_desc">失败后第一次重试的等待时间，之后逐次翻倍</string>
+    <string name="settings_retry_max_delay">重试最大延迟</string>
+    <string name="settings_retry_max_delay_desc">单次重试等待的上限，服务端指定等待时间时同样适用</string>
+    <string name="settings_retry_delay_input_hint">单位秒，填 0 表示不等待</string>
+    <string name="settings_retry_delay_none">不等待</string>
     <string name="settings_github_mirror">GitHub 加速镜像</string>
     <string name="settings_github_mirror_desc">加速 GitHub 上的更新包、插件与仓库数据下载</string>
     <string name="github_mirror_state_proxy">代理</string>

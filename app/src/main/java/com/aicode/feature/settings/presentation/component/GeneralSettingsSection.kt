@@ -37,6 +37,7 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.AppSwitch
 import com.aicode.core.ui.AppTextField
+import com.aicode.feature.settings.data.repository.MAX_RETRY_DELAY_SEC
 import com.aicode.feature.settings.data.repository.MAX_SFTP_CHANNEL_LIMIT
 import com.aicode.feature.settings.data.repository.MAX_SUBAGENT_MAX_RUNNING
 import com.aicode.feature.settings.data.repository.MIN_SFTP_CHANNEL_LIMIT
@@ -64,6 +65,10 @@ internal fun GeneralSettingsSection(
     onSetStreamIdleTimeoutSec: (Int) -> Unit,
     maxNetworkRetries: Int,
     onSetMaxNetworkRetries: (Int) -> Unit,
+    retryBaseDelaySec: Int,
+    onSetRetryBaseDelaySec: (Int) -> Unit,
+    retryMaxDelaySec: Int,
+    onSetRetryMaxDelaySec: (Int) -> Unit,
     sftpChannelLimit: Int,
     onSetSftpChannelLimit: (Int) -> Unit,
     subagentMaxRunning: Int,
@@ -89,6 +94,8 @@ internal fun GeneralSettingsSection(
     var editingFirstByteTimeout by remember { mutableStateOf(false) }
     var editingStreamIdleTimeout by remember { mutableStateOf(false) }
     var editingMaxNetworkRetries by remember { mutableStateOf(false) }
+    var editingRetryBaseDelay by remember { mutableStateOf(false) }
+    var editingRetryMaxDelay by remember { mutableStateOf(false) }
     var editingGitHubMirror by remember { mutableStateOf(false) }
     var editingSftpChannelLimit by remember { mutableStateOf(false) }
     var editingSubagentMaxRunning by remember { mutableStateOf(false) }
@@ -230,6 +237,34 @@ internal fun GeneralSettingsSection(
                 trailing = {
                     Text(
                         text = stringResource(R.string.settings_retries_count, maxNetworkRetries),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.semanticColors.subtleText
+                    )
+                }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = null,
+                title = stringResource(R.string.settings_retry_base_delay),
+                subtitle = stringResource(R.string.settings_retry_base_delay_desc),
+                onClick = { editingRetryBaseDelay = true },
+                trailing = {
+                    Text(
+                        text = delayLabel(retryBaseDelaySec),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.semanticColors.subtleText
+                    )
+                }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = null,
+                title = stringResource(R.string.settings_retry_max_delay),
+                subtitle = stringResource(R.string.settings_retry_max_delay_desc),
+                onClick = { editingRetryMaxDelay = true },
+                trailing = {
+                    Text(
+                        text = delayLabel(retryMaxDelaySec),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.semanticColors.subtleText
                     )
@@ -388,6 +423,34 @@ internal fun GeneralSettingsSection(
         )
     }
 
+    if (editingRetryBaseDelay) {
+        NumberInputDialog(
+            title = stringResource(R.string.settings_retry_base_delay),
+            initialValue = retryBaseDelaySec,
+            hint = stringResource(R.string.settings_retry_delay_input_hint),
+            maxValue = MAX_RETRY_DELAY_SEC,
+            onConfirm = {
+                onSetRetryBaseDelaySec(it)
+                editingRetryBaseDelay = false
+            },
+            onDismiss = { editingRetryBaseDelay = false }
+        )
+    }
+
+    if (editingRetryMaxDelay) {
+        NumberInputDialog(
+            title = stringResource(R.string.settings_retry_max_delay),
+            initialValue = retryMaxDelaySec,
+            hint = stringResource(R.string.settings_retry_delay_input_hint),
+            maxValue = MAX_RETRY_DELAY_SEC,
+            onConfirm = {
+                onSetRetryMaxDelaySec(it)
+                editingRetryMaxDelay = false
+            },
+            onDismiss = { editingRetryMaxDelay = false }
+        )
+    }
+
     if (editingGitHubMirror) {
         GitHubMirrorSheet(
             current = githubMirror,
@@ -491,6 +554,12 @@ internal fun GeneralSettingsSection(
 @Composable
 private fun timeoutLabel(sec: Int): String =
     if (sec <= 0) stringResource(R.string.settings_timeout_unlimited)
+    else stringResource(R.string.settings_timeout_seconds, sec)
+
+/** 重试延迟的行尾展示：0（或负数）视为不等待。 */
+@Composable
+private fun delayLabel(sec: Int): String =
+    if (sec <= 0) stringResource(R.string.settings_retry_delay_none)
     else stringResource(R.string.settings_timeout_seconds, sec)
 
 /**

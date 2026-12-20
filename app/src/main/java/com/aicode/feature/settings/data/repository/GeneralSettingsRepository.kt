@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aicode.core.datastore.preferencesCorruptionHandler
 import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
+import com.aicode.feature.agent.domain.provider.RetryBackoff
 import com.aicode.feature.execution.domain.DEFAULT_SFTP_CHANNEL_LIMIT
 import com.aicode.feature.settings.domain.model.StartupSessionMode
 import com.aicode.feature.workspace.domain.WorkspaceRemovalSettings
@@ -27,6 +28,13 @@ private val Context.generalDataStore by preferencesDataStore(
 internal const val MIN_SFTP_CHANNEL_LIMIT = 1
 internal const val MAX_SFTP_CHANNEL_LIMIT = 20
 
+/** 重试基础延迟与最大延迟的可调上限（秒）。 */
+internal const val MAX_RETRY_DELAY_SEC = 3600
+
+/** 重试退避首次等待默认 1 秒、单次上限默认 10 秒，与 DEFAULT_RETRY_BACKOFF 一致。 */
+internal const val DEFAULT_RETRY_BASE_DELAY_SEC = 1
+internal const val DEFAULT_RETRY_MAX_DELAY_SEC = 10
+
 /** 每个会话同时运行的子代理上限：默认 20，可调范围 1..100。 */
 internal const val DEFAULT_SUBAGENT_MAX_RUNNING = 20
 internal const val MIN_SUBAGENT_MAX_RUNNING = 1
@@ -37,7 +45,7 @@ internal const val MAX_SUBAGENT_MAX_RUNNING = 100
  *
  * 包括：拉取模型成功后是否自动移除远端已不存在的本地模型（默认开启）、
  * 启动时进入新会话还是最近会话（默认新开会话）、首字 / 数据块间隔超时（秒）、
- * 网络请求的最大重试次数（默认 6）、回车发送、思考卡片是否默认展开（默认开启）、
+ * 网络请求的最大重试次数（默认 6）与重试退避的基础 / 最大延迟（默认 1 秒 / 10 秒）、回车发送、思考卡片是否默认展开（默认开启）、
  * 自动压缩阈值、sendFile 单个文件大小上限（默认 100MB）、
  * 移除外部本地工作区时是否一并删除其聊天记录（默认关闭）、
  * 远程模式下并发的 SFTP 通道上限（默认 3），
@@ -54,6 +62,8 @@ class GeneralSettingsRepository @Inject constructor(
         val FIRST_BYTE_TIMEOUT_SEC_KEY = intPreferencesKey("first_byte_timeout_sec")
         val STREAM_IDLE_TIMEOUT_SEC_KEY = intPreferencesKey("stream_idle_timeout_sec")
         val MAX_NETWORK_RETRIES_KEY = intPreferencesKey("max_network_retries")
+        val RETRY_BASE_DELAY_SEC_KEY = intPreferencesKey("retry_base_delay_sec")
+        val RETRY_MAX_DELAY_SEC_KEY = intPreferencesKey("retry_max_delay_sec")
         val SFTP_CHANNEL_LIMIT_KEY = intPreferencesKey("sftp_channel_limit")
         val SUBAGENT_MAX_RUNNING_KEY = intPreferencesKey("subagent_max_running")
         val ENTER_TO_SEND_KEY = booleanPreferencesKey("enter_to_send")
@@ -203,6 +213,39 @@ class GeneralSettingsRepository @Inject constructor(
     suspend fun maxNetworkRetriesSnapshot(): Int = maxNetworkRetriesFlow.first()
 
     suspend fun restoreMaxNetworkRetries(count: Int) = setMaxNetworkRetries(count)
+
+    /** 重试退避的首次等待（秒），之后逐次翻倍；未设置时回退到 1。 */
+    val retryBaseDelaySecFlow: Flow<Int> = context.generalDataStore.data.map {
+        (it[RETRY_BASE_DELAY_SEC_KEY] ?: DEFAULT_RETRY_BASE_DELAY_SEC).coerceIn(0, MAX_RETRY_DELAY_SEC)
+    }
+
+    /** 重试退避的单次等待上限（秒）；未设置时回退到 10。 */
+    val retryMaxDelaySecFlow: Flow<Int> = context.generalDataStore.data.map {
+        (it[RETRY_MAX_DELAY_SEC_KEY] ?: DEFAULT_RETRY_MAX_DELAY_SEC).coerceIn(0, MAX_RETRY_DELAY_SEC)
+    }
+
+    suspend fun setRetryBaseDelaySec(sec: Int) {
+        context.generalDataStore.edit { it[RETRY_BASE_DELAY_SEC_KEY] = sec.coerceIn(0, MAX_RETRY_DELAY_SEC) }
+    }
+
+    suspend fun setRetryMaxDelaySec(sec: Int) {
+        context.generalDataStore.edit { it[RETRY_MAX_DELAY_SEC_KEY] = sec.coerceIn(0, MAX_RETRY_DELAY_SEC) }
+    }
+
+    /** 装配 provider 前读取一次重试退避参数（毫秒）。 */
+    override suspend fun retryBackoff(): RetryBackoff = RetryBackoff(
+        baseDelayMs = retryBaseDelaySecFlow.first() * 1000L,
+        maxDelayMs = retryMaxDelaySecFlow.first() * 1000L
+    )
+
+    /** 备份快照：重试退避的基础 / 最大延迟（秒）。 */
+    suspend fun retryBaseDelaySecSnapshot(): Int = retryBaseDelaySecFlow.first()
+
+    suspend fun retryMaxDelaySecSnapshot(): Int = retryMaxDelaySecFlow.first()
+
+    suspend fun restoreRetryBaseDelaySec(sec: Int) = setRetryBaseDelaySec(sec)
+
+    suspend fun restoreRetryMaxDelaySec(sec: Int) = setRetryMaxDelaySec(sec)
 
     /** 回车键是否直接发送消息；默认关闭（回车换行，由发送按钮发送）。 */
     val enterToSendFlow: Flow<Boolean> =

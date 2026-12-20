@@ -225,6 +225,8 @@ class SettingsViewModel @Inject constructor(
     val firstByteTimeoutSec: StateFlow<Int> get() = generalHolder.firstByteTimeoutSec
     val streamIdleTimeoutSec: StateFlow<Int> get() = generalHolder.streamIdleTimeoutSec
     val maxNetworkRetries: StateFlow<Int> get() = generalHolder.maxNetworkRetries
+    val retryBaseDelaySec: StateFlow<Int> get() = generalHolder.retryBaseDelaySec
+    val retryMaxDelaySec: StateFlow<Int> get() = generalHolder.retryMaxDelaySec
     val sftpChannelLimit: StateFlow<Int> get() = generalHolder.sftpChannelLimit
     val subagentMaxRunning: StateFlow<Int> get() = generalHolder.subagentMaxRunning
     val enterToSend: StateFlow<Boolean> get() = generalHolder.enterToSend
@@ -247,6 +249,8 @@ class SettingsViewModel @Inject constructor(
     fun setFirstByteTimeoutSec(sec: Int) = generalHolder.setFirstByteTimeoutSec(sec)
     fun setStreamIdleTimeoutSec(sec: Int) = generalHolder.setStreamIdleTimeoutSec(sec)
     fun setMaxNetworkRetries(count: Int) = generalHolder.setMaxNetworkRetries(count)
+    fun setRetryBaseDelaySec(sec: Int) = generalHolder.setRetryBaseDelaySec(sec)
+    fun setRetryMaxDelaySec(sec: Int) = generalHolder.setRetryMaxDelaySec(sec)
     fun setSftpChannelLimit(limit: Int) = generalHolder.setSftpChannelLimit(limit)
     fun setSubagentMaxRunning(limit: Int) = generalHolder.setSubagentMaxRunning(limit)
     fun setEnterToSend(enabled: Boolean) = generalHolder.setEnterToSend(enabled)

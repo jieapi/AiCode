@@ -107,6 +107,12 @@
     <string name="settings_max_network_retries_desc">Exponential-backoff retries after a network failure</string>
     <string name="settings_retries_count">%1$d</string>
     <string name="settings_retries_input_hint">0 disables retries</string>
+    <string name="settings_retry_base_delay">Retry base delay</string>
+    <string name="settings_retry_base_delay_desc">Wait before the first retry; doubles on each further retry</string>
+    <string name="settings_retry_max_delay">Retry max delay</string>
+    <string name="settings_retry_max_delay_desc">Cap on a single retry wait; also applies to server-requested waits</string>
+    <string name="settings_retry_delay_input_hint">Seconds; 0 means no wait</string>
+    <string name="settings_retry_delay_none">No wait</string>
     <string name="settings_github_mirror">GitHub mirror</string>
     <string name="settings_github_mirror_desc">Accelerates update packages, plugins and repository data from GitHub</string>
     <string name="github_mirror_state_proxy">Proxy</string>

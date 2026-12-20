@@ -257,6 +257,12 @@ interface AIProvider {
     var maxNetworkRetries: Int
 
     /**
+     * 网络重试的指数退避参数（毫秒）：首次重试的等待与单次等待上限，调用前由工作流按「偏好设置 → 网络」写入。
+     * 默认首次 1 秒、逐次翻倍、单次最长 10 秒。
+     */
+    var retryBackoff: RetryBackoff
+
+    /**
      * 单轮补全。[tools] 会以提供商的 function-calling 格式真正发给模型，
      * 模型若决定调用工具，结果会出现在返回的 [AIResponse.toolCalls] 中。
      * [reasoningEffort] 为思考强度（"low"/"medium"/"high"），仅 OpenAI 系生效；

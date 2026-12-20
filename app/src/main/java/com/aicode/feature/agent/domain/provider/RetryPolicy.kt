@@ -24,6 +24,7 @@ import java.util.Locale
 import java.util.TimeZone
 import javax.net.ssl.SSLException
 import kotlin.coroutines.coroutineContext
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
@@ -34,6 +35,18 @@ private const val TAG = "RetryPolicy"
 
 // 对应 opencode 的 attempts = 3（最多 2 次重试）→ 提升至 6 次重试以应对不稳定网络
 const val MAX_NETWORK_RETRIES = 6
+
+/**
+ * 网络重试的指数退避参数：首次重试等 [baseDelayMs]，之后每次翻倍，单次不超过 [maxDelayMs]。
+ * 由用户在「偏好设置 → 网络」配置；服务端 `Retry-After` 指定的等待同样以 [maxDelayMs] 为上限（不低于 60 秒）。
+ */
+data class RetryBackoff(
+    val baseDelayMs: Long,
+    val maxDelayMs: Long
+)
+
+/** 默认退避：首次 1 秒、逐次翻倍、单次最长 10 秒（对应 opencode 的 factor=2, maxDelay=10000）。 */
+val DEFAULT_RETRY_BACKOFF = RetryBackoff(baseDelayMs = 1_000L, maxDelayMs = 10_000L)
 
 /** 网络不可用时单次等待恢复的上限；超时后照常重试，交由重试逻辑自行失败。 */
 private const val NETWORK_WAIT_TIMEOUT_MS = 30_000L
@@ -169,14 +182,12 @@ private val TRANSIENT_MESSAGES = listOf(
 )
 
 /**
- * 对应 opencode 的 delay=500, factor=2, maxDelay=10000
+ * 第 [retryIndex] 次重试的指数退避等待：[RetryBackoff.baseDelayMs] 乘以 2 的 [retryIndex] 次方，
+ * 封顶 [RetryBackoff.maxDelayMs]。
  */
-fun exponentialDelayMillis(retryIndex: Int): Long {
-    val delay = 500L
-    val factor = 2.0
-    val maxDelay = 10000L
-    val wait = (delay * factor.pow(retryIndex)).toLong()
-    return min(wait, maxDelay)
+fun exponentialDelayMillis(retryIndex: Int, backoff: RetryBackoff = DEFAULT_RETRY_BACKOFF): Long {
+    val wait = (backoff.baseDelayMs * 2.0.pow(retryIndex)).toLong()
+    return min(wait, backoff.maxDelayMs)
 }
 
 /**
@@ -404,16 +415,18 @@ fun extractRetryAfterMillis(t: Throwable): Long? {
  * 否则回退到指数退避 [exponentialDelayMillis]。
  *
  * 对 429（速率限制）尤其重要——尊重服务端要求，避免频繁重试加剧限制。
+ * `Retry-After` 的截断上限取 [MAX_RETRY_AFTER_MILLIS] 与 [RetryBackoff.maxDelayMs] 中的较大者：
+ * 用户调大「最大延迟」后，服务端要求的长等待会被如实遵守，不会提前重发。
  */
-fun retryDelayMillis(retryIndex: Int, error: Throwable): Long {
+fun retryDelayMillis(retryIndex: Int, error: Throwable, backoff: RetryBackoff = DEFAULT_RETRY_BACKOFF): Long {
     val serverDelay = extractRetryAfterMillis(error)
     if (serverDelay != null && serverDelay > 0) {
-        return min(serverDelay, MAX_RETRY_AFTER_MILLIS)
+        return min(serverDelay, max(MAX_RETRY_AFTER_MILLIS, backoff.maxDelayMs))
     }
-    return exponentialDelayMillis(retryIndex)
+    return exponentialDelayMillis(retryIndex, backoff)
 }
 
-/** Retry-After 头部值的上限，防止服务端返回过大的值导致无限等待。 */
+/** Retry-After 等待的默认上限，防止服务端返回过大的值导致无限等待；用户调大最大延迟后以用户值为准。 */
 private const val MAX_RETRY_AFTER_MILLIS = 60_000L
 
 /**
@@ -440,9 +453,11 @@ private fun Throwable.describeForRetryLog(): String {
  * @param onRetry 重试前回调，参数为 (当前重试次数, 最大重试次数)；用于通知上层"正在重试"。
  *                置于 [block] 之前以保证 `retryStaircase { ... }` 的 trailing lambda 仍绑定到 [block]。
  * @param maxRetries 最大重试次数（不含首次请求），由调用方按「偏好设置 → 网络」传入；0 表示不重试。
+ * @param backoff 重试退避参数（首次等待与单次上限），同样来自「偏好设置 → 网络」。
  */
 suspend fun <T> retryStaircase(
     maxRetries: Int = MAX_NETWORK_RETRIES,
+    backoff: RetryBackoff = DEFAULT_RETRY_BACKOFF,
     onKeyFailure: (suspend (Throwable, Boolean) -> Boolean)? = null,
     onRetry: (suspend (attempt: Int, maxRetries: Int, error: RetryErrorInfo) -> Unit)? = null,
     block: suspend () -> T
@@ -464,7 +479,7 @@ suspend fun <T> retryStaircase(
                 if (!isRateLimitError(e)) throw e
             }
             if (attempt >= maxRetries) throw e
-            val wait = retryDelayMillis(attempt, e)
+            val wait = retryDelayMillis(attempt, e, backoff)
             FileLogger.w(TAG, "网络请求失败，第 ${attempt + 1}/$maxRetries 次重试（等待 ${wait}ms）: ${e.describeForRetryLog()}")
             onRetry?.invoke(attempt + 1, maxRetries, e.toRetryErrorInfo())
             awaitNetworkIfOffline()
@@ -486,9 +501,11 @@ suspend fun <T> retryStaircase(
  *                调用方在其中通过 Flow 的 emit() 推送重试事件。
  * @param attemptOnce 单次流式请求；收到内容后调用 onContent，以判定 Key 切换时是否允许重发。
  * @param maxRetries 最大重试次数（不含首次请求），由调用方按「偏好设置 → 网络」传入；0 表示不重试。
+ * @param backoff 重试退避参数（首次等待与单次上限），同样来自「偏好设置 → 网络」。
  */
 suspend fun streamWithStaircaseRetry(
     maxRetries: Int = MAX_NETWORK_RETRIES,
+    backoff: RetryBackoff = DEFAULT_RETRY_BACKOFF,
     onKeyFailure: (suspend (Throwable, Boolean) -> Boolean)? = null,
     attemptOnce: suspend (onContent: () -> Unit) -> Unit,
     onRetry: (suspend (attempt: Int, maxRetries: Int, error: RetryErrorInfo) -> Unit)? = null
@@ -512,7 +529,7 @@ suspend fun streamWithStaircaseRetry(
                 if (!(isRateLimitError(e) && !receivedContent)) throw e
             }
             if (attempt >= maxRetries) throw e
-            val wait = retryDelayMillis(attempt, e)
+            val wait = retryDelayMillis(attempt, e, backoff)
             FileLogger.w(TAG, "流式请求失败，第 ${attempt + 1}/$maxRetries 次重试（等待 ${wait}ms）: ${e.describeForRetryLog()}")
             onRetry?.invoke(attempt + 1, maxRetries, e.toRetryErrorInfo())
             awaitNetworkIfOffline()

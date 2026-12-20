@@ -1,5 +1,6 @@
 package com.aicode.feature.agent.domain.preferences
 
+import com.aicode.feature.agent.domain.provider.RetryBackoff
 import com.aicode.feature.settings.domain.model.StartupSessionMode
 import kotlinx.coroutines.flow.Flow
 
@@ -13,6 +14,7 @@ interface AgentRuntimeSettings {
     suspend fun firstByteTimeoutMs(): Long
     suspend fun streamIdleTimeoutMs(): Long
     suspend fun maxNetworkRetries(): Int
+    suspend fun retryBackoff(): RetryBackoff
     val sendFileMaxSizeMbFlow: Flow<Int>
     suspend fun sendFileMaxSizeMb(): Int
     suspend fun compactionThresholdPercent(): Int

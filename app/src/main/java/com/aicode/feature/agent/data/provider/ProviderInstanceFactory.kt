@@ -103,6 +103,7 @@ class ProviderInstanceFactory @Inject constructor(
         provider.firstByteTimeoutMs = generalSettingsRepository.firstByteTimeoutMs()
         provider.streamIdleTimeoutMs = generalSettingsRepository.streamIdleTimeoutMs()
         provider.maxNetworkRetries = generalSettingsRepository.maxNetworkRetries()
+        provider.retryBackoff = generalSettingsRepository.retryBackoff()
         return provider
     }
 }

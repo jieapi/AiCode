@@ -6,9 +6,11 @@ import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
 import com.aicode.feature.agent.domain.provider.AIStreamChunk
 import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
+import com.aicode.feature.agent.domain.provider.DEFAULT_RETRY_BACKOFF
 import com.aicode.feature.agent.domain.provider.FIRST_BYTE_TIMEOUT_MS
 import com.aicode.feature.agent.domain.provider.KeySwitchOutcome
 import com.aicode.feature.agent.domain.provider.MAX_NETWORK_RETRIES
+import com.aicode.feature.agent.domain.provider.RetryBackoff
 import com.aicode.feature.agent.domain.provider.PluginProviderIds
 import com.aicode.feature.agent.domain.provider.ProviderRequestConcurrencyLimiter
 import com.aicode.feature.agent.domain.provider.ReasoningLearning
@@ -81,6 +83,7 @@ class OpenAIAdapter @Inject constructor(
     override var firstByteTimeoutMs: Long = FIRST_BYTE_TIMEOUT_MS
     override var streamIdleTimeoutMs: Long = 0L
     override var maxNetworkRetries: Int = MAX_NETWORK_RETRIES
+    override var retryBackoff: RetryBackoff = DEFAULT_RETRY_BACKOFF
 
     /**
      * 是否在 Chat Completion 路径发送 `prompt_cache_key`（缓存 shard 路由）。
@@ -187,6 +190,7 @@ class OpenAIAdapter @Inject constructor(
         val response = try {
             retryStaircase(
                 maxRetries = maxNetworkRetries,
+                backoff = retryBackoff,
                 onKeyFailure = { e, _ -> switchKeyOnFailure(e, triedKeys) != null }
             ) {
                 // 地址按当次取用的 Key 现算：切 Key 可能带出该 Key 自己的 Base URL 覆盖。
@@ -318,6 +322,7 @@ class OpenAIAdapter @Inject constructor(
             val triedKeys = mutableSetOf(currentKeyId())
             streamWithStaircaseRetry(
                 maxRetries = maxNetworkRetries,
+                backoff = retryBackoff,
                 onKeyFailure = { e, canRetry ->
                     val outcome = switchKeyOnFailure(e, triedKeys)
                     if (outcome != null && canRetry) {

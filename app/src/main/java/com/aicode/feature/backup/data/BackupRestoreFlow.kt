@@ -281,6 +281,8 @@ internal suspend fun BackupManagerImpl.restoreMeta(meta: BackupMetadata): Restor
         generalSettingsRepository.restoreFirstByteTimeoutSec(meta.firstByteTimeoutSec)
         generalSettingsRepository.restoreStreamIdleTimeoutSec(meta.streamIdleTimeoutSec)
         generalSettingsRepository.restoreMaxNetworkRetries(meta.maxNetworkRetries)
+        generalSettingsRepository.restoreRetryBaseDelaySec(meta.retryBaseDelaySec)
+        generalSettingsRepository.restoreRetryMaxDelaySec(meta.retryMaxDelaySec)
         generalSettingsRepository.restoreEnterToSend(meta.enterToSend)
         generalSettingsRepository.restoreCompactionThresholdPercent(meta.compactionThresholdPercent)
         generalSettingsRepository.restoreSendFileMaxSizeMb(meta.sendFileMaxSizeMb)

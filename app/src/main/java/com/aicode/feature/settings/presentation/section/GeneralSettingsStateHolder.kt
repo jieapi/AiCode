@@ -4,6 +4,8 @@ import android.content.Context
 import com.aicode.feature.settings.data.repository.AgentSoundSettingsRepository
 import com.aicode.feature.settings.data.repository.ApprovalNotificationSettingsRepository
 import com.aicode.feature.execution.domain.DEFAULT_SFTP_CHANNEL_LIMIT
+import com.aicode.feature.settings.data.repository.DEFAULT_RETRY_BASE_DELAY_SEC
+import com.aicode.feature.settings.data.repository.DEFAULT_RETRY_MAX_DELAY_SEC
 import com.aicode.feature.settings.data.repository.DEFAULT_SUBAGENT_MAX_RUNNING
 import com.aicode.feature.settings.data.repository.GeneralSettingsRepository
 import com.aicode.feature.settings.data.repository.KeepaliveSettingsRepository
@@ -62,6 +64,12 @@ class GeneralSettingsStateHolder @Inject constructor(
 
     private val _maxNetworkRetries = MutableStateFlow(6)
     val maxNetworkRetries: StateFlow<Int> = _maxNetworkRetries.asStateFlow()
+
+    private val _retryBaseDelaySec = MutableStateFlow(DEFAULT_RETRY_BASE_DELAY_SEC)
+    val retryBaseDelaySec: StateFlow<Int> = _retryBaseDelaySec.asStateFlow()
+
+    private val _retryMaxDelaySec = MutableStateFlow(DEFAULT_RETRY_MAX_DELAY_SEC)
+    val retryMaxDelaySec: StateFlow<Int> = _retryMaxDelaySec.asStateFlow()
 
     private val _sftpChannelLimit = MutableStateFlow(DEFAULT_SFTP_CHANNEL_LIMIT)
     val sftpChannelLimit: StateFlow<Int> = _sftpChannelLimit.asStateFlow()
@@ -169,6 +177,18 @@ class GeneralSettingsStateHolder @Inject constructor(
         viewModelScope.launch {
             generalSettingsRepository.maxNetworkRetriesFlow.collectLatest {
                 _maxNetworkRetries.value = it
+            }
+        }
+
+        viewModelScope.launch {
+            generalSettingsRepository.retryBaseDelaySecFlow.collectLatest {
+                _retryBaseDelaySec.value = it
+            }
+        }
+
+        viewModelScope.launch {
+            generalSettingsRepository.retryMaxDelaySecFlow.collectLatest {
+                _retryMaxDelaySec.value = it
             }
         }
 
@@ -297,6 +317,20 @@ class GeneralSettingsStateHolder @Inject constructor(
     fun setMaxNetworkRetries(count: Int) {
         viewModelScope.launch {
             generalSettingsRepository.setMaxNetworkRetries(count)
+        }
+    }
+
+    /** 重试退避的首次等待（秒），之后逐次翻倍；0 表示不等待。 */
+    fun setRetryBaseDelaySec(sec: Int) {
+        viewModelScope.launch {
+            generalSettingsRepository.setRetryBaseDelaySec(sec)
+        }
+    }
+
+    /** 重试退避的单次等待上限（秒）。 */
+    fun setRetryMaxDelaySec(sec: Int) {
+        viewModelScope.launch {
+            generalSettingsRepository.setRetryMaxDelaySec(sec)
         }
     }
 

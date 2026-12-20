@@ -13,9 +13,11 @@ import com.aicode.feature.agent.domain.provider.AIProvider
 import com.aicode.feature.agent.domain.provider.AIResponse
 import com.aicode.feature.agent.domain.provider.AIStreamChunk
 import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
+import com.aicode.feature.agent.domain.provider.DEFAULT_RETRY_BACKOFF
 import com.aicode.feature.agent.domain.provider.FIRST_BYTE_TIMEOUT_MS
 import com.aicode.feature.agent.domain.provider.KeySwitchOutcome
 import com.aicode.feature.agent.domain.provider.MAX_NETWORK_RETRIES
+import com.aicode.feature.agent.domain.provider.RetryBackoff
 import com.aicode.feature.agent.domain.provider.ProviderRequestConcurrencyLimiter
 import com.aicode.feature.agent.domain.provider.ReasoningLearning
 import com.aicode.feature.agent.domain.provider.ReasoningProtocol
@@ -71,6 +73,7 @@ class GeminiAdapter @Inject constructor(
     override var firstByteTimeoutMs: Long = FIRST_BYTE_TIMEOUT_MS
     override var streamIdleTimeoutMs: Long = 0L
     override var maxNetworkRetries: Int = MAX_NETWORK_RETRIES
+    override var retryBackoff: RetryBackoff = DEFAULT_RETRY_BACKOFF
 
     /** 自定义请求头：占位符替换后写出，完全覆盖同名默认头。 */
     override var customHeaders: Map<String, String> = emptyMap()
@@ -147,6 +150,7 @@ class GeminiAdapter @Inject constructor(
         val response = try {
             retryStaircase(
                 maxRetries = maxNetworkRetries,
+                backoff = retryBackoff,
                 onKeyFailure = { e, _ -> switchKeyOnFailure(e, triedKeys) != null }
             ) {
                 api.generateContent(url = resolveGenerateContentUrl(stream = false), apiKey = apiKey, extraHeaders = extraHeaders(), request = request)
@@ -276,6 +280,7 @@ class GeminiAdapter @Inject constructor(
             val triedKeys = mutableSetOf(currentKeyId())
             streamWithStaircaseRetry(
                 maxRetries = maxNetworkRetries,
+                backoff = retryBackoff,
                 onKeyFailure = { e, canRetry ->
                     val outcome = switchKeyOnFailure(e, triedKeys)
                     if (outcome != null && canRetry) {
@@ -476,6 +481,7 @@ class GeminiAdapter @Inject constructor(
         val response = try {
             retryStaircase(
                 maxRetries = maxNetworkRetries,
+                backoff = retryBackoff,
                 onKeyFailure = { e, _ -> switchKeyOnFailure(e, triedKeys) != null }
             ) {
                 api.createInteraction(url = resolveInteractionsUrl(stream = false), apiKey = apiKey, extraHeaders = extraHeaders(), request = request)
@@ -533,6 +539,7 @@ class GeminiAdapter @Inject constructor(
             val triedKeys = mutableSetOf(currentKeyId())
             streamWithStaircaseRetry(
                 maxRetries = maxNetworkRetries,
+                backoff = retryBackoff,
                 onKeyFailure = { e, canRetry ->
                     val outcome = switchKeyOnFailure(e, triedKeys)
                     if (outcome != null && canRetry) {

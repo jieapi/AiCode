@@ -251,6 +251,71 @@ class RetryPolicyTest {
     private fun httpError(code: Int): HttpException =
         HttpException(Response.error<Any>(code, "{}".toResponseBody(null)))
 
+    /** 带 `Retry-After` 头的 429，用于验证服务端指定的等待优先于指数退避。 */
+    private fun httpErrorWithRetryAfter(retryAfter: String): HttpException {
+        val raw = okhttp3.Response.Builder()
+            .request(okhttp3.Request.Builder().url("https://example.com/").build())
+            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .code(429)
+            .message("Too Many Requests")
+            .header("Retry-After", retryAfter)
+            .build()
+        return HttpException(Response.error<Any>("{}".toResponseBody(null), raw))
+    }
+
+    @Test
+    fun default_backoff_doubles_then_caps() {
+        assertEquals(
+            listOf(1000L, 2000L, 4000L, 8000L, 10000L, 10000L, 10000L),
+            (0..6).map { exponentialDelayMillis(it) }
+        )
+    }
+
+    @Test
+    fun custom_backoff_controls_base_and_cap() {
+        val backoff = RetryBackoff(baseDelayMs = 60_000L, maxDelayMs = 300_000L)
+        assertEquals(
+            listOf(60_000L, 120_000L, 240_000L, 300_000L, 300_000L),
+            (0..4).map { exponentialDelayMillis(it, backoff) }
+        )
+    }
+
+    @Test
+    fun retryStaircase_waits_configured_backoff() = runTest {
+        var attempts = 0
+        val retryTimes = mutableListOf<Long>()
+        try {
+            retryStaircase<Unit>(
+                maxRetries = 3,
+                backoff = RetryBackoff(baseDelayMs = 2_000L, maxDelayMs = 5_000L),
+                onRetry = { _, _, _ -> retryTimes += testScheduler.currentTime }
+            ) {
+                attempts++
+                throw IOException("boom")
+            }
+            org.junit.Assert.fail("Expected IOException")
+        } catch (_: IOException) {
+            assertEquals(4, attempts)
+        }
+        // 重试回调发生在每段等待之前：2s → +2s → +4s → +5s（封顶）
+        assertEquals(listOf(0L, 2_000L, 6_000L), retryTimes)
+        assertEquals(11_000L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun retry_after_capped_at_sixty_seconds_by_default() {
+        assertEquals(30_000L, retryDelayMillis(0, httpErrorWithRetryAfter("30")))
+        assertEquals(60_000L, retryDelayMillis(0, httpErrorWithRetryAfter("120")))
+    }
+
+    @Test
+    fun retry_after_follows_raised_max_delay() {
+        val backoff = RetryBackoff(baseDelayMs = 1_000L, maxDelayMs = 300_000L)
+        assertEquals(5_000L, retryDelayMillis(0, httpErrorWithRetryAfter("5"), backoff))
+        assertEquals(120_000L, retryDelayMillis(0, httpErrorWithRetryAfter("120"), backoff))
+        assertEquals(300_000L, retryDelayMillis(0, httpErrorWithRetryAfter("600"), backoff))
+    }
+
     @Test
     fun http_429_maps_to_rate_limit() {
         val info = httpError(429).toRetryErrorInfo()

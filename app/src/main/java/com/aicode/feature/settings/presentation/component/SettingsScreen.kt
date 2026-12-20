@@ -111,6 +111,8 @@ fun SettingsScreen(
     val firstByteTimeoutSec by viewModel.firstByteTimeoutSec.collectAsStateWithLifecycle()
     val streamIdleTimeoutSec by viewModel.streamIdleTimeoutSec.collectAsStateWithLifecycle()
     val maxNetworkRetries by viewModel.maxNetworkRetries.collectAsStateWithLifecycle()
+    val retryBaseDelaySec by viewModel.retryBaseDelaySec.collectAsStateWithLifecycle()
+    val retryMaxDelaySec by viewModel.retryMaxDelaySec.collectAsStateWithLifecycle()
     val sftpChannelLimit by viewModel.sftpChannelLimit.collectAsStateWithLifecycle()
     val subagentMaxRunning by viewModel.subagentMaxRunning.collectAsStateWithLifecycle()
     val enterToSend by viewModel.enterToSend.collectAsStateWithLifecycle()
@@ -461,6 +463,8 @@ fun SettingsScreen(
             firstByteTimeoutSec = firstByteTimeoutSec,
             streamIdleTimeoutSec = streamIdleTimeoutSec,
             maxNetworkRetries = maxNetworkRetries,
+            retryBaseDelaySec = retryBaseDelaySec,
+            retryMaxDelaySec = retryMaxDelaySec,
             sftpChannelLimit = sftpChannelLimit,
             subagentMaxRunning = subagentMaxRunning,
             enterToSend = enterToSend,
