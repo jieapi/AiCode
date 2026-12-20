@@ -360,6 +360,34 @@ class StarPromptCoordinatorTest {
     }
 
     @Test
+    fun `does not prompt while keyboard is visible and prompts after it hides`() = runTest {
+        val store = FakeStarPromptStore(
+            StarPromptRecord(
+                status = StarPromptStatus.TRACKING,
+                accumulatedForegroundMs = StarPromptRepository.TRIGGER_FOREGROUND_MS
+            )
+        )
+        val foreground = MutableStateFlow(true)
+        val aiBusy = MutableStateFlow(false)
+        val coordinator = createCoordinator(store, foreground, aiBusy)
+
+        // 用户正在输入（软键盘弹出）-> 过完 settle 与防抖也不弹；手动预览不受影响
+        val typingGate = defaultGate().copy(imeVisible = true)
+        coordinator.updateUiGate(typingGate)
+        advanceTimeBy(40_000L)
+        runCurrent()
+        assertFalse(coordinator.dialogVisible.value)
+        assertFalse(typingGate.allowsPrompt(manual = false))
+        assertTrue(typingGate.allowsPrompt(manual = true))
+
+        // 键盘收起 -> 1.5s 后弹出
+        coordinator.updateUiGate(defaultGate())
+        advanceTimeBy(1_500L)
+        runCurrent()
+        assertTrue(coordinator.dialogVisible.value)
+    }
+
+    @Test
     fun `touchLockActive suppresses both automatic and manual star prompts`() {
         val gate = defaultGate().copy(touchLockActive = true)
         assertFalse(gate.allowsPrompt(manual = false))
