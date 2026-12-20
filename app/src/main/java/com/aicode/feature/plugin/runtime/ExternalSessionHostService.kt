@@ -190,6 +190,10 @@ class ExternalSessionHostService @Inject constructor(
     internal companion object {
         const val MAX_ITEMS = 500
 
+        /** 插件填局部 backend ID 时补全为 `<插件ID>:<局部ID>`，与已注册执行后端的 key 对齐。 */
+        fun normalizeBackendId(pluginId: String, backendId: String): String =
+            if (':' in backendId) backendId else "$pluginId:$backendId"
+
         fun parseSummaryObject(
             obj: JsonObject,
             index: Int = 0,
@@ -214,7 +218,7 @@ class ExternalSessionHostService @Inject constructor(
             val group = obj.string("group").orEmpty()
             val isPinned = obj.bool("isPinned") ?: obj.bool("pinned") ?: false
             val workflowId = obj.string("workflowId")
-            val backendId = obj.string("backendId")
+            val backendId = obj.string("backendId")?.let { normalizeBackendId(pluginId, it) }
             val workspaceId = obj.string("workspaceId")
             val providerId = obj.string("providerId")
             val model = obj.string("model")

@@ -7,6 +7,7 @@ import com.aicode.feature.agent.domain.model.AgentUIMessage
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.model.GoalStatus
 import com.aicode.feature.agent.domain.provider.RetryErrorInfo
+import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.core.workspace.FileEntry
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.core.workspace.model.WorkspaceType
@@ -101,7 +102,7 @@ sealed interface FileBrowseState {
     data class Error(val detail: String?) : FileBrowseState
 }
 
-/** 侧边栏按执行后端的可见工作区分组；[sessions] 为该工作区的根会话。 */
+/** 侧边栏按执行后端的可见工作区分组；[sessions] 为该工作区的根会话，[externalSessions] 为归属到它且能对应已注册工作区的外部会话。 */
 @Immutable
 data class WorkspaceSessionGroup(
     val ref: WorkspaceRef,
@@ -109,7 +110,8 @@ data class WorkspaceSessionGroup(
     val path: String,
     val type: WorkspaceType = WorkspaceType.INTERNAL,
     val available: Boolean = true,
-    val sessions: List<ChatSession> = emptyList()
+    val sessions: List<ChatSession> = emptyList(),
+    val externalSessions: List<ExternalSessionSummary> = emptyList()
 )
 
 /** 一条聊天记录搜索命中：会话标题 + 消息片段，供侧边栏结果行展示。 */

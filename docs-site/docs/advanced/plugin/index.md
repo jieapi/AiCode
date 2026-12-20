@@ -57,13 +57,13 @@
 | --- | --- | --- | --- |
 | **执行后端** | `contributes.executionBackends` | 文件读写、命令执行、可选终端 PTY 与工作区发现 | 复用工作区文件树、代码编辑器、Git、内置工具与工作区切换体验 |
 | **Agent 工作流** | `contributes.workflows` | 接收本轮用户输入与上下文，驱动推理与工具循环并产出流式事件 | 统一接入运行态托管、后台保活、并发互斥、中止与权限审批交互 |
-| **外部会话源** | `contributes.sessions` | 同步外部会话列表、分页读取历史消息并处理新建/删除/重命名/置顶 | 侧栏独立分组与增量 Diff 刷新，不绑定特定传输或执行通道 |
+| **外部会话源** | `contributes.sessions` | 同步外部会话列表、分页读取历史消息并处理新建/删除/重命名/置顶 | 侧栏分组与增量 Diff 刷新：摘要带 `backendId` / `workspaceId` 且对应已注册工作区时归入该工作区，否则按插件分组；不绑定特定传输或执行通道 |
 
 常见组合方式：
 
 - **仅声明 `executionBackends`**：将远端机器、云沙箱或自定义容器接入 AiCode，文件浏览、编辑器、Git 与内置 Agent 推理循环仍由宿主提供。
 - **仅声明 `workflows`**：在本地或现有远程工作区上运行外部 Agent 引擎，会话列表与消息仍由宿主本地数据库保存。
-- **同时声明 `executionBackends`、`workflows` 与 `sessions`**：将外部已有运行体的工作区、历史会话与流式执行完整接入 AiCode。
+- **同时声明 `executionBackends`、`workflows` 与 `sessions`**：将外部已有运行体的工作区、历史会话与流式执行完整接入 AiCode；外部会话摘要填上所属工作区的 `backendId` / `workspaceId` 后，会话会显示在侧栏对应工作区下，点开时随工作区切换。
 
 ## 信任与授权
 

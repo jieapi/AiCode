@@ -433,6 +433,8 @@
 - `host.sessions.replaceAll`：全量对齐该会话源的会话列表；
 - `host.sessions.setLoading`、`host.sessions.setError`、`host.sessions.setThinking`：控制分组加载态、错误横幅与会话等待气泡。
 
+侧栏展示规则：会话摘要的 `backendId` / `workspaceId` 对应到该插件已注册的工作区时，会话归入侧栏对应工作区组；对应不到的才按会话源的插件名分组。详见[工作区与外部会话](/advanced/plugin/tools-runtime#工作区与外部会话)。
+
 详细参数见[工作区与外部会话](/advanced/plugin/tools-runtime#工作区与外部会话)。
 
 ### 主动授权请求

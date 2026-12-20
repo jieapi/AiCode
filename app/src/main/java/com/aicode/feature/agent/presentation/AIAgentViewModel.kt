@@ -115,8 +115,6 @@ class AIAgentViewModel @Inject constructor(
         super.onCleared()
     }
 
-    val externalSessionGroups: StateFlow<List<ExternalSessionGroup>> = externalSessionPort.groups
-
     val externalSessions = ExternalSessionController(
         context = context,
         externalSessionPort = externalSessionPort,
@@ -142,6 +140,10 @@ class AIAgentViewModel @Inject constructor(
 
         override fun leaveExternalSession() {
             externalSessions.leaveForLocalSwitch()
+        }
+
+        override fun openExternalSession(session: ExternalSessionSummary) {
+            externalSessions.open(session)
         }
 
         override fun resetExternalForWorkspaceSwitch() {
@@ -232,6 +234,12 @@ class AIAgentViewModel @Inject constructor(
         }
     }
 
+    fun prepareOpenExternalSession(workspaceRef: WorkspaceRef, workspacePath: String, session: ExternalSessionSummary) {
+        if (sessionCoordinator.prepareOpenExternalSession(workspaceRef, workspacePath, session, sessionHost)) {
+            externalSessions.open(session)
+        }
+    }
+
     /** 若当前选中的本地会话已在会话管理页被删除或移走，切到当前工作区其余会话或补建空会话。 */
     fun ensureCurrentSessionStillInWorkspace() = viewModelScope.launch {
         if (externalSessions.activeSession.value != null) return@launch
@@ -241,9 +249,22 @@ class AIAgentViewModel @Inject constructor(
     private val backendSessions = sessionCoordinator.allSessions()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** 侧边栏按当前执行后端的工作区分组，组内为根会话。 */
+    private val sidebarGroups: StateFlow<SessionCoordinator.SidebarSessionGroups> =
+        sessionCoordinator.sidebarGroups(backendSessions, externalSessionPort.groups)
+            .stateIn(
+                viewModelScope,
+                SharingStarted.Eagerly,
+                SessionCoordinator.SidebarSessionGroups(emptyList(), emptyList())
+            )
+
+    /** 侧边栏按当前执行后端的工作区分组，组内为根会话与归属到该工作区的外部会话。 */
     val workspaceSessionGroups: StateFlow<List<WorkspaceSessionGroup>> =
-        sessionCoordinator.groups(backendSessions)
+        sidebarGroups.map { it.workspace }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** 未能对应已注册工作区的外部会话，仍按插件分组展示在侧栏顶部。 */
+    val unplacedExternalSessionGroups: StateFlow<List<ExternalSessionGroup>> =
+        sidebarGroups.map { it.unplacedExternal }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val sessions: StateFlow<List<ChatSession>> = sessionCoordinator.sessions(workspaceSessionGroups)

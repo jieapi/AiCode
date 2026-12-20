@@ -259,7 +259,7 @@ const res = await fetch(githubUrl('https://github.com/owner/repo/releases/downlo
 
 移除条目使用 `host.workspaces.remove({backendId: 'cloud-box', workspaceIds: ['demo']})`，参数名不是 `ids`。`host.sessions.setThinking` 的 `visible` 是必填布尔值。
 
-外部会话摘要可关联 `workflowId`、`backendId`、`workspaceId` 等元数据，供用户在聊天页继续发送消息时由宿主路由到对应工作流。`readMessages` 返回消息的时间字段为 `createdAt`，分页的 `nextCursor` 可为任意 JSON 值（对象、数组、字符串、数字、布尔或 `null`），下一页读取时由宿主原样传入 `cursor`，不要自行转为字符串：
+外部会话摘要可关联 `workflowId`、`backendId`、`workspaceId` 等元数据，供用户在聊天页继续发送消息时由宿主路由到对应工作流。`backendId` 可填局部 ID 或 `<插件ID>:<局部ID>`，宿主按当前插件补全；`backendId` 与 `workspaceId` 同时对应到一个已注册的工作区时，该会话在侧栏归入这个工作区（与本工作区的宿主会话混排，带来源图标），点开会话时宿主先切到该工作区；对应不到的会话仍按插件分组展示。执行时宿主必须能把这组 ID 解析到真实工作区，解析不到则本轮不启动。`readMessages` 返回消息的时间字段为 `createdAt`，分页的 `nextCursor` 可为任意 JSON 值（对象、数组、字符串、数字、布尔或 `null`），下一页读取时由宿主原样传入 `cursor`，不要自行转为字符串：
 
 ```json
 {

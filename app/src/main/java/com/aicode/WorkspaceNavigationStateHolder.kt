@@ -17,16 +17,18 @@ import com.aicode.feature.agent.presentation.WorkspaceSessionGroup
 import com.aicode.feature.editor.presentation.CodeEditorViewModel
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
+import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.workspace.presentation.WorkspaceViewModel
 import com.aicode.feature.workspace.presentation.component.WorkspaceSidebarDialog
 
-/** 左侧工作区/会话跳转的统一意图：组内新建与打开会话都先切到目标 ref，再落到目标会话。 */
+/** 左侧工作区/会话跳转的统一意图：组内新建、打开会话与打开外部会话都先切到目标 ref，再落到目标会话。 */
 internal data class WorkspaceNavigation(
     val ref: WorkspaceRef?,
     val path: String,
     val sessionId: String? = null,
     val newSession: Boolean = false,
-    val messageId: String? = null
+    val messageId: String? = null,
+    val externalSession: ExternalSessionSummary? = null
 )
 
 /**
@@ -70,6 +72,10 @@ internal class WorkspaceNavigationStateHolder(
             if (nav.newSession) {
                 revealChatOnPhone()
                 agentViewModel.prepareNewSessionInWorkspace(targetRef, nav.path)
+            }
+            if (nav.externalSession != null) {
+                revealChatOnPhone()
+                agentViewModel.prepareOpenExternalSession(targetRef, nav.path, nav.externalSession)
             }
             if (switching) workspaceViewModel.selectWorkspace(targetRef)
         }

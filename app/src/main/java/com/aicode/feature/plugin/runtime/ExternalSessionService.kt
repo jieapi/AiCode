@@ -9,6 +9,7 @@ import com.aicode.feature.agent.domain.session.external.ExternalSessionMessage
 import com.aicode.feature.agent.domain.session.external.ExternalSessionPage
 import com.aicode.feature.plugin.domain.session.ExternalSessionSource
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
+import com.aicode.feature.agent.domain.session.external.ExternalSessionUsage
 import com.aicode.feature.agent.domain.session.external.ExternalSessionWatchEvent
 import java.util.Locale
 import javax.inject.Inject
@@ -648,7 +649,22 @@ class ExternalSessionService @Inject constructor(
             id = id,
             role = role,
             blocks = blocks,
-            timestamp = timestamp
+            timestamp = timestamp,
+            usage = parseUsage(obj)
+        )
+    }
+
+    /** 消息级用量：`usage: {input, output, cachedInput}` 或平铺的 `inputTokens/outputTokens/cachedInputTokens`。 */
+    private fun parseUsage(obj: JsonObject): ExternalSessionUsage? {
+        val usageObj = obj["usage"] as? JsonObject
+        fun Int?.orZero(): Int = this ?: 0
+        val input = (usageObj?.get("input") ?: obj["inputTokens"])?.intVal()
+        val output = (usageObj?.get("output") ?: obj["outputTokens"])?.intVal()
+        if (input == null && output == null) return null
+        return ExternalSessionUsage(
+            inputTokens = input.orZero(),
+            outputTokens = output.orZero(),
+            cachedInputTokens = (usageObj?.get("cachedInput") ?: obj["cachedInputTokens"])?.intVal().orZero()
         )
     }
 

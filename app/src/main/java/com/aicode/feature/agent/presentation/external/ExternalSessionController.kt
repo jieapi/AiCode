@@ -829,7 +829,10 @@ class ExternalSessionController(
                 messages = _externalMessagesState.value.messages + userUiMessage
             )
         }
-        val workspacePath = projectRoot.ifBlank { session.workspaceId ?: currentWorkspace.value }
+        // 带工作区 ID 时只按 ID 解析归属：传路径会触发与已注册工作区路径的一致性校验。
+        val workspacePath = projectRoot.ifBlank {
+            if (session.workspaceId.isNullOrBlank()) currentWorkspace.value else ""
+        }
         val launchJob = agentRunManager.launchExternalTurn(
             externalSessionId = session.id,
             workflowId = session.workflowId,

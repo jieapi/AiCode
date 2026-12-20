@@ -102,7 +102,7 @@ internal fun ChatDrawerBody(
     val sidebarPreferences by workspaceViewModel.sidebarPreferences.collectAsStateWithLifecycle()
     val isLoadingSessions by agentViewModel.isLoadingSessions.collectAsStateWithLifecycle()
     val isInitializingWorkspace by workspaceViewModel.isInitializing.collectAsStateWithLifecycle()
-    val externalSessionGroups by agentViewModel.externalSessionGroups.collectAsStateWithLifecycle()
+    val unplacedExternalSessionGroups by agentViewModel.unplacedExternalSessionGroups.collectAsStateWithLifecycle()
     val activeExternalSession by agentViewModel.activeExternalSession.collectAsStateWithLifecycle()
     val currentSessionId by agentViewModel.currentSessionId.collectAsStateWithLifecycle()
     val agentStates by agentViewModel.agentStates.collectAsStateWithLifecycle()
@@ -150,11 +150,18 @@ internal fun ChatDrawerBody(
             currentWorkspaceRef = currentWorkspace?.ref,
             sessionsLoading = isInitializingWorkspace || isLoadingSessions ||
                 (currentWorkspace != null && currentSessionId == null),
-            externalSessionGroups = externalSessionGroups,
+            externalSessionGroups = unplacedExternalSessionGroups,
             currentExternalSessionId = activeExternalSession?.id,
             onSelectExternalSession = { session ->
                 revealChatOnPhone()
-                agentViewModel.openExternalSession(session)
+                val ownerGroup = workspaceGroups.firstOrNull { group -> group.externalSessions.any { it.id == session.id } }
+                if (ownerGroup != null && ownerGroup.ref != currentWorkspace?.ref) {
+                    workspaceNavigation.requestWorkspaceNavigation(
+                        WorkspaceNavigation(ownerGroup.ref, ownerGroup.path, externalSession = session)
+                    )
+                } else {
+                    agentViewModel.openExternalSession(session)
+                }
                 if (modalDrawerOpen) scope.launch { drawerState.close() }
             },
             onDeleteExternalSession = { session -> agentViewModel.deleteExternalSession(session) },

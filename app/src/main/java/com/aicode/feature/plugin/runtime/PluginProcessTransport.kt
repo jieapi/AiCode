@@ -323,15 +323,17 @@ class PluginProcessTransport(
             connector = connector,
             ipcToken = token,
             onRequest = { req ->
-                onBinaryRequest?.invoke(req) ?: throw PluginProcessException(
-                    "BINARY_UNSUPPORTED", "[$pluginId] 未绑定二进制 host 请求: ${req.method}"
-                )
+                onBinaryRequest?.invoke(req) ?: handleBinaryPeerRequest(req)
             },
             onEvent = { eventMethod, meta, payload ->
-                onBinaryEvent?.invoke(eventMethod, meta, payload)
-                    ?: throw PluginProcessException(
-                        "BINARY_UNSUPPORTED", "[$pluginId] 未绑定二进制事件: $eventMethod"
-                    )
+                val forward = onBinaryEvent
+                if (forward != null) {
+                    forward(eventMethod, meta, payload)
+                } else {
+                    // UDS 事件帧的 meta 就是 {name, payload}，与 NDJSON 的 plugin.event 参数同形。
+                    runCatching { onNotification("plugin.event", meta) }
+                        .onFailure { FileLogger.w(TAG, "[$pluginId] 处理二进制事件 $eventMethod 失败", it) }
+                }
             },
             onClosed = {
                 if (binaryChannel === channel) {

@@ -52,12 +52,20 @@ sealed interface ExternalMessageBlock {
     data class Notice(val text: String, val level: String = "info") : ExternalMessageBlock
 }
 
-/** 外部会话单条消息。 */
+/** 外部会话单条消息；[usage] 为该条助手消息的模型用量，供宿主在重新加载历史后仍能显示统计。 */
 data class ExternalSessionMessage(
     val id: String,
     val role: String,
     val blocks: List<ExternalMessageBlock>,
-    val timestamp: Long = 0L
+    val timestamp: Long = 0L,
+    val usage: ExternalSessionUsage? = null
+)
+
+/** 外部会话助手消息的 token 用量。 */
+data class ExternalSessionUsage(
+    val inputTokens: Int = 0,
+    val outputTokens: Int = 0,
+    val cachedInputTokens: Int = 0
 )
 
 /** 分页读取外部会话消息的结果。 */
