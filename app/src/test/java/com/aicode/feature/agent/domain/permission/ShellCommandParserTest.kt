@@ -133,6 +133,28 @@ class ShellCommandParserTest {
     }
 
     @Test
+    fun tmpRedirects_withoutDotDot_areSafe() {
+        listOf(
+            "cat > /tmp/arch_scan.py <<'EOF'",
+            "git show HEAD:app/build.gradle.kts > /tmp/arch_prev.kt",
+            "echo hi >> /tmp/build/log.txt"
+        ).forEach { cmd ->
+            val a = ShellCommandParser.analyze(cmd)
+            assertTrue("临时区重定向应可静态判定: $cmd, blockers=${a.blockers}", a.analyzable)
+            assertFalse("临时区重定向不应视为不安全: $cmd", a.hasUnsafeOutputRedirect)
+        }
+
+        listOf(
+            "echo hi > /tmp/../etc/passwd",
+            "echo hi > /tmp/./../etc/passwd"
+        ).forEach { cmd ->
+            val a = ShellCommandParser.analyze(cmd)
+            assertFalse("含 .. 的临时区重定向必须拦截: $cmd", a.analyzable)
+            assertTrue("含 .. 的临时区重定向应标为不安全: $cmd", a.hasUnsafeOutputRedirect)
+        }
+    }
+
+    @Test
     fun quotedAndEscapedConstructs_doNotTriggerFalseRedirectsOrUnclosedQuotes() {
         val escapedQuote = ShellCommandParser.analyze("echo \"hello \\\"world\\\" > /etc\"")
         assertTrue(escapedQuote.analyzable)

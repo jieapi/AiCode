@@ -375,6 +375,8 @@ class ToolPermissionPolicyEngineTest {
         assertTrue(denied("rm -rf /usr*"))
         assertTrue(denied("rm -rf /srv"))
         assertTrue(denied("rm -rf /mnt"))
+        assertTrue(denied("rm -rf /root/.aicode"))
+        assertTrue(denied("rm -rf /root/.aicode/tmp/.."))
     }
 
     @Test
@@ -382,6 +384,8 @@ class ToolPermissionPolicyEngineTest {
         assertTrue(!denied("rm -rf ~/workspace/build"))
         assertTrue(!denied("rm -rf ~/workspace/app/src"))
         assertTrue(!denied("rm -rf /tmp/build"))
+        assertTrue(!denied("rm -f /root/.aicode/tmp/check_imports.py"))
+        assertTrue(!denied("rm -rf ~/.aicode/tmp/scratch"))
     }
 
     @Test
@@ -473,7 +477,10 @@ class ToolPermissionPolicyEngineTest {
             "echo \"\$(date)\" > result.txt",
             "VER=\$(git rev-parse --short HEAD) && printf '%s\\n' \"\$VER\" > build/version.txt",
             "grep -rn 'rm -rf' \$(git ls-files)",
-            "grep -rn -- '-delete' \$(git ls-files)"
+            "grep -rn -- '-delete' \$(git ls-files)",
+            "cat > /tmp/arch_scan.py <<'EOF'",
+            "git show HEAD:app/build.gradle.kts > /tmp/arch_prev.kt",
+            "rm -f /root/.aicode/tmp/check_imports.py"
         ).forEach { cmd ->
             val autoVerdict = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Bash", bash(cmd), AgentMode.AUTO).verdict
             assertEquals("AUTO 模式不应误拦截常见安全命令: $cmd", ToolPermissionPolicyEngine.Verdict.ALLOW, autoVerdict)
@@ -499,6 +506,7 @@ class ToolPermissionPolicyEngineTest {
             "echo \$(date) > \$OUTPUT_FILE",
             "find . -type f -name '*.tmp' -delete \$(git rev-parse --show-toplevel)",
             "rm -rf \$(echo /etc) >/dev/null",
+            "echo \$(date) > /tmp/../etc/passwd",
             "(rm -rf /etc)"
         ).forEach { cmd ->
             val autoVerdict = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Bash", bash(cmd), AgentMode.AUTO).verdict

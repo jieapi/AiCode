@@ -392,6 +392,8 @@ class ToolPermissionPolicyEngine @Inject constructor(
             // 工作区别名子目录（构建产物等）属正常操作，置于系统目录判定之前放行；
             // 绑定真实根不追加子树豁免，避免把根设到 /etc 等受保护目录下绕过原规则。
             path.startsWith("$HOME_DIR/workspace/") || path.startsWith("workspace/") -> null
+            // AI 临时目录（一次性脚本等）允许清理；家目录其余子树仍受系统目录保护。
+            path.startsWith("$HOME_DIR/.aicode/tmp/") -> null
             path == "/tmp" || path == "/tmp/*" -> appContext.getString(reasonRmTmp)
             PROTECTED_SYSTEM_DIRS.any { path == it || path.startsWith("$it/") } -> appContext.getString(reasonRmSystemDir)
             else -> null
