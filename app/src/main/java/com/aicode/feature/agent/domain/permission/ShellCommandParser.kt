@@ -14,6 +14,7 @@ package com.aicode.feature.agent.domain.permission
  *     · 子shell/分组括号 `(` `)`、进程替换 `<(` `>(`（均以裸 `(` 命中）；
  *     · 输出重定向到**绝对路径**（`> /...`、`>> /...`，含引号包裹的绝对路径）——可绕过 cwd 写到工作区外；
  *       但 `/dev/null`、`/dev/stdout`、`/dev/stderr` 仅丢弃输出或映射回当前进程 stdio，不落盘，视为安全；
+ *       `/tmp/` 下不含 `..` 的目标是全局可写临时区，写入不构成越界，同样视为安全；
  *     · 相对输出目标含变量、通配符、家目录展开或越出 cwd 的 `..` 路径；
  *     · 未闭合的引号。
  *   普通相对重定向视为落在工作区内。fd 复制/关闭（`2>&1`、`>&-`）视为安全。输入重定向 `<` 不触发（读取风险较低）。
@@ -60,6 +61,9 @@ object ShellCommandParser {
 
     private data class SubstFrame(val outerQuote: Int, var parenDepth: Int = 0)
 
+    /** 全局可写临时区前缀：重定向到这里不构成越界；目标含 `..` 时仍按绝对路径拦截。 */
+    private const val SCRATCH_REDIRECT_PREFIX = "/tmp/"
+
     /** 仅丢弃输出或映射回当前进程 stdio 的安全设备路径：不落盘、不越出工作区。 */
     private val SAFE_ABSOLUTE_REDIRECT_TARGETS = setOf(
         "/dev/null",
@@ -100,6 +104,7 @@ object ShellCommandParser {
         fun recordOutputRedirectTarget(target: String) {
             if (target in SAFE_ABSOLUTE_REDIRECT_TARGETS) return
             if (target.startsWith("/")) {
+                if (target.startsWith(SCRATCH_REDIRECT_PREFIX) && ".." !in target.split('/')) return
                 hasUnsafeOutputRedirect = true
                 block("$BLOCK_REDIRECT_ABSOLUTE_PREFIX$target")
                 return

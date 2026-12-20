@@ -92,6 +92,9 @@ object AgentNotificationFormatter {
                 resultExcerpt?.takeIf { it.isNotBlank() }?.let { excerpt ->
                     appendLine("  <result-excerpt>${escapeXml(excerpt)}</result-excerpt>")
                 }
+                errorCode?.let { appendLine("  <error-code>${escapeXml(it)}</error-code>") }
+                runIndex?.let { appendLine("  <run>$it</run>") }
+                changedFileCount?.takeIf { it > changedFiles.size }?.let { appendLine("  <changed-file-count>$it</changed-file-count>") }
             }
             AgentNotificationKind.AGENT_MESSAGE -> {
                 appendLine("  <from-id>$sourceId</from-id>")
@@ -136,6 +139,9 @@ object AgentNotificationFormatter {
                     put("changed_files", JsonArray(changedFiles.map { JsonPrimitive(it) }))
                 }
                 resultExcerpt?.takeIf { it.isNotBlank() }?.let { put("result_excerpt", JsonPrimitive(it)) }
+                errorCode?.let { put("error_code", it) }
+                runIndex?.let { put("run", it) }
+                changedFileCount?.takeIf { it > changedFiles.size }?.let { put("changed_file_count", it) }
             }
             AgentNotificationKind.AGENT_MESSAGE -> {
                 put("from_id", sourceId)
@@ -162,7 +168,7 @@ object AgentNotificationFormatter {
         AgentNotificationKind.USER_MESSAGE -> "message"
         else -> when (outcome) {
             NotificationOutcome.COMPLETED -> "completed"
-            NotificationOutcome.FAILED -> "failed"
+            NotificationOutcome.FAILED -> "error"
             NotificationOutcome.STOPPED -> "stopped"
         }
     }
@@ -170,10 +176,13 @@ object AgentNotificationFormatter {
     private fun PendingNotification.summaryText(): String = when (kind) {
         AgentNotificationKind.BACKGROUND_TASK ->
             "后台任务「$title」已${if (outcome == NotificationOutcome.STOPPED) "被终止" else "结束（退出码 ${exitCode ?: "未知"}）"}"
-        AgentNotificationKind.SUBAGENT -> when (outcome) {
-            NotificationOutcome.COMPLETED -> "子代理「$title」已执行完成"
-            NotificationOutcome.FAILED -> "子代理「$title」已执行失败"
-            NotificationOutcome.STOPPED -> "子代理「$title」已被用户手动终止，任务未完成"
+        AgentNotificationKind.SUBAGENT -> {
+            val run = runIndex?.takeIf { it > 1 }?.let { "（第 $it 次运行）" }.orEmpty()
+            when (outcome) {
+                NotificationOutcome.COMPLETED -> "子代理「$title」已执行完成$run"
+                NotificationOutcome.FAILED -> "子代理「$title」因错误中止$run"
+                NotificationOutcome.STOPPED -> "子代理「$title」已被用户手动终止，任务未完成$run"
+            }
         }
         AgentNotificationKind.AGENT_MESSAGE ->
             if (fromParent) "主会话发来一条消息" else "子代理「$title」发来一条消息"
@@ -189,6 +198,8 @@ object AgentNotificationFormatter {
         AgentNotificationKind.SUBAGENT -> when (outcome) {
             NotificationOutcome.STOPPED ->
                 "子代理已停止；可用 task(action=\"read\", id=\"$sourceId\") 查看已有进展。重新派发前需用户确认。"
+            NotificationOutcome.FAILED ->
+                "子代理因错误中止，已有进展保留；可用 task(action=\"read\", id=\"$sourceId\") 查看，再用 task(action=\"send\", id=\"$sourceId\") 重新唤起续跑，续跑结束的通知 run 递增。"
             // 摘要随通知到达时，先按摘要推进；只有需要完整报告或核对细节才再读一次。
             else -> if (resultExcerpt.isNullOrBlank()) {
                 "可用 task(action=\"read\", id=\"$sourceId\") 读取子代理的最后输出。"

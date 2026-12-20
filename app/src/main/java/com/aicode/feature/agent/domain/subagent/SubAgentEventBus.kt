@@ -39,12 +39,14 @@ enum class SubAgentEventType {
  * @property type 事件类型。
  * @property detail 附加说明：SPAWNED 为任务指令；COMPLETED/FAILED 为子代理最终输出/错误信息；
  *   MESSAGE_FROM_PARENT / MESSAGE_FROM_SUB 为消息正文。
+ * @property errorCode FAILED 时工作流给出的原生错误码（如 input_budget_exceeded、USER_REJECTED），没有则为 null。
  */
 data class SubAgentEvent(
     val subSessionId: String,
     val parentSessionId: String,
     val type: SubAgentEventType,
-    val detail: String = ""
+    val detail: String = "",
+    val errorCode: String? = null
 )
 
 /**

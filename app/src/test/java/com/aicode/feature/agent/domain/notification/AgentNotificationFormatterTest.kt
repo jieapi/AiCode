@@ -74,7 +74,7 @@ class AgentNotificationFormatterTest {
         assertTrue(text.contains("<task-notification>"))
         assertTrue(text.contains("<task-id>term-2</task-id>"))
         assertTrue(text.contains("<exit-code>1</exit-code>"))
-        assertTrue(text.contains("<status>failed</status>"))
+        assertTrue(text.contains("<status>error</status>"))
         assertTrue(text.contains("<summary>后台任务「gradle build」已结束（退出码 1）</summary>"))
         assertTrue(text.contains("terminal(action=\"read\", tab_id=\"term-2\")"))
     }
@@ -166,7 +166,7 @@ class AgentNotificationFormatterTest {
         val first = array[0] as JsonObject
         assertEquals("background_task", (first["kind"] as JsonPrimitive).content)
         assertEquals("term-2", (first["task_id"] as JsonPrimitive).content)
-        assertEquals("failed", (first["status"] as JsonPrimitive).content)
+        assertEquals("error", (first["status"] as JsonPrimitive).content)
         assertTrue((first["summary"] as JsonPrimitive).content.contains("gradle build"))
         assertTrue((first["hint"] as JsonPrimitive).content.contains("terminal(action=\"read\""))
         // notice 是围栏说明：AI 只看单项也能知道这不是用户消息
@@ -208,6 +208,50 @@ class AgentNotificationFormatterTest {
 
         assertEquals("stopped", (obj["status"] as JsonPrimitive).content)
         assertTrue((obj["detail"] as JsonPrimitive).content.contains("手动停止"))
+    }
+
+    /**
+     * 出错与被停止必须可区分；error 带原生错误码与运行序号，被 send 唤醒续跑后的 completed 用 run 对上账。
+     */
+    @Test
+    fun subAgentError_carriesNativeCodeRunAndFileCount() {
+        val failed = PendingNotification(
+            kind = AgentNotificationKind.SUBAGENT,
+            sourceId = "sub-4",
+            title = "重构仓储层",
+            outcome = NotificationOutcome.FAILED,
+            detail = "LLM 调用失败: HTTP 429",
+            errorCode = "rate_limit_exceeded",
+            runIndex = 1,
+            changedFiles = listOf("~/workspace/A.kt"),
+            changedFileCount = 12
+        )
+
+        val text = AgentNotificationFormatter.buildMessage(listOf(failed))
+        assertTrue(text.contains("<status>error</status>"))
+        assertTrue(text.contains("<summary>子代理「重构仓储层」因错误中止</summary>"))
+        assertTrue(text.contains("<error-code>rate_limit_exceeded</error-code>"))
+        assertTrue(text.contains("<run>1</run>"))
+        assertTrue(text.contains("<changed-file-count>12</changed-file-count>"))
+        assertTrue(text.contains("task(action=\"send\", id=\"sub-4\")"))
+
+        val obj = AgentNotificationFormatter.buildJsonArray(listOf(failed))[0] as JsonObject
+        assertEquals("error", (obj["status"] as JsonPrimitive).content)
+        assertEquals("rate_limit_exceeded", (obj["error_code"] as JsonPrimitive).content)
+        assertEquals(1, (obj["run"] as JsonPrimitive).content.toInt())
+        assertEquals(12, (obj["changed_file_count"] as JsonPrimitive).content.toInt())
+
+        val rerun = failed.copy(
+            outcome = NotificationOutcome.COMPLETED,
+            detail = null,
+            errorCode = null,
+            runIndex = 2,
+            changedFileCount = null
+        )
+        val rerunText = AgentNotificationFormatter.buildMessage(listOf(rerun))
+        assertTrue(rerunText.contains("<status>completed</status>"))
+        assertTrue(rerunText.contains("已执行完成（第 2 次运行）"))
+        assertFalse(rerunText.contains("<error-code>"))
     }
 
     /** 正常完成不带 detail，避免白白占用上下文。 */

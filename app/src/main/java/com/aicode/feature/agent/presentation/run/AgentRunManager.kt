@@ -643,14 +643,15 @@ class AgentRunManager @Inject constructor(
         return job.takeIf { startCommand(sessionId, it) }
     }
 
-    private suspend fun notifyParentSubAgent(sessionId: String, type: SubAgentEventType, detail: String?) {
+    private suspend fun notifyParentSubAgent(sessionId: String, type: SubAgentEventType, detail: String?, errorCode: String? = null) {
         sessionUseCase.getSessionById(sessionId)?.parentId?.let { parentId ->
             subAgentEventBus.emit(
                 SubAgentEvent(
                     subSessionId = sessionId,
                     parentSessionId = parentId,
                     type = type,
-                    detail = detail.orEmpty()
+                    detail = detail.orEmpty(),
+                    errorCode = errorCode
                 )
             )
         }
@@ -666,11 +667,10 @@ class AgentRunManager @Inject constructor(
                 val sub = sessionUseCase.getSessionById(sessionId)
                 val parentId = sub?.parentId
                 if (parentId != null) {
-                    subAgentEventCoordinator.notifyParentSubAgentFinished(
+                    subAgentEventCoordinator.notifyParentSubAgentStopped(
                         parentSessionId = parentId,
                         subSessionId = sessionId,
                         title = sub.title,
-                        outcome = NotificationOutcome.STOPPED,
                         detail = context.getString(R.string.chat_subagent_stopped_detail)
                     )
                 }
@@ -764,6 +764,7 @@ class AgentRunManager @Inject constructor(
             if (subAgentCards.value.containsKey(id)) {
                 subAgentEventCoordinator.markSubAgentFinished(id, SubAgentCardStatus.STOPPED)
             }
+            subAgentEventCoordinator.forgetSubAgent(id)
         }
         jobs.forEach { it.cancel() }
         sessionJobs.clear()
@@ -780,6 +781,7 @@ class AgentRunManager @Inject constructor(
         clearContextUsage(sessionId)
         stream.clearSession(sessionId)
         subAgentEventBus.release(sessionId)
+        subAgentEventCoordinator.forgetSubAgent(sessionId)
         agentNotificationCenter.clear(sessionId)
         requestQueue.clear(sessionId)
         sessionJobs[sessionId]?.cancel()
@@ -937,7 +939,7 @@ class AgentRunManager @Inject constructor(
             messagePersistenceUseCase = messagePersistenceUseCase,
             chatSessionRepository = chatSessionRepository,
             startPendingTitle = ::startPendingTitle,
-            onSubAgentEvent = { type, detail -> notifyParentSubAgent(sessionId, type, detail) },
+            onSubAgentEvent = { type, detail, errorCode -> notifyParentSubAgent(sessionId, type, detail, errorCode) },
             onCompleted = { runNotifier.notifyCompletedInBackground(modelRequest) }
         )
         var runStatus = "success"

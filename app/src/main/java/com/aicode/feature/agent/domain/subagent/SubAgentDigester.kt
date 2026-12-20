@@ -12,10 +12,12 @@ import kotlinx.serialization.json.jsonPrimitive
  *
  * @property excerpt 最后一条有正文的助手回复（已截断），子代理未能产出正文时为 null。
  * @property changedFiles 本次执行改动过的文件容器路径（最多 [SubAgentDigester.MAX_CHANGED_FILES] 个）。
+ * @property changedFileCount 去重后的改动文件总数，changedFiles 被截断时大于其大小。
  */
 data class SubAgentDigest(
     val excerpt: String? = null,
-    val changedFiles: List<String> = emptyList()
+    val changedFiles: List<String> = emptyList(),
+    val changedFileCount: Int = 0
 )
 
 /**
@@ -33,7 +35,7 @@ object SubAgentDigester {
     /** 摘要字符上限：够说明结论与依据，又不至于让每条通知多占上千 token。 */
     const val EXCERPT_MAX_CHARS = 800
 
-    /** 改动文件列表上限：再多对父代理也无用，只会挤占上下文。 */
+    /** 随通知携带的改动文件列表上限：再多对父代理也无用，只会挤占上下文，超出部分只报总数。 */
     const val MAX_CHANGED_FILES = 8
 
     /** 会改动文件的工具：其 `path` 参数即改动目标。 */
@@ -45,9 +47,11 @@ object SubAgentDigester {
     private val json = Json { ignoreUnknownKeys = true }
 
     fun digest(messages: List<AgentMessageRecord>): SubAgentDigest {
+        val files = changedFiles(messages)
         return SubAgentDigest(
             excerpt = lastAssistantText(messages),
-            changedFiles = changedFiles(messages)
+            changedFiles = files.take(MAX_CHANGED_FILES),
+            changedFileCount = files.size
         )
     }
 
@@ -65,7 +69,6 @@ object SubAgentDigester {
             .filter { it.role == MessageRole.TOOL && it.toolName in MUTATING_TOOLS }
             .mapNotNull { pathOf(it.toolArgs) }
             .distinct()
-            .take(MAX_CHANGED_FILES)
             .toList()
 
     private fun pathOf(toolArgs: String?): String? {

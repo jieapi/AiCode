@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 子代理事件协调器：维护子代理卡片状态，并把事件总线上的子代理事件翻译为运行请求与父会话通知。
@@ -42,6 +43,9 @@ internal class SubAgentEventCoordinator(
 
     private val _subAgentCards = MutableStateFlow<Map<String, SubAgentCardState>>(emptyMap())
     val subAgentCards: StateFlow<Map<String, SubAgentCardState>> = _subAgentCards.asStateFlow()
+
+    /** 子会话 id -> 已发出的终态通知数，即该子代理第几次运行；被 send 唤醒续跑后递增。 */
+    private val runCounters = ConcurrentHashMap<String, Int>()
 
     fun markSubAgentRunning(subSessionId: String) {
         scope.launch {
@@ -137,9 +141,20 @@ internal class SubAgentEventCoordinator(
                 },
                 detail = event.detail.takeIf { it.isNotBlank() && event.type == SubAgentEventType.FAILED },
                 resultExcerpt = digest?.excerpt,
-                changedFiles = digest?.changedFiles.orEmpty()
+                changedFiles = digest?.changedFiles.orEmpty(),
+                changedFileCount = digest?.changedFileCount,
+                errorCode = event.errorCode,
+                runIndex = nextRun(event.subSessionId)
             )
         }
+    }
+
+    /** 同一子代理每次终态通知分配一个递增的运行序号；父代理据此把 error 与唤醒后的 completed 对上账。 */
+    private fun nextRun(subSessionId: String): Int = runCounters.merge(subSessionId, 1) { a, b -> a + b } ?: 1
+
+    /** 子会话已删除或全部停止时清掉运行序号，避免按 id 累计到不存在的会话上。 */
+    fun forgetSubAgent(subSessionId: String) {
+        runCounters.remove(subSessionId)
     }
 
     suspend fun deliverMessageToSubAgent(event: SubAgentEvent) {
@@ -195,7 +210,8 @@ internal class SubAgentEventCoordinator(
             subSessionId = subSessionId,
             title = title,
             outcome = NotificationOutcome.STOPPED,
-            detail = detail
+            detail = detail,
+            runIndex = nextRun(subSessionId)
         )
     }
 
@@ -206,7 +222,10 @@ internal class SubAgentEventCoordinator(
         outcome: NotificationOutcome,
         detail: String?,
         resultExcerpt: String? = null,
-        changedFiles: List<String> = emptyList()
+        changedFiles: List<String> = emptyList(),
+        changedFileCount: Int? = null,
+        errorCode: String? = null,
+        runIndex: Int? = null
     ) {
         val item = PendingNotification(
             kind = AgentNotificationKind.SUBAGENT,
@@ -215,7 +234,10 @@ internal class SubAgentEventCoordinator(
             outcome = outcome,
             detail = detail,
             resultExcerpt = resultExcerpt,
-            changedFiles = changedFiles
+            changedFiles = changedFiles,
+            changedFileCount = changedFileCount,
+            errorCode = errorCode,
+            runIndex = runIndex
         )
         deliverEvent(parentSessionId, item)
     }
