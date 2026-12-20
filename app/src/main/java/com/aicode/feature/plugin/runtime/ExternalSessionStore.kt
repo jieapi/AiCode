@@ -25,6 +25,8 @@ class ExternalSessionStore @Inject constructor() {
         var source: ExternalSessionSource? = null,
         val sessions: LinkedHashMap<String, ExternalSessionSummary> = LinkedHashMap(),
         var loading: Boolean = false,
+        /** 已成功拿到过一次会话列表；之后的刷新静默进行，不再让侧栏进入加载态。 */
+        var hasSnapshot: Boolean = false,
         var error: String? = null
     )
 
@@ -105,6 +107,7 @@ class ExternalSessionStore @Inject constructor() {
                 val normalized = normalizeSummary(bucket, raw)
                 bucket.sessions[normalized.sessionId] = normalized
             }
+            bucket.hasSnapshot = true
             publishGroupsLocked()
         }
     }
@@ -147,6 +150,7 @@ class ExternalSessionStore @Inject constructor() {
                 nextIds += normalized.sessionId
                 bucket.sessions[normalized.sessionId] = normalized
             }
+            bucket.hasSnapshot = true
             var thinkingChanged = false
             oldIds.forEach { oldId ->
                 if (oldId !in nextIds) {
@@ -352,7 +356,9 @@ class ExternalSessionStore @Inject constructor() {
             val sessions = buckets
                 .flatMap { it.sessions.values }
                 .sortedWith(SUMMARY_COMPARATOR)
-            val loading = buckets.any { it.loading }
+            // 只有尚无快照的源才把 loading 投影到分组视图；已有数据的后台刷新若也暴露 loading，
+            // 会话全部归属到工作区的源会在侧栏短暂多出一个空组头，列表随之上下跳动。
+            val loading = buckets.any { it.loading && !it.hasSnapshot }
             val error = buckets.firstNotNullOfOrNull { it.error }
             ExternalSessionGroup(
                 pluginId = pluginId,

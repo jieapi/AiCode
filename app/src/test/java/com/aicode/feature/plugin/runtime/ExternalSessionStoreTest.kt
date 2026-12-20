@@ -165,7 +165,8 @@ class ExternalSessionStoreTest {
         store.setLoading("demo.remote", "harness", true)
         store.setError("demo.remote", "harness", "network timeout")
         val group = store.groups.value.first { it.pluginId == "demo.remote" }
-        assertTrue(group.loading)
+        // 已有会话的源后台刷新不暴露 loading。
+        assertFalse(group.loading)
         assertEquals("network timeout", group.error)
 
         store.setThinking("demo.remote:harness", "s1", "working")
@@ -180,5 +181,30 @@ class ExternalSessionStoreTest {
         assertNull(store.findSession("demo.remote:harness|s1"))
         assertFalse(store.thinking.value.containsKey("demo.remote:harness|s1"))
         assertEquals("other thinking", store.thinking.value["other.plugin:chat|o1"])
+    }
+
+    @Test
+    fun setLoading_exposesLoadingOnlyBeforeFirstSnapshot() {
+        val store = ExternalSessionStore()
+        store.syncSources(listOf(source()))
+
+        // 首次加载：源尚无快照，侧栏需要看到加载态。
+        store.setLoading("demo.remote", "harness", true)
+        assertTrue(store.groups.value.single().loading)
+        store.setLoading("demo.remote", "harness", false)
+        assertFalse(store.groups.value.single().loading)
+
+        // 拿到快照后的后台刷新静默进行，不再暴露 loading。
+        store.replaceAll("demo.remote", "harness", listOf(summary("s1")))
+        store.setLoading("demo.remote", "harness", true)
+        val refreshed = store.groups.value.single()
+        assertFalse(refreshed.loading)
+        assertEquals(listOf("s1"), refreshed.sessions.map { it.sessionId })
+
+        // 空列表同样算快照：源没有任何会话时，后续刷新也不应反复进入加载态。
+        store.setLoading("demo.remote", "harness", false)
+        store.replaceAll("demo.remote", "harness", emptyList())
+        store.setLoading("demo.remote", "harness", true)
+        assertFalse(store.groups.value.single().loading)
     }
 }
