@@ -1,5 +1,6 @@
 package com.aicode.feature.execution.data
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -9,6 +10,7 @@ import com.aicode.feature.execution.domain.ContainerProfile
 import com.aicode.feature.execution.domain.ContainerSettings
 import com.aicode.feature.execution.domain.DownloadedImageRecord
 import com.aicode.feature.execution.domain.ExecutionMode
+import com.aicode.feature.execution.domain.decodeContainerProfiles
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -63,11 +65,23 @@ class ContainerSettingsRepository @Inject constructor(
         prefs[DEFAULT_CONTAINER_ID_KEY]?.takeIf { it.isNotBlank() } ?: ContainerProfile.BUILTIN_ID
     }
 
-    /** 用户自定义 profile 列表（不含内置）。解析失败回退空列表。 */
+    /** 用户自定义 profile 列表（不含内置）。解析失败回退空列表供展示，不写回。 */
     override val customProfilesFlow: Flow<List<ContainerProfile>> = context.containerDataStore.data.map { prefs ->
-        prefs[CUSTOM_PROFILES_KEY]?.let { raw ->
-            runCatching { json.decodeFromString(profileSerializer, raw) }.getOrNull()
-        } ?: emptyList()
+        prefs[CUSTOM_PROFILES_KEY]?.let { decodeContainerProfiles(it) } ?: emptyList()
+    }
+
+    /**
+     * 写路径统一从这里读列表：键不存在视为空列表；解析失败返回 null，调用方必须中止写回——
+     * 把 null 当空列表落盘会把旧数据永久覆盖掉（`ensureProfileDisplayOrder` 曾这样清空过用户全部容器）。
+     */
+    private fun readProfilesOrNull(prefs: MutablePreferences): List<ContainerProfile>? {
+        val raw = prefs[CUSTOM_PROFILES_KEY] ?: return emptyList()
+        return decodeContainerProfiles(raw)
+    }
+
+    private fun readDownloadedImagesOrNull(prefs: MutablePreferences): List<DownloadedImageRecord>? {
+        val raw = prefs[DOWNLOADED_IMAGES_KEY] ?: return emptyList()
+        return runCatching { json.decodeFromString(downloadedImageSerializer, raw) }.getOrNull()
     }
 
     /**
@@ -122,10 +136,8 @@ class ContainerSettingsRepository @Inject constructor(
     override suspend fun ensureBuiltinDefault() {
         context.containerDataStore.edit { prefs ->
             if (prefs[INITIALIZED_KEY] == true) return@edit
+            val current = readProfilesOrNull(prefs) ?: return@edit
             prefs[INITIALIZED_KEY] = true
-            val current = prefs[CUSTOM_PROFILES_KEY]?.let { raw ->
-                runCatching { json.decodeFromString(profileSerializer, raw) }.getOrNull()
-            } ?: emptyList()
             if (current.none { it.id == ContainerProfile.BUILTIN_ID }) {
                 prefs[CUSTOM_PROFILES_KEY] = json.encodeToString(
                     profileSerializer, listOf(ContainerProfile.BUILTIN_ALPINE) + current
@@ -142,10 +154,8 @@ class ContainerSettingsRepository @Inject constructor(
     override suspend fun ensureProfileDisplayOrder() {
         context.containerDataStore.edit { prefs ->
             if (prefs[ORDER_MIGRATED_KEY] == true) return@edit
+            val current = readProfilesOrNull(prefs) ?: return@edit
             prefs[ORDER_MIGRATED_KEY] = true
-            val current = prefs[CUSTOM_PROFILES_KEY]?.let { raw ->
-                runCatching { json.decodeFromString(profileSerializer, raw) }.getOrNull()
-            } ?: emptyList()
             prefs[CUSTOM_PROFILES_KEY] = json.encodeToString(
                 profileSerializer, current.sortedByDescending { it.createdAt }
             )
@@ -158,9 +168,7 @@ class ContainerSettingsRepository @Inject constructor(
      */
     override suspend fun reorderCustomProfiles(orderedIds: List<String>) {
         context.containerDataStore.edit { prefs ->
-            val current = prefs[CUSTOM_PROFILES_KEY]?.let { raw ->
-                runCatching { json.decodeFromString(profileSerializer, raw) }.getOrNull()
-            } ?: emptyList()
+            val current = readProfilesOrNull(prefs) ?: return@edit
             val byId = current.associateBy { it.id }
             val ordered = orderedIds.mapNotNull { byId[it] } + current.filterNot { it.id in orderedIds }
             prefs[CUSTOM_PROFILES_KEY] = json.encodeToString(profileSerializer, ordered)
@@ -185,9 +193,7 @@ class ContainerSettingsRepository @Inject constructor(
 
     override suspend fun upsertDownloadedImage(record: DownloadedImageRecord) {
         context.containerDataStore.edit { prefs ->
-            val current = prefs[DOWNLOADED_IMAGES_KEY]?.let { raw ->
-                runCatching { json.decodeFromString(downloadedImageSerializer, raw) }.getOrNull()
-            } ?: emptyList()
+            val current = readDownloadedImagesOrNull(prefs) ?: return@edit
             val merged = current.filterNot { it.entryId == record.entryId } + record
             prefs[DOWNLOADED_IMAGES_KEY] = json.encodeToString(downloadedImageSerializer, merged)
         }
@@ -195,9 +201,7 @@ class ContainerSettingsRepository @Inject constructor(
 
     override suspend fun removeDownloadedImage(entryId: String) {
         context.containerDataStore.edit { prefs ->
-            val current = prefs[DOWNLOADED_IMAGES_KEY]?.let { raw ->
-                runCatching { json.decodeFromString(downloadedImageSerializer, raw) }.getOrNull()
-            } ?: emptyList()
+            val current = readDownloadedImagesOrNull(prefs) ?: return@edit
             prefs[DOWNLOADED_IMAGES_KEY] =
                 json.encodeToString(downloadedImageSerializer, current.filterNot { it.entryId == entryId })
         }
@@ -211,9 +215,7 @@ class ContainerSettingsRepository @Inject constructor(
      */
     override suspend fun upsertCustomProfile(profile: ContainerProfile) {
         context.containerDataStore.edit { prefs ->
-            val current = prefs[CUSTOM_PROFILES_KEY]?.let { raw ->
-                runCatching { json.decodeFromString(profileSerializer, raw) }.getOrNull()
-            } ?: emptyList()
+            val current = readProfilesOrNull(prefs) ?: return@edit
             val existing = current.firstOrNull { it.id == profile.id }
             val final = when {
                 profile.createdAt != 0L -> profile
@@ -231,9 +233,7 @@ class ContainerSettingsRepository @Inject constructor(
 
     override suspend fun deleteCustomProfile(id: String) {
         context.containerDataStore.edit { prefs ->
-            val current = prefs[CUSTOM_PROFILES_KEY]?.let { raw ->
-                runCatching { json.decodeFromString(profileSerializer, raw) }.getOrNull()
-            } ?: emptyList()
+            val current = readProfilesOrNull(prefs) ?: return@edit
             prefs[CUSTOM_PROFILES_KEY] =
                 json.encodeToString(profileSerializer, current.filterNot { it.id == id })
         }

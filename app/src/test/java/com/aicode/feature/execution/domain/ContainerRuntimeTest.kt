@@ -25,7 +25,7 @@ class ContainerRuntimeTest {
             {
               "id": "custom-1",
               "name": "Debian",
-              "rootfsSource": {"type": "com.aicode.feature.execution.domain.RootfsSource.LocalFile", "uri": "file:///tmp/debian.tar.gz"},
+              "rootfsSource": {"type": "local_file", "uri": "file:///tmp/debian.tar.gz"},
               "shellPath": "/bin/bash",
               "isBuiltin": false
             }

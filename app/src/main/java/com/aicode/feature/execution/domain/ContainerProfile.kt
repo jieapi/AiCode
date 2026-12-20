@@ -1,5 +1,8 @@
 package com.aicode.feature.execution.domain
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 
 /**
  * 一个可切换的容器配置：镜像来源 + shell 路径 + 额外 proot 绑定/参数。
@@ -67,16 +70,54 @@ data class ContainerProfile(
 sealed interface RootfsSource {
     /** 内置：assets 里的 rootfs 文件（[ContainerProfile.BUILTIN_ALPINE] 用）。 */
     @Serializable
+    @SerialName("asset")
     data class Asset(val path: String) : RootfsSource
 
     /** 用户导入的 tar.gz，经 content uri 引用，解压到 filesDir/rootfs_<id>。 */
     @Serializable
+    @SerialName("local_file")
     data class LocalFile(val uri: String) : RootfsSource
 
     /** 远程 SSH：绑定工作区已配置的 SSH 通道（connectionId）+ 远程工作区路径，不导入本地 rootfs。 */
     @Serializable
+    @SerialName("remote_ssh")
     data class RemoteSsh(
         val connectionId: String,
         val remoteWorkspacePath: String
     ) : RootfsSource
 }
+
+private val ProfileListJson = Json { ignoreUnknownKeys = true }
+private val profileListSerializer = ListSerializer(ContainerProfile.serializer())
+
+/**
+ * 加 [SerialName] 之前 `RootfsSource` 子类落盘的 discriminator 是当时的全限定类名，包名随重构变过不止一次；
+ * 这里不认具体包名，只认以 `RootfsSource.<子类简单名>` 结尾的旧值。
+ */
+private val LEGACY_ROOTFS_PATTERN = Regex(""""type"\s*:\s*"(?:[A-Za-z0-9_.]+\.)?RootfsSource\.([A-Za-z0-9_]+)["]""")
+
+/** 旧简单类名 → 现行 [SerialName]。 */
+private val LEGACY_ROOTFS_NAMES = mapOf(
+    "Asset" to "asset",
+    "LocalFile" to "local_file",
+    "RemoteSsh" to "remote_ssh"
+)
+
+/**
+ * 解析持久化的 profile 列表。`RootfsSource` 是 sealed 多态，没有 [SerialName] 的旧数据里 discriminator 是
+ * 当时的全限定类名，包名随重构变化后按现行名字解析必然失败；先把旧前缀改写为现行 [SerialName] 再重试一次。
+ * 仍失败返回 null——调用方必须据此中止写回，把 null 当空列表落盘会把旧数据永久覆盖掉。
+ */
+internal fun decodeContainerProfiles(raw: String): List<ContainerProfile>? {
+    runCatching { ProfileListJson.decodeFromString(profileListSerializer, raw) }.getOrNull()?.let { return it }
+    return runCatching {
+        ProfileListJson.decodeFromString(profileListSerializer, migrateLegacyRootfsDiscriminator(raw))
+    }.getOrNull()
+}
+
+/** 只改写 `"type"` 字段里带旧包名前缀的值，不碰其他字段。 */
+internal fun migrateLegacyRootfsDiscriminator(raw: String): String =
+    LEGACY_ROOTFS_PATTERN.replace(raw) { match ->
+        val current = LEGACY_ROOTFS_NAMES[match.groupValues[1]] ?: return@replace match.value
+        "\"type\":\"$current\""
+    }
