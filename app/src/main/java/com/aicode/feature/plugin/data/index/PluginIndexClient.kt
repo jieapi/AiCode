@@ -2,8 +2,11 @@ package com.aicode.feature.plugin.data.index
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import com.aicode.core.net.AppProxy
+import com.aicode.core.net.GitHubApi
+import com.aicode.core.net.GitHubMirrorLookup
+import com.aicode.core.net.applyGitHubMirror
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.plugin.data.PluginStoreSettingsRepository
 import com.aicode.feature.plugin.domain.PluginApi
 import com.aicode.feature.plugin.domain.PluginManifestParser
 import com.aicode.feature.plugin.domain.SemVer
@@ -121,13 +124,15 @@ class NoMatchingReleaseException(message: String) : IOException(message)
 class PluginIndexClient @Inject constructor(
     @param:ApplicationContext private val context: Context,
     client: OkHttpClient,
-    private val storeSettings: PluginStoreSettingsRepository
+    private val mirrorLookup: GitHubMirrorLookup,
+    private val api: GitHubApi
 ) {
     private val http = client.newBuilder()
         .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
         .callTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         .cache(null)
+        .proxyAuthenticator(AppProxy.okHttpAuthenticator)
         .build()
     private val downloadHttp = http.newBuilder()
         // 慢速镜像可能耗时超过一分钟；readTimeout 仍会中断长时间无数据的连接。
@@ -326,27 +331,36 @@ class PluginIndexClient @Inject constructor(
         if (asset.size <= 0 || asset.size > MAX_ARCHIVE_BYTES) {
             throw PluginIndexException("资产大小非法: ${asset.size}")
         }
-        val bytes = getBytes(
-            accelerated(asset.url),
-            asset.size,
-            noCache = true,
-            expectedSize = asset.size,
-            onProgress = onProgress,
-            client = downloadHttp
-        )
+        val acceleratedUrl = accelerated(asset.url)
+        val bytes = try {
+            getBytes(
+                acceleratedUrl,
+                asset.size,
+                noCache = true,
+                expectedSize = asset.size,
+                onProgress = onProgress,
+                client = downloadHttp
+            )
+        } catch (e: IOException) {
+            // 镜像失败且地址确实被改写过：回退直连重试一次，仍失败就把直连的错误抛出去
+            if (acceleratedUrl == asset.url) throw e
+            getBytes(
+                asset.url,
+                asset.size,
+                noCache = true,
+                expectedSize = asset.size,
+                onProgress = onProgress,
+                client = downloadHttp
+            )
+        }
         val file = File(context.cacheDir, "plugin-${sha256(bytes).take(16)}.zip")
         file.writeBytes(bytes)
         DownloadedPluginPackage(file, asset)
     }
 
-    /** 配置了镜像加速时给 GitHub 地址加上前缀；其他主机的索引仓库保持原地址。 */
-    private suspend fun accelerated(url: String): String {
-        val mirror = storeSettings.downloadMirror.first().trim()
-        if (mirror.isEmpty()) return url
-        val host = runCatching { URI(url).host?.lowercase() }.getOrNull() ?: return url
-        if (host !in MIRRORED_HOSTS) return url
-        return mirror.trimEnd('/') + "/" + url
-    }
+    /** 偏好设置里配置了 GitHub 加速镜像时给 GitHub 地址套上镜像；其他主机的索引仓库保持原地址。 */
+    private suspend fun accelerated(url: String): String =
+        applyGitHubMirror(url, mirrorLookup.mirror.first())
 
     private fun assetName(id: String, version: String): String = "${id}_$version.zip"
 
@@ -390,40 +404,14 @@ class PluginIndexClient @Inject constructor(
         return segments[0] to segments[1].removeSuffix(".git")
     }
 
-    private suspend inline fun <reified T> apiGet(url: String): T = suspendCancellableCoroutine { cont ->
-        val request = Request.Builder()
-            .url(url)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "aicode-plugin-index")
-            .header("X-GitHub-Api-Version", "2022-11-28")
-            .build()
-        val call = http.newCall(request)
-        cont.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (!cont.isCancelled) cont.resumeWithException(e)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                try {
-                    val result = response.use {
-                        if (!it.isSuccessful) {
-                            throw NoMatchingReleaseException("GitHub Release 请求失败: HTTP ${it.code}")
-                        }
-                        val body = it.body?.string()
-                            ?: throw NoMatchingReleaseException("GitHub Release 响应为空")
-                        try {
-                            PluginIndexJson.decodeFromString<T>(body)
-                        } catch (e: Exception) {
-                            throw NoMatchingReleaseException("GitHub Release 响应解析失败")
-                        }
-                    }
-                    if (!cont.isCancelled) cont.resume(result)
-                } catch (e: Exception) {
-                    if (!cont.isCancelled) cont.resumeWithException(e)
-                }
-            }
-        })
+    /** 经 [GitHubApi] 直连 api.github.com（可选 token、限流感知），解析失败按「没有匹配的 Release」处理。 */
+    private suspend inline fun <reified T> apiGet(url: String): T {
+        val body = api.getJson(url)
+        return try {
+            PluginIndexJson.decodeFromString<T>(body)
+        } catch (e: Exception) {
+            throw NoMatchingReleaseException("GitHub Release 响应解析失败")
+        }
     }
 
     private suspend fun getBytes(
@@ -756,12 +744,6 @@ class PluginIndexClient @Inject constructor(
         private val GITHUB_OWNER = Regex("[A-Za-z0-9-]+")
         private val GITHUB_REPOSITORY = Regex("[A-Za-z0-9_.-]+")
         private val GITHUB_REPOSITORY_KEY = Regex("[a-z0-9_.-]+/[a-z0-9_.-]+")
-        val MIRRORED_HOSTS = setOf(
-            RAW_GITHUB_HOST,
-            "github.com",
-            "objects.githubusercontent.com",
-            "codeload.github.com"
-        )
         const val TAG = "PluginIndexClient"
         const val MAX_INDEX_BYTES = 2L * 1024 * 1024
         private const val STORE_RANKING_PATH = "data/stats.json"

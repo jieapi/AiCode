@@ -239,6 +239,10 @@ class AIEditorApp : Application(), Configuration.Provider {
     @Inject
     lateinit var fileCredentialRepository: com.aicode.feature.credentials.data.repository.FileCredentialRepository
 
+    /** GitHub 加速镜像配置：启动即把旧的两处镜像设置合并为唯一配置。 */
+    @Inject
+    lateinit var githubMirrorSettingsRepository: com.aicode.feature.settings.data.repository.GitHubMirrorSettingsRepository
+
     /** 三端 git 缺凭据的统一弹窗桥：监听容器内 credential helper 经文件 IPC 发来的未登录请求，
      *  暴露 StateFlow 供全局弹窗回填后回喂 git。必须在主线程启动（FileObserver 绑定主 Looper）。 */
     @Inject

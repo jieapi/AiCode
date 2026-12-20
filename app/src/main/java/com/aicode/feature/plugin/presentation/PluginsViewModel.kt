@@ -61,8 +61,6 @@ class PluginsViewModel @Inject constructor(
 
     val indexSourceText: StateFlow<String> = indexSettings.indexSourceText
 
-    val downloadMirror: StateFlow<String> = indexSettings.downloadMirror
-
     val devRootPath: String = devProjectsCoordinator.devRootPath
 
     val devProjects: StateFlow<List<PluginDevProject>> = devProjectsCoordinator.devProjects
@@ -124,10 +122,6 @@ class PluginsViewModel @Inject constructor(
     /** 索引仓库按输入行保存；停顿后再落盘，避免每个按键都写一次 DataStore。 */
     fun setIndexSourceText(text: String) {
         indexSettings.setIndexSourceText(text, viewModelScope)
-    }
-
-    fun setDownloadMirror(text: String) {
-        indexSettings.setDownloadMirror(text, viewModelScope)
     }
 
     /** 关闭插件设置弹层时立即落盘，避免刚改完就切走而丢掉暂停写入。 */

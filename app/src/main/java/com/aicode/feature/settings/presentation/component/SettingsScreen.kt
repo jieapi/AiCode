@@ -149,7 +149,7 @@ fun SettingsScreen(
     val tokenStats by viewModel.tokenStats.collectAsStateWithLifecycle()
     val updateCheckEnabled by viewModel.updateCheckEnabled.collectAsStateWithLifecycle()
     val updateCheckChannel by viewModel.updateCheckChannel.collectAsStateWithLifecycle()
-    val updateCheckMirror by viewModel.updateCheckMirror.collectAsStateWithLifecycle()
+    val githubMirror by viewModel.githubMirror.collectAsStateWithLifecycle()
     val containerAnnouncementText by viewModel.containerAnnouncementText.collectAsStateWithLifecycle()
     val containerAnnouncementOutdated by viewModel.containerAnnouncementOutdated.collectAsStateWithLifecycle()
     val promptsAnnouncementText by viewModel.promptsAnnouncementText.collectAsStateWithLifecycle()
@@ -478,7 +478,8 @@ fun SettingsScreen(
             tokenStats = tokenStats,
             updateCheckEnabled = updateCheckEnabled,
             updateCheckChannel = updateCheckChannel,
-            updateCheckMirror = updateCheckMirror,
+            githubMirror = githubMirror,
+            onSetGitHubMirror = viewModel::setGitHubMirror,
             onShowStarPrompt = onShowStarPrompt
         ),
         system = SettingsSystemState(

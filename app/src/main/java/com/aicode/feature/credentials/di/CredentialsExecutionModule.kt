@@ -1,5 +1,6 @@
 package com.aicode.feature.credentials.di
 
+import com.aicode.core.net.GitHubTokenLookup
 import com.aicode.feature.credentials.data.CredentialInjectSettingsRepository
 import com.aicode.feature.credentials.domain.repository.CredentialRepository
 import com.aicode.feature.execution.domain.SshCredentialSource
@@ -25,6 +26,16 @@ class RepositorySshCredentialSource @Inject constructor(
         }
 }
 
+/** 把 GitHub 凭据里的 token 按 core 端口暴露给 GitHubApi；宿主凭据本身不离开 credentials。 */
+@Singleton
+class RepositoryGitHubTokenLookup @Inject constructor(
+    private val repository: CredentialRepository
+) : GitHubTokenLookup {
+
+    override suspend fun tokenFor(host: String): String? =
+        repository.findForHost(host)?.token?.takeIf { it.isNotBlank() }
+}
+
 /** 把「自动注入凭证」的服务器开关按 workspace 端口暴露。 */
 @Singleton
 class RepositoryCredentialInjectSettings @Inject constructor(
@@ -43,6 +54,10 @@ object CredentialsExecutionModule {
     @Provides
     @Singleton
     fun provideSshCredentialSource(impl: RepositorySshCredentialSource): SshCredentialSource = impl
+
+    @Provides
+    @Singleton
+    fun provideGitHubTokenLookup(impl: RepositoryGitHubTokenLookup): GitHubTokenLookup = impl
 
     @Provides
     @Singleton

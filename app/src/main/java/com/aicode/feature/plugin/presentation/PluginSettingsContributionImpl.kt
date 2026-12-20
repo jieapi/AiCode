@@ -90,14 +90,11 @@ private class PluginSettingsControllerImpl(
     override fun SettingsSheet(onDismiss: () -> Unit) {
         val devMode by viewModel.devMode.collectAsStateWithLifecycle()
         val indexSourceText by viewModel.indexSourceText.collectAsStateWithLifecycle()
-        val downloadMirror by viewModel.downloadMirror.collectAsStateWithLifecycle()
         PluginSettingsSheet(
             devMode = devMode,
             devRootPath = viewModel.devRootPath,
             indexSourceText = indexSourceText,
-            downloadMirror = downloadMirror,
             onSetIndexSourceText = viewModel::setIndexSourceText,
-            onSetDownloadMirror = viewModel::setDownloadMirror,
             onSetDevMode = viewModel::setDevMode,
             onDismiss = {
                 viewModel.savePluginSettings()

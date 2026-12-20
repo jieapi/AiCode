@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aicode.R
 import com.aicode.core.theme.Spacing
@@ -79,12 +81,15 @@ internal fun GeneralSettingsSection(
     goalMaxTokens: Int,
     onSetGoalMaxTokens: (Int) -> Unit,
     deleteExternalWorkspaceSessions: Boolean,
-    onToggleDeleteExternalWorkspaceSessions: (Boolean) -> Unit
+    onToggleDeleteExternalWorkspaceSessions: (Boolean) -> Unit,
+    githubMirror: String,
+    onSetGitHubMirror: (String) -> Unit
 ) {
     var showStartupSessionSheet by remember { mutableStateOf(false) }
     var editingFirstByteTimeout by remember { mutableStateOf(false) }
     var editingStreamIdleTimeout by remember { mutableStateOf(false) }
     var editingMaxNetworkRetries by remember { mutableStateOf(false) }
+    var editingGitHubMirror by remember { mutableStateOf(false) }
     var editingSftpChannelLimit by remember { mutableStateOf(false) }
     var editingSubagentMaxRunning by remember { mutableStateOf(false) }
     var editingCompactionThreshold by remember { mutableStateOf(false) }
@@ -230,6 +235,27 @@ internal fun GeneralSettingsSection(
                     )
                 }
             )
+            SettingsDivider()
+            // GitHub 加速镜像：更新包、插件与仓库数据共用；留空表示直连
+            SettingsRow(
+                icon = null,
+                title = stringResource(R.string.settings_github_mirror),
+                subtitle = stringResource(R.string.settings_github_mirror_desc),
+                onClick = { editingGitHubMirror = true },
+                trailing = {
+                    Text(
+                        text = stringResource(
+                            if (githubMirror.isEmpty()) R.string.github_mirror_state_direct
+                            else R.string.github_mirror_state_proxy
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.semanticColors.subtleText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 170.dp)
+                    )
+                }
+            )
         }
 
         SettingsGroupHeader(text = stringResource(R.string.settings_general_remote))
@@ -359,6 +385,17 @@ internal fun GeneralSettingsSection(
                 editingMaxNetworkRetries = false
             },
             onDismiss = { editingMaxNetworkRetries = false }
+        )
+    }
+
+    if (editingGitHubMirror) {
+        GitHubMirrorSheet(
+            current = githubMirror,
+            onConfirm = {
+                onSetGitHubMirror(it)
+                editingGitHubMirror = false
+            },
+            onDismiss = { editingGitHubMirror = false }
         )
     }
 

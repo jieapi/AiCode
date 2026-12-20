@@ -31,7 +31,8 @@ internal data class SettingsGeneralState(
     val tokenStats: TokenStatsUiState,
     val updateCheckEnabled: Boolean,
     val updateCheckChannel: UpdateChannel,
-    val updateCheckMirror: String,
+    val githubMirror: String,
+    val onSetGitHubMirror: (String) -> Unit,
     val onShowStarPrompt: () -> Unit
 )
 
@@ -72,7 +73,9 @@ internal fun SettingsGeneralGroupBody(
                     goalMaxTokens = goalMaxTokens,
                     onSetGoalMaxTokens = { viewModel.setGoalMaxTokens(it) },
                     deleteExternalWorkspaceSessions = deleteExternalWorkspaceSessions,
-                    onToggleDeleteExternalWorkspaceSessions = { viewModel.setDeleteExternalWorkspaceSessions(it) }
+                    onToggleDeleteExternalWorkspaceSessions = { viewModel.setDeleteExternalWorkspaceSessions(it) },
+                    githubMirror = githubMirror,
+                    onSetGitHubMirror = onSetGitHubMirror
                 )
                 SettingsSection.BackgroundRun -> BackgroundRunSection(
                     keepaliveEnabled = keepaliveEnabled,
@@ -101,10 +104,8 @@ internal fun SettingsGeneralGroupBody(
                 SettingsSection.About -> AboutSection(
                     updateCheckEnabled = updateCheckEnabled,
                     updateCheckChannel = updateCheckChannel,
-                    updateCheckMirror = updateCheckMirror,
                     onToggleUpdateCheck = { viewModel.setUpdateCheckEnabled(it) },
                     onSelectChannel = { viewModel.setUpdateCheckChannel(it) },
-                    onSelectMirror = { viewModel.setUpdateCheckMirror(it) },
                     onCheckUpdate = { viewModel.checkUpdate(manual = true) },
                     onShowStarPrompt = onShowStarPrompt
                 )

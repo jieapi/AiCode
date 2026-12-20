@@ -107,6 +107,14 @@
     <string name="settings_max_network_retries_desc">网络失败后的指数退避重试次数</string>
     <string name="settings_retries_count">%1$d 次</string>
     <string name="settings_retries_input_hint">填 0 表示不重试</string>
+    <string name="settings_github_mirror">GitHub 加速镜像</string>
+    <string name="settings_github_mirror_desc">加速 GitHub 上的更新包、插件与仓库数据下载</string>
+    <string name="github_mirror_state_proxy">代理</string>
+    <string name="github_mirror_state_direct">直连</string>
+    <string name="github_mirror_preset_v6">gh-proxy v6</string>
+    <string name="github_mirror_preset_custom">自定义</string>
+    <string name="github_mirror_input_hint">留空为直连</string>
+    <string name="github_mirror_invalid">地址需以 http:// 或 https:// 开头</string>
     <string name="settings_general_remote">远程连接</string>
     <string name="settings_sftp_channel_limit">SFTP 通道上限</string>
     <string name="settings_sftp_channel_limit_desc">远程模式下并发读写文件的通道数，拥挤时按需新建、空闲 30 秒后回收</string>
@@ -674,6 +682,7 @@
     <string name="about_ok">确定</string>
     <string name="about_parse_version_failed">无法解析最新版本号</string>
     <string name="about_network_error">网络错误</string>
+    <string name="about_github_rate_limited">GitHub 接口调用次数已达上限，请 %1$d 分钟后再试；在凭据页登录 GitHub 可提高额度</string>
     <string name="about_auto_check_update">自动检查更新</string>
     <string name="about_auto_check_update_desc">打开 App 时自动检测新版本</string>
     <string name="about_update_channel">更新通道</string>
@@ -682,13 +691,6 @@
     <string name="update_channel_latest">预览版</string>
     <string name="update_channel_latest_desc">除正式版外，还检测预览版（RC）更新</string>
     <string name="about_no_changelog">暂无更新说明</string>
-    <string name="about_update_mirror">下载镜像源</string>
-    <string name="about_update_mirror_desc">加速更新包下载；留空表示直连 GitHub</string>
-    <string name="about_update_mirror_preset_cdn">gh-proxy CDN（默认）</string>
-    <string name="about_update_mirror_preset_v6">gh-proxy 优选节点</string>
-    <string name="about_update_mirror_preset_direct">直连 GitHub</string>
-    <string name="about_update_mirror_invalid">地址需以 http:// 或 https:// 开头</string>
-    <string name="about_update_mirror_default">恢复默认</string>
     <string name="about_update_download_install">下载并安装</string>
 
     <!-- Sponsor -->
@@ -718,7 +720,7 @@
     <string name="about_update_apk_ready">安装包已就绪，点「安装」完成更新</string>
     <string name="about_update_need_permission">需先允许「安装未知应用」，授权后回来点「安装」即可</string>
     <string name="about_update_download_failed">下载失败</string>
-    <string name="about_update_download_failed_hint">可在「设置 → 关于 → 下载镜像源」更换镜像后重试</string>
+    <string name="about_update_download_failed_hint">可在「设置 → 偏好设置 → 网络 → GitHub 加速镜像」更换镜像后重试</string>
     <string name="about_update_retry">重试</string>
     <string name="about_update_verify_not_apk">下载到的文件不是有效安装包</string>
     <string name="about_update_verify_package">安装包与当前应用不匹配</string>
@@ -2494,9 +2496,6 @@
     <string name="plugins_store_changelog_prerelease">预发布</string>
     <string name="plugins_store_sources_label">第三方插件源</string>
     <string name="plugins_store_sources_hint">一行一个地址；官方索引始终保留并排在最前。</string>
-    <string name="plugins_store_mirror_label">镜像加速地址</string>
-    <string name="plugins_store_mirror_hint">用于加速 GitHub 上的索引与插件包下载，留空则直连。</string>
-    <string name="plugins_store_mirror_invalid">请填写 http:// 或 https:// 开头的地址</string>
     <string name="plugins_install_source_official">来源：%1$s（官方索引）</string>
     <string name="plugins_install_source_community">来源：%1$s（非官方索引）</string>
     <string name="plugins_install_repository_header">确认插件来源</string>

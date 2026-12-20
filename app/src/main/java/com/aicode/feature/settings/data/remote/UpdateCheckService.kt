@@ -3,6 +3,8 @@ package com.aicode.feature.settings.data.remote
 import android.content.Context
 import android.os.Build
 import com.aicode.R
+import com.aicode.core.net.GitHubApi
+import com.aicode.core.net.GitHubRateLimitException
 import com.aicode.core.util.compareVersions
 import com.aicode.core.util.parseVersionTag
 import com.aicode.feature.settings.data.repository.UpdateChannel
@@ -10,6 +12,7 @@ import com.google.gson.JsonParser
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -50,7 +53,7 @@ sealed interface UpdateCheckResult {
 }
 
 /**
- * 从 GitHub Releases 拉取版本信息并生成更新日志。
+ * 从 GitHub Releases 拉取版本信息并生成更新日志；请求经 [GitHubApi] 直连并附带可选 token。
  *
  * 稳定版通道过滤预发布（RC），最新版通道包含预发布；只统计严格高于当前版本的 release，
  * 更新日志按版本从高到低拼接（版本号 + 正文，轻量清理 markdown 标题/粗体）。
@@ -58,56 +61,57 @@ sealed interface UpdateCheckResult {
  */
 @Singleton
 class UpdateCheckService @Inject constructor(
-    @param:ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context,
+    private val api: GitHubApi
 ) {
     suspend fun checkForUpdate(currentVersion: String, channel: UpdateChannel): UpdateCheckResult =
         withContext(Dispatchers.IO) {
             runCatching {
-                val req = okhttp3.Request.Builder()
-                    .url("$GITHUB_RELEASES_API?per_page=50")
-                    .header("Accept", "application/vnd.github+json")
-                    .build()
-                SHARED_CLIENT.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) {
-                        return@use UpdateCheckResult.Error("HTTP ${resp.code}")
-                    }
-                    val body = resp.body?.string().orEmpty()
-                    val array = runCatching { JsonParser.parseString(body).asJsonArray }
-                        .getOrNull()
-                        ?: return@use UpdateCheckResult.Error(context.getString(R.string.about_parse_version_failed))
+                val body = api.getJson("$GITHUB_RELEASES_API?per_page=50")
+                val array = runCatching { JsonParser.parseString(body).asJsonArray }
+                    .getOrNull()
+                    ?: return@runCatching UpdateCheckResult.Error(context.getString(R.string.about_parse_version_failed))
 
-                    val releases = array.mapNotNull { el ->
-                        val obj = el.asJsonObject
-                        val tag = obj.get("tag_name")?.asString ?: return@mapNotNull null
-                        val version = parseVersionTag(tag) ?: return@mapNotNull null
-                        ReleaseInfo(
-                            version = version,
-                            rawTag = tag,
-                            notes = obj.get("body")?.asString.orEmpty(),
-                            prerelease = obj.get("prerelease")?.asBoolean ?: false,
-                            assets = parseAssets(obj)
-                        )
-                    }
-
-                    val updates = releases
-                        .filter { if (channel == UpdateChannel.STABLE) !it.prerelease else true }
-                        .filter { compareVersions(it.version, currentVersion) > 0 }
-                        .sortedWith { a, b -> compareVersions(b.version, a.version) }
-
-                    if (updates.isEmpty()) {
-                        UpdateCheckResult.UpToDate
-                    } else {
-                        val versionUpdates = updates.map { toVersionUpdate(it) }
-                        UpdateCheckResult.NewVersion(
-                            UpdateInfo(
-                                latestTag = versionUpdates.first().tag,
-                                changelog = versionUpdates.joinToString("\n\n") { "${it.tag}\n${it.changelog}" },
-                                updates = versionUpdates
-                            )
-                        )
-                    }
+                val releases = array.mapNotNull { el ->
+                    val obj = el.asJsonObject
+                    val tag = obj.get("tag_name")?.asString ?: return@mapNotNull null
+                    val version = parseVersionTag(tag) ?: return@mapNotNull null
+                    ReleaseInfo(
+                        version = version,
+                        rawTag = tag,
+                        notes = obj.get("body")?.asString.orEmpty(),
+                        prerelease = obj.get("prerelease")?.asBoolean ?: false,
+                        assets = parseAssets(obj)
+                    )
                 }
-            }.getOrElse { UpdateCheckResult.Error(it.message ?: context.getString(R.string.about_network_error)) }
+
+                val updates = releases
+                    .filter { if (channel == UpdateChannel.STABLE) !it.prerelease else true }
+                    .filter { compareVersions(it.version, currentVersion) > 0 }
+                    .sortedWith { a, b -> compareVersions(b.version, a.version) }
+
+                if (updates.isEmpty()) {
+                    UpdateCheckResult.UpToDate
+                } else {
+                    val versionUpdates = updates.map { toVersionUpdate(it) }
+                    UpdateCheckResult.NewVersion(
+                        UpdateInfo(
+                            latestTag = versionUpdates.first().tag,
+                            changelog = versionUpdates.joinToString("\n\n") { "${it.tag}\n${it.changelog}" },
+                            updates = versionUpdates
+                        )
+                    )
+                }
+            }.getOrElse { e ->
+                if (e is GitHubRateLimitException) {
+                    val minutes = ceil((e.resetAtEpochSeconds * 1000 - System.currentTimeMillis()) / 60_000.0)
+                        .toInt()
+                        .coerceAtLeast(1)
+                    UpdateCheckResult.Error(context.getString(R.string.about_github_rate_limited, minutes))
+                } else {
+                    UpdateCheckResult.Error(e.message ?: context.getString(R.string.about_network_error))
+                }
+            }
         }
 
     private fun toVersionUpdate(release: ReleaseInfo): VersionUpdate {
@@ -164,11 +168,6 @@ class UpdateCheckService @Inject constructor(
     private companion object {
         const val GITHUB_RELEASES_API = "https://api.github.com/repos/jieapi/aicode/releases"
         const val SHA256_PREFIX = "sha256:"
-        val SHARED_CLIENT by lazy {
-            okhttp3.OkHttpClient.Builder()
-                .proxyAuthenticator(com.aicode.core.net.AppProxy.okHttpAuthenticator)
-                .build()
-        }
     }
 }
 

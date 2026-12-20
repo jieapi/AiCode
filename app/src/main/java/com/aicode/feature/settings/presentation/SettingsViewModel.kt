@@ -39,6 +39,7 @@ import com.aicode.feature.settings.domain.model.StartupSessionMode
 import com.aicode.feature.settings.presentation.section.AppearanceSettingsStateHolder
 import com.aicode.feature.settings.presentation.section.ContainerSettingsStateHolder
 import com.aicode.feature.settings.presentation.section.GeneralSettingsStateHolder
+import com.aicode.feature.settings.presentation.section.GitHubMirrorStateHolder
 import com.aicode.feature.settings.presentation.section.LogSettingsStateHolder
 import com.aicode.feature.settings.presentation.section.McpSettingsStateHolder
 import com.aicode.feature.settings.presentation.section.ModelSelectionStateHolder
@@ -68,6 +69,7 @@ class SettingsViewModel @Inject constructor(
     private val containerHolder: ContainerSettingsStateHolder,
     private val tokenStatsHolder: TokenStatsStateHolder,
     private val updateHolder: UpdateCheckStateHolder,
+    private val githubMirrorHolder: GitHubMirrorStateHolder,
     private val permissionHolder: PermissionSettingsStateHolder,
     pluginSettings: PluginSettingsContribution
 ) : ViewModel() {
@@ -85,6 +87,7 @@ class SettingsViewModel @Inject constructor(
         containerHolder.attach(viewModelScope)
         tokenStatsHolder.attach(viewModelScope)
         updateHolder.attach(viewModelScope)
+        githubMirrorHolder.attach(viewModelScope)
         permissionHolder.attach(viewModelScope)
     }
 
@@ -414,12 +417,15 @@ class SettingsViewModel @Inject constructor(
     val updateCheckVisible: StateFlow<Boolean> get() = updateHolder.updateCheckVisible
     val updateCheckEnabled: StateFlow<Boolean> get() = updateHolder.updateCheckEnabled
     val updateCheckChannel: StateFlow<UpdateChannel> get() = updateHolder.updateCheckChannel
-    val updateCheckMirror: StateFlow<String> get() = updateHolder.updateCheckMirror
     val inAppInstallSupported: Boolean get() = updateHolder.inAppInstallSupported
     fun checkUpdate(manual: Boolean) = updateHolder.checkUpdate(manual)
     fun downloadAndInstall() = updateHolder.downloadAndInstall()
     fun dismissUpdateCheck() = updateHolder.dismissUpdateCheck()
     fun setUpdateCheckEnabled(enabled: Boolean) = updateHolder.setUpdateCheckEnabled(enabled)
     fun setUpdateCheckChannel(channel: UpdateChannel) = updateHolder.setUpdateCheckChannel(channel)
-    fun setUpdateCheckMirror(mirror: String) = updateHolder.setUpdateCheckMirror(mirror)
+
+    // ── GitHub 加速镜像 ──
+
+    val githubMirror: StateFlow<String> get() = githubMirrorHolder.mirror
+    fun setGitHubMirror(value: String) = githubMirrorHolder.setMirror(value)
 }

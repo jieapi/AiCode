@@ -1,10 +1,12 @@
 package com.aicode.feature.settings.data.remote
 
 import android.content.Context
+import com.aicode.core.net.GitHubMirrorLookup
 import com.aicode.core.net.RepoDataFetcher
 import com.aicode.core.util.FileLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -42,10 +44,11 @@ data class SponsorUser(
  */
 @Singleton
 class SponsorCatalog @Inject constructor(
-    @param:ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context,
+    private val mirrorLookup: GitHubMirrorLookup
 ) {
     suspend fun fetchLatest(): Result<SponsorCatalogData> = withContext(Dispatchers.IO) {
-        val urls = RepoDataFetcher(context).buildCandidateUrls(REMOTE_PATH)
+        val urls = RepoDataFetcher(context).buildCandidateUrls(REMOTE_PATH, mirrorLookup.mirror.first())
         var lastError: Throwable? = null
 
         for (url in urls) {

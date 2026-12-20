@@ -363,6 +363,39 @@ export function log(message: string): void {
   process.stderr.write('[plugin] ' + message + '\n');
 }
 
+/** 允许套镜像的 GitHub 主机；`api.github.com` 与登录页刻意不在其中，二者永不经第三方镜像。 */
+const MIRRORED_GITHUB_HOSTS = new Set([
+  'github.com',
+  'raw.githubusercontent.com',
+  'objects.githubusercontent.com',
+  'codeload.github.com'
+]);
+
+/**
+ * 宿主偏好设置里的 GitHub 加速镜像前缀，进程启动时经环境变量下发；空串表示直连。
+ * 改了设置后要重启插件进程才会刷新。
+ */
+export function githubMirror(): string {
+  return (process.env.AICODE_GITHUB_MIRROR ?? '').trim();
+}
+
+/**
+ * 把 GitHub 文件地址套上宿主配置的镜像，规则与宿主侧一致：
+ * 未配置镜像或目标主机不在白名单时原样返回；镜像含 `{url}` 时按占位符替换，否则做前缀拼接。
+ */
+export function githubUrl(url: string): string {
+  const mirror = githubMirror();
+  if (!mirror) return url;
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return url;
+  }
+  if (!MIRRORED_GITHUB_HOSTS.has(host)) return url;
+  return mirror.includes('{url}') ? mirror.replace('{url}', url) : mirror.replace(/\/+$/, '') + '/' + url;
+}
+
 function resolveHandlerInvocation(
   method: string,
   params: Record<string, unknown>,
