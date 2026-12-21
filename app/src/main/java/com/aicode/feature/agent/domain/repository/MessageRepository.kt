@@ -58,6 +58,9 @@ interface MessageRepository {
 
     suspend fun deleteMessagesAfterTimestamp(sessionId: String, cutoffTimestamp: Long)
 
+    /** 时间戳晚于 [cutoffTimestamp] 的消息 id，按时间正序；供删除消息通知收集连带删除的 id。 */
+    suspend fun getMessageIdsAfterTimestamp(sessionId: String, cutoffTimestamp: Long): List<String>
+
     /** 把残留的「执行中」工具行批量收尾为「已中断」，返回受影响的行数。 */
     suspend fun markPendingToolsInterrupted(
         toolRole: String,

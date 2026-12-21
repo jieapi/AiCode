@@ -22,7 +22,8 @@ import javax.inject.Singleton
 class SessionUseCase @Inject constructor(
     private val chatSessionRepository: ChatSessionRepository,
     private val messageRepository: MessageRepository,
-    @param:ApplicationContext private val appContext: Context
+    @param:ApplicationContext private val appContext: Context,
+    private val observationEvents: ChatObservationEvents
 ) {
     companion object {
         private const val TAG = "SessionUseCase"
@@ -90,6 +91,7 @@ class SessionUseCase @Inject constructor(
         if (sessions.isEmpty()) return 0
         sessions.forEach { messageRepository.deleteBySession(it.id) }
         chatSessionRepository.deleteByWorkspaceRef(workspaceRef.backendInstanceId, workspaceRef.workspaceId)
+        sessions.forEach { session -> notifySessionDeleted(session, workspaceRef) }
         return sessions.size
     }
 
@@ -129,24 +131,36 @@ class SessionUseCase @Inject constructor(
 
     /** 删除会话及其全部子代理会话（消息 + 会话记录一并删除）。返回被删除的会话 id 列表。 */
     suspend fun deleteSession(id: String): List<String> {
+        val root = chatSessionRepository.getById(id)
         val deleted = mutableListOf(id)
         // 递归收集子会话（v1 仅一层，循环即可）
-        chatSessionRepository.getSubSessionsByParentOnce(id).forEach { child ->
+        val children = chatSessionRepository.getSubSessionsByParentOnce(id)
+        children.forEach { child ->
             messageRepository.deleteBySession(child.id)
             chatSessionRepository.delete(child.id)
             deleted.add(child.id)
         }
         messageRepository.deleteBySession(id)
         chatSessionRepository.delete(id)
+        root?.let(::notifySessionDeleted)
+        children.forEach(::notifySessionDeleted)
         return deleted
+    }
+
+    private fun notifySessionDeleted(session: ChatSession, fallbackRef: WorkspaceRef? = null) {
+        val ref = session.workspaceRef ?: fallbackRef ?: observationEvents.captureWorkspaceRef()
+        val path = if (session.workspaceRef == null) session.workspacePath else null
+        observationEvents.sessionDeleted(session.id, ref, path, null)
     }
 
     /** 删除某工作区下的全部会话（含子代理会话）及其消息，返回删除的会话数。 */
     suspend fun deleteSessionsByWorkspace(workspacePath: String): Int {
         val sessions = chatSessionRepository.getAllSessionsByWorkspaceOnce(workspacePath)
         if (sessions.isEmpty()) return 0
+        val fallbackRef = observationEvents.captureWorkspaceRef()
         sessions.forEach { session -> messageRepository.deleteBySession(session.id) }
         chatSessionRepository.deleteByWorkspace(workspacePath)
+        sessions.forEach { session -> notifySessionDeleted(session, fallbackRef) }
         return sessions.size
     }
 

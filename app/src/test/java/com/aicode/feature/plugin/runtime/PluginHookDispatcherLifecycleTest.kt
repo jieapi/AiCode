@@ -1,6 +1,7 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.feature.agent.domain.model.ChatSession
+import com.aicode.feature.agent.domain.session.ExternalSessionObservation
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.plugin.domain.PluginHook
@@ -175,6 +176,69 @@ class PluginHookDispatcherLifecycleTest : PluginHookDispatcherTestBase() {
             IllegalStateException("boom")
 
         dispatcher.dispatchPluginUninstalled(PLUGIN_ID)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun deletedSessionEventIsDeliveredWithoutRoomLookup() = runTest {
+        stubPlugin(emptyList(), emptyList())
+        val ws = Workspace(name = "gone", path = "/gone", id = "gone", instanceId = "backend")
+        val current = MutableStateFlow<Workspace?>(ws)
+        val workspaces = mockk<WorkspaceRepository>()
+        every { workspaces.committedSelection } returns MutableStateFlow(ws)
+        every { workspaces.activeWorkspace() } answers { current.value }
+        val sessions = mockk<SessionUseCase>()
+        coEvery { sessions.getSessionById(any()) } returns null
+        val observations = PluginObservationEvents { ws.ref }
+        val events = mutableListOf<PluginObservationEvents.PageEvent>()
+        backgroundScope.launch { observations.pageChanges.collect { events.add(it) } }
+        dispatcher.startObserving(backgroundScope, observations, workspaces, sessions)
+        runCurrent()
+
+        observations.sessionDeleted("removed", ws.ref, null, null)
+        runCurrent()
+
+        val event = events.single()
+        assertEquals("chat.session.deleted", event.name)
+        assertEquals(JsonPrimitive("removed"), event.payload["sessionId"])
+        assertEquals(JsonPrimitive("local"), event.payload["sessionSource"])
+
+        // 无 ref 的旧会话按路径校验：路径不属于当前工作区时不派发。
+        observations.sessionDeleted("legacy-other", ws.ref, "/other", null)
+        observations.sessionDeleted("legacy-same", ws.ref, "/gone/", null)
+        runCurrent()
+        assertEquals(listOf("removed", "legacy-same"), events.map { it.payload["sessionId"]?.jsonPrimitive?.content })
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun externalMutationEventsCarrySourceAndEditContent() = runTest {
+        stubPlugin(emptyList(), emptyList())
+        val ws = Workspace(name = "w", path = "/w", id = "w", instanceId = "backend")
+        val current = MutableStateFlow<Workspace?>(ws)
+        val workspaces = mockk<WorkspaceRepository>()
+        every { workspaces.committedSelection } returns MutableStateFlow(ws)
+        every { workspaces.activeWorkspace() } answers { current.value }
+        val sessions = mockk<SessionUseCase>()
+        coEvery { sessions.getSessionById(any()) } returns null
+        val observations = PluginObservationEvents { ws.ref }
+        val events = mutableListOf<PluginObservationEvents.PageEvent>()
+        backgroundScope.launch { observations.pageChanges.collect { events.add(it) } }
+        dispatcher.startObserving(backgroundScope, observations, workspaces, sessions)
+        runCurrent()
+
+        val meta = ExternalSessionObservation("demo.source", "demo.source:codex")
+        observations.messageEdited("demo.source:codex|s1", "m1", "新内容", ws.ref, meta)
+        observations.sessionDeleted("demo.source:codex|s1", ws.ref, null, meta)
+        runCurrent()
+
+        assertEquals(listOf("chat.message.edited", "chat.session.deleted"), events.map { it.name })
+        val edit = events[0].payload
+        assertEquals(JsonPrimitive("external"), edit["sessionSource"])
+        assertEquals(JsonPrimitive("demo.source"), edit["pluginId"])
+        assertEquals(JsonPrimitive("demo.source:codex"), edit["sourceKey"])
+        assertEquals(JsonPrimitive("新内容"), edit["content"])
+        assertEquals(JsonPrimitive("external"), events[1].payload["sessionSource"])
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

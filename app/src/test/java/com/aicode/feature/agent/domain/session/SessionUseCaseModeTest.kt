@@ -20,7 +20,8 @@ class SessionUseCaseModeTest {
     private val useCase = SessionUseCase(
         chatSessionRepository = mockk<ChatSessionRepository>(relaxed = true),
         messageRepository = mockk<MessageRepository>(relaxed = true),
-        appContext = mockk<Context>(relaxed = true)
+        appContext = mockk<Context>(relaxed = true),
+        observationEvents = mockk<ChatObservationEvents>(relaxed = true)
     )
 
     @Test

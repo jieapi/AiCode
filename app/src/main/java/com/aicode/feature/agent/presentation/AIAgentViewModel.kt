@@ -20,6 +20,7 @@ import com.aicode.feature.agent.domain.model.TodoItem
 import com.aicode.feature.agent.domain.permission.PermissionChoice
 import com.aicode.feature.agent.domain.session.AgentChatRequest
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
+import com.aicode.feature.agent.domain.session.ExternalSessionObservation
 import com.aicode.feature.agent.domain.session.external.ExternalSessionGroup
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.agent.domain.session.external.ExternalSessionPort
@@ -847,7 +848,29 @@ class AIAgentViewModel @Inject constructor(
 
     fun openExternalSession(session: ExternalSessionSummary) = externalSessions.open(session)
 
-    fun deleteExternalSession(session: ExternalSessionSummary) = externalSessions.delete(session)
+    fun deleteExternalSession(session: ExternalSessionSummary) {
+    val workspaceRef = externalWorkspaceRef(session)
+    externalSessions.delete(session) { deleted ->
+      if (deleted) {
+        observationEvents.sessionDeleted(
+          sessionId = session.id,
+          workspaceRef = workspaceRef,
+          workspacePath = null,
+          external = ExternalSessionObservation(session.pluginId, session.sourceKey)
+        )
+      }
+    }
+  }
+
+  private fun externalWorkspaceRef(session: ExternalSessionSummary): WorkspaceRef? {
+    val backendId = session.backendId?.takeIf { it.isNotBlank() }
+    val workspaceId = session.workspaceId?.takeIf { it.isNotBlank() }
+    return if (backendId != null && workspaceId != null) WorkspaceRef(backendId, workspaceId)
+    else observationEvents.captureWorkspaceRef()
+  }
+
+  private fun externalObservation(session: ExternalSessionSummary): ExternalSessionObservation =
+    ExternalSessionObservation(session.pluginId, session.sourceKey)
 
     fun renameExternalSession(session: ExternalSessionSummary, newTitle: String) =
         externalSessions.rename(session, newTitle)
@@ -898,6 +921,29 @@ class AIAgentViewModel @Inject constructor(
         option: RewindOption,
         onFillPrompt: (String, List<AgentAttachment>) -> Unit
     ) = viewModelScope.launch {
+        val external = externalSessions.activeSession.value
+        if (external != null) {
+            val workspaceRef = externalWorkspaceRef(external)
+            val observation = externalObservation(external)
+            if (option == RewindOption.RESTORE_CODE) {
+                observationEvents.sessionRewound(external.id, messageId, "code", workspaceRef, observation)
+                return@launch
+            }
+            val result = externalSessions.rewindMessage(messageId)
+            if (result != null) {
+                observationEvents.sessionRewound(
+                    sessionId = external.id,
+                    messageId = messageId,
+                    option = "conversation",
+                    workspaceRef = workspaceRef,
+                    external = observation
+                )
+                if (currentSessionId.value == external.id) {
+                    onFillPrompt(result.content, result.attachments)
+                }
+            }
+            return@launch
+        }
         val sessionId = currentSessionId.value ?: return@launch
         history.executeRewindOption(
             sessionId = sessionId,
@@ -928,10 +974,36 @@ class AIAgentViewModel @Inject constructor(
     }
 
     fun updateMessageContent(messageId: String, newContent: String) = viewModelScope.launch {
+        val external = externalSessions.activeSession.value
+        if (external != null) {
+            if (externalSessions.editMessage(messageId, newContent)) {
+                observationEvents.messageEdited(
+                    sessionId = external.id,
+                    messageId = messageId,
+                    content = newContent,
+                    workspaceRef = externalWorkspaceRef(external),
+                    external = externalObservation(external)
+                )
+            }
+            return@launch
+        }
         history.updateMessageContent(messageId, newContent)
     }
 
     fun deleteMessage(messageId: String) = viewModelScope.launch {
+        val external = externalSessions.activeSession.value
+        if (external != null) {
+            val deletedIds = externalSessions.deleteMessage(messageId)
+            if (!deletedIds.isNullOrEmpty()) {
+                observationEvents.messagesDeleted(
+                    sessionId = external.id,
+                    messageIds = deletedIds,
+                    workspaceRef = externalWorkspaceRef(external),
+                    external = externalObservation(external)
+                )
+            }
+            return@launch
+        }
         history.deleteMessage(messageId)
     }
 

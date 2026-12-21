@@ -135,10 +135,14 @@ object PluginHookEvents {
     const val WORKSPACE_CHANGED = "workspace.changed"
     const val CHAT_SESSION_CREATED = "chat.session.created"
     const val CHAT_SESSION_SELECTED = "chat.session.selected"
+    const val CHAT_SESSION_DELETED = "chat.session.deleted"
+    const val CHAT_SESSION_REWOUND = "chat.session.rewound"
     const val CHAT_MODEL_CHANGED = "chat.model.changed"
     const val CHAT_REASONING_EFFORT_CHANGED = "chat.reasoning_effort.changed"
     const val CHAT_MODE_CHANGED = "chat.mode.changed"
     const val CHAT_MESSAGES_CHANGED = "chat.messages.changed"
+    const val CHAT_MESSAGE_EDITED = "chat.message.edited"
+    const val CHAT_MESSAGES_DELETED = "chat.messages.deleted"
     const val CHAT_APPROVAL_CHANGED = "chat.approval.changed"
 
     /**
@@ -206,10 +210,14 @@ object PluginHookEvents {
         WORKSPACE_CHANGED,
         CHAT_SESSION_CREATED,
         CHAT_SESSION_SELECTED,
+        CHAT_SESSION_DELETED,
+        CHAT_SESSION_REWOUND,
         CHAT_MODEL_CHANGED,
         CHAT_REASONING_EFFORT_CHANGED,
         CHAT_MODE_CHANGED,
         CHAT_MESSAGES_CHANGED,
+        CHAT_MESSAGE_EDITED,
+        CHAT_MESSAGES_DELETED,
         CHAT_APPROVAL_CHANGED,
         CHAT_MESSAGE_DISPLAY,
         AGENT_RUN_STARTED,

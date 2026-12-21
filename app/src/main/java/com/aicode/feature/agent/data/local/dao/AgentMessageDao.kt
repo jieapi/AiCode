@@ -171,6 +171,9 @@ interface AgentMessageDao {
     @Query("DELETE FROM agent_messages WHERE sessionId = :sessionId AND timestamp > :cutoffTimestamp")
     suspend fun deleteMessagesAfterTimestamp(sessionId: String, cutoffTimestamp: Long)
 
+    @Query("SELECT id FROM agent_messages WHERE sessionId = :sessionId AND timestamp > :cutoffTimestamp ORDER BY timestamp ASC")
+    suspend fun getMessageIdsAfterTimestamp(sessionId: String, cutoffTimestamp: Long): List<String>
+
     /**
      * 把残留的「执行中」工具行（content 以占位标记开头）批量收尾为「已中断」。
      * 用于冷启动：上次进程被杀时正在执行的工具不可能仍在跑，否则其占位行会永久显示转圈。

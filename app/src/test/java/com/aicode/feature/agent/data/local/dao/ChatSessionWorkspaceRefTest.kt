@@ -12,8 +12,10 @@ import com.aicode.feature.agent.data.repository.RoomChatSessionRepository
 import com.aicode.feature.agent.data.repository.RoomMessageRepository
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.DETACHED_FILE_SNAPSHOT
+import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.core.workspace.model.WorkspaceRef
+import io.mockk.mockk
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -45,7 +47,12 @@ class ChatSessionWorkspaceRefTest {
         ).allowMainThreadQueries().build()
         sessions = db.chatSessionDao()
         messages = db.agentMessageDao()
-        useCase = SessionUseCase(RoomChatSessionRepository(sessions), RoomMessageRepository(messages, db), ApplicationProvider.getApplicationContext())
+        useCase = SessionUseCase(
+            RoomChatSessionRepository(sessions),
+            RoomMessageRepository(messages, db),
+            ApplicationProvider.getApplicationContext(),
+            mockk<ChatObservationEvents>(relaxed = true)
+        )
     }
 
     @After

@@ -120,6 +120,23 @@ class ExternalSessionWatchState(
         true
     }
 
+    /** 本地消息编辑/删除/回滚后的乐观窗口替换；保留当前 epoch 与游标。 */
+    fun applyLocalReplace(epoch: Long, messages: List<ExternalSessionMessage>): Boolean = synchronized(lock) {
+        if (this.epoch != epoch) return false
+        val nextOrder = ArrayList<String>(messages.size)
+        val nextById = LinkedHashMap<String, ExternalSessionMessage>()
+        for (message in messages) {
+            if (message.id.isBlank()) continue
+            if (!nextById.containsKey(message.id)) nextOrder.add(message.id)
+            nextById[message.id] = message
+        }
+        order.clear()
+        order.addAll(nextOrder)
+        messagesById.clear()
+        messagesById.putAll(nextById)
+        true
+    }
+
     /** 合并更早的一页历史；已存在的 ID 保留窗口中的较新正文。 */
     fun applyOlderPage(epoch: Long, messages: List<ExternalSessionMessage>): Boolean =
         synchronized(lock) {

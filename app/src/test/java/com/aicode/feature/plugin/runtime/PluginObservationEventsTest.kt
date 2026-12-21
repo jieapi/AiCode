@@ -14,8 +14,11 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PluginObservationEventsTest {
@@ -55,6 +58,33 @@ class PluginObservationEventsTest {
             assertEquals("chat.messages.changed", it.name)
             assertEquals(setOf("sessionId"), it.payload.keys)
         }
+    }
+
+    @Test
+    fun deletionEditAndRewindEventsCarryOnlyMetadata() = runBlocking {
+        val observations = PluginObservationEvents { workspace }
+        val received = async(start = CoroutineStart.UNDISPATCHED) { observations.changes.take(4).toList() }
+
+        observations.sessionDeleted("s1", workspace, "/ws", null)
+        observations.sessionRewound("s1", "m1", "both", workspace, null)
+        observations.messageEdited("s1", "m2", null, workspace, null)
+        observations.messagesDeleted("s1", listOf("m1", "m2"), workspace, null)
+
+        val events = withTimeout(5_000L) { received.await() }
+        assertEquals(
+            listOf("chat.session.deleted", "chat.session.rewound", "chat.message.edited", "chat.messages.deleted"),
+            events.map { it.name }
+        )
+        assertEquals(setOf("sessionId"), events[0].payload.keys)
+        assertTrue(events[0].sessionGone)
+        assertEquals("/ws", events[0].workspacePath)
+        assertEquals(JsonPrimitive("m1"), events[1].payload["messageId"])
+        assertEquals(JsonPrimitive("both"), events[1].payload["option"])
+        assertEquals(setOf("sessionId", "messageId"), events[2].payload.keys)
+        assertEquals(
+            JsonArray(listOf(JsonPrimitive("m1"), JsonPrimitive("m2"))),
+            events[3].payload["messageIds"]
+        )
     }
 
     @Test

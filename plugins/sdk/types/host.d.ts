@@ -166,6 +166,22 @@ export interface PluginObservationPayloads {
   'workspace.changed': { previousWorkspaceKey: string | null; workspaceKey: string | null; backendId: string | null };
   'chat.session.created': { sessionId: string; source: 'user' | 'plugin' };
   'chat.session.selected': { sessionId: string };
+  /** 本地会话删除或外部会话源会话被宿主删除成功后触发；级联删除的子会话逐个通知。 */
+  'chat.session.deleted': {
+    sessionId: string;
+    sessionSource: 'local' | 'external';
+    pluginId?: string;
+    sourceKey?: string;
+  };
+  /** 使用者把会话回滚到某条消息并实际执行回滚后触发；`option` 为实际回滚范围。 */
+  'chat.session.rewound': {
+    sessionId: string;
+    messageId: string;
+    option: 'code' | 'conversation' | 'both';
+    sessionSource: 'local' | 'external';
+    pluginId?: string;
+    sourceKey?: string;
+  };
   'chat.model.changed': {
     sessionId: string;
     previousProviderId: string | null;
@@ -189,6 +205,23 @@ export interface PluginObservationPayloads {
   };
   'chat.mode.changed': { sessionId: string; previousMode: ObservedChatMode; mode: ObservedChatMode; source: 'user' | 'agent' | 'goal' };
   'chat.messages.changed': { sessionId: string };
+  /** 单条消息正文被编辑后触发；外部会话额外携带编辑后的 `content`，本地会话不带正文。 */
+  'chat.message.edited': {
+    sessionId: string;
+    messageId: string;
+    sessionSource: 'local' | 'external';
+    content?: string;
+    pluginId?: string;
+    sourceKey?: string;
+  };
+  /** 消息被删除后触发；删除用户消息时 `messageIds` 包含连带删除的后续消息。 */
+  'chat.messages.deleted': {
+    sessionId: string;
+    messageIds: string[];
+    sessionSource: 'local' | 'external';
+    pluginId?: string;
+    sourceKey?: string;
+  };
   'chat.approval.changed': {
     sessionId: string;
     requestId: string;

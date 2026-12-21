@@ -81,6 +81,9 @@ class RoomMessageRepository @Inject constructor(
     override suspend fun deleteMessagesAfterTimestamp(sessionId: String, cutoffTimestamp: Long) =
         dao.deleteMessagesAfterTimestamp(sessionId, cutoffTimestamp)
 
+    override suspend fun getMessageIdsAfterTimestamp(sessionId: String, cutoffTimestamp: Long): List<String> =
+        dao.getMessageIdsAfterTimestamp(sessionId, cutoffTimestamp)
+
     override suspend fun markPendingToolsInterrupted(
         toolRole: String,
         pendingPrefix: String,

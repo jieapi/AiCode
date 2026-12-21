@@ -16,6 +16,7 @@ import com.aicode.feature.agent.presentation.sessionmgmt.classifyOfflineWorkspac
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.core.workspace.model.WorkspaceType
+import io.mockk.mockk
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -49,7 +50,12 @@ class SessionUseCaseMoveTest {
         ).allowMainThreadQueries().build()
         sessions = db.chatSessionDao()
         messages = db.agentMessageDao()
-        useCase = SessionUseCase(RoomChatSessionRepository(sessions), RoomMessageRepository(messages, db), ApplicationProvider.getApplicationContext())
+        useCase = SessionUseCase(
+            RoomChatSessionRepository(sessions),
+            RoomMessageRepository(messages, db),
+            ApplicationProvider.getApplicationContext(),
+            mockk<ChatObservationEvents>(relaxed = true)
+        )
     }
 
     @After

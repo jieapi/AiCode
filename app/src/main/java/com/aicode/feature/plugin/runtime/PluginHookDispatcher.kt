@@ -141,25 +141,39 @@ class PluginHookDispatcher @Inject constructor(
                     FileLogger.w(TAG, "会话事件归属检查失败: ${e.javaClass.simpleName}")
                     null
                 }
-                val external = if (localSession == null) externalSessionStore.findSession(event.sessionId) else null
+                val explicitExternal = event.external
+                val external = if (localSession == null && explicitExternal == null) {
+                    externalSessionStore.findSession(event.sessionId)
+                } else null
                 val belongs = when {
                     localSession != null -> localSession.belongsToPluginWorkspace(workspace)
+                    // 事件由外部会话主动发出时已绑定目标工作区，摘要删除后仍可路由。
+                    explicitExternal != null -> true
                     external != null -> external.backendId != null && external.workspaceId != null &&
                         WorkspaceRef(external.backendId, external.workspaceId) == event.workspaceRef
+                    // 已删除的本地会话查不到 Room 记录；无 ref 的旧会话按路径校验收敛归属。
+                    event.sessionGone -> event.workspacePath.isNullOrBlank() ||
+                        event.workspacePath.trimEnd('/') == workspace.path.trimEnd('/')
                     else -> false
                 }
                 if (!belongs) return@collect
                 if (workspaces.activeWorkspace()?.ref != event.workspaceRef) return@collect
-                val payload = if (external != null) {
-                    JsonObject(
+                val payload = when {
+                    explicitExternal != null -> JsonObject(
+                        event.payload + mapOf(
+                            "sessionSource" to JsonPrimitive("external"),
+                            "pluginId" to JsonPrimitive(explicitExternal.pluginId),
+                            "sourceKey" to JsonPrimitive(explicitExternal.sourceKey)
+                        )
+                    )
+                    external != null -> JsonObject(
                         event.payload + mapOf(
                             "sessionSource" to JsonPrimitive("external"),
                             "pluginId" to JsonPrimitive(external.pluginId),
                             "sourceKey" to JsonPrimitive(external.sourceKey)
                         )
                     )
-                } else {
-                    JsonObject(event.payload + ("sessionSource" to JsonPrimitive("local")))
+                    else -> JsonObject(event.payload + ("sessionSource" to JsonPrimitive("local")))
                 }
                 observations.publishPage(event.name, payload, event.workspaceRef)
                 engine.dispatchObserve(event.name, payload) {

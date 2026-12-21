@@ -21,10 +21,14 @@ Hooks 使插件可在 AI 运行的固定节点接收通知，或在工具执行�
 | `workspace.changed` | 当前工作区身份变化；同一工作区重连、刷新或重复选择不触发 |
 | `chat.session.created` | 使用者显式新建会话或插件调用 `chat.createSession`，成功写入后触发；不含空会话复用、启动补建及子代理创建 |
 | `chat.session.selected` | 切换到当前工作区的另一可读取会话；重复选中不触发 |
+| `chat.session.deleted` | 会话删除成功后触发：本地会话级联删除的子会话逐个通知（含空会话回收与删除工作区时的会话清理）；外部会话源提供的会话被宿主删除时也会通知（`sessionSource=external`） |
+| `chat.session.rewound` | 使用者把会话回滚到某条消息并实际执行回滚后触发；`option` 为实际回滚范围：`code`（仅回滚代码）、`conversation`（仅回滚会话）或 `both`（两者）；外部会话仅回滚会话时为 `conversation` |
 | `chat.model.changed` | 使用者改动同一会话绑定的供应商或模型，成功写入后触发；本地会话与外部会话源提供的会话都会触发，不含默认模型补齐、Key 切换及切换会话 |
 | `chat.reasoning_effort.changed` | 使用者改动同一会话的思考强度，成功写入后触发；本地会话与外部会话源提供的会话都会触发 |
 | `chat.mode.changed` | 会话模式实际变化；AI 申请退出 PLAN 时等待使用者批准，拒绝或取消不会触发 |
-| `chat.messages.changed` | 新消息成功落库后按会话合并通知，不含流式增量、历史导入或删除 |
+| `chat.messages.changed` | 新消息成功落库后按会话合并通知，不含流式增量、历史导入、编辑、删除与回滚 |
+| `chat.message.edited` | 使用者编辑消息正文后触发；本地会话与外部会话源提供的会话都会触发，外部会话 `content` 携带编辑后的正文 |
+| `chat.messages.deleted` | 使用者删除消息后触发；删除用户消息时，其后的整轮消息一并计入；本地会话与外部会话源提供的会话都会触发 |
 | `chat.approval.changed` | 聊天中的工具授权、提问或计划审批进入待处理状态、处理完毕或取消；不含插件私有授权 |
 | `plugin.installed` | 插件安装或版本替换完成后；只通知该插件自身 |
 | `plugin.uninstalled` | 插件卸载生效前；安装目录与数据目录仍可访问 |
@@ -42,7 +46,7 @@ Hooks 使插件可在 AI 运行的固定节点接收通知，或在工具执行�
 | `backup.export.before` | 一次备份准备写入归档前；需声明 `contributes.backup` 并由使用者授权 |
 | `backup.import.finished` | 一次还原完成、插件区段已解到暂存目录后；需声明 `contributes.backup` 并由使用者授权 |
 
-只读事件的 payload 不包含消息正文、工具参数、工具结果和模型输出。`chat.*` 仅开放当前工作区的会话：本地会话按宿主记录归属，外部会话按其声明的 backend 与 workspace 归属，payload 以 `sessionSource` 区分两者；外部会话源内部自行发生的变更不当作本地写入。`provider.model.*` 只派发给提供该供应商的插件，非插件注册的供应商不会产生事件。`app.foreground.changed`、`workspace.changed` 与 `chat.*` 也可由可见插件页面通过 `aicode.events.on` 监听，无需声明运行时 Hook。事件是异步通知，不作为历史记录；第一次打开或恢复时应通过相应接口读取当前状态。旧版本宿主不会接受清单中未识别的事件名。
+只读事件的 payload 不包含消息正文、工具参数、工具结果和模型输出；唯一例外是外部会话的 `chat.message.edited` 会在 `content` 中携带编辑后的正文，供所属会话源同步自己的消息存储。`chat.*` 仅开放当前工作区的会话：本地会话按宿主记录归属，外部会话按其声明的 backend 与 workspace 归属，payload 以 `sessionSource` 区分两者，外部事件另带 `pluginId`、`sourceKey`；外部会话源内部自行发生的变更不当作本地写入。`chat.session.deleted`、`chat.session.rewound`、`chat.message.edited` 与 `chat.messages.deleted` 同时覆盖本地会话与外部会话源提供的会话：本地 payload 不带消息正文，可用 `chat.listMessages` 读取最新状态；外部会话由宿主在消息操作时同步派发事件给所属来源插件。`provider.model.*` 只派发给提供该供应商的插件，非插件注册的供应商不会产生事件。`app.foreground.changed`、`workspace.changed` 与 `chat.*` 也可由可见插件页面通过 `aicode.events.on` 监听，无需声明运行时 Hook。事件是异步通知，不作为历史记录；第一次打开或恢复时应通过相应接口读取当前状态。旧版本宿主不会接受清单中未识别的事件名。
 
 `plugin.installed` 与 `plugin.enabled` 异步派发，不阻塞安装或启用。`plugin.uninstalled` 与 `plugin.disabled` 在状态变更前同步等待，给插件清理自己数据的机会；单次最多等待 10 秒，超时或失败后继续卸载/停用，插件不能阻止操作。这四个事件只派发给事件对应的插件，不广播给其他插件。
 
@@ -201,10 +205,14 @@ definePlugin({ handlers: {
 | `workspace.changed` | `previousWorkspaceKey`、`workspaceKey`（不透明标识，无选中项时为 `null`）、当前 `backendId` |
 | `chat.session.created` | `sessionId`、`source`（`user` / `plugin`） |
 | `chat.session.selected` | `sessionId` |
+| `chat.session.deleted` | `sessionId`、`sessionSource`；外部会话另带 `pluginId`、`sourceKey` |
+| `chat.session.rewound` | `sessionId`、`messageId`（回滚点消息；回滚会话时该消息及其后消息被移除）、`option`（实际回滚范围：`code` / `conversation` / `both`）、`sessionSource`；外部会话另带 `pluginId`、`sourceKey` |
 | `chat.model.changed` | `sessionId`、`previousProviderId`、`previousModel`（首次绑定时可为 `null`）、`providerId`、`model`、`sessionSource`（`local` / `external`）；外部会话另带 `pluginId`、`sourceKey` |
 | `chat.reasoning_effort.changed` | `sessionId`、`previousEffort`、`effort`（`low` / `medium` / `high`）、`sessionSource`；外部会话另带 `pluginId`、`sourceKey` |
 | `chat.mode.changed` | `sessionId`、`previousMode`、`mode`（`BUILD` / `PLAN` / `AUTO`）、`source`（`user` / `agent` / `goal`） |
 | `chat.messages.changed` | `sessionId`；用 `chat.listMessages` 增量读取正文 |
+| `chat.message.edited` | `sessionId`、`messageId`、`sessionSource`；本地会话用 `chat.listMessages` 读取编辑后的正文；外部会话另带 `content`（编辑后的正文）、`pluginId`、`sourceKey` |
+| `chat.messages.deleted` | `sessionId`、`messageIds`（本次删除的全部消息 id，含连带删除的后续消息）、`sessionSource`；外部会话另带 `pluginId`、`sourceKey` |
 | `chat.approval.changed` | `sessionId`、`requestId`、`kind`（`tool` / `question` / `plan`）、`status`（`pending` / `resolved` / `cancelled`）；不区分允许与拒绝 |
 | `plugin.installed` | `pluginId`、`version`、`installedAt`、`previousVersion`（首次安装为 null） |
 | `plugin.uninstalled` | `pluginId`、`version` |
