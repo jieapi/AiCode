@@ -1,11 +1,13 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.plugin.domain.HookEventSpec
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginHook
-import com.aicode.feature.plugin.domain.PluginHookEvents
 import com.aicode.feature.plugin.domain.PluginHookModes
 import com.aicode.feature.plugin.domain.PluginManager
+import com.aicode.feature.plugin.domain.PluginObserveEvent
+import com.aicode.feature.plugin.domain.PluginRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,13 +15,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -28,16 +28,38 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import java.util.concurrent.ConcurrentHashMap
 
-/** 单个 hook 的熔断状态；[openUntilMs] 为 0 表示电路关闭。 */
-data class HookHealth(
-    val consecutiveFailures: Int = 0,
-    val openUntilMs: Long = 0L,
-    val lastError: String? = null
-) {
-    fun isOpen(nowMs: Long = System.currentTimeMillis()): Boolean = openUntilMs > nowMs
+/** hook 事件 payload 的序列化配置：`event` 判别键即事件名，可空字段显式输出 null，默认值也输出，与历史 payload 一致。 */
+internal val HOOK_JSON = Json {
+    classDiscriminator = "event"
+    encodeDefaults = true
+    explicitNulls = true
+}
+
+/** 把只读事件序列化成发给插件 / 页面的 payload；`event` 判别键即事件名。 */
+internal fun PluginObserveEvent.toJsonObject(): JsonObject =
+    HOOK_JSON.encodeToJsonElement(PluginObserveEvent.serializer(), this).jsonObject
+
+/** 派发引擎调用插件运行时所需的最小接口，由 [PluginRuntimeManager] 实现，测试可替换。 */
+interface HookRuntimeInvoker {
+    suspend fun invoke(
+        pluginId: String,
+        version: String,
+        runtime: PluginRuntime,
+        handler: String,
+        args: JsonObject,
+        method: String = "hook.invoke",
+        timeoutMs: Long = DEFAULT_TIMEOUT_MS
+    ): JsonElement
+
+    companion object {
+        /** 与 PluginRuntimeManager 的工具调用默认超时一致，保持省略 timeoutMs 的既有调用方行为不变。 */
+        const val DEFAULT_TIMEOUT_MS = 120_000L
+    }
 }
 
 /**
@@ -46,7 +68,8 @@ data class HookHealth(
  */
 internal class HookDispatchEngine(
     private val pluginManager: PluginManager,
-    private val runtime: PluginRuntimeManager
+    private val runtime: HookRuntimeInvoker,
+    private val nowMs: () -> Long = { System.currentTimeMillis() }
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -59,11 +82,6 @@ internal class HookDispatchEngine(
     private var hookSnapshot: HookSnapshot? = null
 
     private val circuits = ConcurrentHashMap<String, CircuitState>()
-
-    private val _hookHealth = MutableStateFlow<Map<String, HookHealth>>(emptyMap())
-
-    /** 各 hook 的连续失败与熔断状态；`agent.permission.review` 的 allow/deny 不计入失败。 */
-    val hookHealth: StateFlow<Map<String, HookHealth>> = _hookHealth.asStateFlow()
 
     /**
      * 按 [PluginManager.plugins] 的列表实例身份缓存 hook 索引，插件集合不变时不再重扫。
@@ -104,28 +122,29 @@ internal class HookDispatchEngine(
         val activeKeys: Set<HookKey>
     )
 
-    /** 是否存在指定事件与模式的 hook；索引随 [PluginManager.plugins] 的列表实例更新。 */
-    fun hasHooks(event: String, mode: String): Boolean = try {
-        snapshot().byEventMode[EventMode(event, mode)]?.isNotEmpty() == true
+    /** 是否存在声明该事件的 hook；索引随 [PluginManager.plugins] 的列表实例更新。 */
+    fun hasHooks(spec: HookEventSpec): Boolean = try {
+        snapshot().byEventMode[EventMode(spec.event, spec.mode)]?.isNotEmpty() == true
     } catch (e: Exception) {
         FileLogger.w(TAG, "读取插件失败: ${e.javaClass.simpleName}")
         false
     }
 
-    suspend fun hooksFor(event: String, mode: String): List<Pair<String, PluginHook>> =
+    /** 声明了该事件且模式匹配的生效 hook，按插件安装顺序；调用期间插件被停用时由 [isActiveHook] 再筛一次。 */
+    suspend fun hooksFor(spec: HookEventSpec): List<Pair<String, PluginHook>> =
         withContext(Dispatchers.IO) {
             try {
-                snapshot().byEventMode[EventMode(event, mode)].orEmpty()
+                snapshot().byEventMode[EventMode(spec.event, spec.mode)].orEmpty()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                FileLogger.w(TAG, "hook 调度失败: $event (${e.javaClass.simpleName})")
+                FileLogger.w(TAG, "hook 调度失败: ${spec.event} (${e.javaClass.simpleName})")
                 emptyList()
             }
         }
 
-    fun isActiveHook(hook: PluginHook, mode: String): Boolean = try {
-        snapshot().activeKeys.contains(HookKey(hook.key, mode))
+    fun isActiveHook(hook: PluginHook, spec: HookEventSpec): Boolean = try {
+        snapshot().activeKeys.contains(HookKey(hook.key, spec.mode))
     } catch (e: Exception) {
         PluginLog.w(hook.pluginId, "hook 状态读取失败: ${hook.localId} (${e.javaClass.simpleName})")
         false
@@ -147,12 +166,16 @@ internal class HookDispatchEngine(
             PluginLog.d(hook.pluginId, "hook 熔断中，跳过: ${hook.localId}")
             return null
         }
-        val slots = if (hook.event == PluginHookEvents.APP_FOREGROUND_CHANGED) foregroundSlots else invokeSlots
+        val slots = if (hook.event == HookEventSpec.APP_FOREGROUND_CHANGED.event) foregroundSlots else invokeSlots
+        // observe 没有总预算兜底，排队太久的事件不如丢弃：额度满时最多等 OBSERVE_SLOT_WAIT_MS；
+        // transform / review 有各自的总预算，仍按 timeoutMs 排队。
+        val observe = hook.mode == PluginHookModes.OBSERVE
+        val slotWaitMs = if (observe) minOf(OBSERVE_SLOT_WAIT_MS, timeoutMs) else timeoutMs
         var remaining = timeoutMs
         if (!slots.tryAcquire()) {
-            val deadline = System.currentTimeMillis() + timeoutMs
+            val deadline = nowMs() + timeoutMs
             val acquired = try {
-                withTimeoutOrNull(timeoutMs) {
+                withTimeoutOrNull(slotWaitMs) {
                     slots.acquire()
                     true
                 } ?: false
@@ -162,10 +185,11 @@ internal class HookDispatchEngine(
             }
             if (!acquired) {
                 releaseProbe(hook)
-                PluginLog.w(hook.pluginId, "hook 并发额度已满，跳过: ${hook.localId}")
+                val message = "hook 并发额度已满，跳过: ${hook.localId}"
+                if (observe) PluginLog.d(hook.pluginId, message) else PluginLog.w(hook.pluginId, message)
                 return null
             }
-            remaining = deadline - System.currentTimeMillis()
+            remaining = deadline - nowMs()
         }
         try {
             if (remaining <= 0L || canInvoke?.invoke() == false) {
@@ -207,19 +231,20 @@ internal class HookDispatchEngine(
     }
 
     /** 异步派发 observe hook；执行前再确认 hook 仍生效，失败只记日志。 */
-    fun dispatchObserve(event: String, payload: JsonObject, canInvoke: (() -> Boolean)? = null) {
+    fun dispatchObserve(spec: HookEventSpec, payload: JsonObject, canInvoke: (() -> Boolean)? = null) {
         scope.launch {
-            val targets = hooksFor(event, PluginHookModes.OBSERVE)
+            val targets = hooksFor(spec)
             if (targets.isEmpty()) return@launch
             coroutineScope {
                 targets.map { (version, hook) ->
-                    async { invoke(version, hook, payload, canInvoke = canInvoke) }
+                    async { invoke(spec, version, hook, payload, canInvoke = canInvoke) }
                 }.awaitAll()
             }
         }
     }
 
     private suspend fun invoke(
+        spec: HookEventSpec,
         version: String,
         hook: PluginHook,
         payload: JsonObject,
@@ -227,7 +252,7 @@ internal class HookDispatchEngine(
         canInvoke: (() -> Boolean)? = null
     ) {
         // 派发是异步的：执行前再确认 hook 仍生效且未撤权，避免停用后旧任务继续跑。
-        if (!isActiveHook(hook, PluginHookModes.OBSERVE)) return
+        if (!isActiveHook(hook, spec)) return
         try {
             val result = performHookCall(hook, version, payload, timeoutMs, canInvoke) ?: return
             writeHookLogs(hook, result)
@@ -239,59 +264,61 @@ internal class HookDispatchEngine(
     }
 
     /** 只向指定插件自己的 observe hook 异步派发；插件不存在时什么都不做。 */
-    fun dispatchPluginEvent(event: String, pluginId: String, payload: (InstalledPlugin) -> JsonObject) {
+    fun dispatchPluginEvent(
+        spec: HookEventSpec,
+        pluginId: String,
+        event: (InstalledPlugin) -> PluginObserveEvent
+    ) {
         scope.launch {
             val plugin = findPlugin(pluginId) ?: return@launch
-            dispatchToPlugin(event = event, plugin = plugin, payload = payload(plugin))
+            dispatchToPlugin(spec, plugin, event(plugin))
         }
     }
 
     /** 只向指定插件自己的 observe hook 派发并等待；插件不存在时什么都不做。 */
     suspend fun dispatchPluginEventAndAwait(
-        event: String,
+        spec: HookEventSpec,
         pluginId: String,
-        payload: (InstalledPlugin) -> JsonObject
+        event: (InstalledPlugin) -> PluginObserveEvent
     ) {
         val plugin = findPlugin(pluginId) ?: return
-        dispatchToPluginAndAwait(event = event, plugin = plugin, payload = payload(plugin))
+        dispatchToPluginAndAwait(spec, plugin, event(plugin))
     }
 
-    private fun dispatchToPlugin(event: String, plugin: InstalledPlugin, payload: JsonObject) {
-        val hooks = lifecycleHooks(plugin, event)
+    private fun dispatchToPlugin(spec: HookEventSpec, plugin: InstalledPlugin, event: PluginObserveEvent) {
+        val hooks = lifecycleHooks(plugin, spec)
         if (hooks.isEmpty()) return
+        val payload = event.toJsonObject()
         scope.launch {
             coroutineScope {
                 hooks.map { hook ->
-                    async { invoke(plugin.record.version, hook, payload) }
+                    async { invoke(spec, plugin.record.version, hook, payload) }
                 }.awaitAll()
             }
         }
     }
 
-    private suspend fun dispatchToPluginAndAwait(
-        event: String,
-        plugin: InstalledPlugin,
-        payload: JsonObject
-    ) {
-        val hooks = lifecycleHooks(plugin, event)
+    private suspend fun dispatchToPluginAndAwait(spec: HookEventSpec, plugin: InstalledPlugin, event: PluginObserveEvent) {
+        val hooks = lifecycleHooks(plugin, spec)
         if (hooks.isEmpty()) return
+        val payload = event.toJsonObject()
         val completed = withTimeoutOrNull(LIFECYCLE_TOTAL_TIMEOUT_MS) {
             coroutineScope {
                 hooks.map { hook ->
                     async {
-                        invoke(plugin.record.version, hook, payload, LIFECYCLE_HOOK_TIMEOUT_MS)
+                        invoke(spec, plugin.record.version, hook, payload, LIFECYCLE_HOOK_TIMEOUT_MS)
                     }
                 }.awaitAll()
             }
             true
         }
         if (completed == null) {
-            PluginLog.w(plugin.id, "插件生命周期 hook 等待超时: $event")
+            PluginLog.w(plugin.id, "插件生命周期 hook 等待超时: ${spec.event}")
         }
     }
 
-    private fun lifecycleHooks(plugin: InstalledPlugin, event: String): List<PluginHook> =
-        plugin.content.hooks.filter { it.event == event && it.mode == PluginHookModes.OBSERVE }
+    private fun lifecycleHooks(plugin: InstalledPlugin, spec: HookEventSpec): List<PluginHook> =
+        plugin.content.hooks.filter { it.event == spec.event && it.mode == spec.mode }
 
     suspend fun findPlugin(pluginId: String): InstalledPlugin? = withContext(Dispatchers.IO) {
         try {
@@ -305,7 +332,9 @@ internal class HookDispatchEngine(
         }
     }
 
+    /** 可写 hook 的 payload：`event` 判别键与 observe 事件一致，便于插件按同一结构路由。 */
     fun payload(
+        spec: HookEventSpec,
         runId: String,
         sessionId: String,
         mode: String,
@@ -313,6 +342,7 @@ internal class HookDispatchEngine(
         agentName: String?,
         extra: JsonObjectBuilder.() -> Unit
     ): JsonObject = buildJsonObject {
+        put("event", spec.event)
         put("runId", runId)
         put("sessionId", sessionId)
         put("mode", mode)
@@ -324,7 +354,7 @@ internal class HookDispatchEngine(
     private fun allowHookCall(hook: PluginHook): Boolean {
         val state = circuitFor(hook)
         return synchronized(state) {
-            val now = System.currentTimeMillis()
+            val now = nowMs()
             when {
                 state.openUntilMs == 0L -> true
                 now < state.openUntilMs -> false
@@ -340,16 +370,13 @@ internal class HookDispatchEngine(
     private fun recordHookSuccess(hook: PluginHook) {
         val state = circuitFor(hook)
         var recovered = false
-        var changed = false
         synchronized(state) {
             recovered = state.openUntilMs != 0L
-            changed = recovered || state.consecutiveFailures > 0 || state.lastError != null
             state.consecutiveFailures = 0
             state.openUntilMs = 0L
             state.lastError = null
             state.probeInFlight = false
         }
-        if (changed) publishHealth()
         if (recovered) {
             PluginLog.i(hook.pluginId, "hook 熔断恢复: ${hook.localId}")
         }
@@ -366,11 +393,10 @@ internal class HookDispatchEngine(
             state.lastError = category
             failures = state.consecutiveFailures
             if (failures >= FAILURE_THRESHOLD) {
-                state.openUntilMs = System.currentTimeMillis() + OPEN_DURATION_MS
+                state.openUntilMs = nowMs() + OPEN_DURATION_MS
                 opened = true
             }
         }
-        publishHealth()
         if (opened) {
             PluginLog.w(
                 hook.pluginId,
@@ -389,18 +415,6 @@ internal class HookDispatchEngine(
         circuits.computeIfAbsent(healthKey(hook)) { CircuitState() }
 
     private fun healthKey(hook: PluginHook): String = "${hook.pluginId}/${hook.localId}"
-
-    private fun publishHealth() {
-        _hookHealth.value = circuits.mapValues { (_, state) ->
-            synchronized(state) {
-                HookHealth(
-                    consecutiveFailures = state.consecutiveFailures,
-                    openUntilMs = state.openUntilMs,
-                    lastError = state.lastError
-                )
-            }
-        }
-    }
 
     private fun errorCategory(error: Exception): String = when {
         error is PluginProcessException && error.code == "PLUGIN_TIMEOUT" -> "timeout"
@@ -421,6 +435,9 @@ internal class HookDispatchEngine(
 
         /** 同时执行的 hook 运行时 RPC 上限，避免观察型事件把插件进程打满。 */
         const val MAX_CONCURRENT_HOOKS = 8
+
+        /** observe hook 等待并发额度的上限；transform / review 不受此限，按各自的总预算排队。 */
+        const val OBSERVE_SLOT_WAIT_MS = 1_000L
         const val FAILURE_THRESHOLD = 3
         const val OPEN_DURATION_MS = 60_000L
 

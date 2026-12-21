@@ -2,9 +2,9 @@ package com.aicode.feature.plugin.runtime
 
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.plugin.data.PluginBackupPermissionRepository
+import com.aicode.feature.plugin.domain.HookEventSpec
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginHook
-import com.aicode.feature.plugin.domain.PluginHookEvents
 import com.aicode.feature.plugin.domain.PluginHookModes
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginManager
@@ -61,7 +61,7 @@ class PluginBackupArchiveService @Inject constructor(
                     continue
                 }
                 val hooks = plugin.content.hooks.filter {
-                    it.event == PluginHookEvents.BACKUP_EXPORT_BEFORE && it.mode == PluginHookModes.OBSERVE
+                    it.event == HookEventSpec.BACKUP_EXPORT_BEFORE.event && it.mode == PluginHookModes.OBSERVE
                 }
                 if (hooks.isEmpty()) continue
                 val directory = stagingDir(plugin.id, EXPORT_DIR)
@@ -142,7 +142,7 @@ class PluginBackupArchiveService @Inject constructor(
                         fileAccess.listFilesRecursive(directory, MAX_DEPTH)
                     }.getOrDefault(emptyList())
                     val hooks = plugin.content.hooks.filter {
-                        it.event == PluginHookEvents.BACKUP_IMPORT_FINISHED && it.mode == PluginHookModes.OBSERVE
+                        it.event == HookEventSpec.BACKUP_IMPORT_FINISHED.event && it.mode == PluginHookModes.OBSERVE
                     }
                     if (plugin.isActive && plugin.content.backup != null && plugin.id in granted &&
                         files.isNotEmpty() && hooks.isNotEmpty()

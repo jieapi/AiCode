@@ -1,5 +1,6 @@
 package com.aicode.feature.agent.domain.session
 
+import com.aicode.core.workspace.model.WorkspaceRef
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -22,20 +23,23 @@ data class AgentRunSnapshot(
     val finishedAt: Long? = null
 )
 
-/** 运行状态变化事件；页面桥据此推送 chat.run.started / chat.run.finished。 */
+/** 运行状态变化事件；页面桥据此推送 chat.run.started / chat.run.finished。[workspaceRef] 供页面按当前工作区过滤。 */
 sealed interface AgentRunEvent {
     val sessionId: String
+    val workspaceRef: WorkspaceRef?
 
     data class Started(
         override val sessionId: String,
-        val startedAt: Long
+        val startedAt: Long,
+        override val workspaceRef: WorkspaceRef? = null
     ) : AgentRunEvent
 
     data class Finished(
         override val sessionId: String,
         val status: String,
         val error: String?,
-        val finishedAt: Long
+        val finishedAt: Long,
+        override val workspaceRef: WorkspaceRef? = null
     ) : AgentRunEvent
 }
 
@@ -54,7 +58,7 @@ class AgentRunStateStore @Inject constructor() {
     private val _events = MutableSharedFlow<AgentRunEvent>(extraBufferCapacity = 64)
     val events: SharedFlow<AgentRunEvent> = _events.asSharedFlow()
 
-    fun started(sessionId: String) {
+    fun started(sessionId: String, workspaceRef: WorkspaceRef? = null) {
         val now = System.currentTimeMillis()
         _states.value = _states.value + (sessionId to AgentRunSnapshot(
             sessionId = sessionId,
@@ -62,10 +66,10 @@ class AgentRunStateStore @Inject constructor() {
             status = "running",
             startedAt = now
         ))
-        _events.tryEmit(AgentRunEvent.Started(sessionId, now))
+        _events.tryEmit(AgentRunEvent.Started(sessionId, now, workspaceRef))
     }
 
-    fun finished(sessionId: String, status: String, error: String?) {
+    fun finished(sessionId: String, status: String, error: String?, workspaceRef: WorkspaceRef? = null) {
         val now = System.currentTimeMillis()
         val previous = _states.value[sessionId]
         _states.value = _states.value + (sessionId to AgentRunSnapshot(
@@ -76,7 +80,7 @@ class AgentRunStateStore @Inject constructor() {
             startedAt = previous?.startedAt,
             finishedAt = now
         ))
-        _events.tryEmit(AgentRunEvent.Finished(sessionId, status, error, now))
+        _events.tryEmit(AgentRunEvent.Finished(sessionId, status, error, now, workspaceRef))
     }
 
     fun snapshot(sessionId: String): AgentRunSnapshot? = _states.value[sessionId]

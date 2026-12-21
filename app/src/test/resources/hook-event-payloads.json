@@ -1,0 +1,229 @@
+{
+    "agent.compaction": {
+        "runId": "r1",
+        "sessionId": "s1",
+        "mode": "build",
+        "scope": "main",
+        "agentName": null,
+        "compacted": true,
+        "estimatedInputTokens": 90000
+    },
+    "agent.http.before": {
+        "runId": null,
+        "sessionId": null,
+        "scope": null,
+        "agentName": null,
+        "mode": null,
+        "requestId": null,
+        "url": "https://example.com",
+        "method": "POST",
+        "headers": {
+            "Authorization": "{{Token}}"
+        },
+        "body": "{}"
+    },
+    "agent.permission.review": {
+        "runId": "r1",
+        "sessionId": "s1",
+        "mode": "build",
+        "scope": "main",
+        "agentName": null,
+        "callId": "c1",
+        "toolName": "bash",
+        "arguments": {},
+        "appForeground": false
+    },
+    "agent.request.finished": {
+        "runId": "r1",
+        "sessionId": "s1",
+        "mode": "build",
+        "scope": "main",
+        "agentName": null,
+        "requestId": "q1",
+        "status": "success",
+        "inputTokens": 100,
+        "outputTokens": 20,
+        "toolCalls": 1,
+        "durationMs": 321,
+        "stopReason": "tool_use",
+        "errorCode": null
+    },
+    "agent.request.started": {
+        "runId": "r1",
+        "sessionId": "s1",
+        "mode": "build",
+        "scope": "main",
+        "agentName": null,
+        "requestId": "q1",
+        "messageCount": 3,
+        "toolCount": 1,
+        "estimatedInputTokens": 1200
+    },
+    "agent.run.finished": {
+        "runId": "r1",
+        "sessionId": "s1",
+        "mode": "build",
+        "scope": "main",
+        "agentName": null,
+        "status": "success",
+        "toolCalls": 2,
+        "errorCode": null
+    },
+    "agent.run.started": {
+        "runId": "r1",
+        "sessionId": "s1",
+        "mode": "build",
+        "scope": "main",
+        "agentName": null,
+        "status": "started",
+        "toolCalls": 0,
+        "errorCode": null
+    },
+    "agent.tool.after": {
+        "runId": "r1",
+        "sessionId": "s1",
+        "mode": "build",
+        "scope": "main",
+        "agentName": null,
+        "callId": "c1",
+        "toolName": "bash",
+        "status": "success",
+        "data": "x"
+    },
+    "agent.tool.before": {
+        "runId": "r1",
+        "sessionId": "s1",
+        "mode": "build",
+        "scope": "main",
+        "agentName": null,
+        "callId": "c1",
+        "toolName": "bash",
+        "arguments": {}
+    },
+    "agent.tool.finished": {
+        "runId": "r1",
+        "sessionId": "s1",
+        "mode": "build",
+        "scope": "main",
+        "agentName": null,
+        "callId": "c1",
+        "toolName": "bash",
+        "status": "success",
+        "durationMs": 12
+    },
+    "agent.tool.started": {
+        "runId": "r1",
+        "sessionId": "s1",
+        "mode": "build",
+        "scope": "main",
+        "agentName": null,
+        "callId": "c1",
+        "toolName": "bash"
+    },
+    "app.foreground.changed": {
+        "isForeground": true
+    },
+    "app.started": {
+        "launchId": "4b69cff3-d1fb-4b85-a45f-cc4987d271a5",
+        "startedAt": 1797844448205,
+        "appVersion": "1.0.0",
+        "process": "main"
+    },
+    "chat.approval.changed": {
+        "sessionId": "s1",
+        "requestId": "req1",
+        "kind": "tool",
+        "status": "pending",
+        "sessionSource": "local"
+    },
+    "chat.message.edited": {
+        "sessionId": "s1",
+        "messageId": "m1",
+        "sessionSource": "local"
+    },
+    "chat.messages.changed": {
+        "sessionId": "s1",
+        "sessionSource": "local"
+    },
+    "chat.messages.deleted": {
+        "sessionId": "s1",
+        "messageIds": [
+            "m1",
+            "m2"
+        ],
+        "sessionSource": "local"
+    },
+    "chat.mode.changed": {
+        "sessionId": "s1",
+        "previousMode": "BUILD",
+        "mode": "PLAN",
+        "source": "user",
+        "sessionSource": "local"
+    },
+    "chat.model.changed": {
+        "sessionId": "s1",
+        "previousProviderId": null,
+        "previousModel": null,
+        "providerId": "openai",
+        "model": "gpt-4",
+        "sessionSource": "local"
+    },
+    "chat.reasoning_effort.changed": {
+        "sessionId": "s1",
+        "previousEffort": null,
+        "effort": "high",
+        "sessionSource": "local"
+    },
+    "chat.session.created": {
+        "sessionId": "s1",
+        "source": "user",
+        "sessionSource": "local"
+    },
+    "chat.session.deleted": {
+        "sessionId": "s1",
+        "sessionSource": "local"
+    },
+    "chat.session.rewound": {
+        "sessionId": "s1",
+        "messageId": "m1",
+        "option": "code",
+        "sessionSource": "local"
+    },
+    "chat.session.selected": {
+        "sessionId": "s1",
+        "sessionSource": "local"
+    },
+    "plugin.disabled": {
+        "pluginId": "demo.hooks",
+        "version": "1.0.0"
+    },
+    "plugin.enabled": {
+        "pluginId": "demo.hooks",
+        "version": "1.0.0"
+    },
+    "plugin.installed": {
+        "pluginId": "demo.hooks",
+        "version": "1.0.0",
+        "installedAt": 1000,
+        "previousVersion": "0.9.0"
+    },
+    "plugin.uninstalled": {
+        "pluginId": "demo.hooks",
+        "version": "1.0.0"
+    },
+    "provider.model.added": {
+        "providerId": "plugin:demo.hooks:codex",
+        "model": "gpt-5",
+        "source": "user"
+    },
+    "provider.model.removed": {
+        "providerId": "plugin:demo.hooks:codex",
+        "model": "o3",
+        "source": "user"
+    },
+    "workspace.changed": {
+        "previousWorkspaceKey": "ad19f6b4cc110178673869a54d88c48a0fd5640ab859dff19ef921db7be3b43b",
+        "workspaceKey": "2e41a54185d23954bdd10be52b53eac496749f5b9d02974e098027dd4931d645",
+        "backendId": "builtin:local-proot"
+    }
+}

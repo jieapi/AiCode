@@ -1,8 +1,8 @@
 package com.aicode.feature.plugin.domain.manifest
 
+import com.aicode.feature.plugin.domain.HookEventSpec
 import com.aicode.feature.plugin.domain.PluginBackupRef
 import com.aicode.feature.plugin.domain.PluginErrorCode
-import com.aicode.feature.plugin.domain.PluginHookEvents
 import com.aicode.feature.plugin.domain.PluginHookModes
 import com.aicode.feature.plugin.domain.PluginHookRef
 import com.aicode.feature.plugin.domain.PluginModelAccessRef
@@ -36,7 +36,7 @@ internal class HooksAndPermissionsManifestParser(ctx: ManifestReaderContext) : M
                 return@forEachIndexed
             }
             val id = item["id"]?.stringOrNull()?.takeIf { LOCAL_ID.matches(it) }
-            val event = item["event"]?.stringOrNull()?.takeIf { it in PluginHookEvents.ALL }
+            val event = item["event"]?.stringOrNull()?.takeIf { it in HookEventSpec.ALL_EVENTS }
             val handler = item["handler"]?.stringOrNull()?.trim()?.takeIf { HANDLER_NAME.matches(it) }
             val mode = when (val raw = item["mode"]) {
                 null -> PluginHookModes.OBSERVE
@@ -51,8 +51,8 @@ internal class HooksAndPermissionsManifestParser(ctx: ManifestReaderContext) : M
             if (handler == null) { invalid("$itemPath.handler"); ok = false }
             if (event != null && mode != null) {
                 val expectedMode = when (event) {
-                    in PluginHookEvents.TRANSFORM -> PluginHookModes.TRANSFORM
-                    in PluginHookEvents.REVIEW -> PluginHookModes.REVIEW
+                    in HookEventSpec.TRANSFORM_EVENTS -> PluginHookModes.TRANSFORM
+                    in HookEventSpec.REVIEW_EVENTS -> PluginHookModes.REVIEW
                     else -> PluginHookModes.OBSERVE
                 }
                 if (mode != expectedMode) {

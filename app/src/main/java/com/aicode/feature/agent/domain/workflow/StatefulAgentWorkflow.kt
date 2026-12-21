@@ -3,6 +3,7 @@ package com.aicode.feature.agent.domain.workflow
 import android.os.SystemClock
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.hook.AgentHookDispatcher
+import com.aicode.feature.agent.domain.hook.AgentObserveEvent
 import com.aicode.feature.agent.domain.hook.ToolDelegation
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentMessage
@@ -250,12 +251,14 @@ class StatefulAgentWorkflow @Inject constructor(
             val delegations = mutableMapOf<String, ToolDelegation>()
             if (hook.sessionId != null) {
                 hookStarted = true
-                pluginHookDispatcher.dispatchRunStarted(
-                    sessionId = hook.sessionId,
-                    runId = hook.runId,
-                    mode = hookMode,
-                    scope = hook.scope,
-                    agentName = hook.agentName
+                pluginHookDispatcher.dispatch(
+                    AgentObserveEvent.RunStarted(
+                        runId = hook.runId,
+                        sessionId = hook.sessionId,
+                        mode = hookMode,
+                        scope = hook.scope,
+                        agentName = hook.agentName
+                    )
                 )
             }
         var currentContext = context
@@ -417,15 +420,17 @@ class StatefulAgentWorkflow @Inject constructor(
         } else {
             hookErrorCode
         }
-        pluginHookDispatcher.dispatchRunFinished(
-            sessionId = hook.sessionId,
-            runId = hook.runId,
-            mode = hookMode,
-            scope = hook.scope,
-            agentName = hook.agentName,
-            status = status,
-            toolCalls = hookToolCalls,
-            errorCode = code
+        pluginHookDispatcher.dispatch(
+            AgentObserveEvent.RunFinished(
+                runId = hook.runId,
+                sessionId = hook.sessionId,
+                mode = hookMode,
+                scope = hook.scope,
+                agentName = hook.agentName,
+                status = status,
+                toolCalls = hookToolCalls,
+                errorCode = code
+            )
         )
     }
     }

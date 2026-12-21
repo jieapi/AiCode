@@ -3,7 +3,9 @@ package com.aicode.feature.plugin.runtime
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.agent.domain.session.ChatObservationEvents
 import com.aicode.feature.agent.domain.session.ExternalSessionObservation
-import com.aicode.feature.plugin.domain.PluginHookEvents
+import com.aicode.feature.plugin.domain.ChatEvent
+import com.aicode.feature.plugin.domain.HookEventSpec
+import com.aicode.feature.plugin.domain.PluginObserveEvent
 import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.WorkspaceRef
 import dagger.Lazy
@@ -17,23 +19,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonObjectBuilder
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 @Singleton
 class PluginObservationEvents internal constructor(private val currentWorkspaceRef: () -> WorkspaceRef?) : ChatObservationEvents {
     @Inject
     constructor(workspaces: Lazy<WorkspaceRepository>) : this({ workspaces.get().activeWorkspace()?.ref })
 
+    /** 一条待派发的 `chat.*` 事件；[event] 已带会话身份，派发器可按归属补查结果再 [ChatEvent.withIdentity]。 */
     internal data class Event(
-        val name: String,
+        val event: PluginObserveEvent,
         val sessionId: String,
         val workspaceRef: WorkspaceRef,
-        val payload: JsonObject,
         /** 会话已从 Room 删除、无法再反查归属时仍按发出时捕获的工作区派发。 */
         val sessionGone: Boolean = false,
         /** 旧会话没有 workspaceRef 时用于校验归属的工作区路径。 */
@@ -42,7 +39,8 @@ class PluginObservationEvents internal constructor(private val currentWorkspaceR
         val external: ExternalSessionObservation? = null
     )
 
-    internal data class PageEvent(val name: String, val payload: JsonObject, val workspaceRef: WorkspaceRef?)
+    /** 推给插件页面的事件；payload 是序列化后的完整 hook payload，页面按 `event` 判别键路由。 */
+    internal data class PageEvent(val spec: HookEventSpec, val payload: JsonObject, val workspaceRef: WorkspaceRef?)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val events = MutableSharedFlow<Event>(extraBufferCapacity = BUFFER_SIZE, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -66,15 +64,17 @@ class PluginObservationEvents internal constructor(private val currentWorkspaceR
         return currentWorkspaceRef()
     }
 
-    internal fun publishPage(name: String, payload: JsonObject, workspaceRef: WorkspaceRef? = null) {
-        pageEvents.tryEmit(PageEvent(name, payload, workspaceRef))
+    internal fun publishPage(spec: HookEventSpec, payload: JsonObject, workspaceRef: WorkspaceRef? = null) {
+        pageEvents.tryEmit(PageEvent(spec, payload, workspaceRef))
     }
 
     override fun sessionCreated(sessionId: String, source: String, workspaceRef: WorkspaceRef?) =
-        emit(PluginHookEvents.CHAT_SESSION_CREATED, sessionId, workspaceRef) { put("source", source) }
+        emit(ChatEvent.SessionCreated(sessionId, LOCAL, null, null, source), sessionId, workspaceRef)
 
     override fun sessionSelected(previousSessionId: String?, sessionId: String) {
-        if (previousSessionId != sessionId) emit(PluginHookEvents.CHAT_SESSION_SELECTED, sessionId, captureWorkspaceRef()) {}
+        if (previousSessionId != sessionId) {
+            emit(ChatEvent.SessionSelected(sessionId, LOCAL, null, null), sessionId, captureWorkspaceRef())
+        }
     }
 
     override fun modelChanged(
@@ -82,74 +82,67 @@ class PluginObservationEvents internal constructor(private val currentWorkspaceR
         workspaceRef: WorkspaceRef?
     ) {
         if (previousProviderId == providerId && previousModel == model) return
-        emit(PluginHookEvents.CHAT_MODEL_CHANGED, sessionId, workspaceRef) {
-            put("previousProviderId", previousProviderId)
-            put("previousModel", previousModel)
-            put("providerId", providerId)
-            put("model", model)
-        }
+        emit(
+            ChatEvent.ModelChanged(
+                sessionId, LOCAL, null, null, previousProviderId, previousModel, providerId, model
+            ),
+            sessionId, workspaceRef
+        )
     }
 
     override fun reasoningEffortChanged(
         sessionId: String, previousEffort: String?, effort: String, workspaceRef: WorkspaceRef?
     ) {
         if (previousEffort == effort) return
-        emit(PluginHookEvents.CHAT_REASONING_EFFORT_CHANGED, sessionId, workspaceRef) {
-            put("previousEffort", previousEffort)
-            put("effort", effort)
-        }
+        emit(ChatEvent.ReasoningEffortChanged(sessionId, LOCAL, null, null, previousEffort, effort), sessionId, workspaceRef)
     }
 
     override fun modeChanged(sessionId: String, previousMode: String, mode: String, source: String, workspaceRef: WorkspaceRef?) {
         if (previousMode == mode) return
-        emit(PluginHookEvents.CHAT_MODE_CHANGED, sessionId, workspaceRef) {
-            put("previousMode", previousMode)
-            put("mode", mode)
-            put("source", source)
-        }
+        emit(ChatEvent.ModeChanged(sessionId, LOCAL, null, null, previousMode, mode, source), sessionId, workspaceRef)
     }
 
     override fun approvalChanged(sessionId: String?, requestId: String, kind: String, status: String, workspaceRef: WorkspaceRef?) {
         if (sessionId.isNullOrBlank()) return
-        emit(PluginHookEvents.CHAT_APPROVAL_CHANGED, sessionId, workspaceRef) {
-            put("requestId", requestId)
-            put("kind", kind)
-            put("status", status)
-        }
+        emit(
+            ChatEvent.ApprovalChanged(sessionId, LOCAL, null, null, requestId, kind, status),
+            sessionId, workspaceRef
+        )
     }
 
     override fun sessionDeleted(
         sessionId: String, workspaceRef: WorkspaceRef?, workspacePath: String?, external: ExternalSessionObservation?
     ) = emit(
-        PluginHookEvents.CHAT_SESSION_DELETED,
+        ChatEvent.SessionDeleted(sessionId, LOCAL, null, null),
         sessionId,
         workspaceRef,
         sessionGone = true,
         workspacePath = workspacePath,
         external = external
-    ) {}
+    )
 
     override fun sessionRewound(
         sessionId: String, messageId: String, option: String, workspaceRef: WorkspaceRef?, external: ExternalSessionObservation?
-    ) = emit(PluginHookEvents.CHAT_SESSION_REWOUND, sessionId, workspaceRef, external = external) {
-        put("messageId", messageId)
-        put("option", option)
-    }
+    ) = emit(
+        ChatEvent.SessionRewound(sessionId, LOCAL, null, null, messageId, option),
+        sessionId, workspaceRef, external = external
+    )
 
     override fun messageEdited(
         sessionId: String, messageId: String, content: String?, workspaceRef: WorkspaceRef?, external: ExternalSessionObservation?
-    ) = emit(PluginHookEvents.CHAT_MESSAGE_EDITED, sessionId, workspaceRef, external = external) {
-        put("messageId", messageId)
-        if (content != null) put("content", content)
-    }
+    ) = emit(
+        ChatEvent.MessageEdited(sessionId, LOCAL, null, null, messageId, content),
+        sessionId, workspaceRef, external = external
+    )
 
     override fun messagesDeleted(
         sessionId: String, messageIds: List<String>, workspaceRef: WorkspaceRef?, external: ExternalSessionObservation?
     ) {
         if (messageIds.isEmpty()) return
-        emit(PluginHookEvents.CHAT_MESSAGES_DELETED, sessionId, workspaceRef, external = external) {
-            put("messageIds", JsonArray(messageIds.map(::JsonPrimitive)))
-        }
+        emit(
+            ChatEvent.MessagesDeleted(sessionId, LOCAL, null, null, messageIds),
+            sessionId, workspaceRef, external = external
+        )
     }
 
     override fun messagesChanged(sessionId: String, workspaceRef: WorkspaceRef) {
@@ -165,29 +158,32 @@ class PluginObservationEvents internal constructor(private val currentWorkspaceR
         scope.launch {
             delay(MESSAGE_BATCH_MS)
             val sessions = synchronized(dirtySessions) { dirtySessions.toList().also { dirtySessions.clear() } }
-            sessions.forEach { (id, ref) -> emit(PluginHookEvents.CHAT_MESSAGES_CHANGED, id, ref) {} }
+            sessions.forEach { (id, ref) ->
+                emit(ChatEvent.MessagesChanged(id, LOCAL, null, null), id, ref)
+            }
         }
     }
 
+    /** 外部会话事件带上来源身份；本地会话的 `pluginId` / `sourceKey` 显式为 null。 */
     private fun emit(
-        name: String,
+        event: ChatEvent,
         sessionId: String,
         workspaceRef: WorkspaceRef?,
         sessionGone: Boolean = false,
         workspacePath: String? = null,
-        external: ExternalSessionObservation? = null,
-        fields: JsonObjectBuilder.() -> Unit
+        external: ExternalSessionObservation? = null
     ) {
         if (workspaceRef == null) return
+        val identified = if (external != null) {
+            event.withIdentity(EXTERNAL, external.pluginId, external.sourceKey)
+        } else {
+            event
+        }
         events.tryEmit(
             Event(
-                name = name,
+                event = identified,
                 sessionId = sessionId,
                 workspaceRef = workspaceRef,
-                payload = buildJsonObject {
-                    put("sessionId", sessionId)
-                    fields()
-                },
                 sessionGone = sessionGone,
                 workspacePath = workspacePath,
                 external = external
@@ -198,5 +194,7 @@ class PluginObservationEvents internal constructor(private val currentWorkspaceR
     private companion object {
         const val BUFFER_SIZE = 128
         const val MESSAGE_BATCH_MS = 80L
+        const val LOCAL = "local"
+        const val EXTERNAL = "external"
     }
 }

@@ -8,7 +8,7 @@ import android.widget.Toast
 import com.aicode.feature.execution.domain.CommandEngine
 import com.aicode.feature.agent.domain.session.AgentRunEvent
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
-import com.aicode.feature.plugin.domain.PluginHookEvents
+import com.aicode.feature.plugin.domain.HookEventSpec
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginManager
@@ -125,17 +125,23 @@ class PluginWebBridge(
     }
     private val runSubscription = scope.launch {
         agentRunStateStore.events.collect { event ->
+            // 与 postObservation 对齐：只推给仍可见、未跨过可见周期且属于当前工作区的页面。
+            val generation = visibilityGeneration
+            val canDeliver = {
+                visible && generation == visibilityGeneration &&
+                    (event.workspaceRef == null || event.workspaceRef == environment.workspaceRef())
+            }
             when (event) {
                 is AgentRunEvent.Started -> postEvent("chat.run.started", buildJsonObject {
                     put("sessionId", event.sessionId)
                     put("startedAt", event.startedAt)
-                })
+                }, canDeliver)
                 is AgentRunEvent.Finished -> postEvent("chat.run.finished", buildJsonObject {
                     put("sessionId", event.sessionId)
                     put("status", event.status)
                     event.error?.let { put("error", it) }
                     put("finishedAt", event.finishedAt)
-                })
+                }, canDeliver)
             }
         }
     }
@@ -271,9 +277,9 @@ class PluginWebBridge(
         val generation = visibilityGeneration
         val canDeliver = {
             visible && generation == visibilityGeneration &&
-                (event.name == PluginHookEvents.APP_FOREGROUND_CHANGED || event.workspaceRef == environment.workspaceRef())
+                (event.spec == HookEventSpec.APP_FOREGROUND_CHANGED || event.workspaceRef == environment.workspaceRef())
         }
-        if (canDeliver()) postEvent(event.name, event.payload, canDeliver)
+        if (canDeliver()) postEvent(event.spec.event, event.payload, canDeliver)
     }
 
     private fun postEvent(name: String, payload: JsonObject, canDeliver: (() -> Boolean)? = null) {

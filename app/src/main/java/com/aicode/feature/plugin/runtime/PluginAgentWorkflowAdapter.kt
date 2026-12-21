@@ -1,6 +1,7 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.hook.AgentObserveEvent
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMessage
@@ -148,7 +149,15 @@ class PluginAgentWorkflowAdapter(
             send(event)
         }
         if (hookSessionId != null) {
-            hookDispatcher.dispatchRunStarted(hookSessionId, hookRunId, context.mode.name, hookScope, hookAgentName)
+            hookDispatcher.dispatch(
+                AgentObserveEvent.RunStarted(
+                    runId = hookRunId,
+                    sessionId = hookSessionId,
+                    mode = context.mode.name,
+                    scope = hookScope,
+                    agentName = hookAgentName
+                )
+            )
         }
 
         try {
@@ -215,9 +224,17 @@ class PluginAgentWorkflowAdapter(
                 }
             }
             if (hookSessionId != null) {
-                hookDispatcher.dispatchRunFinished(
-                    hookSessionId, hookRunId, context.mode.name, hookScope, hookAgentName, status,
-                    toolCallIds.size, if (status == "error") "PLUGIN_WORKFLOW_FAILED" else null
+                hookDispatcher.dispatch(
+                    AgentObserveEvent.RunFinished(
+                        runId = hookRunId,
+                        sessionId = hookSessionId,
+                        mode = context.mode.name,
+                        scope = hookScope,
+                        agentName = hookAgentName,
+                        status = status,
+                        toolCalls = toolCallIds.size,
+                        errorCode = if (status == "error") "PLUGIN_WORKFLOW_FAILED" else null
+                    )
                 )
             }
         }

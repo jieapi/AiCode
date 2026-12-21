@@ -3,6 +3,7 @@ package com.aicode.feature.agent.domain.workflow
 import android.os.SystemClock
 import com.aicode.feature.agent.domain.checkpoint.CheckpointManager
 import com.aicode.feature.agent.domain.hook.AgentHookDispatcher
+import com.aicode.feature.agent.domain.hook.AgentObserveEvent
 import com.aicode.feature.agent.domain.hook.PermissionReviewDecision
 import com.aicode.feature.agent.domain.hook.ToolDelegation
 import com.aicode.feature.agent.domain.model.AgentContext
@@ -189,15 +190,19 @@ class ToolCallPipeline @Inject constructor(
                 toolCalls.map { toolCall ->
                     async {
                         toolStartedAt[toolCall.id] = SystemClock.elapsedRealtime()
-                        pluginHookDispatcher.dispatchToolStarted(
-                            sessionId = hook.sessionId,
-                            runId = hook.runId,
-                            callId = toolCall.id,
-                            toolName = toolCall.name,
-                            mode = currentContext.mode.name,
-                            scope = hook.scope,
-                            agentName = hook.agentName
-                        )
+                        hook.sessionId?.let { sessionId ->
+                            pluginHookDispatcher.dispatch(
+                                AgentObserveEvent.ToolStarted(
+                                    runId = hook.runId,
+                                    sessionId = sessionId,
+                                    mode = currentContext.mode.name,
+                                    scope = hook.scope,
+                                    agentName = hook.agentName,
+                                    callId = toolCall.id,
+                                    toolName = toolCall.name
+                                )
+                            )
+                        }
                         val run: suspend () -> ToolRunResult = {
                             val delegation = delegations[toolCall.id]
                             val tool = toolRegistry.getTool(toolCall.name)
@@ -275,17 +280,20 @@ class ToolCallPipeline @Inject constructor(
 
         batchResults.forEach { result ->
             val startedAt = toolStartedAt.remove(result.id)
+            val sessionId = hook.sessionId ?: return@forEach
             val duration = startedAt?.let { (SystemClock.elapsedRealtime() - it).toInt() } ?: 0
-            pluginHookDispatcher.dispatchToolFinished(
-                sessionId = hook.sessionId,
-                runId = hook.runId,
-                callId = result.id,
-                toolName = result.toolName,
-                mode = currentContext.mode.name,
-                scope = hook.scope,
-                agentName = hook.agentName,
-                status = if (result.isError) "error" else "success",
-                durationMs = duration
+            pluginHookDispatcher.dispatch(
+                AgentObserveEvent.ToolFinished(
+                    runId = hook.runId,
+                    sessionId = sessionId,
+                    mode = currentContext.mode.name,
+                    scope = hook.scope,
+                    agentName = hook.agentName,
+                    callId = result.id,
+                    toolName = result.toolName,
+                    status = if (result.isError) "error" else "success",
+                    durationMs = duration
+                )
             )
         }
 

@@ -6,8 +6,8 @@ import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.plugin.data.PluginChatDisplayGrant
 import com.aicode.feature.plugin.data.PluginChatDisplayPermissionRepository
 import com.aicode.feature.plugin.data.matches
+import com.aicode.feature.plugin.domain.HookEventSpec
 import com.aicode.feature.plugin.domain.PluginHook
-import com.aicode.feature.plugin.domain.PluginHookEvents
 import com.aicode.feature.plugin.domain.PluginHookModes
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.overlay.AppForegroundMonitor
@@ -31,14 +31,60 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.util.UUID
 
+private const val TRANSFORM_TAG = "PluginHook"
+
+/** 变换链某一步的决定：[Continue] 带着更新后的状态进入下一个 hook，[Stop] 带着最终结果提前结束整条链。 */
+internal sealed class ChainDecision<out S, out R> {
+    data class Continue<S>(val state: S) : ChainDecision<S, Nothing>()
+    data class Stop<R>(val result: R) : ChainDecision<Nothing, R>()
+}
+
+/**
+ * 可写 hook 的通用链式骨架：按插件安装顺序逐个等待 hook，把返回值交给 [apply] 决定继续还是结束；
+ * 总预算 [totalTimeoutMs] 由整条链共享，单个 hook 最多等 [invoke] 收到的剩余预算。
+ *
+ * 没有声明该事件的 hook，或 [initialState] 求值为 null 时返回 null，由调用方按「未改动」构造结果；
+ * [initialState] 只在确认有 hook 之后才求值，避免没有 hook 时白白解析工具结果。
+ */
+internal suspend fun <S, R> runTransformChain(
+    engine: HookDispatchEngine,
+    spec: HookEventSpec,
+    totalTimeoutMs: Long,
+    budgetExhausted: (PluginHook) -> String,
+    initialState: () -> S?,
+    buildPayload: (S) -> JsonObject,
+    invoke: suspend (version: String, hook: PluginHook, payload: JsonObject, timeoutMs: Long) -> JsonElement?,
+    skip: (PluginHook) -> Boolean = { false },
+    apply: (version: String, hook: PluginHook, result: JsonElement, state: S) -> ChainDecision<S, R>
+): ChainDecision<S, R>? {
+    val targets = engine.hooksFor(spec)
+    if (targets.isEmpty()) return null
+    var state: S = initialState() ?: return null
+    val deadline = System.currentTimeMillis() + totalTimeoutMs
+    for ((version, hook) in targets) {
+        val remaining = deadline - System.currentTimeMillis()
+        if (remaining <= 0L) {
+            FileLogger.w(TRANSFORM_TAG, budgetExhausted(hook))
+            break
+        }
+        if (!engine.isActiveHook(hook, spec) || skip(hook)) continue
+        val result = invoke(version, hook, buildPayload(state), remaining) ?: continue
+        when (val decision = apply(version, hook, result, state)) {
+            is ChainDecision.Continue -> state = decision.state
+            is ChainDecision.Stop -> return decision
+        }
+    }
+    return ChainDecision.Continue(state)
+}
+
 /**
  * 带变换与审核语义的可写 hook 处理器：工具前后置、HTTP 前置、权限代审核与聊天显示转化。
- * 目标筛选、并发额度、超时与熔断由 [HookDispatchEngine] 负责。
+ * 目标筛选、并发额度、超时与熔断由 [HookDispatchEngine] 负责，逐 hook 的链式流程见 [runTransformChain]。
  */
 internal class HookTransformHandlers(
     private val engine: HookDispatchEngine,
     private val pluginManager: PluginManager,
-    private val runtime: PluginRuntimeManager,
+    private val runtime: HookRuntimeInvoker,
     private val appForegroundMonitor: AppForegroundMonitor,
     private val chatDisplayPermissions: PluginChatDisplayPermissionRepository
 ) {
@@ -51,6 +97,22 @@ internal class HookTransformHandlers(
         val pluginVersion: String,
         val hook: PluginHook,
         val grant: PluginChatDisplayGrant
+    )
+
+    /** `agent.tool.before` 的链状态：当前参数与首个胜出的委托。 */
+    private data class BeforeState(val arguments: JsonObject, val delegation: ToolDelegation?)
+
+    /** `agent.tool.after` 的链状态：当前 data 与是否被改写；data 按需求值，没有 hook 时不解析。 */
+    private data class AfterState(val current: JsonElement, val changed: Boolean = false)
+
+    /** `agent.http.before` 的链状态：当前 URL / headers / body 与各自是否被改写。 */
+    private data class HttpState(
+        val url: String,
+        val headers: Map<String, String>,
+        val body: String,
+        val urlChanged: Boolean = false,
+        val headersChanged: Boolean = false,
+        val bodyChanged: Boolean = false
     )
 
     /** `chat.message.display` 的多插件授权转化调用，语义见 [PluginHookDispatcher.transformChatMessageDisplay]。 */
@@ -147,8 +209,7 @@ internal class HookTransformHandlers(
                 val plugin = plugins[grantPluginId] ?: return@mapNotNull null
                 if (!plugin.isActive || !grant.matches(plugin)) return@mapNotNull null
                 val hook = plugin.content.hooks.firstOrNull {
-                    it.event == PluginHookEvents.CHAT_MESSAGE_DISPLAY &&
-                        it.mode == PluginHookModes.TRANSFORM
+                    it.event == HookEventSpec.CHAT_MESSAGE_DISPLAY.event && it.mode == PluginHookModes.TRANSFORM
                 } ?: return@mapNotNull null
                 ChatDisplayTarget(plugin.id, plugin.record.version, hook, grant)
             }.sortedBy { it.pluginId }
@@ -174,47 +235,52 @@ internal class HookTransformHandlers(
         arguments: JsonObject
     ): ToolBeforeHookResult {
         if (sessionId == null) return ToolBeforeHookResult(arguments = arguments)
-        val targets = engine.hooksFor(PluginHookEvents.AGENT_TOOL_BEFORE, PluginHookModes.TRANSFORM)
-        if (targets.isEmpty()) return ToolBeforeHookResult(arguments = arguments)
-        val deadline = System.currentTimeMillis() + TRANSFORM_TOTAL_TIMEOUT_MS
-        var current = arguments
-        var delegation: ToolDelegation? = null
-        for ((version, hook) in targets) {
-            val remaining = deadline - System.currentTimeMillis()
-            if (remaining <= 0) {
-                FileLogger.w(TAG, "可写 hook 总预算用尽: ${hook.event}")
-                break
-            }
-            if (!engine.isActiveHook(hook, PluginHookModes.TRANSFORM)) continue
-            val payload = engine.payload(runId, sessionId, mode, scope, agentName) {
-                put("callId", callId)
-                put("toolName", toolName)
-                put("arguments", current)
-            }
-            val result = invokeTransform(version, hook, payload, remaining) ?: continue
+        val spec = HookEventSpec.AGENT_TOOL_BEFORE
+        val outcome = runTransformChain(
+            engine = engine,
+            spec = spec,
+            totalTimeoutMs = TRANSFORM_TOTAL_TIMEOUT_MS,
+            budgetExhausted = { "可写 hook 总预算用尽: ${it.event}" },
+            initialState = { BeforeState(arguments, null) },
+            buildPayload = { state ->
+                engine.payload(spec, runId, sessionId, mode, scope, agentName) {
+                    put("callId", callId)
+                    put("toolName", toolName)
+                    put("arguments", state.arguments)
+                }
+            },
+            invoke = { version, hook, payload, timeoutMs -> invokeTransform(version, hook, payload, timeoutMs) }
+        ) { version, hook, result, state ->
             val mutation = PluginHookTransform.parseBefore(result)
             if (mutation == null) {
                 PluginLog.w(hook.pluginId, "忽略格式错误的可写 hook 返回值: ${hook.localId}")
-                continue
+                return@runTransformChain ChainDecision.Continue(state)
             }
             if (mutation.denied) {
-                return ToolBeforeHookResult(
-                    denied = true,
-                    denyReason = mutation.denyReason ?: DEFAULT_DENY_REASON,
-                    arguments = current
+                return@runTransformChain ChainDecision.Stop(
+                    ToolBeforeHookResult(
+                        denied = true,
+                        denyReason = mutation.denyReason ?: DEFAULT_DENY_REASON,
+                        arguments = state.arguments
+                    )
                 )
             }
-            mutation.arguments?.let { current = it }
-            if (delegation == null) {
-                mutation.delegate?.let { descriptor ->
-                    delegation = ToolDelegation(
-                        hook, version, descriptor.handler, runId, callId, toolName,
-                        UUID.randomUUID().toString()
-                    )
-                }
+            var next = state.copy(arguments = mutation.arguments ?: state.arguments)
+            // 首个声明委托的 hook 胜出，后续 hook 只能继续改写参数。
+            if (next.delegation == null) {
+                next = next.copy(
+                    delegation = mutation.delegate?.let { descriptor ->
+                        ToolDelegation(hook, version, descriptor.handler, runId, callId, toolName, UUID.randomUUID().toString())
+                    }
+                )
             }
+            ChainDecision.Continue(next)
+        } ?: return ToolBeforeHookResult(arguments = arguments)
+        return when (outcome) {
+            is ChainDecision.Stop -> outcome.result
+            is ChainDecision.Continue ->
+                ToolBeforeHookResult(arguments = outcome.state.arguments, delegation = outcome.state.delegation)
         }
-        return ToolBeforeHookResult(arguments = current, delegation = delegation)
     }
 
     suspend fun executeDelegatedTool(
@@ -317,36 +383,36 @@ internal class HookTransformHandlers(
         data: () -> JsonElement?
     ): ToolAfterHookResult {
         if (sessionId == null) return ToolAfterHookResult()
-        val targets = engine.hooksFor(PluginHookEvents.AGENT_TOOL_AFTER, PluginHookModes.TRANSFORM)
-        if (targets.isEmpty()) return ToolAfterHookResult()
-        var current = data() ?: return ToolAfterHookResult()
-        val deadline = System.currentTimeMillis() + TRANSFORM_TOTAL_TIMEOUT_MS
-        var changed = false
-        for ((version, hook) in targets) {
-            val remaining = deadline - System.currentTimeMillis()
-            if (remaining <= 0) {
-                FileLogger.w(TAG, "可写 hook 总预算用尽: ${hook.event}")
-                break
-            }
-            if (!engine.isActiveHook(hook, PluginHookModes.TRANSFORM)) continue
-            val payload = engine.payload(runId, sessionId, mode, scope, agentName) {
-                put("callId", callId)
-                put("toolName", toolName)
-                put("status", "success")
-                put("data", current)
-            }
-            val result = invokeTransform(version, hook, payload, remaining) ?: continue
+        val spec = HookEventSpec.AGENT_TOOL_AFTER
+        val outcome = runTransformChain(
+            engine = engine,
+            spec = spec,
+            totalTimeoutMs = TRANSFORM_TOTAL_TIMEOUT_MS,
+            budgetExhausted = { "可写 hook 总预算用尽: ${it.event}" },
+            initialState = { data()?.let { AfterState(current = it) } },
+            buildPayload = { state ->
+                engine.payload(spec, runId, sessionId, mode, scope, agentName) {
+                    put("callId", callId)
+                    put("toolName", toolName)
+                    put("status", "success")
+                    put("data", state.current)
+                }
+            },
+            invoke = { version, hook, payload, timeoutMs -> invokeTransform(version, hook, payload, timeoutMs) }
+        ) { _, hook, result, state ->
             val mutation = PluginHookTransform.parseAfter(result)
             if (mutation == null) {
                 PluginLog.w(hook.pluginId, "忽略格式错误的可写 hook 返回值: ${hook.localId}")
-                continue
+                return@runTransformChain ChainDecision.Continue(state)
             }
-            mutation.data?.let {
-                current = it
-                changed = true
-            }
+            val replacement = mutation.data ?: return@runTransformChain ChainDecision.Continue(state)
+            ChainDecision.Continue(AfterState(current = replacement, changed = true))
+        } ?: return ToolAfterHookResult()
+        return when (outcome) {
+            is ChainDecision.Stop -> outcome.result
+            is ChainDecision.Continue ->
+                ToolAfterHookResult(data = if (outcome.state.changed) outcome.state.current else null)
         }
-        return ToolAfterHookResult(data = if (changed) current else null)
     }
 
     /**
@@ -363,67 +429,66 @@ internal class HookTransformHandlers(
         body: String,
         context: AgentHttpRequestContext? = null
     ): HttpRequestHookResult {
-        val targets = engine.hooksFor(PluginHookEvents.AGENT_HTTP_BEFORE, PluginHookModes.TRANSFORM)
-        if (targets.isEmpty()) return HttpRequestHookResult()
-        val deadline = System.currentTimeMillis() + HTTP_TRANSFORM_TOTAL_TIMEOUT_MS
-        var currentUrl = url
-        var currentHeaders = headers
-        var currentBody = body
-        var urlChanged = false
-        var headersChanged = false
-        var bodyChanged = false
-        for ((version, hook) in targets) {
-            val remaining = deadline - System.currentTimeMillis()
-            if (remaining <= 0) {
-                FileLogger.w(TAG, "可写 hook 总预算用尽: ${hook.event}")
-                break
+        val spec = HookEventSpec.AGENT_HTTP_BEFORE
+        val outcome = runTransformChain(
+            engine = engine,
+            spec = spec,
+            totalTimeoutMs = HTTP_TRANSFORM_TOTAL_TIMEOUT_MS,
+            budgetExhausted = { "可写 hook 总预算用尽: ${it.event}" },
+            initialState = { HttpState(url, headers, body) },
+            buildPayload = { state ->
+                buildJsonObject {
+                    put("event", spec.event)
+                    put("runId", context?.runId?.let { JsonPrimitive(it) } ?: JsonNull)
+                    put("sessionId", context?.sessionId?.let { JsonPrimitive(it) } ?: JsonNull)
+                    put("scope", context?.scope?.let { JsonPrimitive(it) } ?: JsonNull)
+                    put("agentName", context?.agentName?.let { JsonPrimitive(it) } ?: JsonNull)
+                    put("mode", context?.mode?.let { JsonPrimitive(it) } ?: JsonNull)
+                    put("requestId", context?.requestId?.let { JsonPrimitive(it) } ?: JsonNull)
+                    put("url", state.url)
+                    put("method", method)
+                    put(
+                        "headers",
+                        JsonObject(PluginHttpHeaders.redact(state.headers).mapValues { JsonPrimitive(it.value) })
+                    )
+                    put("body", state.body)
+                }
+            },
+            invoke = { version, hook, payload, timeoutMs ->
+                invokeTransform(version, hook, payload, timeoutMs, HTTP_TRANSFORM_HOOK_TIMEOUT_MS)
             }
-            if (!engine.isActiveHook(hook, PluginHookModes.TRANSFORM)) continue
-            val payload = buildJsonObject {
-                put("runId", context?.runId?.let { JsonPrimitive(it) } ?: JsonNull)
-                put("sessionId", context?.sessionId?.let { JsonPrimitive(it) } ?: JsonNull)
-                put("scope", context?.scope?.let { JsonPrimitive(it) } ?: JsonNull)
-                put("agentName", context?.agentName?.let { JsonPrimitive(it) } ?: JsonNull)
-                put("mode", context?.mode?.let { JsonPrimitive(it) } ?: JsonNull)
-                put("requestId", context?.requestId?.let { JsonPrimitive(it) } ?: JsonNull)
-                put("url", currentUrl)
-                put("method", method)
-                put(
-                    "headers",
-                    JsonObject(PluginHttpHeaders.redact(currentHeaders).mapValues { JsonPrimitive(it.value) })
-                )
-                put("body", currentBody)
-            }
-            val result = invokeTransform(version, hook, payload, remaining, HTTP_TRANSFORM_HOOK_TIMEOUT_MS)
-                ?: continue
+        ) { _, hook, result, state ->
             val mutation = PluginHookTransform.parseHttp(result)
             if (mutation == null) {
                 PluginLog.w(hook.pluginId, "忽略格式错误的可写 hook 返回值: ${hook.localId}")
-                continue
+                return@runTransformChain ChainDecision.Continue(state)
             }
-            mutation.url?.let {
-                currentUrl = it
-                urlChanged = true
-            }
+            var next = state
+            mutation.url?.let { next = next.copy(url = it, urlChanged = true) }
             mutation.headers?.let {
-                currentHeaders = PluginHttpHeaders.merge(
-                    originalUrl = url,
-                    originalHeaders = currentHeaders,
-                    returnedHeaders = it,
-                    finalUrl = currentUrl
+                next = next.copy(
+                    headers = PluginHttpHeaders.merge(
+                        originalUrl = url,
+                        originalHeaders = next.headers,
+                        returnedHeaders = it,
+                        finalUrl = next.url
+                    ),
+                    headersChanged = true
                 )
-                headersChanged = true
             }
-            mutation.body?.let {
-                currentBody = it
-                bodyChanged = true
+            mutation.body?.let { next = next.copy(body = it, bodyChanged = true) }
+            ChainDecision.Continue(next)
+        } ?: return HttpRequestHookResult()
+        return when (outcome) {
+            is ChainDecision.Stop -> outcome.result
+            is ChainDecision.Continue -> outcome.state.let {
+                HttpRequestHookResult(
+                    url = if (it.urlChanged) it.url else null,
+                    headers = if (it.headersChanged) it.headers else null,
+                    body = if (it.bodyChanged) it.body else null
+                )
             }
         }
-        return HttpRequestHookResult(
-            url = if (urlChanged) currentUrl else null,
-            headers = if (headersChanged) currentHeaders else null,
-            body = if (bodyChanged) currentBody else null
-        )
     }
 
     /**
@@ -443,37 +508,48 @@ internal class HookTransformHandlers(
         excludedPluginId: String? = null
     ): PermissionReviewHookResult {
         if (sessionId == null) return PermissionReviewHookResult(PermissionReviewDecision.PASS)
-        val targets = engine.hooksFor(PluginHookEvents.AGENT_PERMISSION_REVIEW, PluginHookModes.REVIEW)
-        if (targets.isEmpty()) return PermissionReviewHookResult(PermissionReviewDecision.PASS)
-        val deadline = System.currentTimeMillis() + REVIEW_TOTAL_TIMEOUT_MS
-        for ((version, hook) in targets) {
-            val remaining = deadline - System.currentTimeMillis()
-            if (remaining <= 0) {
-                FileLogger.w(TAG, "代审核总预算用尽，回退用户确认")
-                break
+        val spec = HookEventSpec.AGENT_PERMISSION_REVIEW
+        val outcome = runTransformChain(
+            engine = engine,
+            spec = spec,
+            totalTimeoutMs = REVIEW_TOTAL_TIMEOUT_MS,
+            budgetExhausted = { "代审核总预算用尽，回退用户确认" },
+            initialState = { Unit },
+            skip = { hook ->
+                if (hook.pluginId == excludedPluginId || isOwnPluginTool(hook.pluginId, toolName)) {
+                    PluginLog.d(hook.pluginId, "跳过自身工具代审核: $toolName")
+                    true
+                } else {
+                    false
+                }
+            },
+            buildPayload = {
+                engine.payload(spec, runId, sessionId, mode, scope, agentName) {
+                    put("callId", callId)
+                    put("toolName", toolName)
+                    put("arguments", arguments)
+                    put("appForeground", appForegroundMonitor.current())
+                }
+            },
+            invoke = { version, hook, payload, timeoutMs ->
+                invokeTransform(version, hook, payload, timeoutMs, REVIEW_HOOK_TIMEOUT_MS)
             }
-            if (!engine.isActiveHook(hook, PluginHookModes.REVIEW)) continue
-            if (hook.pluginId == excludedPluginId || isOwnPluginTool(hook.pluginId, toolName)) {
-                PluginLog.d(hook.pluginId, "跳过自身工具代审核: $toolName")
-                continue
-            }
-            val payload = engine.payload(runId, sessionId, mode, scope, agentName) {
-                put("callId", callId)
-                put("toolName", toolName)
-                put("arguments", arguments)
-                put("appForeground", appForegroundMonitor.current())
-            }
-            val result = invokeTransform(version, hook, payload, remaining, REVIEW_HOOK_TIMEOUT_MS) ?: continue
+        ) { _, hook, result, _ ->
             val review = PluginHookTransform.parseReview(result)
             if (review == null) {
                 PluginLog.w(hook.pluginId, "忽略格式错误的代审核返回值: ${hook.localId}")
-                continue
+                return@runTransformChain ChainDecision.Continue(Unit)
             }
-            if (review.decision == PermissionReviewDecision.PASS) continue
+            if (review.decision == PermissionReviewDecision.PASS) {
+                return@runTransformChain ChainDecision.Continue(Unit)
+            }
             PluginLog.i(hook.pluginId, "代审核 ${review.decision}: ${hook.localId} tool=$toolName")
-            return review
+            ChainDecision.Stop(review)
+        } ?: return PermissionReviewHookResult(PermissionReviewDecision.PASS)
+        return when (outcome) {
+            is ChainDecision.Stop -> outcome.result
+            is ChainDecision.Continue -> PermissionReviewHookResult(PermissionReviewDecision.PASS)
         }
-        return PermissionReviewHookResult(PermissionReviewDecision.PASS)
     }
 
     private fun isOwnPluginTool(pluginId: String, toolName: String): Boolean {
@@ -508,7 +584,6 @@ internal class HookTransformHandlers(
     }
 
     private companion object {
-        const val TAG = "PluginHook"
         const val TRANSFORM_HOOK_TIMEOUT_MS = 10_000L
         const val TRANSFORM_TOTAL_TIMEOUT_MS = 20_000L
 

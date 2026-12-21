@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Base64
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.agent.domain.hook.AgentHookDispatcher
+import com.aicode.feature.agent.domain.hook.AgentObserveEvent
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMessage
@@ -130,17 +131,21 @@ class LlmRequestPipeline @Inject constructor(
         }
 
         val requestId = UUID.randomUUID().toString()
-        pluginHookDispatcher.dispatchRequestStarted(
-            sessionId = hook.sessionId,
-            runId = hook.runId,
-            requestId = requestId,
-            mode = context.mode.name,
-            scope = hook.scope,
-            agentName = hook.agentName,
-            messageCount = compactedMessages.size,
-            toolCount = tools.size,
-            estimatedInputTokens = predictedInput
-        )
+        hook.sessionId?.let { sessionId ->
+            pluginHookDispatcher.dispatch(
+                AgentObserveEvent.RequestStarted(
+                    runId = hook.runId,
+                    sessionId = sessionId,
+                    mode = context.mode.name,
+                    scope = hook.scope,
+                    agentName = hook.agentName,
+                    requestId = requestId,
+                    messageCount = compactedMessages.size,
+                    toolCount = tools.size,
+                    estimatedInputTokens = predictedInput
+                )
+            )
+        }
         // 没有可信会话上下文时不创建请求身份，HTTP hook 中相关字段保持 null。
         val httpContext = hook.sessionId?.let { sessionId ->
             AgentHttpRequestContext(
@@ -431,20 +436,23 @@ class LlmRequestPipeline @Inject constructor(
                 tools = tools,
                 provider = provider
             )
-        pluginHookDispatcher.dispatchRequestFinished(
-            sessionId = hook.sessionId,
-            runId = hook.runId,
-            requestId = requestId,
-            mode = context.mode.name,
-            scope = hook.scope,
-            agentName = hook.agentName,
-            status = status,
-            inputTokens = usage?.inputTokens ?: 0,
-            outputTokens = usage?.outputTokens ?: 0,
-            toolCalls = usage?.toolCalls?.size ?: 0,
-            durationMs = durationMillis,
-            stopReason = usage?.stopReason,
-            errorCode = callError
+        val sessionId = hook.sessionId ?: return
+        pluginHookDispatcher.dispatch(
+            AgentObserveEvent.RequestFinished(
+                runId = hook.runId,
+                sessionId = sessionId,
+                mode = context.mode.name,
+                scope = hook.scope,
+                agentName = hook.agentName,
+                requestId = requestId,
+                status = status,
+                inputTokens = usage?.inputTokens ?: 0,
+                outputTokens = usage?.outputTokens ?: 0,
+                toolCalls = usage?.toolCalls?.size ?: 0,
+                durationMs = durationMillis,
+                stopReason = usage?.stopReason,
+                errorCode = callError
+            )
         )
         withContext(NonCancellable) {
             runCatching {

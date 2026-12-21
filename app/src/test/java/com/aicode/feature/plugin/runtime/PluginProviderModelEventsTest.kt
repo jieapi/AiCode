@@ -1,6 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.plugin.domain.PluginHookEvents
+import com.aicode.feature.plugin.domain.HookEventSpec
 import io.mockk.coVerify
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonPrimitive
@@ -10,8 +10,8 @@ class PluginProviderModelEventsTest : PluginHookDispatcherTestBase() {
 
     @Test
     fun modelChangesOnlyReachThePluginOwningTheProvider() = runBlocking {
-        val added = hook("on-model-added", PluginHookEvents.PROVIDER_MODEL_ADDED)
-        val removed = hook("on-model-removed", PluginHookEvents.PROVIDER_MODEL_REMOVED)
+        val added = hook("on-model-added", HookEventSpec.PROVIDER_MODEL_ADDED)
+        val removed = hook("on-model-removed", HookEventSpec.PROVIDER_MODEL_REMOVED)
         stubPlugin(listOf(plugin(hooks = listOf(added, removed))), listOf(added, removed))
         val providerId = "plugin:$PLUGIN_ID:codex"
 

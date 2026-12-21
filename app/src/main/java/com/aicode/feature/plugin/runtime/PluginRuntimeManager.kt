@@ -71,7 +71,7 @@ class PluginRuntimeManager @Inject constructor(
     private val overlayManager: PluginOverlayManager,
     private val hostApiDispatcher: PluginHostApiDispatcher,
     private val githubMirror: GitHubMirrorLookup
-) {
+) : HookRuntimeInvoker {
 
     private class Entry(
         val pluginId: String,
@@ -116,14 +116,15 @@ class PluginRuntimeManager @Inject constructor(
         }
     }
 
-    suspend fun invoke(
+    /** 默认参数继承自 [HookRuntimeInvoker]；省略 timeoutMs 的调用方沿用工具调用的 120 秒。 */
+    override suspend fun invoke(
         pluginId: String,
         version: String,
         runtime: PluginRuntime,
         handler: String,
         args: JsonObject,
-        method: String = "tool.invoke",
-        timeoutMs: Long = TOOL_TIMEOUT_MS
+        method: String,
+        timeoutMs: Long
     ): JsonElement {
         requireActive(pluginId)
         val entry = getOrCreate(pluginId, version, runtime)
@@ -560,7 +561,7 @@ class PluginRuntimeManager @Inject constructor(
     )
 
     private companion object {
-        const val TOOL_TIMEOUT_MS = 120_000L
+        const val TOOL_TIMEOUT_MS = HookRuntimeInvoker.DEFAULT_TIMEOUT_MS
         const val IDLE_TIMEOUT_MS = 10 * 60_000L
         const val IDLE_CHECK_MS = 60_000L
         const val MAX_TERMINAL_TITLE_CHARS = 120

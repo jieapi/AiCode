@@ -7,7 +7,7 @@ import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginBackupDefinition
 import com.aicode.feature.plugin.domain.PluginContent
 import com.aicode.feature.plugin.domain.PluginHook
-import com.aicode.feature.plugin.domain.PluginHookEvents
+import com.aicode.feature.plugin.domain.HookEventSpec
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginManifest
 import com.aicode.feature.plugin.domain.PluginRuntime
@@ -62,14 +62,14 @@ class PluginBackupArchiveServiceTest {
         PluginHook(
             pluginId = PLUGIN_ID,
             localId = "export",
-            event = PluginHookEvents.BACKUP_EXPORT_BEFORE,
+            event = HookEventSpec.BACKUP_EXPORT_BEFORE.event,
             handler = "hooks.onExportBefore",
             runtime = runtimeRef
         ),
         PluginHook(
             pluginId = PLUGIN_ID,
             localId = "import",
-            event = PluginHookEvents.BACKUP_IMPORT_FINISHED,
+            event = HookEventSpec.BACKUP_IMPORT_FINISHED.event,
             handler = "hooks.onImport",
             runtime = runtimeRef
         )

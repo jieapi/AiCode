@@ -2,10 +2,10 @@ package com.aicode.feature.plugin.runtime
 
 import com.aicode.feature.plugin.data.PluginChatDisplayPermissionRepository
 import com.aicode.feature.plugin.data.PluginRecord
+import com.aicode.feature.plugin.domain.HookEventSpec
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginContent
 import com.aicode.feature.plugin.domain.PluginHook
-import com.aicode.feature.plugin.domain.PluginHookEvents
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.domain.PluginManifest
 import com.aicode.feature.plugin.domain.PluginRuntime
@@ -63,16 +63,17 @@ abstract class PluginHookDispatcherTestBase {
     )
 
     protected val hooks = listOf(
-        hook("on-installed", PluginHookEvents.PLUGIN_INSTALLED),
-        hook("on-uninstalled", PluginHookEvents.PLUGIN_UNINSTALLED),
-        hook("on-enabled", PluginHookEvents.PLUGIN_ENABLED),
-        hook("on-disabled", PluginHookEvents.PLUGIN_DISABLED)
+        hook("on-installed", HookEventSpec.PLUGIN_INSTALLED),
+        hook("on-uninstalled", HookEventSpec.PLUGIN_UNINSTALLED),
+        hook("on-enabled", HookEventSpec.PLUGIN_ENABLED),
+        hook("on-disabled", HookEventSpec.PLUGIN_DISABLED)
     )
 
-    protected fun hook(localId: String, event: String) = PluginHook(
+    /** 声明 [spec] 事件的 hook；模式默认 observe，可写事件的测试再按需 copy 成 transform / review。 */
+    protected fun hook(localId: String, spec: HookEventSpec) = PluginHook(
         pluginId = PLUGIN_ID,
         localId = localId,
-        event = event,
+        event = spec.event,
         handler = "hooks.$localId",
         runtime = runtimeRef
     )

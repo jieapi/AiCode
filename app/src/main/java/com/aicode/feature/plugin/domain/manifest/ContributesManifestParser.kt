@@ -1,12 +1,12 @@
 package com.aicode.feature.plugin.domain.manifest
 
+import com.aicode.feature.plugin.domain.HookEventSpec
 import com.aicode.feature.plugin.domain.PluginBackupRef
 import com.aicode.feature.plugin.domain.PluginCompletionRef
 import com.aicode.feature.plugin.domain.PluginContributionRef
 import com.aicode.feature.plugin.domain.PluginErrorCode
 import com.aicode.feature.plugin.domain.PluginExecutionBackendRef
 import com.aicode.feature.plugin.domain.PluginExternalSessionRef
-import com.aicode.feature.plugin.domain.PluginHookEvents
 import com.aicode.feature.plugin.domain.PluginHookRef
 import com.aicode.feature.plugin.domain.PluginLanguageRef
 import com.aicode.feature.plugin.domain.PluginLanguageServerRef
@@ -127,7 +127,7 @@ internal class ContributesManifestParser(ctx: ManifestReaderContext) : ManifestS
                 if (contributes["modelAccess"] != null) ok = false
                 null
             }
-        if (hooks.any { it.event in PluginHookEvents.BACKUP } && backup == null) {
+        if (hooks.any { it.event in HookEventSpec.BACKUP_EVENTS } && backup == null) {
             missing("contributes.backup")
             ok = false
         }
@@ -136,7 +136,7 @@ internal class ContributesManifestParser(ctx: ManifestReaderContext) : ManifestS
                 missing("contributes.backup")
                 ok = false
             }
-            if (hooks.none { it.event == PluginHookEvents.BACKUP_EXPORT_BEFORE }) {
+            if (hooks.none { it.event == HookEventSpec.BACKUP_EXPORT_BEFORE.event }) {
                 missing("contributes.hooks")
                 ok = false
             }

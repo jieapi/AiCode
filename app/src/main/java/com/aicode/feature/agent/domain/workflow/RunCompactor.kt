@@ -1,6 +1,7 @@
 package com.aicode.feature.agent.domain.workflow
 
 import com.aicode.feature.agent.domain.hook.AgentHookDispatcher
+import com.aicode.feature.agent.domain.hook.AgentObserveEvent
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.provider.AIProvider
@@ -61,14 +62,18 @@ class RunCompactor @Inject constructor(
             onEvent = onEvent
         )
         if (compaction.compacted) {
-            pluginHookDispatcher.dispatchCompaction(
-                sessionId = hook.sessionId,
-                runId = hook.runId,
-                mode = context.mode.name,
-                scope = hook.scope,
-                agentName = hook.agentName,
-                estimatedInputTokens = predictedInput
-            )
+            hook.sessionId?.let { sessionId ->
+                pluginHookDispatcher.dispatch(
+                    AgentObserveEvent.Compaction(
+                        runId = hook.runId,
+                        sessionId = sessionId,
+                        mode = context.mode.name,
+                        scope = hook.scope,
+                        agentName = hook.agentName,
+                        estimatedInputTokens = predictedInput
+                    )
+                )
+            }
         }
         return compaction
     }

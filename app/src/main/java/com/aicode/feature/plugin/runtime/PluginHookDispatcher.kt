@@ -3,6 +3,7 @@ package com.aicode.feature.plugin.runtime
 import com.aicode.core.util.FileLogger
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.feature.agent.domain.hook.AgentHookDispatcher
+import com.aicode.feature.agent.domain.hook.AgentObserveEvent
 import com.aicode.feature.agent.domain.hook.ToolDelegation as AgentToolDelegation
 import com.aicode.feature.agent.domain.provider.AgentHttpRequestContext
 import com.aicode.feature.agent.domain.provider.PluginProviderIds
@@ -10,25 +11,22 @@ import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.tool.ToolResult
 import com.aicode.feature.plugin.data.PluginChatDisplayPermissionRepository
 import com.aicode.feature.plugin.data.PluginPackageReader
-import com.aicode.feature.plugin.domain.InstalledPlugin
-import com.aicode.feature.plugin.domain.PluginHookEvents
-import com.aicode.feature.plugin.domain.PluginHookModes
+import com.aicode.feature.plugin.domain.ChatEvent
+import com.aicode.feature.plugin.domain.HookEventSpec
 import com.aicode.feature.plugin.domain.PluginManager
+import com.aicode.feature.plugin.domain.PluginObserveEvent
 import com.aicode.feature.plugin.overlay.AppForegroundMonitor
 import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import java.util.UUID
 
 /**
@@ -40,12 +38,13 @@ import java.util.UUID
  * 携带对应工具的参数、成功结果、请求或助手正文，由宿主校验后应用。执行失败都不向主流程抛出；
  * 可写 hook 失败时保持原值继续，聊天显示路径不写插件返回内容或日志。
  *
+ * 事件名、模式与路由以 [HookEventSpec] 为准；只读事件的 payload 由 [PluginObserveEvent] 序列化生成。
  * 本类只保留公共方法签名：派发引擎见 [HookDispatchEngine]，可写 hook 的变换与审核语义见 [HookTransformHandlers]。
  */
 @Singleton
 class PluginHookDispatcher @Inject constructor(
     pluginManager: PluginManager,
-    runtime: PluginRuntimeManager,
+    runtime: HookRuntimeInvoker,
     private val appForegroundMonitor: AppForegroundMonitor,
     chatDisplayPermissions: PluginChatDisplayPermissionRepository,
     private val externalSessionStore: ExternalSessionStore
@@ -59,15 +58,11 @@ class PluginHookDispatcher @Inject constructor(
         chatDisplayPermissions = chatDisplayPermissions
     )
 
-    /** 各 hook 的连续失败与熔断状态；`agent.permission.review` 的 allow/deny 不计入失败。 */
-    val hookHealth: StateFlow<Map<String, HookHealth>> = engine.hookHealth
-
     /**
      * 是否存在生效的 `agent.http.before` transform hook。拦截器据此在读取请求体之前决定
      * 是否走 hook；索引随 [PluginManager.plugins] 的列表实例更新。
      */
-    fun hasHttpHooks(): Boolean =
-        engine.hasHooks(PluginHookEvents.AGENT_HTTP_BEFORE, PluginHookModes.TRANSFORM)
+    fun hasHttpHooks(): Boolean = engine.hasHooks(HookEventSpec.AGENT_HTTP_BEFORE)
 
     /**
      * `chat.message.display` 的多插件授权转化调用。
@@ -87,13 +82,12 @@ class PluginHookDispatcher @Inject constructor(
     /** App 进程启动完成；声明 `app.started` 的插件会在此拉起进程，resident 运行时不受空闲回收。 */
     fun dispatchAppStarted(appVersion: String) {
         engine.dispatchObserve(
-            event = PluginHookEvents.APP_STARTED,
-            payload = buildJsonObject {
-                put("launchId", UUID.randomUUID().toString())
-                put("startedAt", System.currentTimeMillis())
-                put("appVersion", appVersion)
-                put("process", "main")
-            }
+            HookEventSpec.APP_STARTED,
+            PluginObserveEvent.AppStarted(
+                launchId = UUID.randomUUID().toString(),
+                startedAt = System.currentTimeMillis(),
+                appVersion = appVersion
+            ).toJsonObject()
         )
     }
 
@@ -105,10 +99,9 @@ class PluginHookDispatcher @Inject constructor(
     ) {
         appScope.launch {
             appForegroundMonitor.isForeground.drop(1).collect { foreground ->
-                val name = PluginHookEvents.APP_FOREGROUND_CHANGED
-                val payload = buildJsonObject { put("isForeground", foreground) }
-                observations.publishPage(name, payload)
-                engine.dispatchObserve(name, payload)
+                val payload = PluginObserveEvent.AppForegroundChanged(foreground).toJsonObject()
+                observations.publishPage(HookEventSpec.APP_FOREGROUND_CHANGED, payload)
+                engine.dispatchObserve(HookEventSpec.APP_FOREGROUND_CHANGED, payload)
             }
         }
         appScope.launch {
@@ -116,21 +109,20 @@ class PluginHookDispatcher @Inject constructor(
             workspaces.committedSelection.collect { workspace ->
                 val current = workspace?.ref
                 if (current == previous) return@collect
-                val name = PluginHookEvents.WORKSPACE_CHANGED
-                val payload = buildJsonObject {
-                    put("previousWorkspaceKey", previous?.stableKey?.let { PluginPackageReader.sha256Hex(it.toByteArray()) })
-                    put("workspaceKey", current?.stableKey?.let { PluginPackageReader.sha256Hex(it.toByteArray()) })
-                    put("backendId", workspace?.backendId)
-                }
+                val payload = PluginObserveEvent.WorkspaceChanged(
+                    previousWorkspaceKey = previous?.stableKey?.let { PluginPackageReader.sha256Hex(it.toByteArray()) },
+                    workspaceKey = current?.stableKey?.let { PluginPackageReader.sha256Hex(it.toByteArray()) },
+                    backendId = workspace?.backendId
+                ).toJsonObject()
                 previous = current
-                observations.publishPage(name, payload, current)
-                engine.dispatchObserve(name, payload) { workspaces.activeWorkspace()?.ref == current }
+                observations.publishPage(HookEventSpec.WORKSPACE_CHANGED, payload, current)
+                engine.dispatchObserve(HookEventSpec.WORKSPACE_CHANGED, payload) { workspaces.activeWorkspace()?.ref == current }
             }
         }
         appScope.launch {
             observations.changes.collect { event ->
-                if (!observations.hasPageObservers() &&
-                    engine.hooksFor(event.name, PluginHookModes.OBSERVE).isEmpty()) return@collect
+                val chat = event.event as ChatEvent
+                if (!observations.hasPageObservers() && engine.hooksFor(chat.spec).isEmpty()) return@collect
                 val workspace = workspaces.activeWorkspace()?.takeIf { it.ref == event.workspaceRef } ?: return@collect
                 // 本地会话按 Room 记录归属；外部会话不在 Room 里，按摘要声明的 backend + workspace 归属。
                 val localSession = try {
@@ -158,25 +150,14 @@ class PluginHookDispatcher @Inject constructor(
                 }
                 if (!belongs) return@collect
                 if (workspaces.activeWorkspace()?.ref != event.workspaceRef) return@collect
-                val payload = when {
-                    explicitExternal != null -> JsonObject(
-                        event.payload + mapOf(
-                            "sessionSource" to JsonPrimitive("external"),
-                            "pluginId" to JsonPrimitive(explicitExternal.pluginId),
-                            "sourceKey" to JsonPrimitive(explicitExternal.sourceKey)
-                        )
-                    )
-                    external != null -> JsonObject(
-                        event.payload + mapOf(
-                            "sessionSource" to JsonPrimitive("external"),
-                            "pluginId" to JsonPrimitive(external.pluginId),
-                            "sourceKey" to JsonPrimitive(external.sourceKey)
-                        )
-                    )
-                    else -> JsonObject(event.payload + ("sessionSource" to JsonPrimitive("local")))
+                val identified = when {
+                    explicitExternal != null -> chat.withIdentity(EXTERNAL, explicitExternal.pluginId, explicitExternal.sourceKey)
+                    external != null -> chat.withIdentity(EXTERNAL, external.pluginId, external.sourceKey)
+                    else -> chat
                 }
-                observations.publishPage(event.name, payload, event.workspaceRef)
-                engine.dispatchObserve(event.name, payload) {
+                val payload = identified.toJsonObject()
+                observations.publishPage(identified.spec, payload, event.workspaceRef)
+                engine.dispatchObserve(identified.spec, payload) {
                     workspaces.activeWorkspace()?.ref == event.workspaceRef
                 }
             }
@@ -186,18 +167,15 @@ class PluginHookDispatcher @Inject constructor(
     /** 插件安装或版本替换完成；只通知该插件自身，[previousVersion] 非空表示更新。 */
     fun dispatchPluginInstalled(pluginId: String, previousVersion: String?) {
         engine.dispatchPluginEvent(
-            event = PluginHookEvents.PLUGIN_INSTALLED,
+            spec = HookEventSpec.PLUGIN_INSTALLED,
             pluginId = pluginId,
-            payload = { plugin ->
-                buildJsonObject {
-                    put("pluginId", pluginId)
-                    put("version", plugin.record.version)
-                    put("installedAt", plugin.record.installedAt)
-                    put(
-                        "previousVersion",
-                        if (previousVersion == null) JsonNull else JsonPrimitive(previousVersion)
-                    )
-                }
+            event = { plugin ->
+                PluginObserveEvent.PluginInstalled(
+                    pluginId = pluginId,
+                    version = plugin.record.version,
+                    installedAt = plugin.record.installedAt,
+                    previousVersion = previousVersion
+                )
             }
         )
     }
@@ -205,9 +183,9 @@ class PluginHookDispatcher @Inject constructor(
     /** 插件启用生效后；只通知该插件自身。 */
     fun dispatchPluginEnabled(pluginId: String) {
         engine.dispatchPluginEvent(
-            event = PluginHookEvents.PLUGIN_ENABLED,
+            spec = HookEventSpec.PLUGIN_ENABLED,
             pluginId = pluginId,
-            payload = { plugin -> pluginLifecyclePayload(plugin) }
+            event = { plugin -> PluginObserveEvent.PluginEnabled(plugin.id, plugin.record.version) }
         )
     }
 
@@ -215,21 +193,13 @@ class PluginHookDispatcher @Inject constructor(
     internal fun dispatchProviderModelsChanged(providerId: String, added: Collection<String>, removed: Collection<String>) {
         val pluginId = PluginProviderIds.pluginIdOf(providerId) ?: return
         added.forEach { model ->
-            engine.dispatchPluginEvent(PluginHookEvents.PROVIDER_MODEL_ADDED, pluginId) {
-                buildJsonObject {
-                    put("providerId", providerId)
-                    put("model", model)
-                    put("source", "user")
-                }
+            engine.dispatchPluginEvent(HookEventSpec.PROVIDER_MODEL_ADDED, pluginId) {
+                PluginObserveEvent.ProviderModelAdded(providerId, model)
             }
         }
         removed.forEach { model ->
-            engine.dispatchPluginEvent(PluginHookEvents.PROVIDER_MODEL_REMOVED, pluginId) {
-                buildJsonObject {
-                    put("providerId", providerId)
-                    put("model", model)
-                    put("source", "user")
-                }
+            engine.dispatchPluginEvent(HookEventSpec.PROVIDER_MODEL_REMOVED, pluginId) {
+                PluginObserveEvent.ProviderModelRemoved(providerId, model)
             }
         }
     }
@@ -240,176 +210,32 @@ class PluginHookDispatcher @Inject constructor(
      */
     suspend fun dispatchPluginDisabled(pluginId: String) {
         engine.dispatchPluginEventAndAwait(
-            event = PluginHookEvents.PLUGIN_DISABLED,
+            spec = HookEventSpec.PLUGIN_DISABLED,
             pluginId = pluginId,
-            payload = { plugin -> pluginLifecyclePayload(plugin) }
+            event = { plugin -> PluginObserveEvent.PluginDisabled(plugin.id, plugin.record.version) }
         )
     }
 
     /** 插件卸载生效前；安装目录与数据目录尚未删除，等待最多 10 秒后继续卸载。 */
     suspend fun dispatchPluginUninstalled(pluginId: String) {
         engine.dispatchPluginEventAndAwait(
-            event = PluginHookEvents.PLUGIN_UNINSTALLED,
+            spec = HookEventSpec.PLUGIN_UNINSTALLED,
             pluginId = pluginId,
-            payload = { plugin -> pluginLifecyclePayload(plugin) }
+            event = { plugin -> PluginObserveEvent.PluginUninstalled(plugin.id, plugin.record.version) }
         )
     }
 
-    override fun dispatchRunStarted(
-        sessionId: String,
-        runId: String,
-        mode: String,
-        scope: String,
-        agentName: String?
-    ) {
-        engine.dispatchObserve(
-            event = PluginHookEvents.AGENT_RUN_STARTED,
-            payload = engine.payload(runId, sessionId, mode, scope, agentName) {
-                put("status", "started")
-                put("toolCalls", 0)
-                put("errorCode", JsonNull)
-            }
-        )
-    }
-
-    /** [status] 取 `success` / `error` / `cancelled`；[toolCalls] 是本次运行的工具调用次数。 */
-    override fun dispatchRunFinished(
-        sessionId: String,
-        runId: String,
-        mode: String,
-        scope: String,
-        agentName: String?,
-        status: String,
-        toolCalls: Int,
-        errorCode: String?
-    ) {
-        engine.dispatchObserve(
-            event = PluginHookEvents.AGENT_RUN_FINISHED,
-            payload = engine.payload(runId, sessionId, mode, scope, agentName) {
-                put("status", status)
-                put("toolCalls", toolCalls)
-                put("errorCode", if (errorCode == null) JsonNull else JsonPrimitive(errorCode))
-            }
-        )
-    }
-
-    /** 一次模型请求即将发出。 */
-    override fun dispatchRequestStarted(
-        sessionId: String?,
-        runId: String,
-        requestId: String,
-        mode: String,
-        scope: String,
-        agentName: String?,
-        messageCount: Int,
-        toolCount: Int,
-        estimatedInputTokens: Int
-    ) {
-        if (sessionId == null) return
-        engine.dispatchObserve(
-            event = PluginHookEvents.AGENT_REQUEST_STARTED,
-            payload = engine.payload(runId, sessionId, mode, scope, agentName) {
-                put("requestId", requestId)
-                put("messageCount", messageCount)
-                put("toolCount", toolCount)
-                put("estimatedInputTokens", estimatedInputTokens)
-            }
-        )
-    }
-
-    /** 一次模型响应结束（成功、失败或取消）。 */
-    override fun dispatchRequestFinished(
-        sessionId: String?,
-        runId: String,
-        requestId: String,
-        mode: String,
-        scope: String,
-        agentName: String?,
-        status: String,
-        inputTokens: Int,
-        outputTokens: Int,
-        toolCalls: Int,
-        durationMs: Int,
-        stopReason: String?,
-        errorCode: String?
-    ) {
-        if (sessionId == null) return
-        engine.dispatchObserve(
-            event = PluginHookEvents.AGENT_REQUEST_FINISHED,
-            payload = engine.payload(runId, sessionId, mode, scope, agentName) {
-                put("requestId", requestId)
-                put("status", status)
-                put("inputTokens", inputTokens)
-                put("outputTokens", outputTokens)
-                put("toolCalls", toolCalls)
-                put("durationMs", durationMs)
-                put("stopReason", if (stopReason == null) JsonNull else JsonPrimitive(stopReason))
-                put("errorCode", if (errorCode == null) JsonNull else JsonPrimitive(errorCode))
-            }
-        )
-    }
-
-    /** 一次工具调用真正开始执行。 */
-    override fun dispatchToolStarted(
-        sessionId: String?,
-        runId: String,
-        callId: String,
-        toolName: String,
-        mode: String,
-        scope: String,
-        agentName: String?
-    ) {
-        if (sessionId == null) return
-        engine.dispatchObserve(
-            event = PluginHookEvents.AGENT_TOOL_STARTED,
-            payload = engine.payload(runId, sessionId, mode, scope, agentName) {
-                put("callId", callId)
-                put("toolName", toolName)
-            }
-        )
-    }
-
-    /** 一次工具调用结束；[status] 取 `success` / `error`。 */
-    override fun dispatchToolFinished(
-        sessionId: String?,
-        runId: String,
-        callId: String,
-        toolName: String,
-        mode: String,
-        scope: String,
-        agentName: String?,
-        status: String,
-        durationMs: Int
-    ) {
-        if (sessionId == null) return
-        engine.dispatchObserve(
-            event = PluginHookEvents.AGENT_TOOL_FINISHED,
-            payload = engine.payload(runId, sessionId, mode, scope, agentName) {
-                put("callId", callId)
-                put("toolName", toolName)
-                put("status", status)
-                put("durationMs", durationMs)
-            }
-        )
-    }
-
-    /** 上下文压缩实际发生。 */
-    override fun dispatchCompaction(
-        sessionId: String?,
-        runId: String,
-        mode: String,
-        scope: String,
-        agentName: String?,
-        estimatedInputTokens: Int
-    ) {
-        if (sessionId == null) return
-        engine.dispatchObserve(
-            event = PluginHookEvents.AGENT_COMPACTION,
-            payload = engine.payload(runId, sessionId, mode, scope, agentName) {
-                put("compacted", true)
-                put("estimatedInputTokens", estimatedInputTokens)
-            }
-        )
+    override fun dispatch(event: AgentObserveEvent) {
+        val spec = when (event) {
+            is AgentObserveEvent.RunStarted -> HookEventSpec.AGENT_RUN_STARTED
+            is AgentObserveEvent.RunFinished -> HookEventSpec.AGENT_RUN_FINISHED
+            is AgentObserveEvent.RequestStarted -> HookEventSpec.AGENT_REQUEST_STARTED
+            is AgentObserveEvent.RequestFinished -> HookEventSpec.AGENT_REQUEST_FINISHED
+            is AgentObserveEvent.ToolStarted -> HookEventSpec.AGENT_TOOL_STARTED
+            is AgentObserveEvent.ToolFinished -> HookEventSpec.AGENT_TOOL_FINISHED
+            is AgentObserveEvent.Compaction -> HookEventSpec.AGENT_COMPACTION
+        }
+        engine.dispatchObserve(spec, HOOK_JSON.encodeToJsonElement(AgentObserveEvent.serializer(), event).jsonObject)
     }
 
     /**
@@ -528,12 +354,8 @@ class PluginHookDispatcher @Inject constructor(
         excludedPluginId = excludedPluginId
     )
 
-    private fun pluginLifecyclePayload(plugin: InstalledPlugin): JsonObject = buildJsonObject {
-        put("pluginId", plugin.id)
-        put("version", plugin.record.version)
-    }
-
     private companion object {
         const val TAG = "PluginHook"
+        const val EXTERNAL = "external"
     }
 }

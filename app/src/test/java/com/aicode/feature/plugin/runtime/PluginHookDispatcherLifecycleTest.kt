@@ -5,7 +5,7 @@ import com.aicode.feature.agent.domain.session.ExternalSessionObservation
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.session.external.ExternalSessionSummary
 import com.aicode.feature.plugin.domain.PluginHook
-import com.aicode.feature.plugin.domain.PluginHookEvents
+import com.aicode.feature.plugin.domain.HookEventSpec
 import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.Workspace
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -68,8 +68,9 @@ class PluginHookDispatcherLifecycleTest : PluginHookDispatcherTestBase() {
         appState.value = true
         runCurrent()
 
-        assertEquals(listOf("chat.session.selected", "workspace.changed", "app.foreground.changed"), events.map { it.name })
-        assertEquals(setOf("previousWorkspaceKey", "workspaceKey", "backendId"), events[1].payload.keys)
+        assertEquals(listOf("chat.session.selected", "workspace.changed", "app.foreground.changed"), events.map { it.spec.event })
+        assertEquals(setOf("event", "previousWorkspaceKey", "workspaceKey", "backendId"), events[1].payload.keys)
+        assertEquals(JsonPrimitive("workspace.changed"), events[1].payload["event"])
         assertTrue(!events[1].payload.toString().contains(a.path))
         assertEquals(JsonPrimitive(true), events[2].payload["isForeground"])
     }
@@ -142,7 +143,7 @@ class PluginHookDispatcherLifecycleTest : PluginHookDispatcherTestBase() {
         val otherHook = PluginHook(
             pluginId = "other.plugin",
             localId = "on-uninstalled",
-            event = PluginHookEvents.PLUGIN_UNINSTALLED,
+            event = HookEventSpec.PLUGIN_UNINSTALLED.event,
             handler = "hooks.on-uninstalled",
             runtime = runtimeRef.copy(pluginId = "other.plugin")
         )
@@ -199,7 +200,7 @@ class PluginHookDispatcherLifecycleTest : PluginHookDispatcherTestBase() {
         runCurrent()
 
         val event = events.single()
-        assertEquals("chat.session.deleted", event.name)
+        assertEquals("chat.session.deleted", event.spec.event)
         assertEquals(JsonPrimitive("removed"), event.payload["sessionId"])
         assertEquals(JsonPrimitive("local"), event.payload["sessionSource"])
 
@@ -232,7 +233,7 @@ class PluginHookDispatcherLifecycleTest : PluginHookDispatcherTestBase() {
         observations.sessionDeleted("demo.source:codex|s1", ws.ref, null, meta)
         runCurrent()
 
-        assertEquals(listOf("chat.message.edited", "chat.session.deleted"), events.map { it.name })
+        assertEquals(listOf("chat.message.edited", "chat.session.deleted"), events.map { it.spec.event })
         val edit = events[0].payload
         assertEquals(JsonPrimitive("external"), edit["sessionSource"])
         assertEquals(JsonPrimitive("demo.source"), edit["pluginId"])
@@ -292,7 +293,7 @@ class PluginHookDispatcherLifecycleTest : PluginHookDispatcherTestBase() {
         observations.modelChanged("$backendId|s1", null, null, "plugin:$PLUGIN_ID:main", "gpt-5", codex.ref)
         runCurrent()
         val event = events.single()
-        assertEquals("chat.model.changed", event.name)
+        assertEquals("chat.model.changed", event.spec.event)
         assertEquals(JsonPrimitive("external"), event.payload["sessionSource"])
         assertEquals(JsonPrimitive(PLUGIN_ID), event.payload["pluginId"])
         assertEquals(JsonPrimitive(backendId), event.payload["sourceKey"])

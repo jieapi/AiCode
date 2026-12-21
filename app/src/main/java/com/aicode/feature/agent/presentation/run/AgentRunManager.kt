@@ -238,7 +238,8 @@ class AgentRunManager @Inject constructor(
     @Volatile
     private var started = false
 
-    fun started(sessionId: String) = agentRunStateStore.started(sessionId)
+    fun started(sessionId: String, workspaceRef: WorkspaceRef? = null) =
+        agentRunStateStore.started(sessionId, workspaceRef)
 
     fun isSessionRunning(sessionId: String): Boolean = sessionJobs[sessionId]?.isActive == true
 
@@ -943,8 +944,9 @@ class AgentRunManager @Inject constructor(
         )
         var runStatus = "success"
         var runError: String? = null
+        val runWorkspaceRef = observationEvents.captureWorkspaceRef()
         try {
-            agentRunStateStore.started(sessionId)
+            agentRunStateStore.started(sessionId, runWorkspaceRef)
             val setup = roomTurnPreparer.prepare(
                 scope = scope,
                 sessionId = sessionId,
@@ -1008,7 +1010,7 @@ class AgentRunManager @Inject constructor(
                 val registered = sessionJobs[sessionId]
                 if (registered !== ownerJob) {
                     if (registered == null && agentRunStateStore.snapshot(sessionId)?.running == true) {
-                        agentRunStateStore.finished(sessionId, runStatus, runError)
+                        agentRunStateStore.finished(sessionId, runStatus, runError, runWorkspaceRef)
                     }
                     return@synchronized false
                 }
@@ -1023,7 +1025,7 @@ class AgentRunManager @Inject constructor(
                     else -> "success"
                 }
                 val finishError = runError ?: (finishState as? AgentUIState.Error)?.message
-                agentRunStateStore.finished(sessionId, finishStatus, finishError)
+                agentRunStateStore.finished(sessionId, finishStatus, finishError, runWorkspaceRef)
                 val idle = finishState !is AgentUIState.Loading && finishState !is AgentUIState.Streaming
                 if (idle && finishState !is AgentUIState.Error) stream.setState(sessionId, AgentUIState.Idle)
                 sessionJobs.remove(sessionId)
@@ -1103,8 +1105,9 @@ class AgentRunManager @Inject constructor(
                 var turnSucceeded = false
                 var runStatus = "success"
                 var runError: String? = null
+                val runWorkspaceRef = observationEvents.captureWorkspaceRef()
                 try {
-                    agentRunStateStore.started(externalSessionId)
+                    agentRunStateStore.started(externalSessionId, runWorkspaceRef)
                     val tracker = TurnReasoningTracker(stream, externalSessionId)
                     val collector = ExternalTurnCollector(
                         sessionId = externalSessionId,
@@ -1179,7 +1182,7 @@ class AgentRunManager @Inject constructor(
                         else -> "success"
                     }
                     val finishError = runError ?: (finishState as? AgentUIState.Error)?.message
-                    agentRunStateStore.finished(externalSessionId, finishStatus, finishError)
+                    agentRunStateStore.finished(externalSessionId, finishStatus, finishError, runWorkspaceRef)
 
                     val currentState = stream.stateOf(externalSessionId)
                     if (currentState !is AgentUIState.Error &&

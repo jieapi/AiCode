@@ -1,5 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
+import com.aicode.feature.agent.domain.hook.AgentObserveEvent
 import com.aicode.feature.agent.domain.model.AgentContext
 import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMessage
@@ -244,6 +245,8 @@ class PluginAgentWorkflowAdapterTest {
         }
 
         val hooks = mockk<PluginHookDispatcher>(relaxed = true)
+        val dispatched = mutableListOf<AgentObserveEvent>()
+        every { hooks.dispatch(any()) } answers { dispatched += firstArg<AgentObserveEvent>() }
         val adapter = PluginAgentWorkflowAdapter(definition(), runtimeManager, eventBus, hooks, mockk(relaxed = true))
         val events = adapter.executeEvents(
             userRequest = "check readme",
@@ -288,12 +291,22 @@ class PluginAgentWorkflowAdapterTest {
         assertEquals(AgentEvent.Completed, events[18])
 
         assertTrue(events.any { it is AgentEvent.WorkflowStateChanged })
-        val observedRunId = slot<String>()
-        verify(exactly = 1) { hooks.dispatchRunStarted("sess-1", capture(observedRunId), "BUILD", "main", null) }
-        assertTrue(observedRunId.captured != "run-1")
-        verify(exactly = 1) {
-            hooks.dispatchRunFinished("sess-1", observedRunId.captured, "BUILD", "main", null, "success", 1, null)
-        }
+        verify(exactly = 2) { hooks.dispatch(any()) }
+        val started = dispatched.filterIsInstance<AgentObserveEvent.RunStarted>().single()
+        assertEquals("sess-1", started.sessionId)
+        assertEquals("BUILD", started.mode)
+        assertEquals("main", started.scope)
+        assertNull(started.agentName)
+        assertTrue(started.runId != "run-1")
+        val finished = dispatched.filterIsInstance<AgentObserveEvent.RunFinished>().single()
+        assertEquals(started.runId, finished.runId)
+        assertEquals("sess-1", finished.sessionId)
+        assertEquals("BUILD", finished.mode)
+        assertEquals("main", finished.scope)
+        assertNull(finished.agentName)
+        assertEquals("success", finished.status)
+        assertEquals(1, finished.toolCalls)
+        assertNull(finished.errorCode)
     }
 
     @Test
@@ -412,7 +425,15 @@ class PluginAgentWorkflowAdapterTest {
         coVerify(exactly = 1) {
             runtimeManager.invokeWorkflow("demo.codex", "1.0.0", runtime, "wf.cancelTurn", any(), any())
         }
-        verify(exactly = 1) { hooks.dispatchRunFinished("sess-1", any(), "BUILD", "main", null, "cancelled", 0, null) }
+        verify(exactly = 1) {
+            hooks.dispatch(
+                match<AgentObserveEvent> {
+                    it is AgentObserveEvent.RunFinished && it.sessionId == "sess-1" && it.mode == "BUILD" &&
+                        it.scope == "main" && it.agentName == null && it.status == "cancelled" &&
+                        it.toolCalls == 0 && it.errorCode == null
+                }
+            )
+        }
     }
 
     @Test
@@ -428,7 +449,13 @@ class PluginAgentWorkflowAdapterTest {
 
         assertEquals(listOf(AgentEvent.Failed("remote error details")), adapter.executeEvents("test", pluginContext(), emptyList()).toList())
         verify(exactly = 1) {
-            hooks.dispatchRunFinished("sess-1", any(), "BUILD", "main", null, "error", 0, "PLUGIN_WORKFLOW_FAILED")
+            hooks.dispatch(
+                match<AgentObserveEvent> {
+                    it is AgentObserveEvent.RunFinished && it.sessionId == "sess-1" && it.mode == "BUILD" &&
+                        it.scope == "main" && it.agentName == null && it.status == "error" &&
+                        it.toolCalls == 0 && it.errorCode == "PLUGIN_WORKFLOW_FAILED"
+                }
+            )
         }
     }
 

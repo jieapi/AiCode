@@ -1,6 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.feature.plugin.domain.PluginHookEvents
+import com.aicode.feature.plugin.domain.HookEventSpec
 import com.aicode.feature.plugin.domain.PluginHookModes
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -41,7 +41,7 @@ class PluginHookDispatcherAfterToolCallTest : PluginHookDispatcherTestBase() {
 
     @Test
     fun afterToolCallWithObserveHookSkipsDataProvider() = runBlocking {
-        val observer = hook("after", PluginHookEvents.AGENT_TOOL_AFTER)
+        val observer = hook("after", HookEventSpec.AGENT_TOOL_AFTER)
         stubPlugin(listOf(plugin(hooks = listOf(observer))), listOf(observer))
         var dataCalls = 0
 
@@ -68,7 +68,7 @@ class PluginHookDispatcherAfterToolCallTest : PluginHookDispatcherTestBase() {
 
     @Test
     fun afterToolCallWithDisabledHookSkipsDataProvider() = runBlocking {
-        val transform = hook("after", PluginHookEvents.AGENT_TOOL_AFTER)
+        val transform = hook("after", HookEventSpec.AGENT_TOOL_AFTER)
             .copy(mode = PluginHookModes.TRANSFORM)
         stubPlugin(
             listOf(plugin(record = record.copy(enabled = false), hooks = listOf(transform))),
@@ -100,7 +100,7 @@ class PluginHookDispatcherAfterToolCallTest : PluginHookDispatcherTestBase() {
     @Test
     fun afterToolCallEvaluatesDataOnceAndChainsMutations() = runBlocking {
         val transforms = listOf("first", "second").map {
-            hook(it, PluginHookEvents.AGENT_TOOL_AFTER).copy(mode = PluginHookModes.TRANSFORM)
+            hook(it, HookEventSpec.AGENT_TOOL_AFTER).copy(mode = PluginHookModes.TRANSFORM)
         }
         stubPlugin(listOf(plugin(hooks = transforms)), transforms)
         val original = JsonPrimitive("original")
@@ -141,7 +141,7 @@ class PluginHookDispatcherAfterToolCallTest : PluginHookDispatcherTestBase() {
 
     @Test
     fun afterToolCallWithMissingDataSkipsHooks() = runBlocking {
-        val transform = hook("after", PluginHookEvents.AGENT_TOOL_AFTER)
+        val transform = hook("after", HookEventSpec.AGENT_TOOL_AFTER)
             .copy(mode = PluginHookModes.TRANSFORM)
         stubPlugin(listOf(plugin(hooks = listOf(transform))), listOf(transform))
         var dataCalls = 0
@@ -169,7 +169,7 @@ class PluginHookDispatcherAfterToolCallTest : PluginHookDispatcherTestBase() {
 
     @Test
     fun afterToolCallPreservesJsonNullData() = runBlocking {
-        val transform = hook("after", PluginHookEvents.AGENT_TOOL_AFTER)
+        val transform = hook("after", HookEventSpec.AGENT_TOOL_AFTER)
             .copy(mode = PluginHookModes.TRANSFORM)
         stubPlugin(listOf(plugin(hooks = listOf(transform))), listOf(transform))
         coEvery { runtime.invoke(any(), any(), any(), any(), any(), any(), any()) } returns

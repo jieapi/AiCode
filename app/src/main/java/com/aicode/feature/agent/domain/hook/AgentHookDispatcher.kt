@@ -7,92 +7,14 @@ import kotlinx.serialization.json.JsonObject
 /**
  * agent 工作流派发运行事件与可写 hook 的端口：只声明工作流实际调用的入口，
  * 具体的插件筛选、超时与熔断由实现方提供并通过 DI 绑定。
+ *
+ * 只读事件统一经 [dispatch] 送出，payload 由 [AgentObserveEvent] 序列化生成；
+ * 没有会话上下文（sessionId 为 null）时调用方不应派发。
  */
 interface AgentHookDispatcher {
 
-    fun dispatchRunStarted(
-        sessionId: String,
-        runId: String,
-        mode: String,
-        scope: String,
-        agentName: String?
-    )
-
-    /** [status] 取 `success` / `error` / `cancelled`；[toolCalls] 是本次运行的工具调用次数。 */
-    fun dispatchRunFinished(
-        sessionId: String,
-        runId: String,
-        mode: String,
-        scope: String,
-        agentName: String?,
-        status: String,
-        toolCalls: Int,
-        errorCode: String?
-    )
-
-    /** 一次模型请求即将发出。 */
-    fun dispatchRequestStarted(
-        sessionId: String?,
-        runId: String,
-        requestId: String,
-        mode: String,
-        scope: String,
-        agentName: String?,
-        messageCount: Int,
-        toolCount: Int,
-        estimatedInputTokens: Int
-    )
-
-    /** 一次模型响应结束（成功、失败或取消）。 */
-    fun dispatchRequestFinished(
-        sessionId: String?,
-        runId: String,
-        requestId: String,
-        mode: String,
-        scope: String,
-        agentName: String?,
-        status: String,
-        inputTokens: Int,
-        outputTokens: Int,
-        toolCalls: Int,
-        durationMs: Int,
-        stopReason: String?,
-        errorCode: String?
-    )
-
-    /** 一次工具调用真正开始执行。 */
-    fun dispatchToolStarted(
-        sessionId: String?,
-        runId: String,
-        callId: String,
-        toolName: String,
-        mode: String,
-        scope: String,
-        agentName: String?
-    )
-
-    /** 一次工具调用结束；[status] 取 `success` / `error`。 */
-    fun dispatchToolFinished(
-        sessionId: String?,
-        runId: String,
-        callId: String,
-        toolName: String,
-        mode: String,
-        scope: String,
-        agentName: String?,
-        status: String,
-        durationMs: Int
-    )
-
-    /** 上下文压缩实际发生。 */
-    fun dispatchCompaction(
-        sessionId: String?,
-        runId: String,
-        mode: String,
-        scope: String,
-        agentName: String?,
-        estimatedInputTokens: Int
-    )
+    /** 派发一次只读运行事件；实现方负责按事件名路由到声明了对应 hook 的插件。 */
+    fun dispatch(event: AgentObserveEvent)
 
     /**
      * 工具执行前的可写 hook：可拒绝调用、改写参数或把执行委托给 hook 提供方。

@@ -4,7 +4,7 @@ import com.aicode.feature.plugin.data.PluginChatDisplayGrant
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginContent
 import com.aicode.feature.plugin.domain.PluginHook
-import com.aicode.feature.plugin.domain.PluginHookEvents
+import com.aicode.feature.plugin.domain.HookEventSpec
 import com.aicode.feature.plugin.domain.PluginHookModes
 import com.aicode.feature.plugin.domain.PluginManifest
 import com.aicode.feature.plugin.domain.PluginStatus
@@ -40,7 +40,7 @@ class PluginHookDispatcherTest : PluginHookDispatcherTestBase() {
         val hook = PluginHook(
             pluginId = id,
             localId = "display",
-            event = PluginHookEvents.CHAT_MESSAGE_DISPLAY,
+            event = HookEventSpec.CHAT_MESSAGE_DISPLAY.event,
             handler = "hooks.display",
             runtime = pluginRuntime,
             mode = PluginHookModes.TRANSFORM
