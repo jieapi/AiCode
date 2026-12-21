@@ -67,6 +67,7 @@ fun modelBrandKey(modelName: String): String {
         target.contains("openrouter") -> "openrouter"
         target.contains("perplexity") -> "perplexity"
         target.contains("siliconflow") || target.contains("硅基") -> "siliconflow"
+        target.contains("rainyun") || target.contains("雨云") -> "rainyun"
         // ollama 必须在 meta 之前：ollama 名称含 "llama"，否则会被 meta 规则误匹配
         target.contains("ollama") -> "ollama"
         target.contains("meta") || target.contains("llama") -> "meta"
@@ -92,6 +93,7 @@ fun brandDisplayName(context: Context, key: String): String = when (key) {
     "openrouter" -> "OpenRouter"
     "perplexity" -> "Perplexity"
     "siliconflow" -> context.getString(R.string.provider_brand_siliconflow)
+    "rainyun" -> context.getString(R.string.provider_brand_rainyun)
     "ollama" -> "Ollama"
     "meta" -> "Meta"
     "mistral" -> "Mistral"
@@ -116,6 +118,7 @@ fun brandLogoRes(key: String): Int? = when (key) {
     "openrouter" -> R.drawable.logo_openrouter
     "perplexity" -> R.drawable.logo_perplexity
     "siliconflow" -> R.drawable.logo_siliconflow
+    "rainyun" -> R.drawable.logo_rainyun
     "ollama" -> R.drawable.logo_ollama
     "meta" -> R.drawable.logo_meta
     "mistral" -> R.drawable.logo_mistral

@@ -138,5 +138,18 @@
     "tags": [
       "注册送300万Token"
     ]
+  },
+  {
+    "id": "rainyun",
+    "name": "雨云",
+    "type": "OPENAI",
+    "baseUrl": "https://ai.rainyun.com/v1",
+    "isRecommended": true,
+    "badge": null,
+    "websiteUrl": "https://www.rainyun.com/logins_",
+    "tags": [
+      "注册送5元",
+      "需实名"
+    ]
   }
 ]
