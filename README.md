@@ -58,7 +58,7 @@ AiCode 是运行在 Android 上的通用 AI Coding Agent，把一套完整的 Li
 
 | 图标 | 描述 |
 |------|------|
-| <img src="https://www.rainyun.com/favicon.ico" width="24" alt="RainYun" /> | **[雨云](https://www.rainyun.com/logins_)** — 本项目服务器赞助商，国产云服务商，主营云服务器与游戏云（Minecraft 等预装服务端一键开服），兼有裸金属物理机与对象存储，新用户优惠 |
+| <img src="https://www.rainyun.com/favicon.ico" width="24" alt="RainYun" /> | **[雨云](https://www.rainyun.com/logins_)** — 本项目服务器赞助商，国产云服务商；旗下 AI 大模型网关统一兼容 OpenAI 协议接口，零改造接入主流大模型，专业版企业级稳定与零数据保留（ZDR）保障，按实际 Token 用量计费，注册送 5 元（需实名）；另主营云服务器、游戏云（Minecraft 等一键开服）、裸金属物理机与对象存储 |
 | <img src="https://net.arsn.cn/favicon.png" width="24" alt="FlowLoss" /> | **[FlowLoss](https://net.arsn.cn/)** — 网络面板，提供流量消耗、网速测试、多地 IP 查询和实时延迟检测，帮助掌握网络连接质量与访问状态 |
 
 ## 广告
