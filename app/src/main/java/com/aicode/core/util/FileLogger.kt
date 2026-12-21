@@ -72,6 +72,9 @@ object FileLogger {
 
     private fun shouldLog(level: LogLevel): Boolean = level.ordinal >= minLevel.ordinal
 
+    /** 该等级当前是否会输出；高频调用方在拼接日志正文前用它短路。 */
+    fun isEnabled(level: LogLevel): Boolean = shouldLog(level)
+
     /** 初始化日志目录。重复调用安全。 */
     fun init(context: Context) {
         if (logDir != null) return

@@ -1,7 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.core.net.GitHubMirrorLookup
-import com.aicode.core.util.FileLogger
 import com.aicode.feature.execution.domain.CommandEngine
 import com.aicode.feature.execution.domain.ContainerInstaller
 import com.aicode.feature.execution.domain.ContainerProfile
@@ -105,7 +104,7 @@ class PluginRuntimeManager @Inject constructor(
                         timeoutMs = OVERLAY_MESSAGE_TIMEOUT_MS
                     )
                 }.onFailure {
-                    FileLogger.w(TAG, "overlay message failed: $pluginId", it)
+                    PluginLog.w(pluginId, "overlay message failed", it)
                 }
             }
         }
@@ -134,6 +133,7 @@ class PluginRuntimeManager @Inject constructor(
             throw PluginProcessException("PLUGIN_INACTIVE", "[$pluginId] 插件已停用或卸载")
         }
         entry.lastUsed = System.currentTimeMillis()
+        PluginLog.d(pluginId) { "→ $method handler=$handler" }
         return try {
             entry.transport.request(
                 method = method,
@@ -178,14 +178,21 @@ class PluginRuntimeManager @Inject constructor(
             put("handler", handler)
             put("args", args)
         }
+        val startedAt = System.nanoTime()
+        PluginLog.d(pluginId) { "→ $method handler=$handler (binary)" }
         return try {
-            entry.transport.requestBinary(
+            val result = entry.transport.requestBinary(
                 method = method,
                 metaParams = metaParams,
                 payload = payload,
                 timeoutMs = timeoutMs
             )
+            PluginLog.d(pluginId) { "← $method 完成 (${PluginLog.elapsedMs(startedAt)}ms)" }
+            result
         } catch (e: PluginProcessException) {
+            if (e !is PluginIpcUnavailableException) {
+                PluginLog.w(pluginId, "← $method 失败: ${e.code} ${e.message}")
+            }
             if (e is PluginIpcUnavailableException) {
                 val fallbackArgs = if (payload.isEmpty() || args.containsKey("payloadBase64")) {
                     args
@@ -461,7 +468,7 @@ class PluginRuntimeManager @Inject constructor(
             return
         }
         if (method != "plugin.event") {
-            FileLogger.d(TAG, "[$pluginId] 忽略插件通知: $method")
+            PluginLog.d(pluginId, "忽略插件通知: $method")
             return
         }
         eventBus.publish(pluginId, params)
@@ -531,9 +538,9 @@ class PluginRuntimeManager @Inject constructor(
         val sockName = sockNameBytes.joinToString("") { "%02x".format(it) } + ".sock"
         val hostSockFile = File(ipcDir, sockName)
         if (hostSockFile.absolutePath.toByteArray(Charsets.UTF_8).size > MAX_UNIX_SOCKET_PATH_BYTES) {
-            FileLogger.w(
-                TAG,
-                "[$pluginId] IPC socket 路径超过 $MAX_UNIX_SOCKET_PATH_BYTES 字节，回退 NDJSON: ${hostSockFile.absolutePath}"
+            PluginLog.w(
+                pluginId,
+                "IPC socket 路径超过 $MAX_UNIX_SOCKET_PATH_BYTES 字节，回退 NDJSON: ${hostSockFile.absolutePath}"
             )
             return null
         }
@@ -553,7 +560,6 @@ class PluginRuntimeManager @Inject constructor(
     )
 
     private companion object {
-        const val TAG = "PluginRuntime"
         const val TOOL_TIMEOUT_MS = 120_000L
         const val IDLE_TIMEOUT_MS = 10 * 60_000L
         const val IDLE_CHECK_MS = 60_000L

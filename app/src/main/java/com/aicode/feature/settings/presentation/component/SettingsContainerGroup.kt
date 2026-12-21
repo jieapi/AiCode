@@ -123,7 +123,7 @@ internal fun SettingsContainerGroupBody(
                     onDeleteFile = { logViewer.deleteLogFile(it) },
                     onSelectLevelFilter = { logViewer.setLogLevelFilter(it) },
                     onSelectTagFilter = { logViewer.setLogTagFilter(it) },
-                    onClearMcpFilter = { logViewer.refreshLogs(filterServerName = null) },
+                    onClearSourceFilter = { logViewer.refreshLogs(sourceFilter = null) },
                     onLoadEarlier = { logViewer.loadEarlierLogs() },
                     onLoadAiDetail = { logViewer.loadAiBlockDetail(it) },
                     onRefresh = { logViewer.refreshLogs(silent = true) }

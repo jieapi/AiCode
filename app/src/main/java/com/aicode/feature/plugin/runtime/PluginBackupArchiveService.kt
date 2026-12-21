@@ -77,7 +77,7 @@ class PluginBackupArchiveService @Inject constructor(
                     cleanupDirectory(directory)
                     throw e
                 } catch (e: Exception) {
-                    FileLogger.w(TAG, "插件导出暂存失败: ${plugin.id}", e)
+                    PluginLog.w(plugin.id, "插件导出暂存失败", e)
                     cleanupDirectory(directory)
                 }
             }
@@ -115,7 +115,7 @@ class PluginBackupArchiveService @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            FileLogger.w(TAG, "准备插件导入暂存目录失败: $pluginId", e)
+            PluginLog.w(pluginId, "准备插件导入暂存目录失败", e)
             null
         }
     }
@@ -157,7 +157,7 @@ class PluginBackupArchiveService @Inject constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    FileLogger.w(TAG, "插件导入恢复失败: ${plugin.id}", e)
+                    PluginLog.w(plugin.id, "插件导入恢复失败", e)
                 } finally {
                     cleanupDirectory(directory)
                 }
@@ -194,7 +194,7 @@ class PluginBackupArchiveService @Inject constructor(
         val logs = (result as? JsonObject)?.get("logs") as? JsonArray ?: return
         logs.take(MAX_LOG_LINES).forEach { item ->
             val text = (item as? JsonPrimitive)?.contentOrNull?.take(MAX_LOG_CHARS) ?: return@forEach
-            FileLogger.i(TAG, "[${plugin.id}/${hook.localId}] $text")
+            PluginLog.i(plugin.id, "[${hook.localId}] $text")
         }
     }
 

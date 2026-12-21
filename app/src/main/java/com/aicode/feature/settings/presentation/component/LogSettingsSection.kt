@@ -16,7 +16,7 @@ internal fun LogSection(
     onDeleteFile: (String) -> Unit,
     onSelectLevelFilter: (LogLevelFilter) -> Unit,
     onSelectTagFilter: (String?) -> Unit,
-    onClearMcpFilter: () -> Unit,
+        onClearSourceFilter: () -> Unit,
     onLoadEarlier: () -> Unit,
     onLoadAiDetail: (Int) -> Unit,
     onRefresh: () -> Unit
@@ -30,7 +30,7 @@ internal fun LogSection(
         onDeleteFile = onDeleteFile,
         onSelectLevelFilter = onSelectLevelFilter,
         onSelectTagFilter = onSelectTagFilter,
-        onClearMcpFilter = onClearMcpFilter,
+            onClearSourceFilter =     onClearSourceFilter,
         onLoadEarlier = onLoadEarlier,
         onLoadAiDetail = onLoadAiDetail,
         onRefresh = onRefresh

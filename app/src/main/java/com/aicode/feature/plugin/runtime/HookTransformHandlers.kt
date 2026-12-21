@@ -194,7 +194,7 @@ internal class HookTransformHandlers(
             val result = invokeTransform(version, hook, payload, remaining) ?: continue
             val mutation = PluginHookTransform.parseBefore(result)
             if (mutation == null) {
-                FileLogger.w(TAG, "忽略格式错误的可写 hook 返回值: ${hook.pluginId}/${hook.localId}")
+                PluginLog.w(hook.pluginId, "忽略格式错误的可写 hook 返回值: ${hook.localId}")
                 continue
             }
             if (mutation.denied) {
@@ -338,7 +338,7 @@ internal class HookTransformHandlers(
             val result = invokeTransform(version, hook, payload, remaining) ?: continue
             val mutation = PluginHookTransform.parseAfter(result)
             if (mutation == null) {
-                FileLogger.w(TAG, "忽略格式错误的可写 hook 返回值: ${hook.pluginId}/${hook.localId}")
+                PluginLog.w(hook.pluginId, "忽略格式错误的可写 hook 返回值: ${hook.localId}")
                 continue
             }
             mutation.data?.let {
@@ -398,7 +398,7 @@ internal class HookTransformHandlers(
                 ?: continue
             val mutation = PluginHookTransform.parseHttp(result)
             if (mutation == null) {
-                FileLogger.w(TAG, "忽略格式错误的可写 hook 返回值: ${hook.pluginId}/${hook.localId}")
+                PluginLog.w(hook.pluginId, "忽略格式错误的可写 hook 返回值: ${hook.localId}")
                 continue
             }
             mutation.url?.let {
@@ -454,7 +454,7 @@ internal class HookTransformHandlers(
             }
             if (!engine.isActiveHook(hook, PluginHookModes.REVIEW)) continue
             if (hook.pluginId == excludedPluginId || isOwnPluginTool(hook.pluginId, toolName)) {
-                FileLogger.d(TAG, "跳过自身工具代审核: ${hook.pluginId}/$toolName")
+                PluginLog.d(hook.pluginId, "跳过自身工具代审核: $toolName")
                 continue
             }
             val payload = engine.payload(runId, sessionId, mode, scope, agentName) {
@@ -466,11 +466,11 @@ internal class HookTransformHandlers(
             val result = invokeTransform(version, hook, payload, remaining, REVIEW_HOOK_TIMEOUT_MS) ?: continue
             val review = PluginHookTransform.parseReview(result)
             if (review == null) {
-                FileLogger.w(TAG, "忽略格式错误的代审核返回值: ${hook.pluginId}/${hook.localId}")
+                PluginLog.w(hook.pluginId, "忽略格式错误的代审核返回值: ${hook.localId}")
                 continue
             }
             if (review.decision == PermissionReviewDecision.PASS) continue
-            FileLogger.i(TAG, "代审核 ${review.decision}: ${hook.pluginId}/${hook.localId} tool=$toolName")
+            PluginLog.i(hook.pluginId, "代审核 ${review.decision}: ${hook.localId} tool=$toolName")
             return review
         }
         return PermissionReviewHookResult(PermissionReviewDecision.PASS)
@@ -502,7 +502,7 @@ internal class HookTransformHandlers(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            FileLogger.w(TAG, "可写 hook 调用失败: ${hook.pluginId}/${hook.event} (${e.javaClass.simpleName})")
+            PluginLog.w(hook.pluginId, "可写 hook 调用失败: ${hook.event} (${e.javaClass.simpleName})")
             null
         }
     }

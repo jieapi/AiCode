@@ -2,7 +2,6 @@ package com.aicode.feature.plugin.runtime
 
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
-import com.aicode.core.util.FileLogger
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
@@ -212,7 +211,7 @@ class PluginBinaryChannel(
                     val method = string(meta, "method") ?: string(meta, "name") ?: string(meta, "event") ?: "plugin.event"
                     onEvent(method, meta, frame.payload)
                 } catch (e: Exception) {
-                    FileLogger.w(TAG, "[$pluginId] 处理二进制事件失败", e)
+                    PluginLog.w(pluginId, "处理二进制事件失败", e)
                 } finally {
                     release(frame.meta.size + frame.payload.size)
                 }
@@ -389,7 +388,7 @@ class PluginBinaryChannel(
     private fun enqueueControl(frame: BinaryFrame) {
         if (closed.get()) return
         if (controlQueue.trySend(Packet(frame)).isFailure) {
-            FileLogger.w(TAG, "[$pluginId] IPC_LIMIT: 控制帧队列已满")
+            PluginLog.w(pluginId, "IPC_LIMIT: 控制帧队列已满")
             close()
         }
     }
@@ -410,7 +409,7 @@ class PluginBinaryChannel(
                 if (next.ack?.isCancelled == true) continue
                 val watchdog = scope.launch {
                     delay(writeTimeoutMs)
-                    FileLogger.w(TAG, "[$pluginId] IPC 写入超时")
+                    PluginLog.w(pluginId, "IPC 写入超时")
                     close()
                 }
                 try {
@@ -422,7 +421,7 @@ class PluginBinaryChannel(
                 packet = null
             }
         } catch (e: Exception) {
-            if (!closed.get()) FileLogger.w(TAG, "[$pluginId] IPC 写入失败: ${e.message}")
+            if (!closed.get()) PluginLog.w(pluginId, "IPC 写入失败: ${e.message}")
         } finally {
             packet?.ack?.completeExceptionally(exited())
             close()
@@ -433,7 +432,7 @@ class PluginBinaryChannel(
         try {
             while (!closed.get()) dispatch(PluginBinaryCodec.readFrame(input) ?: break)
         } catch (e: Exception) {
-            if (!closed.get()) FileLogger.w(TAG, "[$pluginId] IPC 读循环异常: ${e.message}")
+            if (!closed.get()) PluginLog.w(pluginId, "IPC 读循环异常: ${e.message}")
         } finally {
             close()
         }
@@ -767,7 +766,6 @@ class PluginBinaryChannel(
     }
 
     private companion object {
-        const val TAG = "PluginBinaryChannel"
         const val DEFAULT_HANDSHAKE_TIMEOUT_MS = 10_000L
         const val DEFAULT_REQUEST_TIMEOUT_MS = 120_000L
         const val DEFAULT_WRITE_TIMEOUT_MS = 10_000L

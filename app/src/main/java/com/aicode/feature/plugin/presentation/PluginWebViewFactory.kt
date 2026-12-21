@@ -11,8 +11,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import com.aicode.R
-import com.aicode.core.util.FileLogger
 import com.aicode.core.plugin.PluginPage
+import com.aicode.feature.plugin.runtime.PluginLog
 import java.io.ByteArrayInputStream
 import java.io.File
 
@@ -89,10 +89,12 @@ internal object PluginWebViewFactory {
             setBackgroundColor(backgroundColor)
             webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                    FileLogger.d(
-                        "PluginWebView",
-                        "[${page.pluginId}] ${message.message()} (${message.sourceId()}:${message.lineNumber()})"
-                    )
+                    val text = "console ${message.message()} (${message.sourceId()}:${message.lineNumber()})"
+                    when (message.messageLevel()) {
+                        ConsoleMessage.MessageLevel.ERROR -> PluginLog.e(page.pluginId, text)
+                        ConsoleMessage.MessageLevel.WARNING -> PluginLog.w(page.pluginId, text)
+                        else -> PluginLog.d(page.pluginId, text)
+                    }
                     return true
                 }
             }
@@ -116,16 +118,21 @@ internal object PluginWebViewFactory {
                     request: WebResourceRequest,
                     error: android.webkit.WebResourceError
                 ) {
-                    if (request.isForMainFrame) onMainFrameError()
+                    if (!request.isForMainFrame) return
+                    PluginLog.e(
+                        page.pluginId,
+                        "页面主框架加载失败: ${request.url} errorCode=${error.errorCode} ${error.description}"
+                    )
+                    onMainFrameError()
                 }
 
                 override fun onRenderProcessGone(
                     view: WebView?,
                     detail: android.webkit.RenderProcessGoneDetail?
                 ): Boolean {
-                    FileLogger.e(
-                        "PluginWebView",
-                        "[${page.pluginId}] 渲染进程退出: didCrash=${detail?.didCrash()}"
+                    PluginLog.e(
+                        page.pluginId,
+                        "渲染进程退出: didCrash=${detail?.didCrash()}"
                     )
                     if (view != null) {
                         (view.parent as? android.view.ViewGroup)?.removeView(view)

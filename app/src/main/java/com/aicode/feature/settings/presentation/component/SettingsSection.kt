@@ -49,7 +49,7 @@ internal enum class SettingsSection(@param:StringRes val titleRes: Int) {
  * 分区层级：0 首页菜单，1 一级分区，2 分区里再翻一层的详情 / 编辑页，3 详情页之上的编辑页。
  *
  * 只用于判定切换方向（变浅算返回）。[SettingsSection.Log] 的上一层是动态的（见 logReturnSection），
- * 统一当二级算：从菜单直接进它仍是 0 → 2 的「前进」，方向不会反。
+ * 层级数字对它不生效：进/出日志页的方向在 SettingsScreen 的 transitionSpec 里单独判定。
  */
 internal fun SettingsSection.depth(): Int = when (this) {
     SettingsSection.Menu -> 0

@@ -50,6 +50,7 @@ import com.aicode.feature.terminal.presentation.component.TerminalSettingsSheet
 import com.aicode.feature.settings.presentation.McpAuthUiState
 import com.aicode.feature.settings.presentation.McpImportUiState
 import com.aicode.feature.settings.presentation.SettingsLogViewer
+import com.aicode.feature.settings.presentation.LogSourceFilter
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -135,7 +136,7 @@ internal fun SettingsRootDialogs(state: SettingsDialogsState, ui: SettingsUiStat
                         {
                             showMcpDialog = false
                             logReturnSection = SettingsSection.Mcp
-                            logViewer.refreshLogs(filterServerName = existing.server.name)
+                            logViewer.refreshLogs(sourceFilter = LogSourceFilter.Mcp(existing.server.name))
                             section = SettingsSection.Log
                         }
                     },

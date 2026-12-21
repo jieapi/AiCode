@@ -30,6 +30,28 @@ enum class LogSourceTab {
     CRASH
 }
 
+/**
+ * 应用日志的来源筛选：只保留某个外部贡献者（MCP server / 插件）相关的行。
+ * 各来源自行定义行匹配规则，日志查看器只负责展示与清除。
+ */
+sealed interface LogSourceFilter {
+    fun matches(line: String, tag: String): Boolean
+
+    data class Mcp(val serverName: String) : LogSourceFilter {
+        override fun matches(line: String, tag: String): Boolean =
+            tag.startsWith("Mcp") && (
+                line.contains("[$serverName]") || line.contains("mcp__${serverName}__")
+                )
+    }
+
+    /** 插件 ID 作为完整 token 出现即匹配：覆盖 `plugin:<id>` tag、正文 `[id]` 前缀，且 `foo` 不会命中 `foo-bar`。 */
+    data class Plugin(val pluginId: String) : LogSourceFilter {
+        private val token = Regex("(?<![\\w.-])${Regex.escape(pluginId)}(?![\\w.-])")
+
+        override fun matches(line: String, tag: String): Boolean = token.containsMatchIn(line)
+    }
+}
+
 /** 前端查看时的等级过滤（不影响后台实际落盘等级）。 */
 enum class LogLevelFilter {
     ALL,
@@ -88,7 +110,7 @@ data class LogViewerUiState(
     val source: LogSourceTab = LogSourceTab.APP,
     val files: List<LogFileItem> = emptyList(),
     val selectedFileName: String? = null,
-    val filterServerName: String? = null,
+    val sourceFilter: LogSourceFilter? = null,
     val filterTag: String? = null,
     val levelFilter: LogLevelFilter = LogLevelFilter.ALL,
     val maxVisibleLines: Int = INITIAL_LOG_LINES,
@@ -136,12 +158,12 @@ internal object LogViewerHelper {
      */
     fun readFilteredAppLogTail(
         file: File,
-        mcpServerName: String?,
+        sourceFilter: LogSourceFilter?,
         levelFilter: LogLevelFilter,
         tagFilter: String?,
         maxLines: Int
     ): TailLinesResult {
-        val needFilter = !mcpServerName.isNullOrBlank() ||
+        val needFilter = sourceFilter != null ||
             levelFilter != LogLevelFilter.ALL ||
             !tagFilter.isNullOrBlank()
         if (!needFilter) {
@@ -165,11 +187,8 @@ internal object LogViewerHelper {
                         LogLevelFilter.INFO_PLUS -> level == LogLevel.INFO || level == LogLevel.WARN || level == LogLevel.ERROR
                     }
                     val passTag = tagFilter.isNullOrBlank() || tag.equals(tagFilter, ignoreCase = true)
-                    val passMcp = mcpServerName.isNullOrBlank() || (
-                        tag.startsWith("Mcp") &&
-                            (line.contains("[$mcpServerName]") || line.contains("mcp__${mcpServerName}__"))
-                        )
-                    keepContinuation = passLevel && passTag && passMcp
+                    val passSource = sourceFilter == null || sourceFilter.matches(line, tag)
+                    keepContinuation = passLevel && passTag && passSource
                     if (keepContinuation) {
                         totalMatched++
                         if (ring.size >= maxLines) ring.removeFirst()

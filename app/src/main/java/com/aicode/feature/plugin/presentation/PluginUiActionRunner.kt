@@ -6,8 +6,8 @@ import com.aicode.core.plugin.PluginEntryContext
 import com.aicode.core.plugin.PluginTextEdit
 import com.aicode.core.plugin.PluginUiActionResult
 import com.aicode.core.plugin.PluginUiEntry
-import com.aicode.core.util.FileLogger
 import com.aicode.feature.plugin.domain.PluginManager
+import com.aicode.feature.plugin.runtime.PluginLog
 import com.aicode.feature.plugin.runtime.PluginRuntimeManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -92,7 +92,7 @@ class PluginUiActionRunner @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                FileLogger.w(TAG, "插件槽位动作失败: ${entry.pluginId}/${entry.localId}", e)
+                PluginLog.w(entry.pluginId, "插件槽位动作失败: ${entry.localId}", e)
                 PluginUiActionResult(message = e.message ?: context.getString(R.string.plugin_runtime_failed))
             }
             onResult(result)
@@ -100,7 +100,6 @@ class PluginUiActionRunner @Inject constructor(
     }
 
     private companion object {
-        const val TAG = "PluginUiActionRunner"
         const val ACTION_TIMEOUT_MS = 10_000L
     }
 }

@@ -53,6 +53,7 @@ import androidx.activity.result.ActivityResultLauncher
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.execution.domain.DownloadedImageRecord
 import com.aicode.feature.settings.presentation.LogViewerUiState
+import com.aicode.feature.settings.presentation.LogSourceFilter
 import com.aicode.feature.settings.presentation.SettingsLogViewer
 import com.aicode.feature.settings.presentation.SponsorUiState
 import com.aicode.feature.settings.presentation.SponsorViewModel
@@ -309,7 +310,21 @@ internal fun SettingsTopBar(state: SettingsTopBarState, ui: SettingsUiState) {
                                 )
                             }
                         }
-                        SettingsSection.PluginDetail -> selectedPlugin?.let {
+                        SettingsSection.PluginDetail -> selectedPlugin?.let { plugin ->
+                            IconButton(
+                                onClick = {
+                                    logReturnSection = SettingsSection.PluginDetail
+                                    logViewer.refreshLogs(sourceFilter = LogSourceFilter.Plugin(plugin.id))
+                                    section = SettingsSection.Log
+                                }
+                            ) {
+                                Icon(
+                                    FeatherIcons.FileText,
+                                    contentDescription = stringResource(R.string.plugins_view_logs),
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                             IconButton(onClick = { showPluginUninstallConfirm = true }) {
                                 Icon(
                                     FeatherIcons.Trash2,

@@ -142,7 +142,7 @@ class PluginSystemService @Inject constructor(
             throw PluginHostException("TOO_LARGE", "log message too long")
         }
         val logTag = when {
-            tag.isNullOrEmpty() -> DEFAULT_TAG_PREFIX + pluginId
+            tag.isNullOrEmpty() -> PluginLog.tag(pluginId)
             tag.length > MAX_LOG_TAG_CHARS -> throw PluginHostException("PARAM_INVALID", "log tag too long")
             else -> tag
         }
@@ -193,6 +193,5 @@ class PluginSystemService @Inject constructor(
         const val MAX_URL_CHARS = 4096
         const val MAX_LOG_MESSAGE_CHARS = 2000
         const val MAX_LOG_TAG_CHARS = 64
-        const val DEFAULT_TAG_PREFIX = "plugin:"
     }
 }

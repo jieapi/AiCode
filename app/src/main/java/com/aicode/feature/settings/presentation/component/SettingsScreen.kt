@@ -406,7 +406,7 @@ fun SettingsScreen(
                 if (ui.appearanceBusy) return@open
                 if (it == SettingsSection.Log) {
                     ui.logReturnSection = SettingsSection.Menu
-                    logViewer.refreshLogs(filterServerName = null)
+                    logViewer.refreshLogs(sourceFilter = null)
                 }
                 ui.section = it
             }
@@ -589,7 +589,13 @@ fun SettingsScreen(
             targetState = ui.section,
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
-                val forward = targetState.depth() >= initialState.depth()
+                // 日志页是从任意位置临时跳过去看的终端页，进它永远是前进、离开永远是返回；
+                // 从二级详情页进来时层级相同，按深度判会把返回当成前进。
+                val forward = when {
+                    targetState == SettingsSection.Log -> true
+                    initialState == SettingsSection.Log -> false
+                    else -> targetState.depth() >= initialState.depth()
+                }
                 // sizeTransform 必须给 null：新旧内容尺寸本就一样，默认的尺寸补间只会让容器裁剪拖影。
                 ContentTransform(pageEnter(forward), pageExit(forward), sizeTransform = null)
             },

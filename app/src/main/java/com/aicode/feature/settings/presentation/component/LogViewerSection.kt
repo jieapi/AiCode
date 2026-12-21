@@ -62,7 +62,7 @@ internal fun LogViewerSection(
     onDeleteFile: (String) -> Unit,
     onSelectLevelFilter: (LogLevelFilter) -> Unit,
     onSelectTagFilter: (String?) -> Unit,
-    onClearMcpFilter: () -> Unit,
+    onClearSourceFilter: () -> Unit,
     onLoadEarlier: () -> Unit,
     onLoadAiDetail: (Int) -> Unit,
     onRefresh: () -> Unit
@@ -204,8 +204,8 @@ internal fun LogViewerSection(
                     LogSourceTab.APP -> AppFilterChipsRow(
                         levelFilter = state.levelFilter,
                         onSelectLevelFilter = onSelectLevelFilter,
-                        mcpServerName = state.filterServerName,
-                        onClearMcpFilter = onClearMcpFilter,
+                        sourceFilter = state.sourceFilter,
+                        onClearSourceFilter = onClearSourceFilter,
                         tagFilter = state.filterTag,
                         onClearTagFilter = { onSelectTagFilter(null) },
                         modifier = Modifier.weight(1f)

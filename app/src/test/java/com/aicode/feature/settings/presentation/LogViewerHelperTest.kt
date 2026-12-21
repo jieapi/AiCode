@@ -27,7 +27,7 @@ class LogViewerHelperTest {
 
         val result = LogViewerHelper.readFilteredAppLogTail(
             file = file,
-            mcpServerName = null,
+            sourceFilter = null,
             levelFilter = LogLevelFilter.ERROR,
             tagFilter = null,
             maxLines = 100
@@ -53,7 +53,7 @@ class LogViewerHelperTest {
 
         val result = LogViewerHelper.readFilteredAppLogTail(
             file = file,
-            mcpServerName = null,
+            sourceFilter = null,
             levelFilter = LogLevelFilter.ALL,
             tagFilter = null,
             maxLines = 10
@@ -79,13 +79,46 @@ class LogViewerHelperTest {
 
         val result = LogViewerHelper.readFilteredAppLogTail(
             file = file,
-            mcpServerName = "git",
+            sourceFilter = LogSourceFilter.Mcp("git"),
             levelFilter = LogLevelFilter.WARN_PLUS,
             tagFilter = "McpManager",
             maxLines = 100
         )
         assertEquals(
             listOf("2026-11-18 10:00:01.000 WARN [McpManager] [git] slow"),
+            result.visibleLines
+        )
+    }
+
+    @Test
+    fun `readFilteredAppLogTail keeps only the plugin whose id appears as a whole token`() {
+        val file = tempFolder.newFile("log-plugin.txt")
+        file.writeText(
+            listOf(
+                "2026-11-18 10:00:00.000 INFO [plugin:com.foo.bar] [com.foo.bar] 启动插件进程: node index.js",
+                "2026-11-18 10:00:01.000 INFO [plugin:com.foo.bar] 插件自己写的日志",
+                "2026-11-18 10:00:02.000 ERROR [plugin:com.foo.bar] [com.foo.bar] console Uncaught TypeError: boom",
+                "java.lang.TypeError: boom",
+                "2026-11-18 10:00:03.000 WARN [plugin:foo] [foo] 关闭插件进程",
+                "2026-11-18 10:00:04.000 WARN [plugin:com.foo.bar-dev] [com.foo.bar-dev] 关闭插件进程",
+                "2026-11-18 10:00:05.000 INFO [FileLogger] FileLogger 初始化完成"
+            ).joinToString("\n")
+        )
+
+        val result = LogViewerHelper.readFilteredAppLogTail(
+            file = file,
+            sourceFilter = LogSourceFilter.Plugin("com.foo.bar"),
+            levelFilter = LogLevelFilter.ALL,
+            tagFilter = null,
+            maxLines = 100
+        )
+        assertEquals(
+            listOf(
+                "2026-11-18 10:00:00.000 INFO [plugin:com.foo.bar] [com.foo.bar] 启动插件进程: node index.js",
+                "2026-11-18 10:00:01.000 INFO [plugin:com.foo.bar] 插件自己写的日志",
+                "2026-11-18 10:00:02.000 ERROR [plugin:com.foo.bar] [com.foo.bar] console Uncaught TypeError: boom",
+                "java.lang.TypeError: boom"
+            ),
             result.visibleLines
         )
     }
