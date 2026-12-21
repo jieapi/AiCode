@@ -12,6 +12,9 @@ node_modules/
 /plugins/samples/*/dist/
 /plugins/samples/*/pages/
 
+# 页面 SDK 的类型生成中间目录（aicode.d.ts 由 build:page-sdk 生成并提交）
+/plugins/page-sdk/.d.ts-tmp/
+
 # IDE
 .idea/
 *.iml
@@ -55,3 +58,4 @@ __pycache__/
 # 容器镜像目录：由 scripts/sync-container-images.py 生成，CI 发布到 data 分支；
 # 内置兜底快照另存于 app/src/main/assets/container-images.json
 /data/container-images.json
+
