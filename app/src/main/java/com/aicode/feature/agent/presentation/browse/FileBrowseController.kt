@@ -551,11 +551,14 @@ class FileBrowseController(
      * 操作在发起时捕获工作区作用域并在该作用域执行；若期间已切到其他工作区，涉及工作区路径的写操作直接拒绝，
      * 避免把 A 的待确认操作落到 B。容器/设备根保持原有全局行为。
      * [busyPaths] 为本次操作涉及的条目路径，操作期间加入 [fileOpPaths] 让 UI 显示等待动画。
+     * [workspacePaths] 为操作要读写但不显示动画的路径（如粘贴的源）；它与 [busyPaths] 一起决定是否把工作区绑进
+     * 执行上下文——绑定缺了工作区时 `currentPath()` 会回退到默认目录，`~/workspace/…` 就会解析到错误位置。
      * [block] 返回 false 表示名称非法或同名已存在，抛异常表示 IO 失败，两者均回报失败。
      */
     private fun mutateBrowse(
         busyPaths: Set<String> = emptySet(),
         expectedScope: BrowseScope? = browseScope,
+        workspacePaths: Set<String> = emptySet(),
         onResult: (Boolean) -> Unit,
         block: () -> Boolean
     ) = scope.launch {
@@ -564,7 +567,7 @@ class FileBrowseController(
             val scopeAtStart = expectedScope
             val success = withContext(Dispatchers.IO) io@{
                 val scope = scopeAtStart ?: return@io false
-                val touchesWorkspace = busyPaths.any(::isWorkspaceBrowsePath)
+                val touchesWorkspace = (busyPaths + workspacePaths).any(::isWorkspaceBrowsePath)
                 if (touchesWorkspace && !sameBrowseScope(scope, browseScope)) return@io false
                 withContext(
                     BackendExecutionContext.bind(
@@ -746,11 +749,16 @@ class FileBrowseController(
     private fun performPaste(clip: BrowseClipboard, target: String, overwrite: Boolean, onResult: (Boolean) -> Unit) {
         val busyPaths = if (clip.isCut) setOf(clip.sourcePath, target) else setOf(target)
         val scope = browseScope
-        mutateBrowse(busyPaths = busyPaths, expectedScope = scope, onResult = { success ->
-            // 无论复制还是剪切，粘贴成功即清空剪切板，避免重复粘贴；失败保留，允许重试。
-            if (success) _browseClipboard.value = null
-            onResult(success)
-        }) {
+        mutateBrowse(
+            busyPaths = busyPaths,
+            expectedScope = scope,
+            workspacePaths = setOf(clip.sourcePath),
+            onResult = { success ->
+                // 无论复制还是剪切，粘贴成功即清空剪切板，避免重复粘贴；失败保留，允许重试。
+                if (success) _browseClipboard.value = null
+                onResult(success)
+            }
+        ) {
             val sourceAccess = fileAccess.backendFor(clip.sourcePath)
             val targetAccess = fileAccess.backendFor(target)
             if (sourceAccess === targetAccess) {
