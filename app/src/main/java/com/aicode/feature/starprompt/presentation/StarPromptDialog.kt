@@ -67,9 +67,9 @@ fun StarPromptDialog(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
                 .padding(horizontal = Spacing.xl)
-                .widthIn(max = 360.dp),
+                .widthIn(max = 360.dp)
+                .fillMaxWidth(),
             shape = RoundedCornerShape(Radius.xl),
             color = MaterialTheme.semanticColors.cardSurface,
             border = BorderStroke(1.dp, MaterialTheme.semanticColors.subtleBorder),
