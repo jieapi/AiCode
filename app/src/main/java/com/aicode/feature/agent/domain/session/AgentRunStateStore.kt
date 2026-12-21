@@ -2,12 +2,14 @@ package com.aicode.feature.agent.domain.session
 
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
@@ -50,6 +52,11 @@ class AgentRunStateStore @Inject constructor() {
 
     private val _states = MutableStateFlow<Map<String, AgentRunSnapshot>>(emptyMap())
     val states: StateFlow<Map<String, AgentRunSnapshot>> = _states.asStateFlow()
+
+    /** Whether any session has an AI turn currently running. */
+    val hasRunning: Flow<Boolean> = _states
+        .map { states -> states.values.any { it.running } }
+        .distinctUntilChanged()
 
     private val _events = MutableSharedFlow<AgentRunEvent>(extraBufferCapacity = 64)
     val events: SharedFlow<AgentRunEvent> = _events.asSharedFlow()

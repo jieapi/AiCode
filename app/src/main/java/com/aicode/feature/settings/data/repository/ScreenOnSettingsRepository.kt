@@ -20,10 +20,11 @@ private val Context.screenOnDataStore by preferencesDataStore(
 /**
  * 持久化「屏幕常亮」开关。默认关闭。
  *
- * 开启后由 [com.aicode.MainActivity] 监听本开关，给窗口加
- * [android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON]。该标志只在 App 位于前台时
- * 约束屏幕，退到后台由系统自动失效，因此不需要像 wakeLock 那样手动释放。
- * DataStore 用法与 [KeepaliveSettingsRepository] 一致。
+ * When enabled, [com.aicode.MainActivity] listens to this switch and the AI run state, adding
+ * [android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON] only while a conversation is running.
+ * The flag only constrains the screen while the app is in the foreground and is dropped by the system
+ * in the background, so unlike a wake lock it needs no manual release.
+ * DataStore usage matches [KeepaliveSettingsRepository].
  */
 @Singleton
 class ScreenOnSettingsRepository @Inject constructor(

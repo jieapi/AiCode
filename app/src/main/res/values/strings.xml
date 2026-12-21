@@ -408,7 +408,7 @@
     <string name="settings_keepalive_title">后台运行保活</string>
     <string name="settings_keepalive_subtitle">显示前台通知，防止后台被杀</string>
     <string name="settings_screen_on_title">屏幕常亮</string>
-    <string name="settings_screen_on_subtitle">App 在前台时不自动息屏</string>
+    <string name="settings_screen_on_subtitle">App 在前台且有会话正在进行时不自动熄屏</string>
     <string name="settings_network_guide_title">后台断网排查</string>
     <string name="settings_network_guide_subtitle">切到后台后断网？按这里逐项检查</string>
     <string name="settings_network_guide_intro">若切到后台后出现「网络连接断开」，请按以下顺序设置：</string>

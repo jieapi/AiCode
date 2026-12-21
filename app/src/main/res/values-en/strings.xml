@@ -409,7 +409,7 @@
     <string name="settings_keepalive_title">Background keepalive</string>
     <string name="settings_keepalive_subtitle">Foreground notification prevents background kill</string>
     <string name="settings_screen_on_title">Keep screen on</string>
-    <string name="settings_screen_on_subtitle">Screen stays awake while the app is in the foreground</string>
+    <string name="settings_screen_on_subtitle">Screen stays awake while the app is in the foreground and a conversation is running</string>
     <string name="settings_network_guide_title">Background network troubleshooting</string>
     <string name="settings_network_guide_subtitle">Connection dropping in background? Check these</string>
     <string name="settings_network_guide_intro">If you see \"Network connection lost\" after switching to the background, set up in this order:</string>
