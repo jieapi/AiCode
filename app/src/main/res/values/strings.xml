@@ -540,6 +540,7 @@
     <!-- Log -->
     <string name="log_files">日志文件</string>
     <string name="log_mcp_prefix">MCP 日志：%1$s</string>
+    <string name="log_plugin_prefix">插件日志：%1$s</string>
     <string name="log_no_match">当前筛选条件下没有日志</string>
     <string name="log_search_hint">搜索日志</string>
     <string name="log_search_results">匹配 %1$s 行</string>
@@ -2705,6 +2706,7 @@
     <string name="plugins_origin_local">本地导入</string>
     <string name="plugins_no_contents">没有可显示的内容</string>
     <string name="plugins_uninstall">卸载插件</string>
+    <string name="plugins_view_logs">查看此插件日志</string>
     <string name="plugins_uninstall_confirm_title">卸载插件？</string>
     <string name="plugins_uninstall_confirm_message">将删除「%1$s」及其授权记录，它提供的技能和子代理会一并消失。</string>
 

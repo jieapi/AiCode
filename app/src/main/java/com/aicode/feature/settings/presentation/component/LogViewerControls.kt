@@ -46,6 +46,7 @@ import com.aicode.core.util.LogLevel
 import com.aicode.feature.settings.presentation.LogFileItem
 import com.aicode.feature.settings.presentation.LogLevelFilter
 import com.aicode.feature.settings.presentation.LogSearchMode
+import com.aicode.feature.settings.presentation.LogSourceFilter
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.ChevronDown
@@ -192,13 +193,13 @@ internal fun SearchModeTogglePill(
     }
 }
 
-/** 应用日志筛选胶囊行：等级快捷过滤 + 动态 MCP / Tag 过滤徽章。 */
+/** 应用日志筛选胶囊行：等级快捷过滤 + 动态来源（MCP / 插件）/ Tag 过滤徽章。 */
 @Composable
 internal fun AppFilterChipsRow(
     levelFilter: LogLevelFilter,
     onSelectLevelFilter: (LogLevelFilter) -> Unit,
-    mcpServerName: String?,
-    onClearMcpFilter: () -> Unit,
+    sourceFilter: LogSourceFilter?,
+    onClearSourceFilter: () -> Unit,
     tagFilter: String?,
     onClearTagFilter: () -> Unit,
     modifier: Modifier = Modifier
@@ -232,10 +233,10 @@ internal fun AppFilterChipsRow(
             accentColor = LogLevelColors.Info,
             onClick = { onSelectLevelFilter(LogLevelFilter.INFO_PLUS) }
         )
-        if (!mcpServerName.isNullOrBlank()) {
+        if (sourceFilter != null) {
             RemovableFilterChip(
-                label = stringResource(R.string.log_mcp_prefix, mcpServerName),
-                onClear = onClearMcpFilter
+                label = sourceFilter.label(),
+                onClear = onClearSourceFilter
             )
         }
         if (!tagFilter.isNullOrBlank()) {
@@ -245,6 +246,12 @@ internal fun AppFilterChipsRow(
             )
         }
     }
+}
+
+@Composable
+private fun LogSourceFilter.label(): String = when (this) {
+    is LogSourceFilter.Mcp -> stringResource(R.string.log_mcp_prefix, serverName)
+    is LogSourceFilter.Plugin -> stringResource(R.string.log_plugin_prefix, pluginId)
 }
 
 /** AI 请求日志筛选胶囊行：全部 / 仅失败。 */

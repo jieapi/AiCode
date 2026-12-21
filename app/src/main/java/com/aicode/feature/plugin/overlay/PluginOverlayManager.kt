@@ -9,7 +9,6 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
-import com.aicode.core.util.FileLogger
 import com.aicode.feature.plugin.data.PluginOverlayPermissionRepository
 import com.aicode.feature.plugin.data.PluginOverlayPosition
 import com.aicode.feature.plugin.data.PluginOverlayPositionRepository
@@ -18,6 +17,7 @@ import com.aicode.feature.plugin.domain.PluginOverlaySurface
 import com.aicode.core.plugin.PluginPage
 import com.aicode.feature.plugin.presentation.PluginWebBridgeInstaller
 import com.aicode.feature.plugin.presentation.PluginWebViewFactory
+import com.aicode.feature.plugin.runtime.PluginLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -239,7 +239,7 @@ class PluginOverlayManager @Inject constructor(
                                 visibilityPolicy = policy,
                                 savedPosition = null
                             )
-                        }.onFailure { FileLogger.w(TAG, "reload overlay failed: ${window.overlayId}", it) }
+                        }.onFailure { PluginLog.w(window.pluginId, "reload overlay failed: ${window.overlayId}", it) }
                     }
                 }
                 if (windows.isEmpty() && serviceStarted) {
@@ -367,10 +367,10 @@ class PluginOverlayManager @Inject constructor(
         val webView = PluginWebViewFactory.createOverlay(
             context = context,
             page = page,
-            onPageFinished = { FileLogger.d(TAG, "[${surface.key}] overlay page finished") },
-            onMainFrameError = { FileLogger.w(TAG, "[${surface.key}] overlay page failed") },
+            onPageFinished = { PluginLog.d(surface.pluginId, "[${surface.key}] overlay page finished") },
+            onMainFrameError = { PluginLog.w(surface.pluginId, "[${surface.key}] overlay page failed") },
             onRenderProcessGone = {
-                FileLogger.e(TAG, "[${surface.key}] overlay render process gone, closing window")
+                PluginLog.e(surface.pluginId, "[${surface.key}] overlay render process gone, closing window")
                 mainHandler.post { removeWindowById(surface.key) }
             }
         )
@@ -417,7 +417,7 @@ class PluginOverlayManager @Inject constructor(
 
     private fun detachWindow(window: PluginOverlayWindow, stopServiceIfEmpty: Boolean = true) {
         runCatching { windowManager.removeViewImmediate(window) }
-            .onFailure { FileLogger.w(TAG, "remove overlay failed: ${window.overlayId}", it) }
+            .onFailure { PluginLog.w(window.pluginId, "remove overlay failed: ${window.overlayId}", it) }
         window.dispose()
         if (stopServiceIfEmpty && windows.isEmpty()) {
             serviceStarted = false
@@ -471,7 +471,6 @@ class PluginOverlayManager @Inject constructor(
     }
 
     private companion object {
-        const val TAG = "PluginOverlay"
         const val MAX_SURFACES_PER_PLUGIN = 3
         const val MAX_SURFACES_TOTAL = 8
         val VISIBILITY_POLICIES = setOf("always", "foreground", "background")

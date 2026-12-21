@@ -127,7 +127,7 @@ internal class HookDispatchEngine(
     fun isActiveHook(hook: PluginHook, mode: String): Boolean = try {
         snapshot().activeKeys.contains(HookKey(hook.key, mode))
     } catch (e: Exception) {
-        FileLogger.w(TAG, "hook 状态读取失败: ${hook.pluginId}/${hook.localId} (${e.javaClass.simpleName})")
+        PluginLog.w(hook.pluginId, "hook 状态读取失败: ${hook.localId} (${e.javaClass.simpleName})")
         false
     }
 
@@ -144,7 +144,7 @@ internal class HookDispatchEngine(
     ): JsonElement? {
         if (timeoutMs <= 0L || canInvoke?.invoke() == false) return null
         if (!allowHookCall(hook)) {
-            FileLogger.d(TAG, "hook 熔断中，跳过: ${hook.pluginId}/${hook.localId}")
+            PluginLog.d(hook.pluginId, "hook 熔断中，跳过: ${hook.localId}")
             return null
         }
         val slots = if (hook.event == PluginHookEvents.APP_FOREGROUND_CHANGED) foregroundSlots else invokeSlots
@@ -162,7 +162,7 @@ internal class HookDispatchEngine(
             }
             if (!acquired) {
                 releaseProbe(hook)
-                FileLogger.w(TAG, "hook 并发额度已满，跳过: ${hook.pluginId}/${hook.localId}")
+                PluginLog.w(hook.pluginId, "hook 并发额度已满，跳过: ${hook.localId}")
                 return null
             }
             remaining = deadline - System.currentTimeMillis()
@@ -202,7 +202,7 @@ internal class HookDispatchEngine(
         val logs = (result as? JsonObject)?.get("logs") as? JsonArray ?: return
         logs.take(MAX_LOG_LINES).forEach { item ->
             val text = (item as? JsonPrimitive)?.contentOrNull?.take(MAX_LOG_CHARS) ?: return@forEach
-            FileLogger.i(TAG, "[${hook.pluginId}/${hook.localId}] $text")
+            PluginLog.i(hook.pluginId, "[${hook.localId}] $text")
         }
     }
 
@@ -234,7 +234,7 @@ internal class HookDispatchEngine(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            FileLogger.w(TAG, "插件生命周期 hook 调用失败: ${hook.pluginId}/${hook.event} (${e.javaClass.simpleName})")
+            PluginLog.w(hook.pluginId, "插件生命周期 hook 调用失败: ${hook.event} (${e.javaClass.simpleName})")
         }
     }
 
@@ -286,7 +286,7 @@ internal class HookDispatchEngine(
             true
         }
         if (completed == null) {
-            FileLogger.w(TAG, "插件生命周期 hook 等待超时: ${plugin.id}/$event")
+            PluginLog.w(plugin.id, "插件生命周期 hook 等待超时: $event")
         }
     }
 
@@ -351,7 +351,7 @@ internal class HookDispatchEngine(
         }
         if (changed) publishHealth()
         if (recovered) {
-            FileLogger.i(TAG, "hook 熔断恢复: ${hook.pluginId}/${hook.localId}")
+            PluginLog.i(hook.pluginId, "hook 熔断恢复: ${hook.localId}")
         }
     }
 
@@ -372,9 +372,9 @@ internal class HookDispatchEngine(
         }
         publishHealth()
         if (opened) {
-            FileLogger.w(
-                TAG,
-                "hook 熔断打开 ${OPEN_DURATION_MS / 1000}s: ${hook.pluginId}/${hook.localId} " +
+            PluginLog.w(
+                hook.pluginId,
+                "hook 熔断打开 ${OPEN_DURATION_MS / 1000}s: ${hook.localId} " +
                     "连续失败 $failures 次，最近错误 $category"
             )
         }

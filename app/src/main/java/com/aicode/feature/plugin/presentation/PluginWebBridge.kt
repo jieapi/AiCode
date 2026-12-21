@@ -5,7 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.widget.Toast
-import com.aicode.core.util.FileLogger
 import com.aicode.feature.execution.domain.CommandEngine
 import com.aicode.feature.agent.domain.session.AgentRunEvent
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
@@ -23,6 +22,7 @@ import com.aicode.feature.plugin.runtime.PluginModelService
 import com.aicode.feature.plugin.runtime.PluginObservationEvents
 import com.aicode.feature.plugin.runtime.PluginHttpService
 import com.aicode.feature.plugin.runtime.PluginIntrospectionService
+import com.aicode.feature.plugin.runtime.PluginLog
 import com.aicode.feature.plugin.runtime.PluginProcessException
 import com.aicode.feature.plugin.runtime.PluginProviderService
 import com.aicode.feature.plugin.runtime.PluginRuntimeManager
@@ -173,10 +173,20 @@ class PluginWebBridge(
     fun postMessage(payload: String) {
         val requestContext = environment.contextKey()
         scope.launch {
-            val root = runCatching { Json.parseToJsonElement(payload) as? JsonObject }.getOrNull() ?: return@launch
-            val id = (root["id"] as? JsonPrimitive)?.contentOrNull ?: return@launch
-            val method = (root["method"] as? JsonPrimitive)?.contentOrNull ?: return@launch
+            val parsed = runCatching { Json.parseToJsonElement(payload) as? JsonObject }
+            val root = parsed.getOrNull()
+            if (root == null) {
+                PluginLog.w(page.pluginId, "页面桥消息已忽略: ${parsed.exceptionOrNull()?.message ?: "不是 JSON 对象"}")
+                return@launch
+            }
+            val id = (root["id"] as? JsonPrimitive)?.contentOrNull
+            val method = (root["method"] as? JsonPrimitive)?.contentOrNull
+            if (id == null || method == null) {
+                PluginLog.w(page.pluginId, "页面桥消息缺少 id 或 method，已忽略")
+                return@launch
+            }
             val params = root["params"] as? JsonObject ?: JsonObject(emptyMap())
+            val startedAt = System.nanoTime()
             val reply = try {
                 if (method.startsWith("fs.") && method != "fs.unwatch") {
                     val expected = (params["contextKey"] as? JsonPrimitive)?.contentOrNull
@@ -192,6 +202,7 @@ class PluginWebBridge(
                 ) {
                     throw PluginHostException("STALE_CONTEXT", "page context has changed")
                 }
+                PluginLog.d(page.pluginId) { "页面 $method 完成 (${PluginLog.elapsedMs(startedAt)}ms)" }
                 buildJsonObject {
                     put("ok", true)
                     put("data", data)
@@ -199,9 +210,14 @@ class PluginWebBridge(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: PluginHostException) {
+                if (e.code == "STALE_CONTEXT") {
+                    PluginLog.d(page.pluginId, "页面 $method 已跳过: 页面上下文已切换")
+                } else {
+                    PluginLog.w(page.pluginId, "页面 $method 失败: ${e.code} ${e.message}")
+                }
                 errorReply(e.code, e.message)
             } catch (e: Exception) {
-                FileLogger.w(TAG, "插件页面桥调用失败: ${page.pluginId} $method", e)
+                PluginLog.w(page.pluginId, "页面 $method 异常: ${e.message ?: e.javaClass.simpleName}", e)
                 errorReply("INTERNAL", e.message ?: e.javaClass.simpleName)
             }
             deliver(id, reply)
@@ -521,7 +537,6 @@ class PluginWebBridge(
     }
 
     private companion object {
-        const val TAG = "PluginWebBridge"
         const val EVENT_BATCH_WINDOW_MS = 16L
         const val MAX_EVENT_BATCH_SIZE = 32
         const val MAX_EVENT_BATCH_CHARS = 64 * 1024

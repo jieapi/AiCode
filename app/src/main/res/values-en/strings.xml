@@ -541,6 +541,7 @@
     <!-- Log -->
     <string name="log_files">Log Files</string>
     <string name="log_mcp_prefix">MCP Log: %1$s</string>
+    <string name="log_plugin_prefix">Plugin Log: %1$s</string>
     <string name="log_no_match">No logs match the current filter</string>
     <string name="log_search_hint">Search logs</string>
     <string name="log_search_results">%1$s matches</string>
@@ -2708,6 +2709,7 @@
     <string name="plugins_origin_local">Imported from a local file</string>
     <string name="plugins_no_contents">Nothing to show</string>
     <string name="plugins_uninstall">Uninstall plugin</string>
+    <string name="plugins_view_logs">View this plugin\'s logs</string>
     <string name="plugins_uninstall_confirm_title">Uninstall plugin?</string>
     <string name="plugins_uninstall_confirm_message">This removes “%1$s” and its permission records. The skills and sub-agents it provides go away too.</string>
 

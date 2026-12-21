@@ -6,6 +6,8 @@ import android.os.Looper
 import android.webkit.JavascriptInterface
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.core.plugin.PluginPage
+import com.aicode.feature.plugin.runtime.PluginLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,19 +50,35 @@ internal class PluginOverlayBridge(
 
     @JavascriptInterface
     fun postMessage(payload: String) {
-        val root = runCatching { Json.parseToJsonElement(payload) as? JsonObject }.getOrNull() ?: return
-        val id = (root["id"] as? JsonPrimitive)?.contentOrNull ?: return
-        val method = (root["method"] as? JsonPrimitive)?.contentOrNull ?: return
+        val parsed = runCatching { Json.parseToJsonElement(payload) as? JsonObject }
+        val root = parsed.getOrNull()
+        if (root == null) {
+            PluginLog.w(pluginId, "浮层桥消息已忽略: ${parsed.exceptionOrNull()?.message ?: "不是 JSON 对象"}")
+            return
+        }
+        val id = (root["id"] as? JsonPrimitive)?.contentOrNull
+        val method = (root["method"] as? JsonPrimitive)?.contentOrNull
+        if (id == null || method == null) {
+            PluginLog.w(pluginId, "浮层桥消息缺少 id 或 method，已忽略")
+            return
+        }
         val params = root["params"] as? JsonObject ?: JsonObject(emptyMap())
         scope.launch {
+            val startedAt = System.nanoTime()
             val reply = try {
+                val data = dispatch(method, params)
+                PluginLog.d(pluginId) { "浮层[$overlayId] $method 完成 (${PluginLog.elapsedMs(startedAt)}ms)" }
                 buildJsonObject {
                     put("ok", true)
-                    put("data", dispatch(method, params))
+                    put("data", data)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: PluginHostException) {
+                PluginLog.w(pluginId, "浮层[$overlayId] $method 失败: ${e.code} ${e.message}")
                 errorReply(e.code, e.message)
             } catch (e: Exception) {
+                PluginLog.w(pluginId, "浮层[$overlayId] $method 异常: ${e.message ?: e.javaClass.simpleName}", e)
                 errorReply("INTERNAL", e.message ?: e.javaClass.simpleName)
             }
             deliver(id, reply)

@@ -2,7 +2,6 @@ package com.aicode.feature.plugin.runtime
 
 import android.content.Context
 import com.aicode.R
-import com.aicode.core.util.FileLogger
 import com.aicode.feature.execution.domain.BackendExecutionBinding
 import com.aicode.feature.execution.domain.BackendExecutionContext
 import com.aicode.feature.agent.domain.tool.AgentTool
@@ -89,10 +88,10 @@ class PluginToolAdapter(
         } catch (e: CancellationException) {
             throw e
         } catch (e: PluginProcessException) {
-            FileLogger.w(TAG, "插件工具执行失败: $pluginId/${tool.localId} (${e.code})")
+            PluginLog.w(pluginId, "插件工具执行失败: ${tool.localId} (${e.code})")
             ToolResult.Error(e.message, e.code)
         } catch (e: Exception) {
-            FileLogger.e(TAG, "插件工具执行异常: $pluginId/${tool.localId}", e)
+            PluginLog.e(pluginId, "插件工具执行异常: ${tool.localId}", e)
             ToolResult.Error(
                 context.getString(R.string.plugin_runtime_failed),
                 "PLUGIN_RUNTIME_FAILED"
@@ -135,8 +134,6 @@ class PluginToolAdapter(
     }
 
     private companion object {
-        const val TAG = "PluginTool"
-
         fun buildNamespacedName(pluginId: String, localId: String): String {
             val raw = "plugin__${sanitize(pluginId)}__${sanitize(localId)}"
             if (raw.length <= 64) return raw

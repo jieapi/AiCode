@@ -27,15 +27,16 @@ internal class SettingsLogViewer(
     @Volatile
     private var lastLoadedLogSignature: String? = null
 
-    fun refreshLogs(filterServerName: String? = _logViewerState.value.filterServerName, silent: Boolean = false) {
-        val normalizedServer = filterServerName?.takeIf { it.isNotBlank() }
+    fun refreshLogs(sourceFilter: LogSourceFilter? = _logViewerState.value.sourceFilter, silent: Boolean = false) {
         val current = _logViewerState.value
-        val forceAppSource = normalizedServer != null && current.source != LogSourceTab.APP
+        val forceAppSource = sourceFilter != null && current.source != LogSourceTab.APP
+        // 切到另一个来源时重置 tag / 等级筛选；清除来源筛选则保留用户的其他条件。
+        val sourceChanged = sourceFilter != null && sourceFilter != current.sourceFilter
         loadLogs(
             source = if (forceAppSource) LogSourceTab.APP else current.source,
-            filterServerName = normalizedServer,
-            filterTag = if (normalizedServer != null && normalizedServer != current.filterServerName) null else current.filterTag,
-            levelFilter = if (normalizedServer != null && normalizedServer != current.filterServerName) LogLevelFilter.ALL else current.levelFilter,
+            sourceFilter = sourceFilter,
+            filterTag = if (sourceChanged) null else current.filterTag,
+            levelFilter = if (sourceChanged) LogLevelFilter.ALL else current.levelFilter,
             preferredFileName = if (forceAppSource) null else current.selectedFileName,
             maxVisibleLines = current.maxVisibleLines,
             maxVisibleAiBlocks = current.maxVisibleAiBlocks,
@@ -49,7 +50,7 @@ internal class SettingsLogViewer(
         lastLoadedLogSignature = null
         loadLogs(
             source = source,
-            filterServerName = if (source == LogSourceTab.APP) current.filterServerName else null,
+            sourceFilter = if (source == LogSourceTab.APP) current.sourceFilter else null,
             filterTag = if (source == LogSourceTab.APP) current.filterTag else null,
             levelFilter = if (source == LogSourceTab.APP) current.levelFilter else LogLevelFilter.ALL,
             preferredFileName = null,
@@ -64,7 +65,7 @@ internal class SettingsLogViewer(
         lastLoadedLogSignature = null
         loadLogs(
             source = current.source,
-            filterServerName = current.filterServerName,
+            sourceFilter = current.sourceFilter,
             filterTag = current.filterTag,
             levelFilter = current.levelFilter,
             preferredFileName = fileName,
@@ -80,7 +81,7 @@ internal class SettingsLogViewer(
         lastLoadedLogSignature = null
         loadLogs(
             source = current.source,
-            filterServerName = current.filterServerName,
+            sourceFilter = current.sourceFilter,
             filterTag = current.filterTag,
             levelFilter = levelFilter,
             preferredFileName = current.selectedFileName,
@@ -97,7 +98,7 @@ internal class SettingsLogViewer(
         lastLoadedLogSignature = null
         loadLogs(
             source = current.source,
-            filterServerName = current.filterServerName,
+            sourceFilter = current.sourceFilter,
             filterTag = normalized,
             levelFilter = current.levelFilter,
             preferredFileName = current.selectedFileName,
@@ -113,7 +114,7 @@ internal class SettingsLogViewer(
         lastLoadedLogSignature = null
         loadLogs(
             source = current.source,
-            filterServerName = current.filterServerName,
+            sourceFilter = current.sourceFilter,
             filterTag = current.filterTag,
             levelFilter = current.levelFilter,
             preferredFileName = current.selectedFileName,
@@ -168,7 +169,7 @@ internal class SettingsLogViewer(
             val nextPreferred = if (current.selectedFileName == fileName) null else current.selectedFileName
             loadLogs(
                 source = current.source,
-                filterServerName = current.filterServerName,
+                sourceFilter = current.sourceFilter,
                 filterTag = current.filterTag,
                 levelFilter = current.levelFilter,
                 preferredFileName = nextPreferred,
@@ -198,7 +199,7 @@ internal class SettingsLogViewer(
             }
             loadLogs(
                 source = current.source,
-                filterServerName = current.filterServerName,
+                sourceFilter = current.sourceFilter,
                 filterTag = current.filterTag,
                 levelFilter = current.levelFilter,
                 preferredFileName = null,
@@ -257,7 +258,7 @@ internal class SettingsLogViewer(
 
     private fun loadLogs(
         source: LogSourceTab,
-        filterServerName: String?,
+        sourceFilter: LogSourceFilter?,
         filterTag: String?,
         levelFilter: LogLevelFilter,
         preferredFileName: String?,
@@ -272,7 +273,7 @@ internal class SettingsLogViewer(
                     it.copy(
                         source = source,
                         loading = true,
-                        filterServerName = filterServerName,
+                        sourceFilter = sourceFilter,
                         filterTag = filterTag,
                         levelFilter = levelFilter,
                         maxVisibleLines = maxVisibleLines,
@@ -285,7 +286,7 @@ internal class SettingsLogViewer(
                 runCatching {
                     when (source) {
                         LogSourceTab.APP -> loadAppLogsState(
-                            filterServerName = filterServerName,
+                            sourceFilter = sourceFilter,
                             filterTag = filterTag,
                             levelFilter = levelFilter,
                             preferredFileName = preferredFileName,
@@ -304,7 +305,7 @@ internal class SettingsLogViewer(
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     LogViewerUiState(
                         source = source,
-                        filterServerName = filterServerName,
+                        sourceFilter = sourceFilter,
                         filterTag = filterTag,
                         levelFilter = levelFilter,
                         maxVisibleLines = maxVisibleLines,
@@ -320,7 +321,7 @@ internal class SettingsLogViewer(
     }
 
     private fun loadAppLogsState(
-        filterServerName: String?,
+        sourceFilter: LogSourceFilter?,
         filterTag: String?,
         levelFilter: LogLevelFilter,
         preferredFileName: String?,
@@ -345,21 +346,21 @@ internal class SettingsLogViewer(
             return LogViewerUiState(
                 source = LogSourceTab.APP,
                 files = files,
-                filterServerName = filterServerName,
+                sourceFilter = sourceFilter,
                 filterTag = filterTag,
                 levelFilter = levelFilter,
                 maxVisibleLines = maxVisibleLines
             )
         }
 
-        val signature = "APP|${selected.name}|${selected.length()}|${selected.lastModified()}|$filterServerName|$filterTag|$levelFilter|$maxVisibleLines"
+        val signature = "APP|${selected.name}|${selected.length()}|${selected.lastModified()}|$sourceFilter|$filterTag|$levelFilter|$maxVisibleLines"
         if (silent && signature == lastLoadedLogSignature) {
             return null
         }
 
         val tail = LogViewerHelper.readFilteredAppLogTail(
             file = selected,
-            mcpServerName = filterServerName,
+            sourceFilter = sourceFilter,
             levelFilter = levelFilter,
             tagFilter = filterTag,
             maxLines = maxVisibleLines
@@ -369,7 +370,7 @@ internal class SettingsLogViewer(
             source = LogSourceTab.APP,
             files = files,
             selectedFileName = selected.name,
-            filterServerName = filterServerName,
+            sourceFilter = sourceFilter,
             filterTag = filterTag,
             levelFilter = levelFilter,
             maxVisibleLines = maxVisibleLines,

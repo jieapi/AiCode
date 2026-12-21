@@ -1,8 +1,8 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.core.util.FileLogger
 import com.aicode.feature.execution.domain.ContainerProfile
 import com.aicode.feature.execution.domain.LinuxContainerEngine
+import com.aicode.feature.plugin.domain.PluginHostException
 import java.io.BufferedWriter
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -90,23 +90,27 @@ class PluginProcessTransport(
     /** 发送请求并等待插件返回的 `result`；优先走二进制 IPC 通道，未建连时无缝走 NDJSON；超时默认结束进程，常驻进程可保留（见 [closeOnTimeout]）。 */
     suspend fun request(method: String, params: JsonObject, timeoutMs: Long): JsonElement {
         ensureStarted()
+        val startedAt = System.nanoTime()
+        PluginLog.d(pluginId) { "→ $method" }
         val channel = binaryChannel
         if (channel != null && channel.isConnected) {
             try {
                 val result = channel.request(method = method, metaParams = params, timeoutMs = timeoutMs)
-                return decodeBinaryResultToJson(result)
+                val decoded = decodeBinaryResultToJson(result)
+                PluginLog.d(pluginId) { "← $method 完成 (${PluginLog.elapsedMs(startedAt)}ms)" }
+                return decoded
             } catch (e: PluginIpcUnavailableException) {
                 if (closed) throw e
-                FileLogger.w(TAG, "[$pluginId] 二进制 IPC 未就绪，回退 NDJSON: ${e.message}")
+                PluginLog.w(pluginId, "二进制 IPC 未就绪，回退 NDJSON: ${e.message}")
             } catch (e: PluginProcessException) {
                 if (e.code == "PLUGIN_TIMEOUT" && closeOnTimeout) close()
+                PluginLog.w(pluginId, "← $method 失败: ${e.code} ${e.message}")
                 throw e
             }
         }
         val id = idCounter.incrementAndGet()
         val deferred = CompletableDeferred<JsonElement>()
         pending[id] = deferred
-        FileLogger.d(TAG, "→ [$pluginId] $method id=$id")
         try {
             try {
                 writeLine(buildJsonObject {
@@ -126,7 +130,11 @@ class PluginProcessTransport(
                 if (closeOnTimeout) close()
                 throw PluginProcessException("PLUGIN_TIMEOUT", "[$pluginId] $method 超时（${timeoutMs}ms）")
             }
+            PluginLog.d(pluginId) { "← $method 完成 (${PluginLog.elapsedMs(startedAt)}ms)" }
             return result
+        } catch (e: PluginProcessException) {
+            PluginLog.w(pluginId, "← $method 失败: ${e.code} ${e.message}")
+            throw e
         } finally {
             pending.remove(id)
         }
@@ -183,7 +191,7 @@ class PluginProcessTransport(
     fun close() {
         if (closed) return
         closed = true
-        FileLogger.i(TAG, "[$pluginId] 关闭插件进程")
+        PluginLog.i(pluginId, "关闭插件进程")
         scope.cancel()
         runCatching { binaryChannel?.close() }
         binaryChannel = null
@@ -198,7 +206,7 @@ class PluginProcessTransport(
     private suspend fun ensureStarted() = startMutex.withLock {
         if (process != null) return@withLock
         if (closed) throw PluginProcessException("PLUGIN_CLOSED", "[$pluginId] 运行时已关闭")
-        FileLogger.i(TAG, "[$pluginId] 启动插件进程: $program ${programArgs.joinToString(" ")}")
+        PluginLog.i(pluginId, "启动插件进程: $program ${programArgs.joinToString(" ")}")
         val p = try {
             engine.startStdioProcess(
                 program = program,
@@ -233,9 +241,9 @@ class PluginProcessTransport(
                 val read = reader.readLine()
                 if (read is BoundedLineReader.Line.Eof) break
                 if (read is BoundedLineReader.Line.Overlong) {
-                    FileLogger.w(
-                        TAG,
-                        "[$pluginId] stdout 单行超过 ${MAX_STDOUT_LINE_BYTES} 字节上限，已丢弃 ${read.bytes} 字节"
+                    PluginLog.w(
+                        pluginId,
+                        "stdout 单行超过 ${MAX_STDOUT_LINE_BYTES} 字节上限，已丢弃 ${read.bytes} 字节"
                     )
                     continue
                 }
@@ -243,7 +251,7 @@ class PluginProcessTransport(
                 if (line.isBlank()) continue
                 val obj = runCatching { JSON.parseToJsonElement(line) as? JsonObject }.getOrNull()
                 if (obj == null) {
-                    FileLogger.i(TAG, "[$pluginId] 跳过非 JSON 行: ${line.take(LOG_PREVIEW_CHARS)}")
+                    PluginLog.i(pluginId, "跳过非 JSON 行: ${line.take(LOG_PREVIEW_CHARS)}")
                     continue
                 }
                 val method = (obj["method"] as? JsonPrimitive)?.contentOrNull
@@ -252,13 +260,13 @@ class PluginProcessTransport(
                     method != null && idElement != null -> handlePeerRequest(idElement, method, obj)
                     method != null -> handleNotification(method, obj)
                     idElement != null -> handleResponse(idElement, obj)
-                    else -> FileLogger.d(TAG, "[$pluginId] 忽略无 id 无 method 的消息")
+                    else -> PluginLog.d(pluginId, "忽略无 id 无 method 的消息")
                 }
             }
         } catch (e: Exception) {
-            FileLogger.w(TAG, "[$pluginId] stdout 读循环异常结束: ${e.message}")
+            PluginLog.w(pluginId, "stdout 读循环异常结束: ${e.message}")
         } finally {
-            FileLogger.i(TAG, "[$pluginId] stdout 已结束")
+            PluginLog.i(pluginId, "stdout 已结束")
             logExitCode(p)
             runCatching { binaryChannel?.close() }
             binaryChannel = null
@@ -270,12 +278,17 @@ class PluginProcessTransport(
 
     private fun handlePeerRequest(idElement: JsonElement, method: String, obj: JsonObject) {
         val params = obj["params"] as? JsonObject ?: JsonObject(emptyMap())
+        PluginLog.d(pluginId) { "← $method" }
         scope.launch {
             val reply = try {
                 Result.success(onRequest(method, params))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                val code = (e as? PluginProcessException)?.code
+                    ?: (e as? PluginHostException)?.code
+                    ?: "HOST_ERROR"
+                PluginLog.w(pluginId, "$method 处理失败: $code ${e.message ?: e.javaClass.simpleName}", e)
                 Result.failure(e)
             }
             reply.onSuccess { result ->
@@ -285,7 +298,7 @@ class PluginProcessTransport(
                         put("id", idElement)
                         put("result", result)
                     })
-                }.onFailure { FileLogger.w(TAG, "[$pluginId] 回写 $method 响应失败", it) }
+                }.onFailure { PluginLog.w(pluginId, "回写 $method 响应失败", it) }
             }.onFailure { error ->
                 val code = (error as? PluginProcessException)?.code ?: "HOST_ERROR"
                 runCatching {
@@ -297,7 +310,7 @@ class PluginProcessTransport(
                             put("message", error.message ?: error.javaClass.simpleName)
                         })
                     })
-                }.onFailure { FileLogger.w(TAG, "[$pluginId] 回写 $method 错误失败", it) }
+                }.onFailure { PluginLog.w(pluginId, "回写 $method 错误失败", it) }
             }
         }
     }
@@ -309,7 +322,7 @@ class PluginProcessTransport(
         }
         val params = obj["params"] as? JsonObject ?: JsonObject(emptyMap())
         runCatching { onNotification(method, params) }
-            .onFailure { FileLogger.w(TAG, "[$pluginId] 处理通知 $method 失败", it) }
+            .onFailure { PluginLog.w(pluginId, "处理通知 $method 失败", it) }
     }
 
     private suspend fun connectBinaryChannel() = ipcMutex.withLock {
@@ -332,7 +345,7 @@ class PluginProcessTransport(
                 } else {
                     // UDS 事件帧的 meta 就是 {name, payload}，与 NDJSON 的 plugin.event 参数同形。
                     runCatching { onNotification("plugin.event", meta) }
-                        .onFailure { FileLogger.w(TAG, "[$pluginId] 处理二进制事件 $eventMethod 失败", it) }
+                        .onFailure { PluginLog.w(pluginId, "处理二进制事件 $eventMethod 失败", it) }
                 }
             },
             onClosed = {
@@ -348,13 +361,13 @@ class PluginProcessTransport(
                 return@withLock
             }
             binaryChannel = channel
-            FileLogger.i(TAG, "[$pluginId] 二进制 IPC 通道已就绪")
+            PluginLog.i(pluginId, "二进制 IPC 通道已就绪")
         } catch (e: CancellationException) {
             runCatching { channel.close() }
             throw e
         } catch (e: Exception) {
             runCatching { channel.close() }
-            FileLogger.w(TAG, "[$pluginId] 二进制 IPC 建连/握手失败，保持 NDJSON 通道: ${e.message}")
+            PluginLog.w(pluginId, "二进制 IPC 建连/握手失败，保持 NDJSON 通道: ${e.message}")
         }
     }
 
@@ -390,7 +403,7 @@ class PluginProcessTransport(
     private fun handleResponse(idElement: JsonElement, obj: JsonObject) {
         val id = (idElement as? JsonPrimitive)?.longOrNull ?: return
         val deferred = pending.remove(id) ?: run {
-            FileLogger.w(TAG, "[$pluginId] 收到无匹配请求的响应 id=$id")
+            PluginLog.w(pluginId, "收到无匹配请求的响应 id=$id")
             return
         }
         val error = obj["error"] as? JsonObject
@@ -425,13 +438,13 @@ class PluginProcessTransport(
                 }
                 lastLogMs = now
                 val omitted = if (suppressed > 0) "（省略 $suppressed 行）" else ""
-                FileLogger.i(TAG, "[$pluginId] stderr: ${line.take(LOG_PREVIEW_CHARS)}$omitted")
+                PluginLog.i(pluginId, "stderr: ${line.take(LOG_PREVIEW_CHARS)}$omitted")
                 suppressed = 0
             }
         } catch (e: Exception) {
             // 进程退出时流会被关闭，属于正常结束路径
         } finally {
-            if (suppressed > 0) FileLogger.i(TAG, "[$pluginId] stderr 省略了 $suppressed 行输出")
+            if (suppressed > 0) PluginLog.i(pluginId, "stderr 省略了 $suppressed 行输出")
         }
     }
 
@@ -439,8 +452,8 @@ class PluginProcessTransport(
         val exited = runCatching { p.waitFor(EXIT_WAIT_MS, TimeUnit.MILLISECONDS) }.getOrDefault(false)
         if (!exited) return
         val code = runCatching { p.exitValue() }.getOrNull() ?: return
-        if (code == 0) FileLogger.i(TAG, "[$pluginId] 进程退出 exitCode=0")
-        else FileLogger.w(TAG, "[$pluginId] 进程退出 exitCode=$code")
+        if (code == 0) PluginLog.i(pluginId, "进程退出 exitCode=0")
+        else PluginLog.w(pluginId, "进程退出 exitCode=$code")
     }
 
     private fun failAllPending(reason: String) {
@@ -543,7 +556,6 @@ class PluginProcessTransport(
     }
 
     private companion object {
-        const val TAG = "PluginProcess"
         const val EXIT_WAIT_MS = 2_000L
         const val DEFAULT_BINARY_TIMEOUT_MS = 120_000L
         const val IPC_READY_METHOD = "ipc.ready"
