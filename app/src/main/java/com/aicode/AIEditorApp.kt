@@ -75,6 +75,8 @@ class AIEditorApp : Application(), Configuration.Provider {
         private const val CRASH_RESET_WINDOW_MS = 10_000L
         /** 密集崩溃达到 3 次触发硬熔断退出，杜绝死循环。 */
         private const val MAX_CONSECUTIVE_CRASHES = 3
+        /** SSH 连接期间在保活服务里的会话 key。 */
+        private const val SSH_KEEPALIVE_SESSION_KEY = "ssh"
 
         /** 当前导航路由（MainActivity 写入），崩溃时随报告带出，用于定位崩溃页面。 */
         @Volatile
@@ -406,17 +408,19 @@ class AIEditorApp : Application(), Configuration.Provider {
         FileLogger.i(TAG, "onLowMemory, mem=${collectMemorySummary(this)}")
     }
 
-    /** 根据当前 SSH 连接态同步保活会话计数；后台重连被系统限制时保留未持有态，待回到前台补登记。 */
+    /**
+     * 根据当前 SSH 连接态同步保活会话登记。登记按 key 幂等：服务未运行说明上次请求被后台启动限制拒绝，
+     * 每次（包括从后台回到前台时）重发即可补上，不会重复计数。
+     */
     internal fun syncSshKeepalive() {
         val connected = remoteSshConnection.connectionState.value ==
             com.aicode.feature.execution.domain.ConnectionState.CONNECTED
         synchronized(sshKeepaliveLock) {
-            if (connected && !sshKeepaliveHeld) {
-                if (TerminalKeepaliveService.startSession(this)) {
-                    sshKeepaliveHeld = true
-                }
+            if (connected && (!sshKeepaliveHeld || !TerminalKeepaliveService.isRunning(this))) {
+                TerminalKeepaliveService.startSession(this, SSH_KEEPALIVE_SESSION_KEY)
+                sshKeepaliveHeld = true
             } else if (!connected && sshKeepaliveHeld) {
-                TerminalKeepaliveService.stopSession(this)
+                TerminalKeepaliveService.stopSession(this, SSH_KEEPALIVE_SESSION_KEY)
                 sshKeepaliveHeld = false
             }
         }

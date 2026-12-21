@@ -81,6 +81,8 @@ class TerminalSessionManager @Inject constructor(
         const val EXIT_MARKER_PREFIX = "[command exited: "
         /** 交互标签创建后多久仍无任何输出就 dump 容器诊断（proot 没起来/卡住时的主动取证）。 */
         const val SILENT_DIAGNOSTIC_DELAY_MS = 10_000L
+        /** 后台命令标签在保活服务里的会话 key：所有标签共用一个，由「是否还有运行中的后台标签」决定登记与撤销。 */
+        const val KEEPALIVE_SESSION_KEY = "terminal"
     }
 
     private val _tabs = MutableStateFlow<List<TerminalTab>>(emptyList())
@@ -596,14 +598,12 @@ class TerminalSessionManager @Inject constructor(
     }
 
     private fun startKeepaliveService() {
-        if (TerminalKeepaliveService.startSession(appContext)) {
-            FileLogger.i(TAG, "后台保活 Service 已启动")
-        }
+        TerminalKeepaliveService.startSession(appContext, KEEPALIVE_SESSION_KEY)
     }
 
     private fun stopKeepaliveService() {
-        TerminalKeepaliveService.stopSession(appContext)
-        FileLogger.i(TAG, "后台保活 Service 已停止")
+        TerminalKeepaliveService.stopSession(appContext, KEEPALIVE_SESSION_KEY)
+        FileLogger.i(TAG, "后台命令标签的保活登记已撤销")
     }
 
     private fun maybeStopKeepalive(closingTab: TerminalTab) {

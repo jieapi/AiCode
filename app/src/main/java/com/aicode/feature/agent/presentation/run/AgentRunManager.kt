@@ -284,7 +284,6 @@ class AgentRunManager @Inject constructor(
             }
         }
 
-        runKeepalive.start()
         runNotifier.start()
         runNotifier.observeRunningSessions(
             agentStates = stream.agentStates,

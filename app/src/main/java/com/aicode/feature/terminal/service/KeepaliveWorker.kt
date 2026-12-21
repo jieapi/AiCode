@@ -13,9 +13,11 @@ import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
 
 /**
- * 保活兜底 Worker：周期内检查常驻保活服务是否存活，被杀则重新拉起。
+ * 保活兜底 Worker：周期内检查常驻保活服务是否存活，未运行则尝试重新拉起。
  *
- * START_STICKY 依赖系统在进程回收时重建，既不及时也不保证；WorkManager 由系统统一调度更可靠。
+ * Android 12+ 从后台启动前台服务会被系统拒绝（targetSdk 31 以下静默返回），所以本任务并不能保证
+ * 在后台恢复前台通知；它实际能做的是拉起进程、并在系统豁免的时机（如 App 刚离开前台的宽限期）补上通知，
+ * 常驻前台主要还是靠 App 回到前台后由 KeepaliveInitStep / MainActivity 恢复。
  * 仅在用户开启后台保活开关时被调度（见 [com.aicode.AIEditorApp]），关闭后任务取消，
  * 故这里仍复查一次开关，避免调度后用户又关闭导致的误拉起。
  */
