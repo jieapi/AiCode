@@ -384,6 +384,7 @@ class PluginRuntimeManager @Inject constructor(
         }
         val profile = runtimeProfile()
         engine.notReadyHintFor(profile)?.let {
+            PluginLog.w(pluginId, "插件运行时容器未就绪: $it")
             throw PluginProcessException("PLUGIN_RUNTIME_UNAVAILABLE", it)
         }
         val dataDir = dataDirectory(pluginId)
