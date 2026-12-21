@@ -18,7 +18,7 @@ function validateManifest(manifest) {
     errors.push(`engines.pluginApi: ${range} does not include ${HOST_API_VERSION}`);
   }
   const contributes = manifest.contributes ?? {};
-  const needsRuntime = ['tools', 'hooks', 'executionBackends', 'workflows', 'sessions']
+  const needsRuntime = ['tools', 'hooks', 'executionBackends', 'workflows', 'sessions', 'dashboards']
     .some((key) => contributes[key]?.length > 0) || contributes.uiEntries?.some((entry) => entry.handler);
   if (needsRuntime && !manifest.runtime) errors.push('runtime: required by runtime contributions');
   if (Array.isArray(contributes.themes)) {

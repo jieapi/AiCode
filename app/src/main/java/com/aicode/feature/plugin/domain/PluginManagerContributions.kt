@@ -64,6 +64,14 @@ internal fun PluginManager.collectAllWorkspaceTools(): List<PluginWorkspaceTool>
     return _plugins.value.flatMap { it.content.workspaceTools }
 }
 
+/** 当前生效的自定义面板：插件启用即可用，顺序按插件加载顺序与清单声明顺序。 */
+internal fun PluginManager.collectActiveDashboards(): List<PluginDashboard> {
+    ensureLoaded()
+    return _plugins.value
+        .filter { it.isActive }
+        .flatMap { it.content.dashboards }
+}
+
 /** 当前生效的插件 AI 工具：插件启用即可用。 */
 internal fun PluginManager.collectActiveTools(): List<PluginTool> {
     ensureLoaded()

@@ -136,10 +136,75 @@ export interface UiActionEdit {
   newText: string;
 }
 
-/** `ui.invoke` handler 的返回值：`message` 交给宿主提示，`edits` 仅编辑器选区动作生效。 */
+/** `ui.invoke` handler 的返回值：`message` 交给宿主提示，`edits` 仅编辑器选区动作生效；`card` 为 Adaptive Card 时宿主用弹层渲染（`chat.input.toolbar` 等槽位）。 */
 export interface UiActionResult {
   message?: string;
   edits?: UiActionEdit[];
+  card?: DashboardCard;
+}
+
+/** 自定义面板（`contributes.dashboards`）与动作弹层 handler 收到的上下文，字段与面板脚本的环境变量同构。 */
+export interface DashboardContextArgs {
+  model: string;
+  workspacePath: string;
+  workspaceName: string;
+  sessionId: string;
+  lastInputTokens: number;
+  lastOutputTokens: number;
+  lastCachedTokens: number;
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  /** 会话内全部模型调用的缓存读取总量、调用次数、成功调用耗时之和（毫秒）、平均首 token 毫秒与输出速度（tok/s）。 */
+  totalCachedTokens: number;
+  callCount: number;
+  modelDurationMillis: number;
+  avgTtfbMillis: number;
+  outputTokensPerSecond: number;
+  /** 当前上下文已用 / 上限（取不到为 0）与用户消息轮数。 */
+  contextUsedTokens: number;
+  contextLimitTokens: number;
+  userTurnCount: number;
+  modelContextTokens: number;
+  modelMaxInputTokens: number;
+  modelMaxOutputTokens: number;
+  modelInputCostUsdPerM: number;
+  modelOutputCostUsdPerM: number;
+  modelCacheReadCostUsdPerM: number;
+  modelSupportsTools: boolean;
+  modelSupportsVision: boolean;
+  modelSupportsReasoning: boolean;
+  messageCount: number;
+  agentState: string;
+  sessionMode: string;
+  reasoningEffort: string;
+  /** `session` / `llm` / `done` / `manual` / `button`。 */
+  refreshReason: string;
+}
+
+/** 渲染面板或打开弹层；返回 [DashboardCard]（或其 JSON 文本）。 */
+export interface DashboardRenderArgs {
+  kind: 'render';
+  id: string;
+  context: DashboardContextArgs;
+}
+
+/** 卡片内 `submit` 按钮的回调：`formValues` 为同卡片内 `Input.*` 节点的值，返回新卡片替换当前内容。 */
+export interface DashboardActionArgs {
+  kind: 'action';
+  id: string;
+  context: DashboardContextArgs;
+  action: { id: string };
+  formValues: Record<string, unknown>;
+}
+
+export type DashboardArgs = DashboardRenderArgs | DashboardActionArgs;
+
+/** Adaptive Card 根结构；`compact` 为收起态、`body` 为展开态，元素规范见文档「自定义面板」。 */
+export interface DashboardCard {
+  type: 'AdaptiveCard';
+  version?: string;
+  compact?: JsonValue;
+  body: JsonValue[];
 }
 
 export type PluginHandler = (
@@ -275,6 +340,7 @@ const SUPPORTED_METHODS = new Set([
   'tool.invoke',
   'hook.invoke',
   'ui.invoke',
+  'dashboard.invoke',
   'backend.invoke',
   'workflow.invoke',
   'sessions.invoke'

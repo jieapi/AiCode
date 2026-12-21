@@ -48,6 +48,14 @@ AI 助手与开发者可以依据此规范，编写面板脚本（Python / Node 
 | `AICODE_LAST_CACHED_TOKENS` | `1024` | 最近一次请求中命中服务端缓存的部分（如 OpenAI `cached_tokens` / Anthropic `cache_read_input_tokens`）。是 `LAST_INPUT_TOKENS` 的子集，取不到时为 0 |
 | `AICODE_TOTAL_INPUT_TOKENS` | `28540` | 当前会话累计的输入 Token（API 返回的总输入，**含缓存命中**） |
 | `AICODE_TOTAL_OUTPUT_TOKENS` | `5420` | 当前会话累计生成的输出 Token |
+| `AICODE_TOTAL_CACHED_TOKENS` | `102400` | 当前会话全部模型调用的缓存读取总量（来自调用记录，未归属会话的调用不计） |
+| `AICODE_CALL_COUNT` | `45` | 当前会话的模型调用次数 |
+| `AICODE_MODEL_DURATION_MS` | `335600` | 当前会话成功调用的耗时之和（毫秒） |
+| `AICODE_AVG_TTFB_MS` | `16000` | 首 token 平均耗时（毫秒），取不到时为 0 |
+| `AICODE_OUTPUT_TPS` | `1279` | 输出速度（生成 token / 秒），按成功调用估算 |
+| `AICODE_CONTEXT_USED_TOKENS` | `754342` | 当前上下文已用 Token（实测或估算），取不到时为 0 |
+| `AICODE_CONTEXT_LIMIT_TOKENS` | `922000` | 当前上下文上限 Token，取不到时为 0 |
+| `AICODE_USER_TURN_COUNT` | `3` | 当前会话的用户消息数（轮数） |
 | `AICODE_MODEL_CONTEXT_TOKENS` | `200000` | 当前模型的上下文窗口大小（Token）。若模型元数据未获取到则为 0 |
 | `AICODE_MODEL_MAX_INPUT_TOKENS` | `200000` | 模型最大输入 Token 限制。未获取到则为 0 |
 | `AICODE_MODEL_MAX_OUTPUT_TOKENS` | `8192` | 模型最大输出 Token 限制。未获取到则为 0 |
@@ -222,7 +230,7 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
   | `verticalAlignment` | String | `"Center"` | 纵向对齐方式：`"Top"`, `"Center"`, `"Bottom"` |
   | `items` | Array<Element\> | `[]` | 水平排列的子元素列表 |
 
-> **Row 子元素 weight**：Row 中每个子元素可额外传 `"weight"` 数值属性控制弹性宽度比例。例如 `{ "type": "TextBlock", "text": "...", "weight": 2 }` 让该文本块占 2 份宽度。未指定 `weight` 的 Column / ColumnSet 默认 `weight=1`，其他类型默认不拉伸。
+> **Row 子元素 weight**：Row 中每个子元素可额外传 `"weight"` 数值属性控制弹性宽度比例。例如 `{ "type": "TextBlock", "text": "...", "weight": 2 }` 让该文本块占 2 份宽度。未指定 `weight` 的 Column / ColumnSet 默认 `weight=1`，其他类型默认不拉伸。设了 `horizontalAlignment` 为 `Right` / `Center` 的 TextBlock 会参与剩余宽度分配（与 weight 子元素平分）；要把文字推到行末，给它前面的元素设 `weight: 1`（或用 `Spacer` 占位），不要只依赖 `horizontalAlignment` 为 `Right`。
 
 #### `Spacer`（空白占位）
 显式插入空白间距，用于在 Row / Column / Container 中精确控制元素间距。
@@ -371,9 +379,10 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
   | :--- | :--- | :--- | :--- |
   | `type` | String | 固定 `"FactSet"` | - |
   | `facts` | Array<Fact\> | `[]` | 键值对数组，每项为 `{ "title": "标题", "value": "内容" }` |
+  | `size` | Number | `12` | 标题与数值的字号（sp），如 `13`、`14` |
 
 #### `Image`（图标元素）
-渲染内置矢量图标。当前支持以下图标名称（不区分大小写）：`external-link`、`copy`、`help`。
+渲染内置矢量图标。当前支持以下图标名称（不区分大小写）：`external-link`、`copy`、`help`、`clock`、`database`、`bar-chart`、`activity`。
 
 - **属性说明**：
   | 属性 | 类型 | 默认值 | 说明 |
@@ -409,7 +418,8 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
   | :--- | :--- | :--- | :--- |
   | `type` | String | 是 | - | 固定 `"ActionButton"`（别名 `"button"`、`"action"`） |
   | `title` | String | 是 | - | 按钮文本（如 `"前往充值"`, `"复制卡密"`） |
-  | `action` | String | 否 | `"openUrl"` | 行为类型：`"openUrl"`（打开链接）/ `"copy"`（复制文本）/ `"refresh"`（刷新面板） |
+  | `action` | String | 否 | `"openUrl"` | 行为类型：`"openUrl"`（打开链接）/ `"copy"`（复制文本）/ `"refresh"`（刷新面板）/ `\"submit\"`（把表单值交给插件 handler，仅插件面板与弹层可用，见[插件面板](#插件面板)） |
+  | `id` | String | 否 | `title` | `action=submit` 时的回调键，handler 以 `action.id` 收到 |
   | `url` | String | 条件 | - | `action=openUrl` 时必填，完整的 HTTP/HTTPS 链接 |
   | `value` | String | 条件 | - | `action=copy` 时必填，要复制的文本内容 |
   | `icon` | String | 否 | `null` | 按钮前置图标名称（如 `"external-link"`、`"copy"`） |
@@ -665,3 +675,40 @@ Adaptive Cards 使用语义色彩系统，确保在亮色模式（Light Mode）�
   ]
 }
 ```
+
+---
+
+## 插件面板
+
+面板不只能由供应商的脚本生成，插件也可以注册：
+
+- `contributes.dashboards`：在输入框上方挂常驻面板，与供应商面板同款卡片，按 `refreshOn` 订阅刷新时机；
+- `uiEntries` 的 `chat.input.toolbar` 槽位：在输入框工具栏「+」左侧加一个图标按钮，点击后执行插件代码，返回卡片时以底部弹层展示。
+
+两者的卡片都由插件 runtime 的 handler 返回（而不是脚本输出），所以能把用户的操作回调给同一 handler，在进程内保持状态；清单字段见[插件清单 · dashboards](/advanced/plugin/manifest#dashboards)，handler 参数见[进程协议 · 自定义面板 handler](/advanced/plugin/tools-runtime#自定义面板-handler)。
+
+### 卡片内表单与提交
+
+插件面板与弹层的卡片可以使用表单节点收集输入，再用 `submit` 把值交回 handler；脚本面板没有回调通路，这些节点在脚本面板里只显示不生效。
+
+| 节点 | 字段 | 说明 |
+| :--- | :--- | :--- |
+| `Input.text` | `id`、`label`、`placeholder`、`defaultValue`、`multiline` | 单行或多行文本 |
+| `Input.select` | `id`、`label`、`choices: [{title, value}]`、`defaultValue` | 下拉单选 |
+| `Input.toggle` | `id`、`label`、`hint`、`defaultValue` | 开关 |
+| `Input.list` | `id`、`label`、`placeholder`、`defaultValues: []` | 可增删的条目列表 |
+| `ActionButton`（`action: "submit"`） | `title`、`id` | 把同卡片内所有 `Input.*` 的值以 `formValues` 发给 handler，`id` 即回调键 |
+| `ActionSubmit` | `id`、`title` | 整宽主按钮，语义同 `submit` |
+
+提交期间面板标题右侧显示转圈并忽略重复点击；handler 返回的新卡片替换当前内容，已填的表单值在同一面板内保留。
+
+### 其他展示节点
+
+| 节点 | 说明 |
+| :--- | :--- |
+| `CodeBlock` | `code`、`language`：带语法高亮的代码块 |
+| `MarkdownBlock` | `content`：Markdown 富文本 |
+| `Card` | `title`、`collapsible`、`expandedDefault`、`items`：可折叠的分组卡片 |
+| `Grid` | `columns`、`minColumnWidth`、`gap`、`items`：二维网格，列数固定或按最小项宽自动降列 |
+
+完整示例见 `plugins/samples/dashboard-demo/`。

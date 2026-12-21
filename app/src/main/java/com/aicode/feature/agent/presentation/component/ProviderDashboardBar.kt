@@ -37,6 +37,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,7 +53,6 @@ import androidx.compose.ui.unit.sp
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.R
-import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.AdaptiveCardAction
 import com.aicode.feature.agent.domain.provider.model.ProviderDashboardState
 import com.aicode.core.ui.ExpandableChevronIcon
@@ -62,21 +63,25 @@ import compose.icons.feathericons.ChevronUp
 
 /**
  * 位于聊天输入框上方的自定义面板栏。
- * 基于 Adaptive Cards 声明式规范，支持任意自定义排版与交互。
+ * 基于 Adaptive Cards 声明式规范，支持任意自定义排版与交互；供应商脚本面板与插件面板共用。
+ * [onSubmit] 非空时卡片内的表单与 `submit` 按钮生效：点击后把表单值交给提供方并等待新卡片，[busy] 期间保留旧卡片并忽略再次点击。
  */
 @Composable
 fun ProviderDashboardBar(
-    provider: AIProviderConfig,
+    title: String,
     state: ProviderDashboardState,
     onRefresh: () -> Unit,
     maxExpandedBodyHeight: Dp,
     modifier: Modifier = Modifier,
     forceCollapse: Boolean = false,
     onRefreshByButton: () -> Unit = {},
-    onExpandedChange: (Boolean) -> Unit = {}
+    onExpandedChange: (Boolean) -> Unit = {},
+    busy: Boolean = false,
+    onSubmit: ((actionId: String, formValues: Map<String, Any>) -> Unit)? = null
 ) {
     val context = LocalContext.current
     var isExpanded by rememberSaveable { mutableStateOf(false) }
+    val formState = remember { mutableStateMapOf<String, Any>() }
 
     // 弹窗/键盘叠加时同帧收起：用派生状态而不是 LaunchedEffect 异步改 isExpanded，
     // 否则弹窗先出现顶开布局、面板后折叠，中间产生空档闪屏。
@@ -111,7 +116,7 @@ fun ProviderDashboardBar(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = provider.name,
+                            text = title,
                             style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -140,7 +145,7 @@ fun ProviderDashboardBar(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = provider.name,
+                            text = title,
                             style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -187,6 +192,9 @@ fun ProviderDashboardBar(
                                 clipboard?.setPrimaryClip(clip)
                                 Toast.makeText(context, context.getString(R.string.common_copied_with_title, action.title), Toast.LENGTH_SHORT).show()
                             }
+                            is AdaptiveCardAction.Submit -> {
+                                if (!busy) onSubmit?.invoke(action.actionId, formState.toMap())
+                            }
                         }
                     }
 
@@ -198,7 +206,7 @@ fun ProviderDashboardBar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = provider.name,
+                            text = title,
                             style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -216,12 +224,23 @@ fun ProviderDashboardBar(
                                 card = card,
                                 isExpanded = false,
                                 onAction = onCardAction,
-                                onRefresh = onRefreshByButton
+                                onRefresh = onRefreshByButton,
+                                formState = formState,
+                                onSubmit = { actionId, _, values -> if (!busy) onSubmit?.invoke(actionId, values) }
                             )
                         }
 
                         if (effectiveExpanded) {
                             Spacer(Modifier.weight(1f))
+                        }
+
+                        if (busy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(Spacing.xs))
                         }
 
                         Spacer(Modifier.width(Spacing.sm))
@@ -257,7 +276,9 @@ fun ProviderDashboardBar(
                                 card = card,
                                 isExpanded = true,
                                 onAction = onCardAction,
-                                onRefresh = onRefreshByButton
+                                onRefresh = onRefreshByButton,
+                                formState = formState,
+                                onSubmit = { actionId, _, values -> if (!busy) onSubmit?.invoke(actionId, values) }
                             )
                         }
                     }
@@ -272,7 +293,7 @@ fun ProviderDashboardBar(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = provider.name,
+                            text = title,
                             style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface

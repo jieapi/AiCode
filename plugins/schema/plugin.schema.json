@@ -193,6 +193,28 @@
             }
           }
         },
+        "dashboards": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "handler"],
+            "properties": {
+              "id": { "$ref": "#/$defs/localId" },
+              "title": { "$ref": "#/$defs/localizedText80" },
+              "handler": { "$ref": "#/$defs/handlerName" },
+              "refreshOn": {
+                "type": "array",
+                "maxItems": 5,
+                "uniqueItems": true,
+                "items": { "$ref": "#/$defs/dashboardRefreshReason" },
+                "description": "订阅的刷新时机；缺省为 session、done、manual、button。"
+              }
+            }
+          },
+          "description": "聊天输入框上方的自定义面板：handler 经 dashboard.invoke 返回 Adaptive Card，按钮可回调同一 handler；需要 runtime。"
+        },
         "workspaceTools": {
           "type": "array",
           "maxItems": 64,
@@ -627,13 +649,17 @@
         "settings.help",
         "drawer.footer",
         "chat.header.menu",
+        "chat.input.toolbar",
         "chat.welcome",
         "chat.session.menu",
         "files.tree.menu",
         "editor.selection.menu",
         "backup.data"
       ],
-      "description": "宿主挂载点，取值见 PluginUiSlots。files.tree.menu 与 editor.selection.menu 只接受动作入口，backup.data 只接受数据选项。"
+      "description": "宿主挂载点，取值见 PluginUiSlots。files.tree.menu、editor.selection.menu 与 chat.input.toolbar 只接受动作入口，backup.data 只接受数据选项。"
+    },
+    "dashboardRefreshReason": {
+      "enum": ["session", "llm", "done", "manual", "button"]
     },
     "hookEvent": {
       "enum": [

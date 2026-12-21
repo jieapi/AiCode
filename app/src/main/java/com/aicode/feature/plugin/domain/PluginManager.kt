@@ -222,6 +222,9 @@ class PluginManager internal constructor(
     /** 全部插件声明的工作区工具，供全部工具库展示添加。 */
     fun allWorkspaceTools(): List<PluginWorkspaceTool> = collectAllWorkspaceTools()
 
+    /** 当前生效的自定义面板：插件启用即可用。 */
+    fun activeDashboards(): List<PluginDashboard> = collectActiveDashboards()
+
     /** 插件专属数据目录，对应桥里的 `data://` 根。 */
     fun dataDirFor(pluginId: String): File = File(dataRoot, pluginId)
 

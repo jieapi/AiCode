@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import com.aicode.R
+import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.feature.agent.domain.provider.model.ModelContextPolicy
 import com.aicode.feature.agent.presentation.AIAgentViewModel
 import com.aicode.feature.agent.presentation.EnqueueAgentRequestResult
@@ -48,6 +49,9 @@ internal fun ChatFloatingLayer(
     onTodoExpandedChange: (Boolean) -> Unit,
     pluginTipBanner: @Composable (Modifier) -> Unit,
     onboardingStep: OnboardingStep?,
+    pluginToolbarEntries: List<PluginUiEntry> = emptyList(),
+    pluginLanguageTag: String = "zh-CN",
+    onPluginEntry: (PluginUiEntry) -> Unit = {},
     onSelectModelInOnboarding: (() -> Unit)?,
     onDismissModelSheetInOnboarding: (() -> Unit)?,
     modifier: Modifier = Modifier
@@ -212,6 +216,14 @@ internal fun ChatFloatingLayer(
             onModelSheetDismiss = onDismissModelSheetInOnboarding,
             // 主页模型弹层的「测试」按钮：直接复用设置页的连通性测试链路，状态由弹层自己持有。
             onRunModelTest = settingsViewModel?.let { svm -> { p, m -> svm.runModelTest(p, m) } },
+            toolbarExtras = {
+                PluginToolbarButtons(
+                    entries = pluginToolbarEntries,
+                    languageTag = pluginLanguageTag,
+                    enabled = !state.run.isBusy,
+                    onPluginEntry = onPluginEntry
+                )
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .onboardingTarget(OnboardingStep.SEND_MESSAGE)

@@ -2,6 +2,7 @@ package com.aicode.feature.plugin.domain
 
 import com.aicode.core.theme.ThemePackAssetReader
 import com.aicode.core.theme.ThemePackSpec
+import com.aicode.feature.agent.domain.dashboard.DashboardRefreshReason
 import com.aicode.feature.agent.domain.mcp.McpConfigParser
 import com.aicode.feature.agent.domain.mcp.McpServerConfig
 import com.aicode.feature.agent.domain.skill.Skill
@@ -247,6 +248,7 @@ data class PluginContent(
     val languageServers: List<PluginLanguageServer> = emptyList(),
     val workspaceTools: List<PluginWorkspaceTool> = emptyList(),
     val uiEntries: List<PluginUiEntry> = emptyList(),
+    val dashboards: List<PluginDashboard> = emptyList(),
     val runtime: PluginRuntime? = null,
     val tools: List<PluginTool> = emptyList(),
     val hooks: List<PluginHook> = emptyList(),
@@ -333,8 +335,24 @@ object PluginContentLoader {
             loadUiEntry(dir, manifest.id, manifest.version.toString(), it, errors, installRevision)
         }
         val runtime = manifest.runtime?.let { loadRuntime(dir, manifest.id, it, errors) }
-        if ((manifest.tools.isNotEmpty() || manifest.hooks.isNotEmpty() || manifest.executionBackends.isNotEmpty() || manifest.workflows.isNotEmpty() || manifest.sessions.isNotEmpty()) && runtime == null) {
+        if ((manifest.tools.isNotEmpty() || manifest.hooks.isNotEmpty() || manifest.executionBackends.isNotEmpty() || manifest.workflows.isNotEmpty() || manifest.sessions.isNotEmpty() || manifest.dashboards.isNotEmpty()) && runtime == null) {
             errors += PluginError(PluginErrorCode.CONTENT_INVALID, "runtime")
+        }
+        val dashboards = if (runtime != null) {
+            manifest.dashboards.map { ref ->
+                PluginDashboard(
+                    pluginId = manifest.id,
+                    localId = ref.id,
+                    title = ref.title,
+                    handler = ref.handler,
+                    refreshOn = ref.refreshOn.mapNotNull { DashboardRefreshReason.fromId(it) }.toSet()
+                        .ifEmpty { DashboardRefreshReason.DEFAULT },
+                    runtime = runtime,
+                    pluginVersion = manifest.version.toString()
+                )
+            }
+        } else {
+            emptyList()
         }
         val tools = manifest.tools.mapNotNull { loadTool(dir, manifest.id, it, runtime, errors) }
         val hooks = manifest.hooks.mapNotNull { loadHook(manifest.id, it, runtime) }
@@ -432,6 +450,7 @@ object PluginContentLoader {
                     languageServers = languageServers,
                     workspaceTools = workspaceTools,
                     uiEntries = uiEntries,
+                    dashboards = dashboards,
                     runtime = runtime,
                     tools = tools,
                     hooks = hooks,

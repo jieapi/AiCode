@@ -64,6 +64,10 @@ import com.aicode.feature.agent.domain.provider.model.ScrollRowElement
 import com.aicode.feature.agent.domain.provider.model.SpacerElement
 import com.aicode.feature.agent.domain.provider.model.TabElement
 import com.aicode.feature.agent.domain.provider.model.TabSetElement
+import com.aicode.feature.agent.domain.provider.model.TextBlockElement
+
+/** Row 内会撑满宽度的文本对齐方式。 */
+private val ALIGNED_TEXT = setOf("right", "end", "center")
 
 @Composable
 internal fun RenderColumnSet(
@@ -235,6 +239,8 @@ internal fun RenderRow(
             val childModifier = when {
                 weight != null -> Modifier.weight(weight)
                 child is ColumnElement || child is ColumnSetElement -> Modifier.weight(1f)
+                // 右对齐 / 居中的文本会撑满宽度，让它参与剩余空间分配，避免把同行的 weight 子元素挤成 0 宽。
+                child is TextBlockElement && child.horizontalAlignment?.trim()?.lowercase() in ALIGNED_TEXT -> Modifier.weight(1f)
                 else -> Modifier
             }
             Box(modifier = childModifier) {
@@ -253,6 +259,7 @@ internal fun RenderFactSet(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
+        val fontSize = (element.fontSizeSp ?: 12f).sp
         element.facts.forEach { fact ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -261,12 +268,12 @@ internal fun RenderFactSet(
             ) {
                 Text(
                     text = fact.title,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = fontSize),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = fact.value,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = fontSize),
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.End

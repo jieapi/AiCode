@@ -476,6 +476,7 @@ object AdaptiveCardParser {
 
     private fun parseActionButton(obj: JsonObject): ActionButtonElement {
         val title = obj["title"]?.primitiveStringOrNull() ?: obj["text"]?.primitiveStringOrNull() ?: ""
+        val id = obj["id"]?.primitiveStringOrNull()?.trim()?.takeIf { it.isNotEmpty() }
         val actionType = obj["actionType"]?.primitiveStringOrNull() ?: obj["action"]?.primitiveStringOrNull() ?: "openUrl"
         val url = obj["url"]?.primitiveStringOrNull()
         val value = obj["value"]?.primitiveStringOrNull()
@@ -486,6 +487,7 @@ object AdaptiveCardParser {
         val margin = parsePadding(obj["margin"])
         return ActionButtonElement(
             title = title,
+            id = id,
             actionType = actionType,
             url = url,
             value = value,
@@ -632,7 +634,10 @@ object AdaptiveCardParser {
                 facts.add(FactItem(title, value))
             }
         }
-        return FactSetElement(facts = facts)
+        return FactSetElement(
+            facts = facts,
+            fontSizeSp = parseSpOrNull(obj["fontSize"] ?: obj["size"])
+        )
     }
 
     private fun parseDivider(obj: JsonObject): DividerElement {

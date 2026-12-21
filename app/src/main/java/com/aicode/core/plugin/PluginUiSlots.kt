@@ -15,6 +15,9 @@ object PluginUiSlots {
     /** 聊天顶栏「更多」菜单底部。 */
     const val CHAT_HEADER_MENU = "chat.header.menu"
 
+    /** 聊天输入框底部工具栏（附件按钮左侧）：只接受动作入口，以图标按钮呈现；handler 可返回卡片由宿主弹层渲染。 */
+    const val CHAT_INPUT_TOOLBAR = "chat.input.toolbar"
+
     /** 聊天空态建议区。 */
     const val CHAT_WELCOME = "chat.welcome"
 
@@ -32,12 +35,12 @@ object PluginUiSlots {
 
     val ALL = setOf(
         SETTINGS_GENERAL, SETTINGS_AI, SETTINGS_ENVIRONMENT, SETTINGS_PERMISSIONS, SETTINGS_DATA, SETTINGS_HELP,
-        DRAWER_FOOTER, CHAT_HEADER_MENU, CHAT_WELCOME, CHAT_SESSION_MENU, FILES_TREE_MENU, EDITOR_SELECTION_MENU,
+        DRAWER_FOOTER, CHAT_HEADER_MENU, CHAT_INPUT_TOOLBAR, CHAT_WELCOME, CHAT_SESSION_MENU, FILES_TREE_MENU, EDITOR_SELECTION_MENU,
         BACKUP_DATA
     )
 
     /** 这些槽位只接受动作入口，不提供页面或提示词。 */
-    val ACTION_ONLY = setOf(FILES_TREE_MENU, EDITOR_SELECTION_MENU)
+    val ACTION_ONLY = setOf(FILES_TREE_MENU, EDITOR_SELECTION_MENU, CHAT_INPUT_TOOLBAR)
 
     /** 这些槽位只接受数据选项：没有页面、没有 handler，由宿主渲染开关。 */
     val DATA_ONLY = setOf(BACKUP_DATA)

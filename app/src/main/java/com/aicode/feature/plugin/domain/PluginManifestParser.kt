@@ -61,7 +61,7 @@ object PluginManifestParser {
 
         val needsRuntime = contributes != null && (
             contributes.tools.isNotEmpty() || contributes.hooks.isNotEmpty() ||
-                contributes.uiEntries.any { it.handler != null } ||
+                contributes.uiEntries.any { it.handler != null } || contributes.dashboards.isNotEmpty() ||
                 contributes.executionBackends.isNotEmpty() ||
                 contributes.workflows.isNotEmpty() ||
                 contributes.sessions.isNotEmpty()
@@ -87,6 +87,7 @@ object PluginManifestParser {
                 languageServers = contributes.languageServers,
                 workspaceTools = contributes.workspaceTools,
                 uiEntries = contributes.uiEntries,
+                dashboards = contributes.dashboards,
                 runtime = runtime,
                 tools = contributes.tools,
                 hooks = contributes.hooks,

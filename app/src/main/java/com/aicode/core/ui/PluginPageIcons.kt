@@ -3,10 +3,13 @@ package com.aicode.core.ui
 import androidx.compose.ui.graphics.vector.ImageVector
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Activity
+import compose.icons.feathericons.BarChart2
 import compose.icons.feathericons.Book
 import compose.icons.feathericons.Camera
+import compose.icons.feathericons.Clock
 import compose.icons.feathericons.Cloud
 import compose.icons.feathericons.Code
+import compose.icons.feathericons.Database
 import compose.icons.feathericons.FileText
 import compose.icons.feathericons.Globe
 import compose.icons.feathericons.Image
@@ -37,6 +40,9 @@ internal fun pluginPageIcon(icon: String): ImageVector = when (icon.lowercase())
     "camera" -> FeatherIcons.Camera
     "tool" -> FeatherIcons.Tool
     "activity" -> FeatherIcons.Activity
+    "bar-chart", "chart", "stats" -> FeatherIcons.BarChart2
+    "clock", "time" -> FeatherIcons.Clock
+    "database", "db" -> FeatherIcons.Database
     "play" -> FeatherIcons.Play
     "package", "box" -> FeatherIcons.Package
     else -> FeatherIcons.Package

@@ -53,7 +53,8 @@ TypeScript SDK 负责消息收发；使用其他语言或自行接入协议时�
 | --- | --- | --- |
 | `tool.invoke` | `{handler, args}` | 执行 AI 工具 |
 | `hook.invoke` | `{handler, args}` | 执行生命周期 hook |
-| `ui.invoke` | `{handler, args}` | 页面通过 `aicode.invoke` 调用进程；编辑器动作可返回 `edits` |
+| `ui.invoke` | `{handler, args}` | 页面通过 `aicode.invoke` 调用进程；编辑器动作可返回 `edits`，动作入口也可返回 Adaptive Card |
+| `dashboard.invoke` | `{handler, args}` | 渲染 `contributes.dashboards` 面板与处理其 `submit` 回调，见[自定义面板](/advanced/dashboard-cards#插件面板) |
 | `backend.invoke` | `{handler, args}` | 执行后端文件、命令、终端与工作区操作 |
 | `workflow.invoke` | `{handler, args}` | 执行 Agent 工作流轮次、取消、压缩或标题生成 |
 
@@ -516,6 +517,34 @@ definePlugin({
 `logs` 最多 50 行、单行 500 字符，写入应用日志，不会作为工具结果展示给 AI。
 
 页面调用同一 handler 的方式见[进程调用](/advanced/plugin/ui-pages#进程调用)。SDK 已处理 `ui.invoke`；自行实现协议时缺少该方法会返回 `METHOD_UNKNOWN`。
+
+### 自定义面板 handler
+
+`contributes.dashboards` 与 `chat.input.toolbar` 入口的 handler 用同一套参数：`args.kind` 为 `render` 时渲染卡片，为 `action` 时处理卡片内 `submit` 按钮的回调，此时带 `action.id` 与 `formValues`（同卡片内 `Input.*` 节点的值）。`args.context` 与供应商面板脚本的环境变量同构（`model`、`sessionId`、`agentState`、`refreshReason`、各项 token，以及会话调用聚合 `callCount`、`modelDurationMillis`、`avgTtfbMillis`、`outputTokensPerSecond`、`totalCachedTokens` 与上下文用量 `contextUsedTokens` / `contextLimitTokens`）。
+
+返回值是 Adaptive Card 对象（或其 JSON 文本）；`ui.invoke` 也可把卡片放在返回值的 `card` 字段。SDK 导出了 `DashboardArgs` / `DashboardCard` 类型：
+
+```ts
+import { definePlugin, type DashboardArgs, type DashboardCard } from '@jieapi/plugin-sdk';
+
+let note = '';
+
+definePlugin({
+  handlers: {
+    'dashboard.render': (raw) => {
+      const args = raw as DashboardArgs;
+      if (args.kind === 'action' && args.action.id === 'save') note = String(args.formValues.note ?? '');
+      const card: DashboardCard = {type: 'AdaptiveCard', body: [
+        {type: 'InputText', id: 'note', label: '备注', defaultValue: note},
+        {type: 'ActionButton', title: '保存', action: 'submit', id: 'save'}
+      ]};
+      return card;
+    }
+  }
+});
+```
+
+渲染超时 15 秒、回调超时 30 秒；卡片超过 1 MiB、表单值超过 256 KiB 会被拒绝。
 
 ## 依赖准备
 

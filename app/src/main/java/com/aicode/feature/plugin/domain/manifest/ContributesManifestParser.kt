@@ -12,6 +12,7 @@ import com.aicode.feature.plugin.domain.PluginLanguageRef
 import com.aicode.feature.plugin.domain.PluginLanguageServerRef
 import com.aicode.feature.plugin.domain.PluginMcpRef
 import com.aicode.feature.plugin.domain.PluginModelAccessRef
+import com.aicode.feature.plugin.domain.PluginDashboardRef
 import com.aicode.feature.plugin.domain.PluginOverlayRef
 import com.aicode.feature.plugin.domain.PluginShizukuRef
 import com.aicode.feature.plugin.domain.PluginToolRef
@@ -26,7 +27,7 @@ import kotlinx.serialization.json.JsonObject
 private val CONTRIBUTION_KEYS = setOf("id", "file")
 private val CONTRIBUTES_KEYS = setOf(
     "themes", "skills", "agents", "languages", "completions", "languageServers",
-    "workspaceTools", "uiEntries", "tools", "hooks", "mcp", "executionBackends",
+    "workspaceTools", "uiEntries", "dashboards", "tools", "hooks", "mcp", "executionBackends",
     "workflows", "sessions", "shizuku", "overlay", "backup", "modelAccess", "configPage"
 )
 private const val MAX_THEMES = 8
@@ -39,6 +40,7 @@ internal class Contributes(
     val languageServers: List<PluginLanguageServerRef>,
     val workspaceTools: List<PluginWorkspaceToolRef>,
     val uiEntries: List<PluginUiEntryRef>,
+    val dashboards: List<PluginDashboardRef>,
     val tools: List<PluginToolRef>,
     val hooks: List<PluginHookRef>,
     val mcp: List<PluginMcpRef>,
@@ -63,6 +65,8 @@ internal class ContributesManifestParser(ctx: ManifestReaderContext) : ManifestS
     private val workflowsParser = WorkflowsAndSessionsManifestParser(ctx)
 
     private val uiEntriesParser = UiEntriesManifestParser(ctx)
+
+    private val dashboardsParser = DashboardsManifestParser(ctx)
 
     private val overlayParser = OverlayManifestParser(ctx)
 
@@ -95,6 +99,8 @@ internal class ContributesManifestParser(ctx: ManifestReaderContext) : ManifestS
             ?: run { ok = false; emptyList() }
         val workspaceTools = toolsParser.readWorkspaceTools(contributes["workspaceTools"], "contributes.workspaceTools") ?: run { ok = false; emptyList() }
         val uiEntries = uiEntriesParser.readUiEntries(contributes["uiEntries"], "contributes.uiEntries")
+            ?: run { ok = false; emptyList() }
+        val dashboards = dashboardsParser.readDashboards(contributes["dashboards"], "contributes.dashboards")
             ?: run { ok = false; emptyList() }
         val tools = toolsParser.readTools(contributes["tools"], "contributes.tools") ?: run { ok = false; emptyList() }
         val hooks = hooksParser.readHooks(contributes["hooks"], "contributes.hooks") ?: run { ok = false; emptyList() }
@@ -146,6 +152,7 @@ internal class ContributesManifestParser(ctx: ManifestReaderContext) : ManifestS
             ?: run { ok = false; emptyList() }
         if (ok && !hasUnknownContribution && themes.isEmpty() && skills.isEmpty() && agents.isEmpty() && languages.isEmpty() && completions.isEmpty() &&
             languageServers.isEmpty() && workspaceTools.isEmpty() && uiEntries.isEmpty() &&
+            dashboards.isEmpty() &&
             tools.isEmpty() && hooks.isEmpty() && mcp.isEmpty() &&
             executionBackends.isEmpty() && workflows.isEmpty() && sessions.isEmpty() &&
             shizuku == null && overlay == null &&
@@ -155,7 +162,7 @@ internal class ContributesManifestParser(ctx: ManifestReaderContext) : ManifestS
             ok = false
         }
         return if (ok) Contributes(
-            skills, agents, languages, completions, languageServers, workspaceTools, uiEntries, tools, hooks, mcp,
+            skills, agents, languages, completions, languageServers, workspaceTools, uiEntries, dashboards, tools, hooks, mcp,
             executionBackends, workflows, sessions, shizuku, overlay, backup, modelAccess, themes, configPage
         ) else null
     }

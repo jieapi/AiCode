@@ -21,7 +21,11 @@ import com.aicode.feature.agent.domain.provider.model.SpacingSize
 import com.aicode.feature.agent.domain.provider.model.TextSize
 import com.aicode.feature.agent.domain.provider.model.TextWeight
 import compose.icons.FeatherIcons
+import compose.icons.feathericons.Activity
+import compose.icons.feathericons.BarChart2
+import compose.icons.feathericons.Clock
 import compose.icons.feathericons.Copy
+import compose.icons.feathericons.Database
 import compose.icons.feathericons.ExternalLink
 import compose.icons.feathericons.HelpCircle
 
@@ -30,6 +34,10 @@ internal fun resolveIcon(name: String): androidx.compose.ui.graphics.vector.Imag
         "external-link", "externallink", "link" -> FeatherIcons.ExternalLink
         "copy" -> FeatherIcons.Copy
         "help", "help-circle", "question" -> FeatherIcons.HelpCircle
+        "clock", "time", "timer" -> FeatherIcons.Clock
+        "database", "db", "storage" -> FeatherIcons.Database
+        "bar-chart", "barchart", "chart", "stats" -> FeatherIcons.BarChart2
+        "activity", "pulse" -> FeatherIcons.Activity
         else -> null
     }
 }

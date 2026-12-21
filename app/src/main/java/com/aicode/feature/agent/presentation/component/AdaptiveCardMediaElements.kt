@@ -57,10 +57,12 @@ internal fun RenderActionButton(
         bgColor
     }
 
-    val isRefresh = element.actionType.lowercase() == "refresh"
+    val actionType = element.actionType.lowercase()
+    val isRefresh = actionType == "refresh"
 
-    val action: AdaptiveCardAction? = when (element.actionType.lowercase()) {
+    val action: AdaptiveCardAction? = when (actionType) {
         "refresh" -> null
+        "submit", "callback" -> AdaptiveCardAction.Submit(element.title, element.id ?: element.title)
         "copy", "copytoclipboard" -> element.value?.takeIf { it.isNotBlank() }
             ?.let { AdaptiveCardAction.CopyToClipboard(element.title, it) }
         else -> element.url?.takeIf { it.isNotBlank() }

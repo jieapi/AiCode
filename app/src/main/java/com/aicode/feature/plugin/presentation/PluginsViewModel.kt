@@ -20,6 +20,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 
 /**
  * 插件页 ViewModel：把插件列表与加载状态直接暴露，其余状态与动作按职责委托给各协调器
@@ -191,14 +192,16 @@ class PluginsViewModel @Inject constructor(
 
     /**
      * 槽位动作入口：复核插件仍启用后调用 runtime 的 `ui.invoke`。
-     * handler 可返回 `{message}` 与可选的 `edits`；edits 交给调用方按编辑器会话校验后应用。
+     * handler 可返回 `{message}` 与可选的 `edits`；edits 交给调用方按编辑器会话校验后应用；
+     * 返回 Adaptive Card 时经 [PluginUiActionResult.card] 交给宿主弹层。[extraArgs] 供卡片弹层的 submit 回调传参。
      */
     fun runUiAction(
         entry: PluginUiEntry,
         entryContext: PluginEntryContext,
+        extraArgs: JsonObject = JsonObject(emptyMap()),
         onResult: (PluginUiActionResult) -> Unit
     ) {
-        uiActions.runAction(entry, entryContext, viewModelScope, onResult)
+        uiActions.runAction(entry, entryContext, viewModelScope, extraArgs, onResult)
     }
 
     /** 为插件设置页构造宿主桥；桥与 WebView 一起缓存，由 [PluginWebViewCache] 统一释放。 */

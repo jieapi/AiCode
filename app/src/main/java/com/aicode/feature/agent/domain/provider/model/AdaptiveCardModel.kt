@@ -12,6 +12,16 @@ data class DashboardContext(
     val lastCachedTokens: Int = 0,
     val totalInputTokens: Int = 0,
     val totalOutputTokens: Int = 0,
+    /** 会话内全部模型调用的缓存读取总量、调用次数、成功调用耗时之和、平均首 token 毫秒与输出速度。 */
+    val totalCachedTokens: Long = 0,
+    val callCount: Int = 0,
+    val modelDurationMillis: Long = 0,
+    val avgTtfbMillis: Double = 0.0,
+    val outputTokensPerSecond: Double = 0.0,
+    /** 当前上下文已用 / 上限（实测或估算），取不到时均为 0；[userTurnCount] 为会话内用户消息数。 */
+    val contextUsedTokens: Int = 0,
+    val contextLimitTokens: Int = 0,
+    val userTurnCount: Int = 0,
     val modelContextTokens: Int = 0,
     val modelMaxInputTokens: Int = 0,
     val modelMaxOutputTokens: Int = 0,
@@ -351,7 +361,9 @@ data class StatusDotElement(
  * 键值对明细列表。
  */
 data class FactSetElement(
-    val facts: List<FactItem> = emptyList()
+    val facts: List<FactItem> = emptyList(),
+    /** 标题与数值的字号（sp）；缺省 12。 */
+    val fontSizeSp: Float? = null
 ) : AdaptiveCardElement
 
 /**
@@ -437,6 +449,8 @@ data class TabSetElement(
  */
 data class ActionButtonElement(
     val title: String,
+    /** `action=submit` 时的回调键，缺省用 [title]；宿主把它连同表单值交给面板提供方。 */
+    val id: String? = null,
     val actionType: String = "openUrl",
     val url: String? = null,
     val value: String? = null,
@@ -462,6 +476,12 @@ sealed interface AdaptiveCardAction {
     data class CopyToClipboard(
         override val title: String,
         val value: String
+    ) : AdaptiveCardAction
+
+    /** 把卡片内表单值交给面板提供方并等待新卡片；仅支持回调的面板会响应。 */
+    data class Submit(
+        override val title: String,
+        val actionId: String
     ) : AdaptiveCardAction
 }
 

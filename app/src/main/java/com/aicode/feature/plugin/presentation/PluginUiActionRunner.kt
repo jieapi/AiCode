@@ -28,6 +28,7 @@ import kotlinx.serialization.json.put
 /**
  * 槽位动作执行器：复核插件仍启用后调用 runtime 的 `ui.invoke`，把返回的 edits 解析成宿主模型。
  * handler 可返回 `{message}` 与可选的 `edits`；edits 交给调用方按编辑器会话校验后应用。
+ * 返回 `type: "AdaptiveCard"` 的对象时整体作为 [PluginUiActionResult.card] 交给宿主弹层渲染。
  *
  * 不持有协程作用域：动作经 [scope] 参数在调用方作用域执行。
  */
@@ -36,10 +37,14 @@ class PluginUiActionRunner @Inject constructor(
     private val manager: PluginManager,
     private val pluginRuntimeManager: PluginRuntimeManager
 ) {
+    /**
+     * [extraArgs] 追加到 handler 参数：卡片弹层的 submit 回调用它传 `action` 与 `formValues`。
+     */
     fun runAction(
         entry: PluginUiEntry,
         entryContext: PluginEntryContext,
         scope: CoroutineScope,
+        extraArgs: JsonObject = JsonObject(emptyMap()),
         onResult: (PluginUiActionResult) -> Unit
     ) {
         val handler = entry.handler ?: return
@@ -74,19 +79,23 @@ class PluginUiActionRunner @Inject constructor(
                             put("dirty", entryContext.dirty)
                             entryContext.editorSessionId?.let { put("editorSessionId", it) }
                             entryContext.documentVersion?.let { put("documentVersion", it) }
+                            extraArgs.forEach { (key, value) -> put(key, value) }
                         },
                         method = "ui.invoke",
                         timeoutMs = ACTION_TIMEOUT_MS
                     )
                 }
+                val obj = raw as? JsonObject
+                val card = obj?.adaptiveCardOrNull() ?: obj?.get("card")?.let { it as? JsonObject }?.adaptiveCardOrNull()
                 val edits = parsePluginUiEdits(raw)
                 if (edits == null) {
                     PluginUiActionResult(message = context.getString(R.string.plugin_action_invalid_edits))
                 } else {
                     PluginUiActionResult(
-                        message = (raw as? JsonObject)?.get("message")
+                        message = obj?.get("message")
                             ?.let { (it as? JsonPrimitive)?.contentOrNull },
-                        edits = edits
+                        edits = edits,
+                        card = card
                     )
                 }
             } catch (e: CancellationException) {
@@ -100,7 +109,7 @@ class PluginUiActionRunner @Inject constructor(
     }
 
     private companion object {
-        const val ACTION_TIMEOUT_MS = 10_000L
+        const val ACTION_TIMEOUT_MS = 30_000L
     }
 }
 
@@ -133,6 +142,10 @@ internal fun parsePluginUiEdits(result: Any?): List<PluginTextEdit>? {
 
 private fun JsonObject.intValue(key: String): Int? =
     (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+
+/** 返回值整体（或 `card` 字段）是 Adaptive Card 时取出，供宿主弹层渲染。 */
+internal fun JsonObject.adaptiveCardOrNull(): JsonObject? =
+    takeIf { (it["type"] as? JsonPrimitive)?.contentOrNull == "AdaptiveCard" }
 
 private const val MAX_PLUGIN_EDITS = 100
 // 整文件格式化会返回一条覆盖全文的替换，单条上限需与 documentText 上限匹配。

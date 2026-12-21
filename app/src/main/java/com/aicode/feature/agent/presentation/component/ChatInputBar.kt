@@ -107,6 +107,8 @@ internal fun ChatInputBar(
     onModelSheetDismiss: (() -> Unit)? = null,
     /** 主页模型弹层的连通性测试：null（无设置页 ViewModel 的宿主）时弹层不显示测试按钮。 */
     onRunModelTest: (suspend (AIProviderConfig, String) -> ModelTestResult)? = null,
+    /** 工具栏「+」按钮左侧的额外入口（插件槽位）。 */
+    toolbarExtras: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showAttachmentSheet by remember { mutableStateOf(false) }
@@ -262,7 +264,8 @@ internal fun ChatInputBar(
                     ChatInputToolbar(
                         state = state,
                         actions = actions,
-                        onOpenAttachments = { showAttachmentSheet = true }
+                        onOpenAttachments = { showAttachmentSheet = true },
+                        extras = toolbarExtras
                     )
                 }
             }

@@ -21,6 +21,9 @@ interface LlmCallRecordRepository {
     /** 周期整体汇总（无 GROUP BY，恒返回一行）。 */
     fun getSummary(start: Long, providerId: String? = null, model: String? = null): Flow<CallSummary>
 
+    /** 单个会话的整体汇总（不限时间与渠道），供自定义面板与脚本面板展示会话用量。 */
+    fun getSessionSummary(sessionId: String): Flow<CallSummary>
+
     /** 自 [start] 起「渠道 + 模型」聚合的 token 用量，供周期总费用估算。 */
     fun getModelProviderCostStats(
         start: Long,

@@ -1,0 +1,49 @@
+{
+  "$schema": "../../schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "id": "demo.dashboard",
+  "name": {
+    "default": "Dashboard Demo",
+    "zh-CN": "自定义面板示例"
+  },
+  "version": "1.0.0",
+  "publisher": "demo",
+  "repository": "https://github.com/jieapi/AiCode",
+  "description": {
+    "default": "Registers a session token-usage dashboard above the chat input and a toolbar button showing the same usage detail, rendered as Adaptive Cards with a submit callback.",
+    "zh-CN": "在聊天输入框上方注册会话 Token 用量面板，并在工具栏加一个按钮弹出同样的用量详情；用 Adaptive Card 渲染，按钮可回调 handler。"
+  },
+  "license": "MIT",
+  "engines": {
+    "pluginApi": "^1.1.0"
+  },
+  "runtime": {
+    "type": "javascript",
+    "entry": "dist/main.js"
+  },
+  "contributes": {
+    "dashboards": [
+      {
+        "id": "session",
+        "title": {
+          "default": "Usage",
+          "zh-CN": "用量面板"
+        },
+        "handler": "dashboard.render",
+        "refreshOn": ["session", "done", "manual", "button"]
+      }
+    ],
+    "uiEntries": [
+      {
+        "id": "usage-detail",
+        "title": {
+          "default": "Usage detail",
+          "zh-CN": "用量详情"
+        },
+        "slot": "chat.input.toolbar",
+        "handler": "dashboard.tool",
+        "icon": "bar-chart"
+      }
+    ]
+  }
+}

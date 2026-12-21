@@ -14,7 +14,7 @@ data class ModelProviderCostStats(
     val cacheCreationTokens: Long
 )
 
-/** 当前周期的整体汇总，供概览卡片使用。 */
+/** 当前周期的整体汇总，供概览卡片使用；[totalDurationMillis] 为成功调用耗时之和（模型用时）。 */
 data class CallSummary(
     val calls: Int,
     val inputTokens: Long,
@@ -25,7 +25,8 @@ data class CallSummary(
     val avgTtfbMillis: Double?,
     val avgDurationMillis: Double?,
     val retryCount: Long = 0,
-    val outputTokensPerSecond: Double? = null
+    val outputTokensPerSecond: Double? = null,
+    val totalDurationMillis: Long = 0
 )
 
 /** 按天（本地时区）聚合的单日调用统计，供趋势图使用。day 为本地时区下的 epoch 天序号（按小时聚合时为小时序号）。 */

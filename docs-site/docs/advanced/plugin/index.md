@@ -36,6 +36,7 @@
 | 为编辑器接入本地语言服务器（LSP） | `languageServers` | [本地语言服务器](/advanced/plugin/manifest#languageservers) |
 | 监听运行、拦截请求、代审核或扩展备份 | `hooks`、`backup` + `runtime` | [生命周期 Hooks](/advanced/plugin/hooks) |
 | 添加工作区工具、设置页、菜单动作或配置页 | `workspaceTools`、`uiEntries`、`configPage` | [插件页面与宿主接口](/advanced/plugin/ui-pages) |
+| 在聊天输入框上方挂自定义面板，或往输入框工具栏加按钮，用卡片承载交互 | `dashboards`、`uiEntries`（`chat.input.toolbar`）+ `runtime` | [自定义面板](/advanced/dashboard-cards#插件面板)、[清单](/advanced/plugin/manifest#dashboards) |
 | 读写文件、运行命令、管理会话、保存密钥或请求网络 | 页面 `aicode.*` / 进程 `host.*` | [页面接口](/advanced/plugin/ui-pages#宿主接口)、[进程接口](/advanced/plugin/tools-runtime#host-api-细节) |
 | 让插件页面适配宿主样式，使用组件、事件与文件订阅 | `aicode-*`、`events`、`fs.watch` | [页面样式、组件与事件](/advanced/plugin/ui-components) |
 | 发布应用配色、图标、终端配色、编辑器配色或背景 | `themes` | [主题清单](/advanced/plugin/manifest#themes)、[纯资源主题包](/advanced/plugin/packaging#纯资源主题包) |

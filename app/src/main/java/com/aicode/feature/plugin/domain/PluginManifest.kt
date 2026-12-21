@@ -85,6 +85,17 @@ data class PluginWorkspaceToolRef(
     val pageFile: String
 )
 
+/**
+ * `contributes.dashboards` 声明的输入框上方自定义面板：卡片由 runtime [handler] 渲染，
+ * 按钮经同一 handler 回调。[refreshOn] 为 `DashboardRefreshReason.id` 列表，空表示默认时机。
+ */
+data class PluginDashboardRef(
+    val id: String,
+    val title: LocalizedText,
+    val handler: String,
+    val refreshOn: List<String> = emptyList()
+)
+
 /** 插件运行时类型：`javascript` 用 node 启动，`python` 用 python3 启动。 */
 object PluginRuntimeTypes {
     const val JAVASCRIPT = "javascript"
@@ -315,6 +326,7 @@ data class PluginManifest(
     val languageServers: List<PluginLanguageServerRef> = emptyList(),
     val workspaceTools: List<PluginWorkspaceToolRef> = emptyList(),
     val uiEntries: List<PluginUiEntryRef> = emptyList(),
+    val dashboards: List<PluginDashboardRef> = emptyList(),
     val runtime: PluginRuntimeRef? = null,
     val tools: List<PluginToolRef> = emptyList(),
     val hooks: List<PluginHookRef> = emptyList(),
@@ -334,6 +346,7 @@ data class PluginManifest(
     /** 清单声明的贡献总数。 */
     val contributionCount: Int
         get() = skills.size + agents.size + languages.size + completions.size + languageServers.size + workspaceTools.size + uiEntries.size +
+            dashboards.size +
             tools.size + hooks.size + mcp.size + executionBackends.size +
             workflows.size + sessions.size + themes.size +
             (if (shizuku != null) 1 else 0) +
