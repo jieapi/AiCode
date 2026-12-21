@@ -76,6 +76,12 @@ jobs:
       - name: Check plugin manifests
         run: node scripts/check-plugin-manifests.mjs
 
+      # 插件 hook 事件对账：宿主 HookEventSpec 枚举 ↔ plugin.schema.json 的 hookEvent 枚举 ↔
+      # docs hooks.md 事件表 ↔ host.d.ts 的 PluginObservationPayloads 键 ↔ prompts 是否提到全部事件。
+      # 新增 / 改名事件忘跑 npm --prefix plugins run sync:hook-events 会在这里被拦。
+      - name: Check plugin hook events
+        run: node scripts/sync-hook-events.mjs --check
+
       # 源码体积预警：输出超过 1500 行的文件与 Top 20，仅提示不阻塞
       # （行数不作 CI 门槛，见 CLAUDE.md「基本约定」）。
       - name: Report large source files (non-blocking)

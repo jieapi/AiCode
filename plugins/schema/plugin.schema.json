@@ -651,7 +651,12 @@
         "chat.message.edited",
         "chat.messages.deleted",
         "chat.approval.changed",
-        "chat.message.display",
+        "plugin.installed",
+        "plugin.uninstalled",
+        "plugin.enabled",
+        "plugin.disabled",
+        "provider.model.added",
+        "provider.model.removed",
         "agent.run.started",
         "agent.run.finished",
         "agent.request.started",
@@ -662,17 +667,12 @@
         "agent.tool.before",
         "agent.tool.after",
         "agent.http.before",
+        "chat.message.display",
         "agent.permission.review",
-        "plugin.installed",
-        "plugin.uninstalled",
-        "plugin.enabled",
-        "plugin.disabled",
-        "provider.model.added",
-        "provider.model.removed",
         "backup.export.before",
         "backup.import.finished"
       ],
-      "description": "生命周期事件，取值见 PluginHookEvents。backup.* 事件必须同时声明 contributes.backup。"
+      "description": "生命周期事件，取值见 HookEventSpec。backup.* 事件必须同时声明 contributes.backup。"
     },
     "localizedText80": {
       "description": "纯字符串，或 { default, \"zh-CN\": … } 形式的本地化对象；单条文本上限 80。没有 default 时宿主回退到 en，再回退到第一个值。",

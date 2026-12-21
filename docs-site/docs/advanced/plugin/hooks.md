@@ -14,6 +14,7 @@ Hooks 使插件可在 AI 运行的固定节点接收通知，或在工具执行�
 
 ## 只读观察事件
 
+<!-- hook-events:start -->
 | 事件 | 时机 |
 | --- | --- |
 | `app.started` | App 主进程启动完成时；用于常驻插件初始化 |
@@ -45,6 +46,7 @@ Hooks 使插件可在 AI 运行的固定节点接收通知，或在工具执行�
 | `agent.compaction` | 上下文被压缩时 |
 | `backup.export.before` | 一次备份准备写入归档前；需声明 `contributes.backup` 并由使用者授权 |
 | `backup.import.finished` | 一次还原完成、插件区段已解到暂存目录后；需声明 `contributes.backup` 并由使用者授权 |
+<!-- hook-events:end -->
 
 只读事件的 payload 不包含消息正文、工具参数、工具结果和模型输出；唯一例外是外部会话的 `chat.message.edited` 会在 `content` 中携带编辑后的正文，供所属会话源同步自己的消息存储。`chat.*` 仅开放当前工作区的会话：本地会话按宿主记录归属，外部会话按其声明的 backend 与 workspace 归属，payload 以 `sessionSource` 区分两者，外部事件另带 `pluginId`、`sourceKey`；外部会话源内部自行发生的变更不当作本地写入。`chat.session.deleted`、`chat.session.rewound`、`chat.message.edited` 与 `chat.messages.deleted` 同时覆盖本地会话与外部会话源提供的会话：本地 payload 不带消息正文，可用 `chat.listMessages` 读取最新状态；外部会话由宿主在消息操作时同步派发事件给所属来源插件。`provider.model.*` 只派发给提供该供应商的插件，非插件注册的供应商不会产生事件。`app.foreground.changed`、`workspace.changed` 与 `chat.*` 也可由可见插件页面通过 `aicode.events.on` 监听，无需声明运行时 Hook。事件是异步通知，不作为历史记录；第一次打开或恢复时应通过相应接口读取当前状态。旧版本宿主不会接受清单中未识别的事件名。
 
@@ -177,6 +179,8 @@ definePlugin({ handlers: {
 
 ## 事件内容
 
+每个 hook 收到的 payload 都带一个 `event` 字段，值就是事件名（如 `agent.tool.started`），同一个 handler 可以据此处理多个事件。可空字段显式输出 `null` 而不是省略；`chat.*` 事件在本地会话时 `pluginId` 与 `sourceKey` 为 `null`，外部会话源提供的会话才有值。
+
 所有 `agent.*` 事件均包含以下公共字段：
 
 | 字段 | 说明 |
@@ -211,7 +215,7 @@ definePlugin({ handlers: {
 | `chat.reasoning_effort.changed` | `sessionId`、`previousEffort`、`effort`（`low` / `medium` / `high`）、`sessionSource`；外部会话另带 `pluginId`、`sourceKey` |
 | `chat.mode.changed` | `sessionId`、`previousMode`、`mode`（`BUILD` / `PLAN` / `AUTO`）、`source`（`user` / `agent` / `goal`） |
 | `chat.messages.changed` | `sessionId`；用 `chat.listMessages` 增量读取正文 |
-| `chat.message.edited` | `sessionId`、`messageId`、`sessionSource`；本地会话用 `chat.listMessages` 读取编辑后的正文；外部会话另带 `content`（编辑后的正文）、`pluginId`、`sourceKey` |
+| `chat.message.edited` | `sessionId`、`messageId`、`sessionSource`、`content`（编辑后的正文，本地会话为 `null`，用 `chat.listMessages` 读取）；外部会话另带 `pluginId`、`sourceKey` |
 | `chat.messages.deleted` | `sessionId`、`messageIds`（本次删除的全部消息 id，含连带删除的后续消息）、`sessionSource`；外部会话另带 `pluginId`、`sourceKey` |
 | `chat.approval.changed` | `sessionId`、`requestId`、`kind`（`tool` / `question` / `plan`）、`status`（`pending` / `resolved` / `cancelled`）；不区分允许与拒绝 |
 | `plugin.installed` | `pluginId`、`version`、`installedAt`、`previousVersion`（首次安装为 null） |

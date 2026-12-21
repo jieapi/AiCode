@@ -16,6 +16,8 @@
     "typecheck:plugins": "tsc --noEmit -p tsconfig.json",
     "check:host-methods": "node ../scripts/check-host-methods.mjs",
     "check:page-bridge": "node ../scripts/check-page-bridge.mjs",
+    "check:hook-events": "node ../scripts/sync-hook-events.mjs --check",
+    "sync:hook-events": "node ../scripts/sync-hook-events.mjs",
     "check:manifests": "node schema/check-manifests.cjs"
   },
   "devDependencies": {

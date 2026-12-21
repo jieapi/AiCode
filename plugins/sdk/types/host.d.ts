@@ -1,8 +1,8 @@
 /**
  * AiCode 插件**进程侧**宿主桥类型声明。
  *
- * 对应宿主 `PluginRuntimeManager.hostRequest` 的分发表：插件常驻进程（JavaScript / Python）
- * 通过 `hostCall(method, params)` 调用宿主，`method` 即本文件 {@link HostMethodMap} 的键。
+ * 对应宿主 `PluginHostApiDispatcher.dispatchInternal` 的分发表（请求由 `PluginRuntimeManager` 转入）：
+ * 插件常驻进程（JavaScript / Python）通过 `hostCall(method, params)` 调用宿主，`method` 即本文件 {@link HostMethodMap} 的键。
  * 与页面桥（`@jieapi/plugin-sdk/page`）不是同一套：页面桥跑在 WebView 里、方法名不带前缀、
  * 能力面也不完全一致，别把两者混用。
  *
@@ -10,8 +10,8 @@
  * `declare global { const aicode }`，一旦被进程侧代码间接引入，子进程里会凭空多出全局
  * `aicode`，让开发者误以为页面桥在进程里可用。
  *
- * 维护：宿主 `PluginRuntimeManager` 的 `when` 分支增删方法时同步改这里，
- * `node plugins/scripts/check-host-methods.mjs` 会对账，漏改会报错。
+ * 维护：宿主 `PluginHostApiDispatcher.dispatchInternal` 的分支增删方法或读取字段时同步改这里，
+ * `node scripts/check-host-methods.mjs` 会对账方法名与分支体内逐字段读取的参数，漏改会报错。
  * 同名方法的结构与页面桥保持一致（两侧走同一批宿主 service）；`host.notify`、
  * `host.tip`、`host.ports.*` 是进程侧独有，结构以宿主实现为准。
  */
@@ -160,18 +160,22 @@ export type ChatMode = 'build' | 'plan';
 
 export type ObservedChatMode = 'BUILD' | 'PLAN' | 'AUTO';
 
-/** 用于 observe Hook，也可由可见的插件页面通过 events.on 接收。 */
+/**
+ * 用于 observe Hook，也可由可见的插件页面通过 events.on 接收。
+ * 每个 observe 事件的 payload 由宿主按事件类序列化生成，额外带一个 `event` 字段（值等于事件名），
+ * 可空字段显式输出 `null` 而不是省略；`chat.*` 事件在本地会话时 `pluginId` / `sourceKey` 为 `null`。
+ */
 export interface PluginObservationPayloads {
   'app.foreground.changed': { isForeground: boolean };
   'workspace.changed': { previousWorkspaceKey: string | null; workspaceKey: string | null; backendId: string | null };
-  'chat.session.created': { sessionId: string; source: 'user' | 'plugin' };
-  'chat.session.selected': { sessionId: string };
+  'chat.session.created': { sessionId: string; sessionSource: 'local' | 'external'; pluginId?: string | null; sourceKey?: string | null; source: 'user' | 'plugin' };
+  'chat.session.selected': { sessionId: string; sessionSource: 'local' | 'external'; pluginId?: string | null; sourceKey?: string | null };
   /** 本地会话删除或外部会话源会话被宿主删除成功后触发；级联删除的子会话逐个通知。 */
   'chat.session.deleted': {
     sessionId: string;
     sessionSource: 'local' | 'external';
-    pluginId?: string;
-    sourceKey?: string;
+    pluginId?: string | null;
+    sourceKey?: string | null;
   };
   /** 使用者把会话回滚到某条消息并实际执行回滚后触发；`option` 为实际回滚范围。 */
   'chat.session.rewound': {
@@ -179,8 +183,8 @@ export interface PluginObservationPayloads {
     messageId: string;
     option: 'code' | 'conversation' | 'both';
     sessionSource: 'local' | 'external';
-    pluginId?: string;
-    sourceKey?: string;
+    pluginId?: string | null;
+    sourceKey?: string | null;
   };
   'chat.model.changed': {
     sessionId: string;
@@ -191,8 +195,8 @@ export interface PluginObservationPayloads {
     /** `local` 为宿主本地会话；`external` 为插件会话源提供的外部会话。 */
     sessionSource: 'local' | 'external';
     /** 仅 `sessionSource` 为 `external` 时存在：该会话所属的插件与来源。 */
-    pluginId?: string;
-    sourceKey?: string;
+    pluginId?: string | null;
+    sourceKey?: string | null;
   };
   /** 使用者改动会话的思考强度；`effort` 为 low / medium / high，空字符串表示清除。 */
   'chat.reasoning_effort.changed': {
@@ -200,27 +204,27 @@ export interface PluginObservationPayloads {
     previousEffort: string | null;
     effort: string;
     sessionSource: 'local' | 'external';
-    pluginId?: string;
-    sourceKey?: string;
+    pluginId?: string | null;
+    sourceKey?: string | null;
   };
   'chat.mode.changed': { sessionId: string; previousMode: ObservedChatMode; mode: ObservedChatMode; source: 'user' | 'agent' | 'goal' };
-  'chat.messages.changed': { sessionId: string };
+  'chat.messages.changed': { sessionId: string; sessionSource: 'local' | 'external'; pluginId?: string | null; sourceKey?: string | null };
   /** 单条消息正文被编辑后触发；外部会话额外携带编辑后的 `content`，本地会话不带正文。 */
   'chat.message.edited': {
     sessionId: string;
     messageId: string;
     sessionSource: 'local' | 'external';
-    content?: string;
-    pluginId?: string;
-    sourceKey?: string;
+    content?: string | null;
+    pluginId?: string | null;
+    sourceKey?: string | null;
   };
   /** 消息被删除后触发；删除用户消息时 `messageIds` 包含连带删除的后续消息。 */
   'chat.messages.deleted': {
     sessionId: string;
     messageIds: string[];
     sessionSource: 'local' | 'external';
-    pluginId?: string;
-    sourceKey?: string;
+    pluginId?: string | null;
+    sourceKey?: string | null;
   };
   'chat.approval.changed': {
     sessionId: string;
@@ -1325,7 +1329,7 @@ export type WorkflowStreamEvent =
  * 进程侧可调用的宿主方法。
  *
  * 键即 `hostCall` 的第一个参数；`params` 为 `NoParams` 的方法可以省略第二个参数。
- * 新增方法必须同时改宿主 `PluginRuntimeManager` 与本表。
+ * 新增方法必须同时改宿主 `PluginHostApiDispatcher.dispatchInternal` 与本表。
  */
 export interface HostMethodMap {
   // 文件
