@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +46,7 @@ import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.R
 import com.aicode.feature.agent.domain.provider.model.AdaptiveCardAction
+import com.aicode.feature.agent.domain.provider.model.AdaptiveCardRoot
 import com.aicode.feature.agent.domain.provider.model.ProviderDashboardState
 import com.aicode.core.ui.ExpandableChevronIcon
 import compose.icons.FeatherIcons
@@ -81,6 +83,86 @@ fun ProviderDashboardBar(
     val cardBgColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
     val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)
 
+    // 刷新期间沿用上一张卡片、只亮起转角；否则展开内容会先被「获取中」行顶掉，完成后再重新展开一次。
+    var lastCard by remember { mutableStateOf<AdaptiveCardRoot?>(null) }
+    val cardContent: @Composable (card: AdaptiveCardRoot, showBusy: Boolean) -> Unit = { card, showBusy ->
+        val sideEffects = rememberCardSideEffectHandler()
+        val onCardAction: (AdaptiveCardAction) -> Unit = { action ->
+            if (action is AdaptiveCardAction.Submit) {
+                if (!showBusy) onSubmit?.invoke(action.actionId, formState.toMap())
+            } else {
+                sideEffects(action)
+            }
+        }
+
+        // ── 顶部单行常驻栏（点击展开/折叠） ──
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { isExpanded = !effectiveExpanded },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // 顶行始终是收起态内容：展开时它充当标题行，正文在其下方展开。
+            Box(modifier = Modifier.weight(1f)) {
+                AdaptiveCardView(
+                    card = card,
+                    isExpanded = false,
+                    onAction = onCardAction,
+                    onRefresh = onRefreshByButton,
+                    formState = formState,
+                    onSubmit = { actionId, _, values -> if (!showBusy) onSubmit?.invoke(actionId, values) }
+                )
+            }
+
+            if (showBusy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(Spacing.xs))
+            }
+
+            Spacer(Modifier.width(Spacing.sm))
+
+            ExpandableChevronIcon(
+                expanded = effectiveExpanded,
+                contentDescription = if (effectiveExpanded) {
+                    stringResource(R.string.common_collapse)
+                } else {
+                    stringResource(R.string.common_expand)
+                },
+                size = 18.dp,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // ── 展开状态内容（平滑自上而下展开、自下而上收起） ──
+        AnimatedVisibility(
+            visible = effectiveExpanded,
+            enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+            exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxExpandedBodyHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                AdaptiveCardView(
+                    card = card,
+                    isExpanded = true,
+                    onAction = onCardAction,
+                    onRefresh = onRefreshByButton,
+                    formState = formState,
+                    onSubmit = { actionId, _, values -> if (!showBusy) onSubmit?.invoke(actionId, values) }
+                )
+            }
+        }
+    }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -97,23 +179,28 @@ fun ProviderDashboardBar(
         ) {
             when (state) {
                 is ProviderDashboardState.Loading -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.width(Spacing.xs))
-                        Text(
-                            text = stringResource(R.string.dashboard_fetching),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    val previous = lastCard
+                    if (previous != null) {
+                        cardContent(previous, true)
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(Spacing.xs))
+                            Text(
+                                text = stringResource(R.string.dashboard_fetching),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
                 is ProviderDashboardState.Error -> {
@@ -140,83 +227,8 @@ fun ProviderDashboardBar(
                     }
                 }
                 is ProviderDashboardState.Success -> {
-                    val card = state.result.card
-                    val sideEffects = rememberCardSideEffectHandler()
-                    val onCardAction: (AdaptiveCardAction) -> Unit = { action ->
-                        if (action is AdaptiveCardAction.Submit) {
-                            if (!busy) onSubmit?.invoke(action.actionId, formState.toMap())
-                        } else {
-                            sideEffects(action)
-                        }
-                    }
-
-                    // ── 顶部单行常驻栏（点击展开/折叠） ──
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { isExpanded = !effectiveExpanded },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // 顶行始终是收起态内容：展开时它充当标题行，正文在其下方展开。
-                        Box(modifier = Modifier.weight(1f)) {
-                            AdaptiveCardView(
-                                card = card,
-                                isExpanded = false,
-                                onAction = onCardAction,
-                                onRefresh = onRefreshByButton,
-                                formState = formState,
-                                onSubmit = { actionId, _, values -> if (!busy) onSubmit?.invoke(actionId, values) }
-                            )
-                        }
-
-                        if (busy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.width(Spacing.xs))
-                        }
-
-                        Spacer(Modifier.width(Spacing.sm))
-
-                        ExpandableChevronIcon(
-                            expanded = effectiveExpanded,
-                            contentDescription = if (effectiveExpanded) {
-                                stringResource(R.string.common_collapse)
-                            } else {
-                                stringResource(R.string.common_expand)
-                            },
-                            size = 18.dp,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    // ── 展开状态内容（平滑自上而下展开、自下而上收起） ──
-                    AnimatedVisibility(
-                        visible = effectiveExpanded,
-                        enter = fadeIn(tween(180)) + expandVertically(tween(220)),
-                        exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = maxExpandedBodyHeight)
-                                .verticalScroll(rememberScrollState())
-                                .padding(top = Spacing.sm),
-                            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-                        ) {
-                            // 卡片 Body 展开渲染
-                            AdaptiveCardView(
-                                card = card,
-                                isExpanded = true,
-                                onAction = onCardAction,
-                                onRefresh = onRefreshByButton,
-                                formState = formState,
-                                onSubmit = { actionId, _, values -> if (!busy) onSubmit?.invoke(actionId, values) }
-                            )
-                        }
-                    }
+                    SideEffect { lastCard = state.result.card }
+                    cardContent(state.result.card, busy)
                 }
                 ProviderDashboardState.Idle -> {
                     Row(

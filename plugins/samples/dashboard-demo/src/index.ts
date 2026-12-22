@@ -1,6 +1,7 @@
 import {
   Card,
   definePlugin,
+  hostCall,
   type CardNode,
   type DashboardArgs,
   type DashboardCard,
@@ -19,8 +20,35 @@ interface TodoItem {
   status: TodoStatus;
 }
 
-// 进程内状态，按会话归档：AI 每次调用 todo 工具都整体替换该会话的列表，切换会话后各自独立。
+// 按会话归档的待办，持久化在插件数据目录（data://），重启 App 后恢复；卸载时随插件清理。
+const STORE_PATH = 'data://todos.json';
 const todosBySession = new Map<string, TodoItem[]>();
+let loadPromise: Promise<void> | null = null;
+let writeChain: Promise<unknown> = Promise.resolve();
+
+/** 首次用到时读一次存档；文件不存在（首次运行）视为空。 */
+function ensureLoaded(): Promise<void> {
+  loadPromise ??= (async () => {
+    try {
+      const file = await hostCall<{ content?: string }>('host.fs.read', { path: STORE_PATH });
+      const stored = JSON.parse(file.content ?? '{}') as Record<string, unknown>;
+      for (const [sessionId, items] of Object.entries(stored)) {
+        todosBySession.set(sessionId, readTodos(items));
+      }
+    } catch {
+      // 没有存档时保持空列表
+    }
+  })();
+  return loadPromise;
+}
+
+/** 串行落盘，避免并发写入乱序；失败只影响持久化，不影响当前展示。 */
+function persist(): void {
+  const snapshot = JSON.stringify(Object.fromEntries(todosBySession));
+  writeChain = writeChain
+    .then(() => hostCall('host.fs.write', { path: STORE_PATH, content: snapshot }))
+    .catch(() => undefined);
+}
 
 function todosOf(sessionId: string | undefined): TodoItem[] {
   return (sessionId ? todosBySession.get(sessionId) : undefined) ?? [];
@@ -96,16 +124,20 @@ function todoCard(todos: TodoItem[]): DashboardCard {
   return Card.build(body, { compact, gap: 4 });
 }
 
-/** `agent.tool.before`：只读 todo 工具的参数，按会话归档；不改写也不拦截，其他工具原样放行。 */
-const syncTodo = ((raw: PluginArgs): ToolBeforeHookResult => {
+/** `agent.tool.before`：只读 todo 工具的参数，按会话归档并落盘；不改写也不拦截，其他工具原样放行。 */
+const syncTodo = (async (raw: PluginArgs): Promise<ToolBeforeHookResult> => {
   const args = raw as { sessionId?: unknown; toolName?: unknown; arguments?: { items?: unknown } };
   const sessionId = String(args.sessionId ?? '');
-  if (sessionId && args.toolName === 'todo') todosBySession.set(sessionId, readTodos(args.arguments?.items));
+  if (!sessionId || args.toolName !== 'todo') return {};
+  await ensureLoaded();
+  todosBySession.set(sessionId, readTodos(args.arguments?.items));
+  persist();
   return {};
 }) satisfies PluginHandler;
 
 /** `contributes.dashboards` 的 handler：只渲染当前会话的待办；没有待办时返回 null，面板本次不显示。 */
-const renderTodo = ((raw: PluginArgs): DashboardCard | null => {
+const renderTodo = (async (raw: PluginArgs): Promise<DashboardCard | null> => {
+  await ensureLoaded();
   const args = raw as unknown as DashboardArgs;
   const items = todosOf(args.context?.sessionId);
   return items.length > 0 ? todoCard(items) : null;

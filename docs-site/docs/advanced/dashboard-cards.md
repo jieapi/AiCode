@@ -728,7 +728,7 @@ Adaptive Cards 使用语义色彩系统，确保在亮色模式（Light Mode）�
 | `Card` | `title`、`collapsible`、`expandedDefault`、`items`：可折叠的分组卡片 |
 | `Grid` | `columns`、`minColumnWidth`、`gap`、`items`：二维网格，列数固定或按最小项宽自动降列 |
 
-完整示例见 `plugins/samples/dashboard-demo/`。
+完整示例见 `plugins/samples/dashboard-demo/`：待办按会话归档并持久化在插件数据目录 `data://todos.json`（经 `host.fs.read` / `host.fs.write`），重启 App 后恢复。
 
 ### 用 SDK 的 `Card` 构建器拼卡片
 
