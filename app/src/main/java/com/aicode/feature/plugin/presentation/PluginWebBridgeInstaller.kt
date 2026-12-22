@@ -27,7 +27,9 @@ internal object PluginWebBridgeInstaller {
     const val VIRTUAL_HOST = "appassets.androidplatform.net"
     const val VIRTUAL_ORIGIN = "$VIRTUAL_SCHEME://$VIRTUAL_HOST"
 
-    val ALLOWED_ORIGINS: Set<String> = setOf(VIRTUAL_ORIGIN)
+    /** 桥放行的来源：宿主虚拟域，加上该插件正在运行的页面开发服务器地址。 */
+    fun allowedOrigins(devOrigin: String?): Set<String> =
+        setOfNotNull(VIRTUAL_ORIGIN, devOrigin?.takeIf { isDevOrigin(it) })
 
     private const val TAG = "PluginWebBridge"
 
@@ -44,7 +46,7 @@ internal object PluginWebBridgeInstaller {
     // WebView 会持有 Activity Context，用弱键避免缓存淘汰后的实例被安装表拖住。
     private val registrations = WeakHashMap<WebView, Registration>()
 
-    fun install(webView: WebView, bridge: Any, onMessage: (String) -> Unit) {
+    fun install(webView: WebView, bridge: Any, devOrigin: String? = null, onMessage: (String) -> Unit) {
         synchronized(registrations) {
             val current = registrations[webView]
             if (current != null) {
@@ -65,7 +67,8 @@ internal object PluginWebBridgeInstaller {
                                 isMainFrame = isMainFrame,
                                 scheme = sourceOrigin.scheme,
                                 host = sourceOrigin.host,
-                                port = sourceOrigin.port
+                                port = sourceOrigin.port,
+                                devOrigin = devOrigin
                             )
                         ) {
                             FileLogger.w(TAG, "忽略非插件页主 frame 的桥调用: $sourceOrigin")
@@ -80,7 +83,7 @@ internal object PluginWebBridgeInstaller {
                     WebViewCompat.addWebMessageListener(
                         webView,
                         JS_OBJECT_NAME,
-                        ALLOWED_ORIGINS,
+                        allowedOrigins(devOrigin),
                         listener
                     )
                 }.onFailure {
@@ -118,15 +121,25 @@ internal object PluginWebBridgeInstaller {
  *
  * 只按 scheme/host/port 比较，不做字符串前缀匹配：`appassets.androidplatform.net.evil.example`
  * 这类域会因 host 不等而被拒绝。`port` 取 [Uri.getPort] 的语义：未显式指定为 -1，显式 443 也是同一来源。
+ * 页面开发服务器运行期间，主 frame 还可以来自它登记的 [devOrigin]（仅 127.0.0.1 的 http 地址）。
  */
 internal fun isTrustedBridgeFrame(
     isMainFrame: Boolean,
     scheme: String?,
     host: String?,
-    port: Int
+    port: Int,
+    devOrigin: String? = null
 ): Boolean {
     if (!isMainFrame) return false
+    if (devOrigin != null && isDevOrigin(devOrigin) &&
+        devOrigin.equals("$scheme://$host:$port", ignoreCase = true)
+    ) return true
     if (!PluginWebBridgeInstaller.VIRTUAL_SCHEME.equals(scheme, ignoreCase = true)) return false
     if (!PluginWebBridgeInstaller.VIRTUAL_HOST.equals(host, ignoreCase = true)) return false
     return port == -1 || port == 443
 }
+
+/** 页面开发服务器地址的固定形式：`http://127.0.0.1:<端口>`。 */
+internal fun isDevOrigin(origin: String): Boolean = DEV_ORIGIN.matches(origin)
+
+private val DEV_ORIGIN = Regex("^http://127\\.0\\.0\\.1:[1-9][0-9]{0,4}$")

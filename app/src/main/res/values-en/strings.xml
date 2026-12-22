@@ -2585,17 +2585,11 @@
     <string name="plugins_dev_root">Dev directory: %1$s</string>
     <string name="plugins_dev_empty_title">No plugins in the dev directory</string>
     <string name="plugins_dev_empty_hint">Put plugin folders under %1$s; each subfolder needs a plugin.json.</string>
-    <string name="plugins_dev_install">Install</string>
     <string name="plugins_dev_reload">Reload</string>
-    <string name="plugins_dev_installed">Installed %1$s</string>
-    <string name="plugins_dev_not_installed">Not installed</string>
     <string name="plugins_dev_invalid">Invalid manifest</string>
     <string name="plugins_dev_detail_dir">Project folder</string>
     <string name="plugins_dev_detail_id">Plugin ID</string>
     <string name="plugins_dev_detail_version">Folder version</string>
-    <string name="plugins_dev_detail_installed">Installed version</string>
-    <string name="plugins_dev_detail_status">Enabled</string>
-    <string name="plugins_dev_detail_hint">Saving project files reloads it automatically while developer sideload is enabled. Dev directory: %1$s</string>
     <string name="plugins_content_settings_page">Settings page · %1$s</string>
     <string name="plugins_mcp_transport_http">HTTP</string>
     <string name="plugins_mcp_transport_stdio">stdio</string>
@@ -2654,6 +2648,7 @@
     <string name="plugins_dependencies_prepare">Prepare</string>
     <string name="plugins_dependencies_preparing">Preparing…</string>
     <string name="plugins_dependencies_state_not_saved">The plugin changed or its dependency state could not be saved. Prepare dependencies again.</string>
+    <string name="plugins_dependencies_dev_hint">Plugins under development use dependencies from their project directory: run npm install inside it for npm projects, or create a .venv inside it for Python projects.</string>
     <string name="plugins_section_language_servers">Language servers</string>
     <string name="plugins_language_server_install">Install</string>
     <string name="plugins_language_server_installing">Installing…</string>
@@ -2873,6 +2868,9 @@
     <string name="plugin_deps_terminal_closed">The dependency install terminal was closed</string>
     <string name="plugin_deps_no_output">Dependency installation failed with no output</string>
     <string name="plugin_deps_prepare_failed">Failed to prepare dependencies</string>
+    <string name="plugin_dev_deps_tab_title">Installing dev plugin dependencies %1$s</string>
+    <string name="plugin_dev_build_tab_title">Building dev plugin %1$s</string>
+    <string name="plugin_dev_page_server_tab_title">Dev page server %1$s</string>
     <string name="tool_reason_rm_root">Safety guard: refusing to run a high-risk delete (root directory)</string>
     <string name="tool_reason_rm_relative">Safety guard: refusing to run a high-risk delete (global or relative-path wildcard delete)</string>
     <string name="tool_reason_rm_home">Safety guard: refusing to run a high-risk delete (home directory)</string>

@@ -311,6 +311,16 @@ internal fun SettingsTopBar(state: SettingsTopBarState, ui: SettingsUiState) {
                             }
                         }
                         SettingsSection.PluginDetail -> selectedPlugin?.let { plugin ->
+                            plugin.record.devDirName?.let { dirName ->
+                                IconButton(onClick = { pluginController.reloadDevelopment(dirName) }) {
+                                    Icon(
+                                        FeatherIcons.RefreshCw,
+                                        contentDescription = stringResource(R.string.plugins_dev_reload),
+                                        tint = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
                             IconButton(
                                 onClick = {
                                     logReturnSection = SettingsSection.PluginDetail

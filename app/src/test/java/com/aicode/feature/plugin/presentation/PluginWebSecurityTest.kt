@@ -1,5 +1,9 @@
 package com.aicode.feature.plugin.presentation
 
+import com.aicode.core.plugin.LocalizedText
+import com.aicode.core.plugin.PluginPage
+import com.aicode.feature.plugin.runtime.PluginDevPageServerState
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -95,5 +99,47 @@ class PluginWebSecurityTest {
     fun missingOriginIsRejected() {
         assertFalse(isTrustedBridgeFrame(true, null, null, -1))
         assertFalse(isTrustedBridgeFrame(true, "about", "", -1))
+    }
+
+    @Test
+    fun runningPageDevServerOriginIsTrustedOnlyForItsOwnPort() {
+        val dev = "http://127.0.0.1:5173"
+        assertTrue(isTrustedBridgeFrame(true, "http", "127.0.0.1", 5173, dev))
+        assertFalse(isTrustedBridgeFrame(false, "http", "127.0.0.1", 5173, dev))
+        assertFalse(isTrustedBridgeFrame(true, "http", "127.0.0.1", 5174, dev))
+        assertFalse(isTrustedBridgeFrame(true, "http", "127.0.0.1", 5173, null))
+    }
+
+    @Test
+    fun bridgeAllowedOriginsIncludeOnlyLoopbackDevServer() {
+        assertEquals(setOf(PluginWebBridgeInstaller.VIRTUAL_ORIGIN), PluginWebBridgeInstaller.allowedOrigins(null))
+        assertEquals(
+            setOf(PluginWebBridgeInstaller.VIRTUAL_ORIGIN, "http://127.0.0.1:5173"),
+            PluginWebBridgeInstaller.allowedOrigins("http://127.0.0.1:5173")
+        )
+        for (unsafe in listOf("http://evil.example:5173", "http://localhost:5173", "https://127.0.0.1:5173")) {
+            assertEquals(setOf(PluginWebBridgeInstaller.VIRTUAL_ORIGIN), PluginWebBridgeInstaller.allowedOrigins(unsafe))
+        }
+    }
+
+    @Test
+    fun pageUrlUsesDevServerOnlyWhenPageSourceExists() {
+        val dir = createTempDir(prefix = "dev-page")
+        try {
+            val page = PluginPage(
+                pluginId = "dev-community.demo-kit", localId = "config",
+                title = LocalizedText(mapOf("default" to "Config")), slot = null,
+                pageFile = "dist/pages/config.html", icon = "settings", installDir = dir
+            )
+            assertEquals(PluginWebViewFactory.PAGE_BASE_URL + "dist/pages/config.html", PluginWebViewFactory.pageUrl(page))
+            PluginDevPageServerState.put(page.pluginId, dir, 5173)
+            assertEquals(PluginWebViewFactory.PAGE_BASE_URL + "dist/pages/config.html", PluginWebViewFactory.pageUrl(page))
+            File(dir, "src/pages").mkdirs()
+            File(dir, "src/pages/config.html").writeText("<!doctype html>")
+            assertEquals("http://127.0.0.1:5173/config.html", PluginWebViewFactory.pageUrl(page))
+        } finally {
+            PluginDevPageServerState.clear()
+            dir.deleteRecursively()
+        }
     }
 }

@@ -78,16 +78,11 @@ class PluginManagerPreviewTest : PluginManagerTestBase() {
     }
 
     @Test
-    fun themePreview_cannotBeSideloadedOrBoundToDevelopment() = runTest {
-        val bytes = PluginFixtures.zip("plugin.json" to PluginFixtures.themeManifest())
-        assertEquals(
-            listOf(PluginErrorCode.THEME_DEV_UNSUPPORTED),
-            errorCodes(manager.preview(bytes.inputStream(), development = true))
-        )
+    fun themeProject_cannotBeRegisteredForDevelopment() = runTest {
         installAndEnable()
         val project = File(manager.devDir, "paper").apply { mkdirs() }
         File(project, "plugin.json").writeText(PluginFixtures.themeManifest())
-        assertFalse(manager.bindDevelopment(PluginFixtures.PLUGIN_ID, project.name))
+        assertFalse(manager.registerDevelopment(project.name))
         assertEquals(skillName, manager.activeSkills().single().name)
     }
 

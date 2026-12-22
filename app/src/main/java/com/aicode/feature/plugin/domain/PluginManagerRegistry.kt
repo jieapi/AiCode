@@ -6,6 +6,7 @@ import com.aicode.core.util.FileLogger
 import com.aicode.feature.plugin.data.PluginPackageReader
 import com.aicode.feature.plugin.data.PluginRecord
 import com.aicode.feature.plugin.data.PluginRegistryStore
+import com.aicode.feature.plugin.data.SOURCE_DEVELOPMENT
 import com.aicode.feature.plugin.data.SOURCE_PACKAGE
 import java.io.File
 import java.io.IOException
@@ -96,6 +97,7 @@ internal fun PluginManager.migrateLegacyDependencies() {
     val current = _plugins.value
     val updated = current.map { plugin ->
         val runtime = plugin.content.runtime ?: return@map plugin
+        if (plugin.record.sourceKind == SOURCE_DEVELOPMENT) return@map plugin
         val output = dependencyStore.dependencyOutput(runtime.installDir)
         if (!output.exists() || java.nio.file.Files.isSymbolicLink(output.toPath())) return@map plugin
         val fingerprint = runCatching { dependencyStore.fingerprint(runtime) }.getOrNull()
@@ -168,7 +170,7 @@ internal fun PluginManager.loadRecords(): LoadedRegistry {
     if (registryFile.isFile) {
         val records = store.load()
         val failed = store.loadFailed || hasCorruptRegistryBackup() || hasLegacyCorruptBackup()
-        return LoadedRegistry(records, failed)
+        return LoadedRegistry(upgradeDevelopmentIds(records), failed)
     }
     val inside = File(rootDir, "registry.json")
     if (!inside.isFile) {
@@ -176,10 +178,18 @@ internal fun PluginManager.loadRecords(): LoadedRegistry {
     }
     val legacyStore = PluginRegistryStore(inside)
     return LoadedRegistry(
-        legacyStore.load(),
+        upgradeDevelopmentIds(legacyStore.load()),
         legacyStore.loadFailed || hasCorruptRegistryBackup() || hasLegacyCorruptBackup()
     )
 }
+
+/** 旧版本的开发插件与正式插件共用清单 ID；加载时改为带前缀的独立 ID。 */
+private fun PluginManager.upgradeDevelopmentIds(records: List<PluginRecord>): List<PluginRecord> =
+    records.map { record ->
+        if (record.sourceKind == SOURCE_DEVELOPMENT && !PluginManifestParser.isDevelopmentPluginId(record.id)) {
+            record.copy(id = PluginManifestParser.developmentPluginId(record.id))
+        } else record
+    }.distinctBy { it.id }
 
 /** 上一次读取失败会留下备份；此时 registry 文件已不存在，但安装目录不能当孤儿清理。 */
 private fun PluginManager.hasCorruptRegistryBackup(): Boolean =

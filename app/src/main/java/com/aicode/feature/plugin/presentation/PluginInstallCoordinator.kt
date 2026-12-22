@@ -3,12 +3,12 @@ package com.aicode.feature.plugin.presentation
 import android.content.Context
 import android.net.Uri
 import com.aicode.core.util.FileLogger
-import com.aicode.feature.plugin.data.PluginDevPackageBuilder
 import com.aicode.feature.plugin.domain.PluginError
 import com.aicode.feature.plugin.domain.PluginErrorCode
 import com.aicode.feature.plugin.domain.PluginInstallOrigin
 import com.aicode.feature.plugin.domain.PluginInstallResult
 import com.aicode.feature.plugin.domain.PluginManager
+import com.aicode.feature.plugin.domain.PluginManifestParser
 import com.aicode.feature.plugin.domain.PluginPreview
 import com.aicode.feature.plugin.domain.PluginPreviewResult
 import com.aicode.feature.plugin.overlay.PluginOverlayManager
@@ -89,9 +89,6 @@ class PluginInstallCoordinator @Inject constructor(
                         result.pluginId,
                         state.preview.installedVersion
                     )
-                    state.sourceDirName?.let { dirName ->
-                        devProjects.onInstalled(result.pluginId, dirName, scope)
-                    }
                     _importState.value = PluginImportState.Idle
                 }
                 is PluginInstallResult.Failed -> _importState.update { current ->
@@ -144,31 +141,14 @@ class PluginInstallCoordinator @Inject constructor(
         }
     }
 
-    /** 从开发目录打 zip 后走现有预览流程，安装仍需使用者在预览里确认。 */
-    fun installDevProject(project: PluginDevProject, scope: CoroutineScope) {
-        if (!acceptsImport()) return
-        if (project.error != null) {
-            _importState.value = PluginImportState.Failed(listOf(PluginError(project.error)))
-            return
-        }
-        _importState.value = PluginImportState.Reading
+    /** 打开尚未登记的开发项目的开关：直接从开发目录登记并启用。 */
+    fun enableDevProject(project: PluginDevProject, scope: CoroutineScope) {
         scope.launch(Dispatchers.IO) {
-            val zip = File(context.cacheDir, "plugin-dev-${project.dirName}.zip")
-            val result = try {
-                PluginDevPackageBuilder.zip(File(manager.devDir, project.dirName), zip)
-                zip.inputStream().use { manager.preview(it, development = true) }
-            } catch (e: Exception) {
-                FileLogger.w(TAG, "打包开发插件失败: ${project.dirName}", e)
-                PluginPreviewResult.Failed(listOf(PluginError(PluginErrorCode.ARCHIVE_UNREADABLE)))
-            } finally {
-                zip.delete()
-            }
-            _importState.value = when (result) {
-                is PluginPreviewResult.Ready -> PluginImportState.Preview(
-                    preview = result.preview,
-                    sourceDirName = project.dirName
-                )
-                is PluginPreviewResult.Failed -> PluginImportState.Failed(result.errors)
+            if (devProjects.prepare(project) && manager.registerDevelopment(project.dirName)) {
+                devProjects.onInstalled(project.dirName, scope)
+                setEnabled(PluginManifestParser.developmentPluginId(project.pluginId), true, scope)
+            } else {
+                FileLogger.w(TAG, "登记开发插件失败: ${project.dirName}")
             }
         }
     }

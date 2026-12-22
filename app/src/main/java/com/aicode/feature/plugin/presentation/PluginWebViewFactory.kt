@@ -13,6 +13,7 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewFeature
 import com.aicode.R
 import com.aicode.core.plugin.PluginPage
+import com.aicode.feature.plugin.runtime.PluginDevPageServerState
 import com.aicode.feature.plugin.runtime.PluginLog
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -38,6 +39,7 @@ internal object PluginWebViewFactory {
     private var providerLogged = false
 
     fun pageUrl(page: PluginPage): String {
+        PluginDevPageServerState.urlFor(page.pluginId, page.pageFile)?.let { return it }
         val version = page.pluginVersion.takeIf { it.isNotBlank() }?.let { "?v=$it" }.orEmpty()
         return PAGE_BASE_URL + page.pageFile + version
     }
@@ -78,9 +80,10 @@ internal object PluginWebViewFactory {
         onMainFrameError: () -> Unit,
         onRenderProcessGone: (WebView) -> Unit = {}
     ): WebView {
+        val hostUiHandler = HostUiAssetHandler(context) { themeVariables() }
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/plugin/", PluginPageAssetHandler(page.installDir.canonicalFile))
-            .addPathHandler("/__aicode/", HostUiAssetHandler(context) { themeVariables() })
+            .addPathHandler("/__aicode/", hostUiHandler)
             .build()
 
         return WebView(ContextThemeWrapper(context, webViewThemeRes(dark))).apply {
@@ -110,7 +113,16 @@ internal object PluginWebViewFactory {
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest
-                ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
+                ): WebResourceResponse? {
+                    // 页面开发服务器运行时，页面来自本机地址；宿主 SDK 脚本仍由宿主提供。
+                    val url = request.url
+                    val devPort = PluginDevPageServerState.get(page.pluginId)?.port
+                    val path = url.path.orEmpty()
+                    if (devPort != null && url.port == devPort && url.host == "127.0.0.1" && path.startsWith("/__aicode/")) {
+                        return hostUiHandler.handle(path.removePrefix("/__aicode/"))
+                    }
+                    return assetLoader.shouldInterceptRequest(url)
+                }
 
                 override fun shouldOverrideUrlLoading(
                     view: WebView,

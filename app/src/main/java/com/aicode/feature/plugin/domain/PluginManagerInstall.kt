@@ -103,7 +103,7 @@ private fun PluginManager.sameInstallation(current: PluginRecord, prepared: Plug
         current.archiveSha256 == prepared.archiveSha256 && current.manifestSha256 == prepared.manifestSha256
 
 /** 读取并校验 [input] 中的插件包，通过后暂存等待 [install]。同一时刻只保留一个待确认的暂存包。 */
-internal suspend fun PluginManager.stagePreview(input: InputStream, development: Boolean): PluginPreviewResult = withContext(Dispatchers.IO) {
+internal suspend fun PluginManager.stagePreview(input: InputStream): PluginPreviewResult = withContext(Dispatchers.IO) {
     try {
         mutex.withLock {
             ensureLoaded()
@@ -117,17 +117,14 @@ internal suspend fun PluginManager.stagePreview(input: InputStream, development:
     val dir = File(stagingDir, token)
     when (val read = reader.read(input, dir)) {
         is PackageReadResult.Failed -> PluginPreviewResult.Failed(listOf(read.error))
-        is PackageReadResult.Ok -> previewExtracted(token, read.pkg, development)
+        is PackageReadResult.Ok -> previewExtracted(token, read.pkg)
     }
 }
 
-private fun PluginManager.previewExtracted(token: String, pkg: ExtractedPackage, development: Boolean): PluginPreviewResult {
+private fun PluginManager.previewExtracted(token: String, pkg: ExtractedPackage): PluginPreviewResult {
     val manifest = when (val parsed = PluginManifestParser.parse(pkg.manifestText, hostApi)) {
         is ManifestParseResult.Failure -> return rejected(pkg, parsed.errors)
         is ManifestParseResult.Success -> parsed.manifest
-    }
-    if (development && manifest.themes.isNotEmpty()) {
-        return rejected(pkg, listOf(PluginError(PluginErrorCode.THEME_DEV_UNSUPPORTED)))
     }
     val content = when (val loadedContent = PluginContentLoader.load(pkg.dir, manifest)) {
         is ContentLoadResult.Failed -> return rejected(pkg, loadedContent.errors)
@@ -305,27 +302,32 @@ internal suspend fun PluginManager.removeInstalled(id: String): Boolean = withCo
     }
 }
 
-/** 把已安装的同 ID 插件绑定到开发目录；代码修改后由 [reloadDevelopment] 直接重读该目录。 */
-internal suspend fun PluginManager.bindDevDirectory(id: String, dirName: String): Boolean = withContext(Dispatchers.IO) {
+/**
+ * 从开发目录登记开发插件：不拷贝到安装目录，也不替换同清单 ID 的正式插件。
+ * 同目录重复登记时保留启用状态；读取失败时不改变现状。
+ */
+internal suspend fun PluginManager.registerDevDirectory(dirName: String): Boolean = withContext(Dispatchers.IO) {
     mutex.withLock {
         ensureLoaded()
-        val current = _plugins.value.firstOrNull { it.id == id } ?: return@withLock false
-        if (current.record.hasThemes) return@withLock false
         val dir = developmentDir(dirName)
         val manifest = readDevelopmentManifest(dir) ?: return@withLock false
-        if (manifest.id != id || manifest.themes.isNotEmpty()) return@withLock false
-        val updated = current.record.copy(
+        if (manifest.themes.isNotEmpty()) return@withLock false
+        val id = PluginManifestParser.developmentPluginId(manifest.id)
+        val record = PluginRecord(
+            id = id,
             version = manifest.version.toString(),
+            enabled = _plugins.value.firstOrNull { it.id == id }?.record?.enabled == true,
+            installedAt = clock(),
+            origin = PluginInstallOrigin().kind,
+            archiveSha256 = directoryFingerprint(dir),
+            manifestSha256 = PluginPackageReader.sha256Hex(File(dir, PluginPackageReader.MANIFEST_FILE).readBytes()),
             sourceKind = SOURCE_DEVELOPMENT,
             devDirName = dirName,
-            manifestSha256 = PluginPackageReader.sha256Hex(File(dir, PluginPackageReader.MANIFEST_FILE).readBytes()),
-            archiveSha256 = directoryFingerprint(dir),
             installRevision = UUID.randomUUID().toString()
         )
-        val loaded = loadDevelopment(updated, dir)
+        val loaded = loadDevelopment(record, dir)
         if (loaded.status != PluginStatus.OK) return@withLock false
-        val effectiveRecord = loaded.record
-        store.save(_plugins.value.filter { it.id != id }.map { it.record } + effectiveRecord)
+        store.save(_plugins.value.filter { it.id != id }.map { it.record } + loaded.record)
         publish(_plugins.value.filter { it.id != id } + loaded)
         true
     }
@@ -337,10 +339,10 @@ internal suspend fun PluginManager.reloadDevDirectory(dirName: String): Boolean 
         ensureLoaded()
         val dir = developmentDir(dirName)
         val manifest = readDevelopmentManifest(dir) ?: return@withLock false
-        if (manifest.themes.isNotEmpty()) return@withLock false
         val current = _plugins.value.firstOrNull {
             it.record.sourceKind == SOURCE_DEVELOPMENT && it.record.devDirName == dirName
         } ?: return@withLock false
+        if (manifest.themes.isNotEmpty() || PluginManifestParser.developmentPluginId(manifest.id) != current.record.id) return@withLock false
         val updated = current.record.copy(
             version = manifest.version.toString(),
             manifestSha256 = PluginPackageReader.sha256Hex(File(dir, PluginPackageReader.MANIFEST_FILE).readBytes()),
@@ -365,7 +367,7 @@ private fun PluginManager.loadDevelopment(record: PluginRecord, dir: File): Inst
     if (manifest.themes.isNotEmpty()) {
         return InstalledPlugin(record, PluginStatus.INVALID, manifest, PluginContent(), listOf(PluginError(PluginErrorCode.THEME_DEV_UNSUPPORTED)))
     }
-    return when (val content = PluginContentLoader.load(dir, manifest, record.installRevision)) {
+    return when (val content = PluginContentLoader.load(dir, manifest, record.installRevision, pluginId = record.id)) {
         is ContentLoadResult.Failed -> InstalledPlugin(record, PluginStatus.CORRUPTED, manifest, PluginContent(), content.errors)
         is ContentLoadResult.Ok -> InstalledPlugin(
             refreshDependencyState(record, content.content),
@@ -422,13 +424,14 @@ internal fun PluginManager.loadInstalled(
         is ManifestParseResult.Failure -> return broken(PluginStatus.INVALID, parsed.errors)
         is ManifestParseResult.Success -> parsed.manifest
     }
-    if (manifest.id != record.id || manifest.version.toString() != record.version) {
+    val contentId = if (record.sourceKind == SOURCE_DEVELOPMENT) PluginManifestParser.developmentPluginId(manifest.id) else manifest.id
+    if (contentId != record.id || manifest.version.toString() != record.version) {
         return broken(PluginStatus.CORRUPTED)
     }
     if (manifest.themes.isNotEmpty() && record.sourceKind != SOURCE_PACKAGE) {
         return broken(PluginStatus.INVALID, listOf(PluginError(PluginErrorCode.THEME_DEV_UNSUPPORTED)))
     }
-    val content = PluginContentLoader.load(dir, manifest, record.installRevision) { ref ->
+    val content = PluginContentLoader.load(dir, manifest, record.installRevision, pluginId = record.id) { ref ->
         if (prepared != null) prepared[ref.id]?.spec else record.installRevision?.let { revision ->
             themePackRepository?.loadPrepared(record.id, revision, ref.id)?.spec
         }
@@ -444,10 +447,16 @@ internal fun PluginManager.loadInstalled(
     }
 }
 
-/** 依赖文件被改动后，准备状态失效；这里只修正视图，不写盘。 */
+/** 修正依赖就绪视图；开发来源的插件直接使用开发目录里的依赖，其余只认独立缓存。不写盘。 */
 internal fun PluginManager.refreshDependencyState(record: PluginRecord, content: PluginContent): PluginRecord {
     val runtime = content.runtime ?: return record.copy(dependenciesReady = true)
     val dependency = runtime.dependencies ?: return record.copy(dependenciesReady = true)
+    if (record.sourceKind == SOURCE_DEVELOPMENT) {
+        val dir = runtime.installDir
+        val present = if (dependency.tool == "pip") File(dir, ".venv/bin/python").isFile
+        else File(dir, "node_modules").isDirectory
+        return record.copy(dependenciesReady = present, dependencyFingerprint = null)
+    }
     val hash = runCatching {
         PluginPackageReader.sha256Hex(dependency.file.readBytes())
     }.getOrNull() ?: return record.copy(dependenciesReady = false)

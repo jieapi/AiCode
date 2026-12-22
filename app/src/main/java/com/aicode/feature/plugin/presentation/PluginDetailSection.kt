@@ -479,6 +479,7 @@ private fun PluginNativeConfigContent(
         }
 
         val dependency = plugin.content.runtime?.dependencies
+        val development = plugin.record.sourceKind == SOURCE_DEVELOPMENT
         if (dependency != null) {
             SettingsGroupHeader(text = stringResource(R.string.plugins_section_dependencies))
             SettingsGroup {
@@ -503,6 +504,13 @@ private fun PluginNativeConfigContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (development) {
+                            Text(
+                                text = stringResource(R.string.plugins_dependencies_dev_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         dependencyState?.message?.let { message ->
                             Text(
                                 text = message,
@@ -511,16 +519,18 @@ private fun PluginNativeConfigContent(
                             )
                         }
                     }
-                    TextButton(
-                        onClick = onPrepareDependencies,
-                        enabled = dependencyState?.running != true
-                    ) {
-                        Text(
-                            stringResource(
-                                if (dependencyState?.running == true) R.string.plugins_dependencies_preparing
-                                else R.string.plugins_dependencies_prepare
+                    if (!development) {
+                        TextButton(
+                            onClick = onPrepareDependencies,
+                            enabled = dependencyState?.running != true
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (dependencyState?.running == true) R.string.plugins_dependencies_preparing
+                                    else R.string.plugins_dependencies_prepare
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }

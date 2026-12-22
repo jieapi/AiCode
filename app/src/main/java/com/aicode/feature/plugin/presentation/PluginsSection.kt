@@ -44,6 +44,7 @@ import com.aicode.R
 import com.aicode.core.theme.Spacing
 import com.aicode.core.ui.FloatingTabBar
 import com.aicode.core.ui.FloatingTabItem
+import com.aicode.feature.plugin.data.SOURCE_DEVELOPMENT
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginMcpServer
 import com.aicode.core.ui.LazyGroupItem
@@ -84,6 +85,7 @@ internal fun mcpDescription(server: PluginMcpServer): String {
 /**
  * 设置 → 插件：底部 tab 切换「已安装」「开发中」（开启开发者侧载时）与「插件商店」。
  * 已安装列表保留搜索；条目显示名称、图标、版本/作者标签与启停开关，卸载入口在详情页右上角。
+ * 开发插件只在「开发中」里显示，不混入「已安装」。
  */
 @Composable
 internal fun PluginsSection(
@@ -147,7 +149,7 @@ internal fun PluginsSection(
             ) { page ->
                 when {
                     page == 0 -> InstalledPluginsPage(
-                        plugins = plugins,
+                        plugins = plugins.filter { it.record.sourceKind != SOURCE_DEVELOPMENT },
                         languageTag = languageTag,
                         searchQuery = searchQuery,
                         onSearchQueryChange = { searchQuery = it },
@@ -163,8 +165,10 @@ internal fun PluginsSection(
                     )
                     pageCount == 3 && page == 1 -> DevPluginsPage(
                         projects = devProjects,
-                        plugins = plugins,
+                        plugins = plugins.filter { it.record.sourceKind == SOURCE_DEVELOPMENT },
                         devRootPath = devRootPath,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
                         listState = devListState,
                         refreshing = devRefreshing,
                         onRefresh = onRefreshDevProjects,
@@ -298,10 +302,10 @@ private fun InstalledPluginsPage(
 }
 
 /** 已安装列表的启停状态筛选。 */
-private enum class InstalledPluginFilter { ALL, ENABLED, DISABLED }
+internal enum class InstalledPluginFilter { ALL, ENABLED, DISABLED }
 
 @Composable
-private fun InstalledPluginFilterRow(
+internal fun InstalledPluginFilterRow(
     selected: InstalledPluginFilter,
     onSelect: (InstalledPluginFilter) -> Unit,
     modifier: Modifier = Modifier

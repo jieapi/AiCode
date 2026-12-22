@@ -17,8 +17,6 @@ sealed interface PluginImportState {
         val preview: PluginPreview,
         val installing: Boolean = false,
         val error: PluginError? = null,
-        /** 开发者侧载来源目录名；普通 zip 导入为 null。 */
-        val sourceDirName: String? = null,
         /** 在线安装的来源；本地导入保持默认 local。 */
         val origin: PluginInstallOrigin = PluginInstallOrigin(),
         /** 非官方在线安装需要使用者手动输入该插件的源码仓库地址。 */

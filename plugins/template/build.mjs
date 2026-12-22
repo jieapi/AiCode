@@ -27,6 +27,7 @@ const options = {
 };
 
 async function buildPages() {
+  if (process.env.AICODE_SKIP_PAGE_BUILD === '1') return;
   const pages = await buildPluginPages(process.cwd(), { minify: args.has('--minify') });
   for (const page of pages) {
     const kib = (page.size / 1024).toFixed(1);
@@ -47,7 +48,7 @@ if (args.has('--watch')) {
       buildPages().catch((error) => console.error(`页面构建失败: ${error.message}`));
     }, 150);
   };
-  if (existsSync(pagesDir)) {
+  if (existsSync(pagesDir) && process.env.AICODE_SKIP_PAGE_BUILD !== '1') {
     try {
       watch(pagesDir, { recursive: true }, rebuild);
     } catch {

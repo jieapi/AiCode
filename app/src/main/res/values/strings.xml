@@ -2583,17 +2583,11 @@
     <string name="plugins_dev_root">开发目录：%1$s</string>
     <string name="plugins_dev_empty_title">开发目录里还没有插件</string>
     <string name="plugins_dev_empty_hint">把插件目录放到 %1$s 下，每个子目录需包含 plugin.json。</string>
-    <string name="plugins_dev_install">安装</string>
     <string name="plugins_dev_reload">重载</string>
-    <string name="plugins_dev_installed">已安装 %1$s</string>
-    <string name="plugins_dev_not_installed">未安装</string>
     <string name="plugins_dev_invalid">清单无效</string>
     <string name="plugins_dev_detail_dir">项目目录</string>
     <string name="plugins_dev_detail_id">插件 ID</string>
     <string name="plugins_dev_detail_version">目录版本</string>
-    <string name="plugins_dev_detail_installed">已安装版本</string>
-    <string name="plugins_dev_detail_status">启用状态</string>
-    <string name="plugins_dev_detail_hint">开启开发者侧载期间，保存项目文件会自动重载。开发目录：%1$s</string>
     <string name="plugins_content_settings_page">设置页 · %1$s</string>
     <string name="plugins_mcp_transport_http">HTTP</string>
     <string name="plugins_mcp_transport_stdio">stdio</string>
@@ -2652,6 +2646,7 @@
     <string name="plugins_dependencies_prepare">准备依赖</string>
     <string name="plugins_dependencies_preparing">准备中…</string>
     <string name="plugins_dependencies_state_not_saved">插件已变更或依赖状态保存失败，请重新准备依赖。</string>
+    <string name="plugins_dependencies_dev_hint">开发中的插件直接使用项目目录里的依赖：npm 项目在目录内执行 npm install，Python 项目在目录内创建 .venv。</string>
     <string name="plugins_section_language_servers">语言服务器</string>
     <string name="plugins_language_server_install">安装</string>
     <string name="plugins_language_server_installing">安装中…</string>
@@ -2870,6 +2865,9 @@
     <string name="plugin_deps_terminal_closed">依赖安装终端已关闭</string>
     <string name="plugin_deps_no_output">依赖安装失败，未产生输出</string>
     <string name="plugin_deps_prepare_failed">依赖准备失败</string>
+    <string name="plugin_dev_deps_tab_title">安装开发插件依赖 %1$s</string>
+    <string name="plugin_dev_build_tab_title">构建开发插件 %1$s</string>
+    <string name="plugin_dev_page_server_tab_title">开发页面服务 %1$s</string>
     <string name="tool_reason_rm_root">安全防护：禁止执行高危删除操作（根目录删除）</string>
     <string name="tool_reason_rm_relative">安全防护：禁止执行高危删除操作（全局或相对路径通配删除）</string>
     <string name="tool_reason_rm_home">安全防护：禁止执行高危删除操作（用户目录删除）</string>

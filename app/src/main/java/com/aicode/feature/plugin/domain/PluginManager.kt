@@ -239,8 +239,7 @@ class PluginManager internal constructor(
     suspend fun prepareDependencies(id: String): PluginDependencyResult = preparePluginDependencies(id)
 
     /** 读取并校验 [input] 中的插件包，通过后暂存等待 [install]。同一时刻只保留一个待确认的暂存包。 */
-    suspend fun preview(input: InputStream, development: Boolean = false): PluginPreviewResult =
-        stagePreview(input, development)
+    suspend fun preview(input: InputStream): PluginPreviewResult = stagePreview(input)
 
     /** 放弃一个待确认的暂存包。 */
     suspend fun discard(token: String): Boolean = discardStaged(token)
@@ -261,10 +260,10 @@ class PluginManager internal constructor(
     suspend fun applyTheme(theme: PluginTheme, slots: Set<ThemePackSlot>): Boolean =
         applyPluginTheme(theme, slots)
 
-    /** 把已安装的同 ID 插件绑定到开发目录；代码修改后由 [reloadDevelopment] 直接重读该目录。 */
-    suspend fun bindDevelopment(id: String, dirName: String): Boolean = bindDevDirectory(id, dirName)
+    /** 从开发目录登记开发插件，使用带前缀的独立 ID，不影响同清单 ID 的正式插件。 */
+    suspend fun registerDevelopment(dirName: String): Boolean = registerDevDirectory(dirName)
 
-    /** 开发目录保存后直接重读清单与贡献，不重新打包或触碰正式安装目录。 */
+    /** 开发目录保存后直接重读清单与贡献，不重新打包也不触碰正式安装目录。 */
     suspend fun reloadDevelopment(dirName: String): Boolean = reloadDevDirectory(dirName)
 
     internal fun publish(next: List<InstalledPlugin>) {

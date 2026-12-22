@@ -191,6 +191,8 @@ import '@jieapi/plugin-sdk/page/vue';
 
 构建后按[开发者侧载](/advanced/plugin/quick-start#_3-开发者侧载)验证；开发目录与侧载目录分开时，需同步最新产物。发布文件与大小限制统一见[打包文档](/advanced/plugin/packaging)。
 
+开启「开发者侧载」后，应用在开发模式下会自动执行项目的 build 脚本，不需要手动运行 `npm run watch`；页面源码（`src/pages`）保存后在已打开的页面里直接生效，远程 SSH 模式下页面仍使用构建产物。
+
 ## 第三方依赖
 
 纯 JavaScript 依赖可在项目中通过 `npm install <包名>` 安装并 `import`，由 esbuild 打包进运行时。
