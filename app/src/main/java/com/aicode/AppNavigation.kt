@@ -55,6 +55,7 @@ import com.aicode.core.ui.rememberImageViewerState
 import com.aicode.core.ui.rememberViewerDecodeSpec
 import com.aicode.feature.agent.presentation.AIAgentViewModel
 import com.aicode.feature.agent.presentation.component.chatImageLoader
+import com.aicode.feature.agent.presentation.dashboard.ChatPluginDashboardsViewModel
 import com.aicode.feature.editor.presentation.CodeEditorViewModel
 import com.aicode.feature.editor.presentation.EditorDocumentDialogs
 import com.aicode.feature.editor.presentation.EditorEditSessionRegistry
@@ -271,6 +272,26 @@ fun AppNavigation(
     // 需要确认的动作入口：确认后再交给插件 runtime。
     var pendingPluginAction by remember { mutableStateOf<Pair<PluginUiEntry, PluginEntryContext>?>(null) }
     var actionCard by remember { mutableStateOf<PluginActionCardState?>(null) }
+    // 根布局拿到的面板 ViewModel 与聊天页不是同一实例，只借它读进程级的刷新总线。
+    val pluginDashboards: ChatPluginDashboardsViewModel = hiltViewModel()
+    // 工具栏卡片弹层打开期间跟随面板的自动刷新时机静默重拉，并换上最新会话上下文；手动 / 按钮触发的单面板刷新不重拉。
+    LaunchedEffect(actionCard?.entry?.key) {
+        val current = actionCard ?: return@LaunchedEffect
+        var inFlight = false
+        pluginDashboards.refreshEvents.collect { event ->
+            if (inFlight) return@collect
+            inFlight = true
+            pluginsViewModel.runUiAction(
+                current.entry,
+                current.entryContext.copy(dashboardContext = event.context.toPluginArgs())
+            ) { result ->
+                inFlight = false
+                result.card?.let { card ->
+                    if (actionCard?.entry?.key == current.entry.key) actionCard = actionCard?.copy(card = card)
+                }
+            }
+        }
+    }
 
     LaunchedEffect(editorTabs.isEmpty()) {
         if (editorTabs.isEmpty()) editorSurface.closeEditorSurface()
@@ -707,7 +728,6 @@ fun AppNavigation(
 
     PluginActionCardSheetHost(
         state = actionCard,
-        languageTag = pluginLanguageTag,
         onDismiss = { actionCard = null },
         onSubmit = { actionId, formValues ->
             val current = actionCard ?: return@PluginActionCardSheetHost

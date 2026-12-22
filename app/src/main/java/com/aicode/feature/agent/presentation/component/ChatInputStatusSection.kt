@@ -66,7 +66,6 @@ internal fun ChatInputStatusSection(
 
     if (state.activeProvider != null && state.activeProvider.dashboardScriptPath.isNotBlank()) {
         ProviderDashboardBar(
-            title = state.activeProvider.name,
             state = state.dashboardState,
             onRefresh = actions.onRefreshDashboard,
             onRefreshByButton = actions.onRefreshDashboardByButton,

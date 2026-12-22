@@ -28,6 +28,8 @@ import type {
 // 必须用 `export type *`：host.d.ts 是纯类型文件，运行时没有可解析的模块。
 export type * from '../types/host';
 export type * from '../types/manifest';
+export { Card } from './card.js';
+export type * from './card.js';
 export {
   CoalescedEventSender,
   DEFAULT_CHUNK_BYTES,

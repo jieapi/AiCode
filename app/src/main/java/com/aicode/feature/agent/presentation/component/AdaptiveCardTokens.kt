@@ -14,32 +14,33 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
+import com.aicode.core.ui.featherIcon
+import com.aicode.core.ui.featherIconName
 import com.aicode.feature.agent.domain.provider.model.CardColor
 import com.aicode.feature.agent.domain.provider.model.CardPadding
 import com.aicode.feature.agent.domain.provider.model.ContainerStyle
 import com.aicode.feature.agent.domain.provider.model.SpacingSize
 import com.aicode.feature.agent.domain.provider.model.TextSize
 import com.aicode.feature.agent.domain.provider.model.TextWeight
-import compose.icons.FeatherIcons
-import compose.icons.feathericons.Activity
-import compose.icons.feathericons.BarChart2
-import compose.icons.feathericons.Clock
-import compose.icons.feathericons.Copy
-import compose.icons.feathericons.Database
-import compose.icons.feathericons.ExternalLink
-import compose.icons.feathericons.HelpCircle
+
+/** 卡片 icon 名的语义别名，优先于 Feather 原名；其余名称直接查全量 Feather 表。 */
+private val CARD_ICON_ALIASES = mapOf(
+    "link" to "external-link",
+    "question" to "help-circle",
+    "help" to "help-circle",
+    "timer" to "clock",
+    "time" to "clock",
+    "db" to "database",
+    "storage" to "database",
+    "barchart" to "bar-chart",
+    "chart" to "bar-chart-2",
+    "stats" to "bar-chart-2",
+    "pulse" to "activity"
+)
 
 internal fun resolveIcon(name: String): androidx.compose.ui.graphics.vector.ImageVector? {
-    return when (name.trim().lowercase()) {
-        "external-link", "externallink", "link" -> FeatherIcons.ExternalLink
-        "copy" -> FeatherIcons.Copy
-        "help", "help-circle", "question" -> FeatherIcons.HelpCircle
-        "clock", "time", "timer" -> FeatherIcons.Clock
-        "database", "db", "storage" -> FeatherIcons.Database
-        "bar-chart", "barchart", "chart", "stats" -> FeatherIcons.BarChart2
-        "activity", "pulse" -> FeatherIcons.Activity
-        else -> null
-    }
+    val key = featherIconName(name)
+    return CARD_ICON_ALIASES[key]?.let(::featherIcon) ?: featherIcon(key)
 }
 
 @Composable

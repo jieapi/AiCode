@@ -11,10 +11,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicode.core.theme.Radius
@@ -29,17 +35,50 @@ internal fun RenderImage(
     element: ImageElement,
     modifier: Modifier = Modifier
 ) {
-    val iconVector = element.icon?.let { resolveIcon(it) } ?: return
     val tintColor = resolveColor(element.color, isSubtle = false)
+    val iconModifier = modifier
+        .size(pathIconWidth(element), pathIconHeight(element))
+        .applyMargin(element.margin)
+        .applyPadding(element.padding)
+    val iconVector = if (element.path != null) {
+        remember(element.path, element.viewBoxWidth, element.viewBoxHeight) {
+            runCatching { buildPathIcon(element.path, element.viewBoxWidth, element.viewBoxHeight) }.getOrNull()
+        }
+    } else {
+        element.icon?.let { resolveIcon(it) }
+    } ?: return
     Icon(
         imageVector = iconVector,
         contentDescription = null,
-        modifier = modifier
-            .size(element.sizeDp.dp)
-            .applyMargin(element.margin)
-            .applyPadding(element.padding),
+        modifier = iconModifier,
         tint = tintColor
     )
+}
+
+private const val DEFAULT_VIEWBOX = 24f
+
+private fun pathIconWidth(element: ImageElement): Dp {
+    val w = element.viewBoxWidth.takeIf { it > 0f } ?: DEFAULT_VIEWBOX
+    val h = element.viewBoxHeight.takeIf { it > 0f } ?: DEFAULT_VIEWBOX
+    return if (w >= h) element.sizeDp.dp else (element.sizeDp * w / h).dp
+}
+
+private fun pathIconHeight(element: ImageElement): Dp {
+    val w = element.viewBoxWidth.takeIf { it > 0f } ?: DEFAULT_VIEWBOX
+    val h = element.viewBoxHeight.takeIf { it > 0f } ?: DEFAULT_VIEWBOX
+    return if (w >= h) (element.sizeDp * h / w).dp else element.sizeDp.dp
+}
+
+/** 插件自定义图标：SVG path 按 viewBox 等比缩放，填充色由 tint 决定。 */
+private fun buildPathIcon(path: String, viewBoxWidth: Float, viewBoxHeight: Float): ImageVector {
+    return ImageVector.Builder(
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = viewBoxWidth.takeIf { it > 0f } ?: DEFAULT_VIEWBOX,
+        viewportHeight = viewBoxHeight.takeIf { it > 0f } ?: DEFAULT_VIEWBOX
+    )
+        .addPath(pathData = addPathNodes(path), fill = SolidColor(Color.Black))
+        .build()
 }
 
 @Composable

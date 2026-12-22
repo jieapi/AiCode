@@ -51,7 +51,8 @@ import com.aicode.feature.settings.domain.parser.AdaptiveCardParser
 internal fun RenderTextBlock(
     element: TextBlockElement,
     isCompact: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fillWidth: Boolean = true
 ) {
     val textColor = resolveColor(element.color, isSubtle = element.isSubtle)
     val fontSize = element.fontSizeSp?.sp
@@ -64,7 +65,7 @@ internal fun RenderTextBlock(
         "justify" -> TextAlign.Justify
         else -> TextAlign.Start
     }
-    val textModifier = if (element.horizontalAlignment != null) {
+    val textModifier = if (fillWidth && element.horizontalAlignment != null) {
         modifier.fillMaxWidth()
     } else {
         modifier

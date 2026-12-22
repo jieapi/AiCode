@@ -343,7 +343,6 @@ object PluginContentLoader {
                 PluginDashboard(
                     pluginId = manifest.id,
                     localId = ref.id,
-                    title = ref.title,
                     handler = ref.handler,
                     refreshOn = ref.refreshOn.mapNotNull { DashboardRefreshReason.fromId(it) }.toSet()
                         .ifEmpty { DashboardRefreshReason.DEFAULT },

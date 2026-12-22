@@ -41,7 +41,7 @@
 
 坐标按 1 基行列、`end` 为半开区间；单次最多 100 条、单条文本最多 1M 字符、合计最多 2M 字符。宿主会用动作发起时的 `documentVersion` 校验文档是否已被修改，并拒绝越界或相互重叠的区间；任一校验失败时整批放弃并提示，不做部分写入。`edits` 只修改编辑器缓冲区，不写盘，用户保存后才落盘；它只在 `editor.selection.menu` 的动作入口生效。
 
-`chat.input.toolbar` 的动作入口还可以返回一张 Adaptive Card（返回值整体是卡片对象，或放在 `card` 字段），宿主用底部弹层渲染，卡片内 `action: "submit"` 的按钮会带 `kind: "action"`、`action.id` 与 `formValues` 再次调用同一 handler，返回的新卡片替换弹层内容。参数细节见[自定义面板 handler](/advanced/plugin/tools-runtime#自定义面板-handler)。
+`chat.input.toolbar` 的动作入口还可以返回一张 Adaptive Card（返回值整体是卡片对象，或放在 `card` 字段），宿主用不带标题的底部弹层渲染，卡片内 `action: "submit"` 的按钮会带 `kind: "action"`、`action.id` 与 `formValues` 再次调用同一 handler，返回的新卡片替换弹层内容；`openUrl` / `copy` 按钮同样生效。参数细节见[自定义面板 handler](/advanced/plugin/tools-runtime#自定义面板-handler)。
 
 侧栏底部的插件分组默认折叠，点击分组头展开，展开后超出限定高度在组内滚动；顶栏菜单没有插件项时整段隐藏。
 

@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,12 +19,10 @@ internal fun PluginDashboardBars(
 ) {
     val viewModel: ChatPluginDashboardsViewModel = hiltViewModel()
     val items by viewModel.items.collectAsStateWithLifecycle()
-    val languageTag = LocalConfiguration.current.locales[0].toLanguageTag()
 
     items.forEach { item ->
         key(item.definition.key) {
             ProviderDashboardBar(
-                title = item.definition.title.resolve(languageTag),
                 state = item.state,
                 onRefresh = { viewModel.refresh(DashboardRefreshReason.MANUAL, only = item.definition.key) },
                 onRefreshByButton = { viewModel.refresh(DashboardRefreshReason.BUTTON, only = item.definition.key) },

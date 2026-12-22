@@ -79,6 +79,7 @@ class PluginUiActionRunner @Inject constructor(
                             put("dirty", entryContext.dirty)
                             entryContext.editorSessionId?.let { put("editorSessionId", it) }
                             entryContext.documentVersion?.let { put("documentVersion", it) }
+                            entryContext.dashboardContext?.let { put("context", it) }
                             extraArgs.forEach { (key, value) -> put(key, value) }
                         },
                         method = "ui.invoke",

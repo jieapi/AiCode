@@ -199,10 +199,9 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["id", "title", "handler"],
+            "required": ["id", "handler"],
             "properties": {
               "id": { "$ref": "#/$defs/localId" },
-              "title": { "$ref": "#/$defs/localizedText80" },
               "handler": { "$ref": "#/$defs/handlerName" },
               "refreshOn": {
                 "type": "array",

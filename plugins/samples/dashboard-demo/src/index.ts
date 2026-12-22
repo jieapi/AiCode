@@ -1,25 +1,12 @@
 import {
+  Card,
   definePlugin,
+  type CardNode,
   type DashboardArgs,
   type DashboardCard,
-  type JsonValue,
   type PluginArgs,
   type PluginHandler
 } from '@jieapi/plugin-sdk';
-
-// 占位数字：会话还没有任何调用记录（或宿主未提供聚合）时整体启用，有记录即全部用真实值。
-const PLACEHOLDER = {
-  input: 27_016_301,
-  cached: 214_897_664,
-  output: 429_209,
-  contextUsed: 754_342,
-  contextLimit: 922_000,
-  calls: 45,
-  turns: 3,
-  durationMs: 335_600,
-  ttfbMs: 16_000,
-  tps: 1279
-};
 
 interface UsageContext {
   totalInputTokens?: unknown;
@@ -49,27 +36,27 @@ interface Usage {
 
 // 进程内状态：快照次数跨调用保留，用来演示 submit 回调。
 let snapshots = 0;
+let lastSnapshot = '';
 
 function num(value: unknown): number {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
 }
 
+/** 会话还没有调用记录时各项都是 0，不填充示例数字。 */
 function usageOf(raw: UsageContext | undefined): Usage {
   const ctx = raw ?? {};
-  const real = num(ctx.callCount) > 0;
-  const pick = (value: unknown, fallback: number): number => (real ? num(value) : fallback);
   return {
-    input: pick(ctx.totalInputTokens, PLACEHOLDER.input),
-    cached: pick(ctx.totalCachedTokens, PLACEHOLDER.cached),
-    output: pick(ctx.totalOutputTokens, PLACEHOLDER.output),
-    contextUsed: pick(ctx.contextUsedTokens, PLACEHOLDER.contextUsed),
-    contextLimit: pick(ctx.contextLimitTokens, PLACEHOLDER.contextLimit),
-    calls: Math.round(pick(ctx.callCount, PLACEHOLDER.calls)),
-    turns: Math.round(pick(ctx.userTurnCount, PLACEHOLDER.turns)),
-    durationMs: pick(ctx.modelDurationMillis, PLACEHOLDER.durationMs),
-    ttfbMs: pick(ctx.avgTtfbMillis, PLACEHOLDER.ttfbMs),
-    tps: pick(ctx.outputTokensPerSecond, PLACEHOLDER.tps)
+    input: num(ctx.totalInputTokens),
+    cached: num(ctx.totalCachedTokens),
+    output: num(ctx.totalOutputTokens),
+    contextUsed: num(ctx.contextUsedTokens),
+    contextLimit: num(ctx.contextLimitTokens),
+    calls: Math.round(num(ctx.callCount)),
+    turns: Math.round(num(ctx.userTurnCount)),
+    durationMs: num(ctx.modelDurationMillis),
+    ttfbMs: num(ctx.avgTtfbMillis),
+    tps: num(ctx.outputTokensPerSecond)
   };
 }
 
@@ -85,142 +72,102 @@ function percent(part: number, whole: number): number | null {
   return whole > 0 ? Math.min(100, (part / whole) * 100) : null;
 }
 
-/** 正方容器配大圆角即圆形淡底，内嵌图标。 */
-function roundIcon(icon: string): JsonValue {
-  return {
-    type: 'Container',
+/** 图标 + 标题 + 副标题 + 右侧大数字；收起态不显示，只用于展开后的首行。 */
+function header(u: Usage): CardNode {
+  const badge = Card.container([Card.icon('database', { size: 18, color: 'Accent' })], {
     style: 'Accent',
-    cornerRadius: 14,
+    radius: 14,
     padding: 5,
-    items: [{ type: 'Image', icon, size: 16, color: 'Accent' }]
-  };
+    border: false
+  });
+  return Card.row(
+    [
+      badge,
+      Card.column([Card.text('Token 用量', { size: 18, fontWeight: 'Bolder' }), Card.text('本会话累计', { size: 12, subtle: true })], {
+        flex: 1,
+        gap: 2
+      }),
+      Card.text(fmtInt(u.input + u.output), { size: 28, fontWeight: 'Bolder' })
+    ],
+    { gap: 10 }
+  );
 }
 
-function text(value: string, size: number | string, weight?: string, subtle = false): JsonValue {
-  return {
-    type: 'TextBlock',
-    text: value,
-    size,
-    ...(weight ? { weight } : {}),
-    ...(subtle ? { isSubtle: true } : {})
-  };
-}
-
-function header(u: Usage): JsonValue {
-  return {
-    type: 'Row',
-    verticalAlignment: 'Center',
-    items: [
-      roundIcon('database'),
-      {
-        type: 'Column',
-        items: [text('Token 用量', 'Large', 'Bolder'), text('本会话累计', 'Small', undefined, true)]
-      },
-      text(fmtInt(u.input + u.output), 24, 'Bolder')
-    ]
-  };
-}
-
-function group(icon: string, title: string, trailing: string, ...items: JsonValue[]): JsonValue {
-  return {
-    type: 'Container',
-    style: 'Emphasis',
-    cornerRadius: 12,
-    padding: 12,
-    gap: 8,
-    items: [
-      {
-        type: 'Row',
-        items: [
-          { type: 'Image', icon, size: 14, color: 'Subtle' },
-          { type: 'TextBlock', text: title, size: 'Small', isSubtle: true, weight: 1 },
-          text(trailing, 'Small', 'Bolder')
-        ]
-      },
+/** 分组卡片：图标 + 标题 + 右侧摘要，下面是分隔线与任意内容。 */
+function group(icon: string, title: string, trailing: string, ...items: CardNode[]): CardNode {
+  return Card.container(
+    [
+      Card.row(
+        [
+          Card.icon(icon, { size: 14, color: 'Subtle' }),
+          Card.text(title, { size: 14, subtle: true, flex: 1 }),
+          Card.text(trailing, { size: 14, fontWeight: 'Bolder' })
+        ],
+        { gap: 6 }
+      ),
+      Card.divider('None'),
       ...items
-    ]
-  };
-}
-
-function facts(size: number, items: Array<[string, string]>): JsonValue {
-  return { type: 'FactSet', size, facts: items.map(([title, value]) => ({ title, value })) };
-}
-
-function gap(height: number): JsonValue {
-  return { type: 'Spacer', height };
+    ],
+    { style: 'Emphasis', radius: 12, padding: 12, gap: 8, border: false }
+  );
 }
 
 function usageCard(raw: UsageContext | undefined, placement: 'panel' | 'sheet'): DashboardCard {
   const u = usageOf(raw);
   const ctxPct = percent(u.contextUsed, u.contextLimit);
   const cachePct = percent(u.cached, u.input);
-  const body: JsonValue[] = [
+  const body: CardNode[] = [
     header(u),
-    gap(8),
     group(
       'clock',
       '上下文用量',
       ctxPct === null ? fmtInt(u.contextUsed) : `${fmtInt(u.contextUsed)} / ${fmtInt(u.contextLimit)} · ${ctxPct.toFixed(0)}%`,
-      { type: 'ProgressBar', value: ctxPct ?? 0, color: 'Good', height: 6 }
+      Card.progress(ctxPct ?? 0, { color: 'Good', height: 6 })
     ),
-    gap(4),
     group(
       'database',
       '缓存',
       cachePct === null ? '-' : `${cachePct.toFixed(1)}%`,
-      { type: 'ProgressBar', value: cachePct ?? 0, color: 'Accent', height: 6 },
-      facts(13, [
+      Card.progress(cachePct ?? 0, { color: 'Accent', height: 6 }),
+      Card.facts([
         ['未缓存输入', fmtInt(Math.max(0, u.input - u.cached))],
         ['缓存读取', fmtInt(u.cached)],
         ['输出', fmtInt(u.output)]
-      ])
+      ], { size: 13 })
     ),
-    gap(4),
     group(
       'bar-chart',
       '会话统计',
       `${u.turns} 轮 ${u.calls} 步`,
-      facts(13, [
+      Card.facts([
         ['调用次数', String(u.calls)],
         ['模型用时', fmtSec(u.durationMs)],
         ['首 token 平均（TTFT）', fmtSec(u.ttfbMs)],
         ['输出速度（TPS）', `${fmtInt(u.tps)} tok/s`]
-      ])
+      ], { size: 13 })
     ),
-    gap(8),
-    {
-      type: 'Row',
-      items: [
-        ...(placement === 'panel' ? [{ type: 'ActionButton', title: '刷新', action: 'refresh', style: 'Subtle' } as JsonValue] : []),
-        { type: 'Spacer', weight: 1 } as JsonValue,
-        { type: 'ActionButton', title: '记一次快照', action: 'submit', id: 'snapshot', style: 'Accent' } as JsonValue
-      ]
-    },
-    {
-      type: 'TextBlock',
-      text: snapshots > 0 ? `已记 ${snapshots} 次快照，最近一次：${lastSnapshot}` : '',
-      size: 'Small',
-      isSubtle: true,
+    Card.row(
+      [
+        ...(placement === 'panel' ? [Card.button('刷新', { action: 'refresh', style: 'Subtle' })] : []),
+        Card.fill(),
+        Card.button('记一次快照', { action: 'submit', id: 'snapshot', style: 'Accent' })
+      ],
+      { gap: 8 }
+    ),
+    Card.text(snapshots > 0 ? `已记 ${snapshots} 次快照，最近一次：${lastSnapshot}` : '', {
+      size: 12,
+      subtle: true,
       visible: snapshots > 0
-    }
+    })
   ];
-  return {
-    type: 'AdaptiveCard',
-    version: '1.5',
-    compact: {
-      type: 'Row',
-      items: [
-        { type: 'StatusDot', color: 'Good' },
-        text(`上下文 ${ctxPct === null ? '-' : `${ctxPct.toFixed(0)}%`}`, 'Small', 'Bolder'),
-        text(`缓存 ${cachePct === null ? '-' : `${cachePct.toFixed(1)}%`}`, 'Small', undefined, true),
-        text(`↓ ${fmtInt(u.output)}`, 'Small', undefined, true)
-      ]
-    },
-    body
-  };
+  const compact = Card.row([
+    Card.dot('Good'),
+    Card.text(`上下文 ${ctxPct === null ? '-' : `${ctxPct.toFixed(0)}%`}`, { size: 12, fontWeight: 'Bolder' }),
+    Card.text(`缓存 ${cachePct === null ? '-' : `${cachePct.toFixed(1)}%`}`, { size: 12, subtle: true }),
+    Card.text(`↓ ${fmtInt(u.output)}`, { size: 12, subtle: true })
+  ]);
+  return Card.build(body, { compact, gap: 10 });
 }
-
-let lastSnapshot = '';
 
 function snapshot(u: Usage): void {
   snapshots += 1;

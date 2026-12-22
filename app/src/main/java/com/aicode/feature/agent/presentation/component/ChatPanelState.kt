@@ -230,7 +230,8 @@ internal class ChatPanelState(
             modelDurationMillis = session.callSummary?.totalDurationMillis ?: 0,
             avgTtfbMillis = session.callSummary?.avgTtfbMillis ?: 0.0,
             outputTokensPerSecond = session.callSummary?.outputTokensPerSecond ?: 0.0,
-            contextUsedTokens = session.sessionId?.let { run.contextUsages[it]?.inputTokens } ?: 0,
+            // 刚切换到本进程还没发过请求的会话时运行态没有估算，用最近一次请求返回的输入 token 近似。
+            contextUsedTokens = session.sessionId?.let { run.contextUsages[it]?.inputTokens }?.takeIf { it > 0 } ?: effLastInput,
             contextLimitTokens = session.sessionId?.let { run.contextUsages[it]?.inputBudget }?.takeIf { it > 0 }
                 ?: metadata?.let { ModelContextPolicy.effectiveInputBudget(it) } ?: 0,
             userTurnCount = session.messages.messages.count { it.role == MessageRole.USER },

@@ -1,6 +1,5 @@
 package com.aicode.feature.plugin.domain
 
-import com.aicode.core.plugin.LocalizedText
 import com.aicode.core.plugin.pluginContributionName
 import com.aicode.feature.agent.domain.dashboard.DashboardRefreshReason
 
@@ -8,7 +7,6 @@ import com.aicode.feature.agent.domain.dashboard.DashboardRefreshReason
 data class PluginDashboard(
     val pluginId: String,
     val localId: String,
-    val title: LocalizedText,
     val handler: String,
     val refreshOn: Set<DashboardRefreshReason>,
     val runtime: PluginRuntime,

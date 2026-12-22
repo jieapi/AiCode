@@ -629,7 +629,7 @@ if (result.decision === 'allow') {
 
 ### dashboards
 
-在聊天输入框上方（供应商面板之后）挂一张常驻的自定义面板，内容由 runtime handler 返回 Adaptive Card；同一 handler 也接收卡片内 `submit` 按钮的回调，可借此在进程内保持状态。需要声明 `runtime`，每个插件最多 2 个面板，宿主同时最多展示 4 个。
+在聊天输入框上方（供应商面板之后）挂一张常驻的自定义面板，内容由 runtime handler 返回 Adaptive Card；面板没有固定标题，收起态显示卡片 `compact`、展开态显示 `body`，全部由卡片决定。同一 handler 也接收卡片内 `submit` 按钮的回调，可借此在进程内保持状态。需要声明 `runtime`，每个插件最多 2 个面板，宿主同时最多展示 4 个。
 
 ```json
 {
@@ -637,7 +637,6 @@ if (result.decision === 'allow') {
     "dashboards": [
       {
         "id": "quota",
-        "title": {"zh-CN": "余额面板", "en": "Quota"},
         "handler": "dashboard.render",
         "refreshOn": ["session", "done", "manual", "button"]
       }
@@ -649,7 +648,6 @@ if (result.decision === 'allow') {
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
 | `id` | 是 | 局部 ID，同一插件的面板不可重名 |
-| `title` | 是 | 本地化名称，最多 80 字符；显示为面板标题 |
 | `handler` | 是 | runtime 的 handler 名，经 `dashboard.invoke` 调用 |
 | `refreshOn` | 否 | 订阅的刷新时机，可多选：`session`（会话就绪）/ `llm`（每次模型请求返回）/ `done`（一轮任务结束）/ `manual`（手动刷新）/ `button`（卡片内刷新按钮）；缺省为 `session`、`done`、`manual`、`button` |
 

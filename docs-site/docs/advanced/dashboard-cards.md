@@ -4,7 +4,7 @@
 
 AI 助手与开发者可以依据此规范，编写面板脚本（Python / Node / Shell）输出结构化卡片 JSON，从而完全自定义面板在收起态（Compact）与展开态（Expanded）下的排版、配色、进度条、指标卡片及明细信息。
 
-点击聊天输入框上方的面板标题可展开或收起。展开正文最多占聊天区域可用高度的约 40%；内容较长时，在正文内上下滑动即可查看全部内容，顶部标题与收起按钮保持固定，输入框仍保留在面板下方。短面板按实际内容高度显示，无需在脚本中截断明细列表。
+点击聊天输入框上方的面板可展开或收起。面板没有固定标题：收起态显示卡片 `compact`（缺省时宿主自动取 `body` 前几项），展开态显示 `body`，全部由卡片自己排版。展开正文最多占聊天区域可用高度的约 40%；内容较长时，在正文内上下滑动即可查看全部内容，输入框仍保留在面板下方。短面板按实际内容高度显示，无需在脚本中截断明细列表。
 
 ---
 
@@ -157,6 +157,7 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
 | `type` | String | 是 | - | 固定为 `"AdaptiveCard"` |
 | `version` | String | 否 | `"1.5"` | 规范版本号，推荐 `"1.5"` |
 | `compact` | Container | 否 | `null` | **收起态**内容定义（单行紧凑容器）。若缺省，系统将自动从 `body` 提取前 2~3 个主要指标智能生成 |
+| `gap` | Number | 否 | `8` | 展开态 `body` 顶层元素之间的纵向间距（dp） |
 | `body` | Array | 是 | `[]` | **展开态**卡片主体容器与组件树列表。按钮等交互元素也需放在 `body` 中（见下方 `ActionButton`） |
 
 ---
@@ -165,7 +166,7 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
 
 ### 5.1 容器与排版类组件
 
-> **通用属性 `visible`**：所有组件均可传 `"visible": false` 隐藏该元素，解析时直接跳过不渲染。适合根据环境变量动态控制显隐。
+> **通用属性 `visible` / `isVisible`**：所有组件均可传 `"visible": false`（或标准写法 `"isVisible": false`）隐藏该元素，解析时直接跳过不渲染。适合根据环境变量动态控制显隐。
 
 #### `ColumnSet`（多列网格容器）
 将子元素按横向多列并排排布，是构建多周期指标、左右对比卡片的核心容器。
@@ -181,6 +182,7 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
   | `margin` | Number / Array / Object | `null` | 容器外边距 |
   | `minHeight` | Number / String | `null` | 最小高度约束（如 `48`、`"48dp"`） |
   | `horizontalAlignment` | String | `"Left"` | 水平对齐：`"Left"`, `"Center"`, `"Right"` |
+  | `verticalContentAlignment` | String | `"Top"` | 各列的纵向对齐：`"Top"`, `"Center"`, `"Bottom"` |
 
 #### `Column`（单个列）
 `ColumnSet` 的子元素，内部垂直堆叠各个内容组件。
@@ -213,6 +215,7 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
   | `padding` | Number / Array / Object | `null` | 容器内边距 |
   | `margin` | Number / Array / Object | `null` | 容器外边距 |
   | `cornerRadius` | Number / String | `null` | 自定义背景和边框圆角半径（如 `8`、`"8dp"`） |
+  | `border` | Boolean / String | `true` | 边框：`false` 不描边；颜色字符串（语义色或 Hex）覆盖样式默认的边框色；缺省按样式绘制 |
   | `minHeight` / `maxHeight` | Number / String | `null` | 容器高度约束 |
   | `minWidth` / `maxWidth` | Number / String | `null` | 容器宽度约束 |
   | `items` | Array<Element\> | `[]` | 容器内的子组件树 |
@@ -230,7 +233,7 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
   | `verticalAlignment` | String | `"Center"` | 纵向对齐方式：`"Top"`, `"Center"`, `"Bottom"` |
   | `items` | Array<Element\> | `[]` | 水平排列的子元素列表 |
 
-> **Row 子元素 weight**：Row 中每个子元素可额外传 `"weight"` 数值属性控制弹性宽度比例。例如 `{ "type": "TextBlock", "text": "...", "weight": 2 }` 让该文本块占 2 份宽度。未指定 `weight` 的 Column / ColumnSet 默认 `weight=1`，其他类型默认不拉伸。设了 `horizontalAlignment` 为 `Right` / `Center` 的 TextBlock 会参与剩余宽度分配（与 weight 子元素平分）；要把文字推到行末，给它前面的元素设 `weight: 1`（或用 `Spacer` 占位），不要只依赖 `horizontalAlignment` 为 `Right`。
+> **Row 子元素宽度**：未声明 `weight` / `flex` 的子元素一律按内容宽度排布（文本可在剩余宽度内换行，容器不撑满），`Column` / `ColumnSet` 缺省占一份剩余宽度。要按比例分享剩余宽度，给子元素传数值 `"weight": 2` 或 `"flex": 2`；`TextBlock` 的 `weight` 是字重字符串，所以需要加粗又要弹性时用 `flex`。设了 `horizontalAlignment` 为 `Right` / `Center` 的 TextBlock 会参与剩余宽度分配（与 weight 子元素平分）；要把文字推到行末，给它前面的元素设 `flex: 1`（或用 `Spacer` 占位），不要只依赖 `horizontalAlignment` 为 `Right`。
 
 #### `Spacer`（空白占位）
 显式插入空白间距，用于在 Row / Column / Container 中精确控制元素间距。
@@ -242,7 +245,7 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
   | `height` | Number / String | `null` | 固定高度（dp），在 Column / Container 中生效 |
   | `width` | Number / String | `null` | 固定宽度（dp），在 Row 中生效 |
 
-> 两者均缺省时默认占 `Small` 高度。如需在 Row 中弹性占位，请使用 Row 子元素的 `weight` 属性。
+> 两者均缺省时默认占 `Small` 高度。如需在 Row 中弹性占位，请使用 Row 子元素的 `flex` 属性，或 `{ "type": "Spacer", "flex": 1 }`。
 
 #### `FlowRow`（自动换行流式布局）
 子元素横向排列并自动换行，适合 Badge 群、标签列表等数量不固定的场景。
@@ -380,18 +383,27 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
   | `type` | String | 固定 `"FactSet"` | - |
   | `facts` | Array<Fact\> | `[]` | 键值对数组，每项为 `{ "title": "标题", "value": "内容" }` |
   | `size` | Number | `12` | 标题与数值的字号（sp），如 `13`、`14` |
+  | `gap` | Number | `4` | 行与行之间的间距（dp） |
 
 #### `Image`（图标元素）
-渲染内置矢量图标。当前支持以下图标名称（不区分大小写）：`external-link`、`copy`、`help`、`clock`、`database`、`bar-chart`、`activity`。
+渲染矢量图标，两种来源任选其一：
 
 - **属性说明**：
   | 属性 | 类型 | 默认值 | 说明 |
   | :--- | :--- | :--- | :--- |
   | `type` | String | 固定 `"Image"` | - |
-  | `icon` | String | `null` | 图标名称（如 `"external-link"`、`"copy"`、`"help"`） |
-  | `size` | Int | `16` | 图标尺寸（dp） |
+  | `icon` | String | `null` | 内置图标名，取 App 自带的 Feather 图标全集（286 个，如 `external-link`、`copy`、`help-circle`、`clock`、`database`、`bar-chart-2`、`activity`、`trash`、`store`、`terminal`）。不区分大小写、下划线与连字符，`BarChart2`、`barChart` 与 `bar-chart-2` 等价 |
+  | `path` | String | `null` | 自定义图标：SVG path 的 `d` 字符串，按 `viewBox` 等比缩放后用 `color` 填充，适合插件自带 logo |
+  | `viewBox` | Number / String | `24` | `path` 的视口，正方形传边长，非正方形传 `"0 0 48 32"` |
+  | `size` | Int | `16` | 图标边长（dp）；非正方形 `viewBox` 以较长边为准等比缩放 |
   | `color` | String | `"Default"` | 图标颜色（语义色或 Hex） |
   | `padding` / `margin` | Number / Array / Object | `null` | 内/外边距 |
+
+自定义图标示例（Feather 的 heart）：
+
+```json
+{ "type": "Image", "path": "M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z", "size": 18, "color": "Attention" }
+```
 
 #### `Divider`（分割线）
 横向分隔线，用于划分卡片的不同内容区块。
@@ -400,7 +412,7 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
   | 属性 | 类型 | 默认值 | 说明 |
   | :--- | :--- | :--- | :--- |
   | `type` | String | 固定 `"Divider"` | - |
-  | `spacing` | String | `"Medium"` | 分割线上下外边距：`"Small"`, `"Medium"`, `"Large"` |
+  | `spacing` | String | `"Medium"` | 分割线上下外边距：`"None"`, `"Small"`, `"Medium"`, `"Large"` |
 
 ---
 
@@ -687,6 +699,8 @@ Adaptive Cards 使用语义色彩系统，确保在亮色模式（Light Mode）�
 
 两者的卡片都由插件 runtime 的 handler 返回（而不是脚本输出），所以能把用户的操作回调给同一 handler，在进程内保持状态；清单字段见[插件清单 · dashboards](/advanced/plugin/manifest#dashboards)，handler 参数见[进程协议 · 自定义面板 handler](/advanced/plugin/tools-runtime#自定义面板-handler)。
 
+两种容器都不带固定标题：面板收起态显示卡片 `compact`、展开态显示 `body`，点击面板切换；弹层只有拖拽手柄，内容从第一行起就是卡片。想在顶部放「图标 + 标题 + 大数字」，把它写成 `body` 的第一项即可。面板与弹层拿到的 `context` 相同；弹层打开期间会跟随面板的自动刷新时机（会话就绪、每次模型请求返回、一轮结束）静默重拉，所以两边数据保持同步。弹层里 `ActionButton` 的 `openUrl` / `copy` / `submit` 都会生效，`refresh` 没有刷新语义、不会触发。
+
 ### 卡片内表单与提交
 
 插件面板与弹层的卡片可以使用表单节点收集输入，再用 `submit` 把值交回 handler；脚本面板没有回调通路，这些节点在脚本面板里只显示不生效。
@@ -700,7 +714,7 @@ Adaptive Cards 使用语义色彩系统，确保在亮色模式（Light Mode）�
 | `ActionButton`（`action: "submit"`） | `title`、`id` | 把同卡片内所有 `Input.*` 的值以 `formValues` 发给 handler，`id` 即回调键 |
 | `ActionSubmit` | `id`、`title` | 整宽主按钮，语义同 `submit` |
 
-提交期间面板标题右侧显示转圈并忽略重复点击；handler 返回的新卡片替换当前内容，已填的表单值在同一面板内保留。
+提交期间面板的展开箭头左侧（弹层为右上角）显示转圈并忽略重复点击；handler 返回的新卡片替换当前内容，已填的表单值在同一面板内保留。
 
 ### 其他展示节点
 
@@ -712,3 +726,43 @@ Adaptive Cards 使用语义色彩系统，确保在亮色模式（Light Mode）�
 | `Grid` | `columns`、`minColumnWidth`、`gap`、`items`：二维网格，列数固定或按最小项宽自动降列 |
 
 完整示例见 `plugins/samples/dashboard-demo/`。
+
+### 用 SDK 的 `Card` 构建器拼卡片
+
+手写 JSON 容易漏字段，TypeScript 插件可以直接用 SDK 导出的 `Card`：每个方法返回一个元素节点，`Card.build` 组装成 handler 的返回值，选项名与上表的属性一一对应（`flex` 输出为布局权重 `flex`，不占用字重字段 `weight`）。
+
+```ts
+import { Card, type DashboardCard } from '@jieapi/plugin-sdk';
+
+const card: DashboardCard = Card.build([
+  Card.row([
+    Card.container([Card.icon('database', { size: 18, color: 'Accent' })], { style: 'Accent', radius: 14, padding: 5, border: false }),
+    Card.column([Card.text('Token 用量', { size: 18, fontWeight: 'Bolder' }), Card.text('本会话累计', { size: 12, subtle: true })], { flex: 1, gap: 2 }),
+    Card.text('242,343,174', { size: 28, fontWeight: 'Bolder' })
+  ], { gap: 10 }),
+  Card.container([
+    Card.row([Card.icon('clock', { size: 14, color: 'Subtle' }), Card.text('上下文用量', { flex: 1, subtle: true }), Card.text('82%', { fontWeight: 'Bolder' })], { gap: 6 }),
+    Card.divider('None'),
+    Card.progress(82, { color: 'Good' })
+  ], { style: 'Emphasis', radius: 12, padding: 12, gap: 8, border: false }),
+  Card.facts([['调用次数', '45'], ['模型用时', '335.6s']], { size: 13 })
+], {
+  gap: 10,
+  compact: Card.row([Card.dot(), Card.text('上下文 82%', { size: 12, fontWeight: 'Bolder' })])
+});
+```
+
+| 方法 | 对应节点 |
+| :--- | :--- |
+| `Card.text(text, { size, fontWeight, color, subtle, align, maxLines, lineHeight, flex })` | `TextBlock` |
+| `Card.row(items, { gap, valign })` / `Card.column(items, { width, widthDp, separator, align, valign })` / `Card.columns(items, { gap, align })` | `Row` / `Column` / `ColumnSet` |
+| `Card.container(items, { style, radius, border, bleed, gap })` | `Container` |
+| `Card.icon(name, { size, color })` / `Card.svg(path, { viewBox, size, color })` | `Image` |
+| `Card.progress(value, { color, height, radius, showPercent, text })` | `ProgressBar` |
+| `Card.facts([[title, value]], { size, gap })` | `FactSet` |
+| `Card.badge(text, style, icon)` / `Card.dot(color, size)` / `Card.divider(spacing)` | `Badge` / `StatusDot` / `Divider` |
+| `Card.spacer(height)` / `Card.fill()` | `Spacer`（后者弹性占满剩余宽度） |
+| `Card.button(title, { action, id, url, value, icon, style })` | `ActionButton` |
+| `Card.metric({ label, value, unit, subText, percent, color, trend })` | `Metric` |
+
+所有元素共用的 `padding` / `margin` 可传数字、`[纵向, 横向]` 或 `{ top, right, bottom, left }`；`visible: false` 隐藏元素。Python / Shell 插件仍按上表手写 JSON。

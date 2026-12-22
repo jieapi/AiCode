@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.dashboard.DashboardDefinition
+import com.aicode.feature.agent.domain.dashboard.DashboardRefreshBus
+import com.aicode.feature.agent.domain.dashboard.DashboardRefreshEvent
 import com.aicode.feature.agent.domain.dashboard.DashboardRefreshReason
 import com.aicode.feature.agent.domain.dashboard.DashboardSource
 import com.aicode.feature.agent.domain.model.CallSummary
@@ -16,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -44,8 +47,12 @@ data class PluginDashboardItem(
 @HiltViewModel
 class ChatPluginDashboardsViewModel @Inject constructor(
     private val source: DashboardSource,
-    callRecords: LlmCallRecordRepository
+    callRecords: LlmCallRecordRepository,
+    private val refreshBus: DashboardRefreshBus
 ) : ViewModel() {
+
+    /** 面板自动刷新事件（含当时的会话上下文），供工具栏卡片弹层跟随重拉。 */
+    val refreshEvents: SharedFlow<DashboardRefreshEvent> get() = refreshBus.events
 
     private val _states = MutableStateFlow<Map<String, ProviderDashboardState>>(emptyMap())
     private val _busy = MutableStateFlow<Set<String>>(emptySet())
@@ -89,6 +96,7 @@ class ChatPluginDashboardsViewModel @Inject constructor(
     /** 按时机刷新面板；[only] 非空时只刷新该面板（手动 / 按钮触发）。 */
     fun refresh(reason: DashboardRefreshReason, context: DashboardContext = latestContext, only: String? = null) {
         latestContext = context
+        if (only == null) refreshBus.publish(DashboardRefreshEvent(reason, context))
         definitions.value
             .filter { only == null || it.key == only }
             .filter { it.refreshesOn(reason) }

@@ -91,7 +91,6 @@ data class PluginWorkspaceToolRef(
  */
 data class PluginDashboardRef(
     val id: String,
-    val title: LocalizedText,
     val handler: String,
     val refreshOn: List<String> = emptyList()
 )

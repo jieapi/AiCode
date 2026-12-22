@@ -1,11 +1,5 @@
 package com.aicode.feature.agent.presentation.component
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -44,12 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.R
@@ -68,7 +59,6 @@ import compose.icons.feathericons.ChevronUp
  */
 @Composable
 fun ProviderDashboardBar(
-    title: String,
     state: ProviderDashboardState,
     onRefresh: () -> Unit,
     maxExpandedBodyHeight: Dp,
@@ -79,7 +69,6 @@ fun ProviderDashboardBar(
     busy: Boolean = false,
     onSubmit: ((actionId: String, formValues: Map<String, Any>) -> Unit)? = null
 ) {
-    val context = LocalContext.current
     var isExpanded by rememberSaveable { mutableStateOf(false) }
     val formState = remember { mutableStateMapOf<String, Any>() }
 
@@ -112,89 +101,52 @@ fun ProviderDashboardBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.width(Spacing.xs))
-                            Text(
-                                text = stringResource(R.string.dashboard_fetching),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Spacer(Modifier.width(Spacing.xs))
+                        Text(
+                            text = stringResource(R.string.dashboard_fetching),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 is ProviderDashboardState.Error -> {
                     Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .clip(RoundedCornerShape(Radius.xs))
+                            .clickable { onRefresh() }
+                            .padding(vertical = 4.dp)
                     ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                        Icon(
+                            imageVector = FeatherIcons.AlertCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.error
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(Radius.xs))
-                                .clickable { onRefresh() }
-                                .padding(horizontal = Spacing.xs, vertical = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = FeatherIcons.AlertCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.dashboard_fetch_failed_retry),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.dashboard_fetch_failed_retry),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
                     }
                 }
                 is ProviderDashboardState.Success -> {
                     val card = state.result.card
+                    val sideEffects = rememberCardSideEffectHandler()
                     val onCardAction: (AdaptiveCardAction) -> Unit = { action ->
-                        when (action) {
-                            is AdaptiveCardAction.OpenUrl -> {
-                                runCatching {
-                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(action.url)).apply {
-                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                    }
-                                    context.startActivity(intent)
-                                }.onFailure {
-                                    Toast.makeText(context, context.getString(R.string.common_open_link_failed), Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                            is AdaptiveCardAction.CopyToClipboard -> {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                val clip = ClipData.newPlainText(action.title, action.value)
-                                clipboard?.setPrimaryClip(clip)
-                                Toast.makeText(context, context.getString(R.string.common_copied_with_title, action.title), Toast.LENGTH_SHORT).show()
-                            }
-                            is AdaptiveCardAction.Submit -> {
-                                if (!busy) onSubmit?.invoke(action.actionId, formState.toMap())
-                            }
+                        if (action is AdaptiveCardAction.Submit) {
+                            if (!busy) onSubmit?.invoke(action.actionId, formState.toMap())
+                        } else {
+                            sideEffects(action)
                         }
                     }
 
@@ -205,14 +157,6 @@ fun ProviderDashboardBar(
                             .clickable { isExpanded = !effectiveExpanded },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(end = Spacing.md)
-                        )
-
                         // 收起状态展示单行卡片摘要
                         AnimatedVisibility(
                             visible = !effectiveExpanded,
@@ -289,15 +233,8 @@ fun ProviderDashboardBar(
                             .fillMaxWidth()
                             .clickable { onRefresh() }
                             .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
                         Text(
                             text = stringResource(R.string.dashboard_tap_to_query),
                             style = MaterialTheme.typography.bodySmall,

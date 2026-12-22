@@ -1,6 +1,5 @@
 package com.aicode.feature.plugin.domain
 
-import com.aicode.core.plugin.LocalizedText
 import com.aicode.feature.plugin.domain.PluginManifestParserTestFixtures.assertRejected
 import com.aicode.feature.plugin.domain.PluginManifestParserTestFixtures.success
 import org.junit.Assert.assertEquals
@@ -12,16 +11,16 @@ class PluginManifestParserDashboardsTest {
     fun dashboards_areParsed() {
         val manifest = success(
             dashboardsManifest(
-                dashboardsBlock = """{"id": "quota", "title": "余额", "handler": "dashboard.render", "refreshOn": ["llm", "manual"]}"""
+                dashboardsBlock = """{"id": "quota", "handler": "dashboard.render", "refreshOn": ["llm", "manual"]}"""
             )
         )
-        assertEquals(listOf(PluginDashboardRef("quota", LocalizedText.single("余额"), "dashboard.render", listOf("llm", "manual"))), manifest.dashboards)
+        assertEquals(listOf(PluginDashboardRef("quota", "dashboard.render", listOf("llm", "manual"))), manifest.dashboards)
         assertEquals(1, manifest.contributionCount)
     }
 
     @Test
     fun dashboards_defaultRefreshOn_isEmpty() {
-        val manifest = success(dashboardsManifest(dashboardsBlock = """{"id": "quota", "title": "余额", "handler": "dashboard.render"}"""))
+        val manifest = success(dashboardsManifest(dashboardsBlock = """{"id": "quota", "handler": "dashboard.render"}"""))
         assertEquals(emptyList<String>(), manifest.dashboards.single().refreshOn)
     }
 
@@ -30,7 +29,7 @@ class PluginManifestParserDashboardsTest {
         assertRejected(
             dashboardsManifest(
                 runtimeBlock = "",
-                dashboardsBlock = """{"id": "quota", "title": "余额", "handler": "dashboard.render"}"""
+                dashboardsBlock = """{"id": "quota", "handler": "dashboard.render"}"""
             ),
             PluginErrorCode.FIELD_MISSING,
             "runtime"
@@ -40,7 +39,7 @@ class PluginManifestParserDashboardsTest {
     @Test
     fun dashboard_requiresHandler() {
         assertRejected(
-            dashboardsManifest(dashboardsBlock = """{"id": "quota", "title": "余额"}"""),
+            dashboardsManifest(dashboardsBlock = """{"id": "quota"}"""),
             PluginErrorCode.FIELD_INVALID,
             "contributes.dashboards[0].handler"
         )
@@ -49,7 +48,7 @@ class PluginManifestParserDashboardsTest {
     @Test
     fun dashboard_rejectsUnknownRefreshReason() {
         assertRejected(
-            dashboardsManifest(dashboardsBlock = """{"id": "quota", "title": "余额", "handler": "dashboard.render", "refreshOn": ["hourly"]}"""),
+            dashboardsManifest(dashboardsBlock = """{"id": "quota", "handler": "dashboard.render", "refreshOn": ["hourly"]}"""),
             PluginErrorCode.FIELD_INVALID,
             "contributes.dashboards[0].refreshOn[0]"
         )
@@ -58,7 +57,7 @@ class PluginManifestParserDashboardsTest {
     @Test
     fun dashboard_rejectsDuplicateRefreshReason() {
         assertRejected(
-            dashboardsManifest(dashboardsBlock = """{"id": "quota", "title": "余额", "handler": "dashboard.render", "refreshOn": ["llm", "llm"]}"""),
+            dashboardsManifest(dashboardsBlock = """{"id": "quota", "handler": "dashboard.render", "refreshOn": ["llm", "llm"]}"""),
             PluginErrorCode.FIELD_INVALID,
             "contributes.dashboards[0].refreshOn[1]"
         )
@@ -68,8 +67,8 @@ class PluginManifestParserDashboardsTest {
     fun dashboards_rejectDuplicateIds() {
         assertRejected(
             dashboardsManifest(
-                dashboardsBlock = """{"id": "quota", "title": "余额", "handler": "dashboard.render"},
-                    {"id": "quota", "title": "余额 2", "handler": "dashboard.render2"}"""
+                dashboardsBlock = """{"id": "quota", "handler": "dashboard.render"},
+                    {"id": "quota", "handler": "dashboard.render2"}"""
             ),
             PluginErrorCode.DUPLICATE_ID,
             "contributes.dashboards.quota"
@@ -80,9 +79,9 @@ class PluginManifestParserDashboardsTest {
     fun dashboards_limitPerPlugin() {
         assertRejected(
             dashboardsManifest(
-                dashboardsBlock = """{"id": "a", "title": "A", "handler": "h.a"},
-                    {"id": "b", "title": "B", "handler": "h.b"},
-                    {"id": "c", "title": "C", "handler": "h.c"}"""
+                dashboardsBlock = """{"id": "a", "handler": "h.a"},
+                    {"id": "b", "handler": "h.b"},
+                    {"id": "c", "handler": "h.c"}"""
             ),
             PluginErrorCode.FIELD_INVALID,
             "contributes.dashboards"
@@ -111,7 +110,7 @@ class PluginManifestParserDashboardsTest {
     @Test
     fun dashboards_aloneIsAValidContribution() {
         val manifest = success(
-            dashboardsManifest(dashboardsBlock = """{"id": "quota", "title": "余额", "handler": "dashboard.render"}""")
+            dashboardsManifest(dashboardsBlock = """{"id": "quota", "handler": "dashboard.render"}""")
         )
         assertEquals(1, manifest.dashboards.size)
     }

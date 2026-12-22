@@ -1,6 +1,5 @@
 package com.aicode.feature.agent.domain.dashboard
 
-import com.aicode.core.plugin.LocalizedText
 import com.aicode.core.plugin.pluginContributionName
 
 /** 自定义面板可订阅的刷新时机；[id] 与面板脚本收到的 `AICODE_REFRESH_REASON` 取值一致。 */
@@ -23,7 +22,6 @@ enum class DashboardRefreshReason(val id: String) {
 data class DashboardDefinition(
     val pluginId: String,
     val localId: String,
-    val title: LocalizedText,
     val refreshOn: Set<DashboardRefreshReason> = DashboardRefreshReason.DEFAULT
 ) {
     val key: String get() = pluginContributionName(pluginId, localId)

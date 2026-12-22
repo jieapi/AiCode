@@ -1,6 +1,5 @@
 package com.aicode.feature.plugin.runtime
 
-import com.aicode.core.plugin.LocalizedText
 import com.aicode.feature.agent.domain.dashboard.DashboardRefreshReason
 import com.aicode.feature.agent.domain.provider.model.DashboardContext
 import com.aicode.feature.plugin.domain.InstalledPlugin
@@ -40,7 +39,6 @@ class PluginDashboardSourceTest {
     private val dashboard = PluginDashboard(
         pluginId = "demo.dash",
         localId = "quota",
-        title = LocalizedText.single("余额"),
         handler = "dashboard.render",
         refreshOn = setOf(DashboardRefreshReason.SESSION, DashboardRefreshReason.BUTTON),
         runtime = runtime,
@@ -162,7 +160,6 @@ class PluginDashboardSourceTest {
     private fun PluginDashboard.toDefinitionForTest() = com.aicode.feature.agent.domain.dashboard.DashboardDefinition(
         pluginId = pluginId,
         localId = localId,
-        title = title,
         refreshOn = refreshOn
     )
 }

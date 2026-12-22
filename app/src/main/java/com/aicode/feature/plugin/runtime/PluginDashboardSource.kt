@@ -40,7 +40,7 @@ class PluginDashboardSource @Inject constructor(
         val args = buildJsonObject {
             put("kind", "render")
             put("id", definition.localId)
-            put("context", context.toJson())
+            put("context", context.toPluginArgs())
         }
         return invoke(definition, args, RENDER_TIMEOUT_MS)
     }
@@ -58,7 +58,7 @@ class PluginDashboardSource @Inject constructor(
         val args = buildJsonObject {
             put("kind", "action")
             put("id", definition.localId)
-            put("context", context.toJson())
+            put("context", context.toPluginArgs())
             put("action", buildJsonObject { put("id", actionId) })
             put("formValues", formJson)
         }
@@ -86,7 +86,6 @@ class PluginDashboardSource @Inject constructor(
     private fun PluginDashboard.toDefinition() = DashboardDefinition(
         pluginId = pluginId,
         localId = localId,
-        title = title,
         refreshOn = refreshOn.ifEmpty { DashboardRefreshReason.DEFAULT }
     )
 
@@ -97,41 +96,6 @@ class PluginDashboardSource @Inject constructor(
         val card = AdaptiveCardParser.parseAdaptiveCard(text)
         if (card.body.isEmpty() && card.compact == null) throw IllegalStateException(DASHBOARD_CARD_EMPTY)
         return ProviderDashboardResult(card = card, rawOutput = text)
-    }
-
-    /** 与面板脚本的环境变量同构，键名改为 camelCase。 */
-    private fun DashboardContext.toJson(): JsonObject = buildJsonObject {
-        put("model", model)
-        put("workspacePath", workspacePath)
-        put("workspaceName", workspaceName)
-        put("sessionId", sessionId)
-        put("lastInputTokens", lastInputTokens)
-        put("lastOutputTokens", lastOutputTokens)
-        put("lastCachedTokens", lastCachedTokens)
-        put("totalInputTokens", totalInputTokens)
-        put("totalOutputTokens", totalOutputTokens)
-        put("totalCachedTokens", totalCachedTokens)
-        put("callCount", callCount)
-        put("modelDurationMillis", modelDurationMillis)
-        put("avgTtfbMillis", avgTtfbMillis)
-        put("outputTokensPerSecond", outputTokensPerSecond)
-        put("contextUsedTokens", contextUsedTokens)
-        put("contextLimitTokens", contextLimitTokens)
-        put("userTurnCount", userTurnCount)
-        put("modelContextTokens", modelContextTokens)
-        put("modelMaxInputTokens", modelMaxInputTokens)
-        put("modelMaxOutputTokens", modelMaxOutputTokens)
-        put("modelInputCostUsdPerM", modelInputCostUsdPerM)
-        put("modelOutputCostUsdPerM", modelOutputCostUsdPerM)
-        put("modelCacheReadCostUsdPerM", modelCacheReadCostUsdPerM)
-        put("modelSupportsTools", modelSupportsTools)
-        put("modelSupportsVision", modelSupportsVision)
-        put("modelSupportsReasoning", modelSupportsReasoning)
-        put("messageCount", messageCount)
-        put("agentState", agentState)
-        put("sessionMode", sessionMode)
-        put("reasoningEffort", reasoningEffort)
-        put("refreshReason", refreshReason)
     }
 
     private companion object {

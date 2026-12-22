@@ -25,10 +25,6 @@
     "dashboards": [
       {
         "id": "session",
-        "title": {
-          "default": "Usage",
-          "zh-CN": "用量面板"
-        },
         "handler": "dashboard.render",
         "refreshOn": ["session", "done", "manual", "button"]
       }

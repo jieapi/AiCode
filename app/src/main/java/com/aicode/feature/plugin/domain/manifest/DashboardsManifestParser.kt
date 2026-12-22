@@ -12,7 +12,7 @@ const val MAX_DASHBOARDS_PER_PLUGIN = 2
 private val DASHBOARD_REFRESH_REASONS = setOf("session", "llm", "done", "manual", "button")
 
 internal class DashboardsManifestParser(ctx: ManifestReaderContext) : ManifestSectionParser(ctx) {
-    /** 缺省视为空列表；每项必须有局部 ID、标题与 handler；refreshOn 可选、去重。 */
+    /** 缺省视为空列表；每项必须有局部 ID 与 handler；refreshOn 可选、去重。 */
     fun readDashboards(raw: JsonElement?, path: String): List<PluginDashboardRef>? {
         if (raw == null) return emptyList()
         val array = raw as? JsonArray ?: return null.also { invalid(path) }
@@ -28,20 +28,17 @@ internal class DashboardsManifestParser(ctx: ManifestReaderContext) : ManifestSe
                 return@forEachIndexed
             }
             val id = item["id"]?.stringOrNull()?.takeIf { LOCAL_ID.matches(it) }
-            val titleRaw = item["title"]
-            val title = if (titleRaw != null) parseLocalized(titleRaw, "$itemPath.title", MAX_NAME) else null
             val handler = item["handler"]?.stringOrNull()?.trim()?.takeIf { HANDLER_NAME.matches(it) }
             val refreshOn = readRefreshOn(item["refreshOn"], "$itemPath.refreshOn")
             if (id == null) { invalid("$itemPath.id"); ok = false }
-            if (title == null) { invalid("$itemPath.title"); ok = false }
             if (handler == null) { invalid("$itemPath.handler"); ok = false }
             if (refreshOn == null) ok = false
-            if (id != null && title != null && handler != null && refreshOn != null) {
+            if (id != null && handler != null && refreshOn != null) {
                 if (result.any { it.id == id }) {
                     err(PluginErrorCode.DUPLICATE_ID, "$path.$id")
                     ok = false
                 } else {
-                    result += PluginDashboardRef(id = id, title = title, handler = handler, refreshOn = refreshOn)
+                    result += PluginDashboardRef(id = id, handler = handler, refreshOn = refreshOn)
                 }
             }
         }

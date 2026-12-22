@@ -1,4 +1,9 @@
 package com.aicode.feature.agent.domain.provider.model
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
 /**
  * 传递给面板脚本的实时上下文环境变量。
  */
@@ -36,7 +41,42 @@ data class DashboardContext(
     val sessionMode: String = "",
     val reasoningEffort: String = "",
     val refreshReason: String = ""
-)
+) {
+    /** 面板与工具栏入口 handler 收到的 `context`：键名与脚本环境变量同构，改为 camelCase。 */
+    fun toPluginArgs(): JsonObject = buildJsonObject {
+        put("model", model)
+        put("workspacePath", workspacePath)
+        put("workspaceName", workspaceName)
+        put("sessionId", sessionId)
+        put("lastInputTokens", lastInputTokens)
+        put("lastOutputTokens", lastOutputTokens)
+        put("lastCachedTokens", lastCachedTokens)
+        put("totalInputTokens", totalInputTokens)
+        put("totalOutputTokens", totalOutputTokens)
+        put("totalCachedTokens", totalCachedTokens)
+        put("callCount", callCount)
+        put("modelDurationMillis", modelDurationMillis)
+        put("avgTtfbMillis", avgTtfbMillis)
+        put("outputTokensPerSecond", outputTokensPerSecond)
+        put("contextUsedTokens", contextUsedTokens)
+        put("contextLimitTokens", contextLimitTokens)
+        put("userTurnCount", userTurnCount)
+        put("modelContextTokens", modelContextTokens)
+        put("modelMaxInputTokens", modelMaxInputTokens)
+        put("modelMaxOutputTokens", modelMaxOutputTokens)
+        put("modelInputCostUsdPerM", modelInputCostUsdPerM)
+        put("modelOutputCostUsdPerM", modelOutputCostUsdPerM)
+        put("modelCacheReadCostUsdPerM", modelCacheReadCostUsdPerM)
+        put("modelSupportsTools", modelSupportsTools)
+        put("modelSupportsVision", modelSupportsVision)
+        put("modelSupportsReasoning", modelSupportsReasoning)
+        put("messageCount", messageCount)
+        put("agentState", agentState)
+        put("sessionMode", sessionMode)
+        put("reasoningEffort", reasoningEffort)
+        put("refreshReason", refreshReason)
+    }
+}
 
 /**
  * Adaptive Card 根对象。
@@ -44,6 +84,8 @@ data class DashboardContext(
 data class AdaptiveCardRoot(
     val version: String = "1.5",
     val compact: AdaptiveCardElement? = null,
+    /** 展开态 body 顶层元素的纵向间距（dp）；缺省 8。 */
+    val gapDp: Int? = null,
     val body: List<AdaptiveCardElement> = emptyList()
 )
 
@@ -239,7 +281,8 @@ data class ColumnSetElement(
     val margin: CardPadding? = null,
     val minHeightDp: Int? = null,
     val maxHeightDp: Int? = null,
-    val horizontalAlignment: String? = null
+    val horizontalAlignment: String? = null,
+    val verticalContentAlignment: String? = null
 ) : AdaptiveCardElement
 
 /**
@@ -275,6 +318,9 @@ data class ContainerElement(
     val minWidthDp: Int? = null,
     val maxWidthDp: Int? = null,
     val cornerRadiusDp: Int? = null,
+    /** 是否绘制边框；[borderColorHex] 非空时覆盖样式默认的边框色。 */
+    val border: Boolean = true,
+    val borderColorHex: String? = null,
     val items: List<AdaptiveCardElement> = emptyList()
 ) : AdaptiveCardElement
 
@@ -363,7 +409,9 @@ data class StatusDotElement(
 data class FactSetElement(
     val facts: List<FactItem> = emptyList(),
     /** 标题与数值的字号（sp）；缺省 12。 */
-    val fontSizeSp: Float? = null
+    val fontSizeSp: Float? = null,
+    /** 行与行之间的间距（dp）；缺省 4。 */
+    val gapDp: Int? = null
 ) : AdaptiveCardElement
 
 /**
@@ -408,14 +456,17 @@ data class ScrollRowElement(
 ) : AdaptiveCardElement
 
 /**
- * 图标元素。icon 使用内置图标名称映射。
+ * 图标元素。icon 使用内置 Feather 图标名（不区分大小写与连字符）；[path] 为 SVG path 时按矢量自绘并可着色。
  */
 data class ImageElement(
     val icon: String? = null,
     val sizeDp: Int = 16,
     val color: CardColor = CardColor.Default,
     val padding: CardPadding? = null,
-    val margin: CardPadding? = null
+    val margin: CardPadding? = null,
+    val path: String? = null,
+    val viewBoxWidth: Float = 24f,
+    val viewBoxHeight: Float = 24f
 ) : AdaptiveCardElement
 
 /**

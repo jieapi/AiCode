@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.aicode.R
+import com.aicode.core.plugin.PluginEntryContext
 import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.core.theme.Spacing
 import com.aicode.core.ui.ImageViewerHost
@@ -56,7 +57,7 @@ fun AIChatPanel(
     onEnterTouchLock: () -> Unit = {},
     pluginEntries: List<PluginUiEntry> = emptyList(),
     pluginLanguageTag: String = "zh-CN",
-    onPluginEntry: (PluginUiEntry) -> Unit = {},
+    onPluginEntry: (PluginUiEntry, PluginEntryContext) -> Unit = { _, _ -> },
     welcomePluginEntries: List<PluginUiEntry> = emptyList(),
     toolbarPluginEntries: List<PluginUiEntry> = emptyList(),
     pluginTipBanner: @Composable (Modifier) -> Unit = { _ -> },
@@ -75,6 +76,13 @@ fun AIChatPanel(
     modifier: Modifier = Modifier
 ) {
     val state = rememberChatPanelState(viewModel, settingsViewModel, workspaceViewModel)
+    // 聊天页的入口统一带上当前会话与用量上下文，工具栏卡片弹层等 handler 以 `context` 收到。
+    val dispatchPluginEntry: (PluginUiEntry) -> Unit = { entry ->
+        onPluginEntry(
+            entry,
+            PluginEntryContext(sessionId = state.session.sessionId, dashboardContext = state.buildDashboardContext().toPluginArgs())
+        )
+    }
     val attachmentState = rememberAttachmentUploadState(
         viewModel = viewModel,
         projectRoot = state.connection.projectRoot,
@@ -262,7 +270,7 @@ fun AIChatPanel(
                     gitActive = gitActive,
                     pluginEntries = pluginEntries,
                     pluginLanguageTag = pluginLanguageTag,
-                    onPluginEntry = onPluginEntry
+                    onPluginEntry = dispatchPluginEntry
                 )
             }
         ) { padding ->
@@ -304,7 +312,7 @@ fun AIChatPanel(
                                     bottomReserve = with(LocalDensity.current) { inputBarReservePx.toDp() },
                                     pluginEntries = welcomePluginEntries,
                                     languageTag = pluginLanguageTag,
-                                    onPluginEntry = onPluginEntry,
+                                    onPluginEntry = dispatchPluginEntry,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             } else {
@@ -372,7 +380,7 @@ fun AIChatPanel(
                         onboardingStep = onboardingStep,
                         pluginToolbarEntries = toolbarPluginEntries,
                         pluginLanguageTag = pluginLanguageTag,
-                        onPluginEntry = onPluginEntry,
+                        onPluginEntry = dispatchPluginEntry,
                         onSelectModelInOnboarding = onSelectModelInOnboarding,
                         onDismissModelSheetInOnboarding = onDismissModelSheetInOnboarding,
                         modifier = Modifier.align(Alignment.BottomCenter)

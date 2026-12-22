@@ -33,7 +33,9 @@ data class PluginEntryContext(
     /** 编辑器动作专用：当前文档总行数（编辑器内容，不是磁盘）。 */
     val lineCount: Int? = null,
     /** 编辑器动作专用：当前文档是否有未保存修改。 */
-    val dirty: Boolean = false
+    val dirty: Boolean = false,
+    /** 聊天入口专用：当前会话用量，与面板脚本的 `context` 同构；`chat.input.toolbar` 填入，handler 以 `context` 收到。 */
+    val dashboardContext: JsonObject? = null
 )
 
 /** 插件动作返回的一处文本替换；行列 1-based，end 为半开区间。 */
