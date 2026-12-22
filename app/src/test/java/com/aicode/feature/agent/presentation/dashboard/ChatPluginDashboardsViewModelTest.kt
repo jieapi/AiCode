@@ -40,8 +40,8 @@ class ChatPluginDashboardsViewModelTest {
         override val definitions = MutableStateFlow(definitions)
         val renderCalls = mutableListOf<Pair<String, DashboardContext>>()
         val actionCalls = mutableListOf<Triple<String, String, Map<String, Any>>>()
-        var renderImpl: suspend (DashboardDefinition) -> ProviderDashboardResult = { result("render:${it.localId}") }
-        var actionImpl: suspend (DashboardDefinition) -> ProviderDashboardResult = { result("action:${it.localId}") }
+        var renderImpl: suspend (DashboardDefinition) -> ProviderDashboardResult? = { result("render:${it.localId}") }
+        var actionImpl: suspend (DashboardDefinition) -> ProviderDashboardResult? = { result("action:${it.localId}") }
 
         override suspend fun render(definition: DashboardDefinition, context: DashboardContext) =
             renderCalls.add(definition.key to context).let { renderImpl(definition) }
@@ -83,8 +83,8 @@ class ChatPluginDashboardsViewModelTest {
 
         assertEquals(listOf("p:a" to "session"), rendered(source.renderCalls))
         val items = vm.items.value
-        assertTrue(items[0].state is ProviderDashboardState.Success)
-        assertTrue(items[1].state is ProviderDashboardState.Idle)
+        assertEquals(listOf("p:a"), items.map { it.definition.key })
+        assertTrue(items.single().state is ProviderDashboardState.Success)
     }
 
     @Test
@@ -108,18 +108,20 @@ class ChatPluginDashboardsViewModelTest {
     @Test
     fun refresh_skipsWhileLoading() = runMainTest {
         val source = FakeSource(listOf(def("a", DashboardRefreshReason.SESSION)))
-        val gate = CompletableDeferred<ProviderDashboardResult>()
-        source.renderImpl = { gate.await() }
         val vm = vm(source)
         backgroundScope.launch { vm.items.collect { } }
         runCurrent()
+        vm.refresh(DashboardRefreshReason.SESSION)
+        runCurrent()
 
+        val gate = CompletableDeferred<ProviderDashboardResult>()
+        source.renderImpl = { gate.await() }
         vm.refresh(DashboardRefreshReason.SESSION)
         runCurrent()
         assertTrue(vm.items.value.single().state is ProviderDashboardState.Loading)
         vm.refresh(DashboardRefreshReason.SESSION)
         runCurrent()
-        assertEquals(1, source.renderCalls.size)
+        assertEquals(2, source.renderCalls.size)
 
         gate.complete(result("done"))
         runCurrent()
@@ -133,6 +135,8 @@ class ChatPluginDashboardsViewModelTest {
         source.actionImpl = { gate.await() }
         val vm = vm(source)
         backgroundScope.launch { vm.items.collect { } }
+        runCurrent()
+        vm.refresh(DashboardRefreshReason.SESSION)
         runCurrent()
         vm.updateContext(DashboardContext(sessionId = "s1"))
 
@@ -157,6 +161,8 @@ class ChatPluginDashboardsViewModelTest {
         source.actionImpl = { throw IllegalStateException("boom") }
         val vm = vm(source)
         backgroundScope.launch { vm.items.collect { } }
+        runCurrent()
+        vm.refresh(DashboardRefreshReason.SESSION)
         runCurrent()
 
         vm.submit("p:a", "save", emptyMap())
@@ -194,11 +200,33 @@ class ChatPluginDashboardsViewModelTest {
         val vm = vm(source)
         backgroundScope.launch { vm.items.collect { } }
         runCurrent()
+        assertTrue(vm.items.value.isEmpty())
+
+        vm.refresh(DashboardRefreshReason.SESSION)
+        runCurrent()
         assertEquals(MAX_VISIBLE_PLUGIN_DASHBOARDS, vm.items.value.size)
 
         source.definitions.value = listOf(all[4])
         runCurrent()
         assertEquals(listOf("p:d5"), vm.items.value.map { it.definition.key })
+    }
+
+    @Test
+    fun items_hidePanelsWhoseSourceReturnsNull() = runMainTest {
+        val source = FakeSource(listOf(def("a", DashboardRefreshReason.SESSION), def("b", DashboardRefreshReason.SESSION)))
+        source.renderImpl = { definition -> if (definition.localId == "a") null else result("b") }
+        val vm = vm(source)
+        backgroundScope.launch { vm.items.collect { } }
+        runCurrent()
+
+        vm.refresh(DashboardRefreshReason.SESSION)
+        runCurrent()
+        assertEquals(listOf("p:b"), vm.items.value.map { it.definition.key })
+
+        source.renderImpl = { result("back") }
+        vm.refresh(DashboardRefreshReason.SESSION)
+        runCurrent()
+        assertEquals(listOf("p:a", "p:b"), vm.items.value.map { it.definition.key })
     }
 
     @Test

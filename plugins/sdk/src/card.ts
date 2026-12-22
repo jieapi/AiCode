@@ -36,6 +36,8 @@ export interface CardTextOptions extends CardBaseOptions {
   align?: CardAlign;
   maxLines?: number;
   lineHeight?: number;
+  /** 删除线。 */
+  strike?: boolean;
 }
 
 export interface CardBoxOptions extends CardBaseOptions {
@@ -100,6 +102,21 @@ export interface CardMetricOptions {
   trend?: 'Up' | 'Down' | 'Neutral';
 }
 
+export interface CardBadgeOptions {
+  icon?: string;
+  /** 文字与图标字号（sp）；缺省 11。 */
+  size?: number;
+  /** `false` 不描边。 */
+  border?: boolean;
+}
+
+export interface CardInputOptions extends CardBaseOptions {
+  label?: string;
+  placeholder?: string;
+  defaultValue?: string;
+  multiline?: boolean;
+}
+
 export interface CardBuildOptions {
   /** 收起态内容；缺省由宿主取 `body` 前几项自动生成。 */
   compact?: CardNode;
@@ -151,6 +168,7 @@ export const Card = {
       horizontalAlignment: alignment(options.align, 'left'),
       maxLines: options.maxLines,
       lineHeight: options.lineHeight,
+      strike: options.strike,
       ...base(options)
     });
   },
@@ -250,8 +268,8 @@ export const Card = {
     });
   },
 
-  badge(text: string, style: CardStyle = 'Default', icon?: string): CardNode {
-    return node('Badge', { text, style, icon });
+  badge(text: string, style: CardStyle = 'Default', options: CardBadgeOptions = {}): CardNode {
+    return node('Badge', { text, style, icon: options.icon, size: options.size, border: options.border });
   },
 
   dot(color: CardColor = 'Good', size?: number): CardNode {
@@ -295,6 +313,18 @@ export const Card = {
       percent: options.percent,
       color: options.color,
       trend: options.trend
+    });
+  },
+
+  /** 单行 / 多行文本输入；值随同卡片内 `submit` 按钮以 `formValues[id]` 回到 handler。 */
+  input(id: string, options: CardInputOptions = {}): CardNode {
+    return node('Input.text', {
+      id,
+      label: options.label,
+      placeholder: options.placeholder,
+      defaultValue: options.defaultValue,
+      isMultiline: options.multiline,
+      ...base(options)
     });
   },
 

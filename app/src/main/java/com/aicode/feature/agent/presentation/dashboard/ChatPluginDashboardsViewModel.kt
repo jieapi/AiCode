@@ -56,6 +56,8 @@ class ChatPluginDashboardsViewModel @Inject constructor(
 
     private val _states = MutableStateFlow<Map<String, ProviderDashboardState>>(emptyMap())
     private val _busy = MutableStateFlow<Set<String>>(emptySet())
+    /** 曾经渲染出卡片、因此允许占位的面板；返回 null 隐藏后移出，再渲染出卡片时重新加入。 */
+    private val revealed = mutableSetOf<String>()
     private var latestContext: DashboardContext = DashboardContext()
     private val sessionQuery = MutableStateFlow<String?>(null)
 
@@ -68,9 +70,12 @@ class ChatPluginDashboardsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val items: StateFlow<List<PluginDashboardItem>> = combine(definitions, _states, _busy) { defs, states, busy ->
-        defs.take(MAX_VISIBLE_PLUGIN_DASHBOARDS).map { def ->
+        defs.map { def ->
             PluginDashboardItem(def, states[def.key] ?: ProviderDashboardState.Idle, def.key in busy)
         }
+            // 面板默认不占位：首次渲染出卡片才显示，之后刷新中的加载 / 错误态保留位置，返回 null 隐藏后让位。
+            .filter { it.definition.key in revealed }
+            .take(MAX_VISIBLE_PLUGIN_DASHBOARDS)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
@@ -79,6 +84,7 @@ class ChatPluginDashboardsViewModel @Inject constructor(
                 val keys = defs.map { it.key }.toSet()
                 _states.update { it.filterKeys { key -> key in keys } }
                 _busy.update { it intersect keys }
+                revealed.retainAll(keys)
             }
         }
     }
@@ -109,9 +115,8 @@ class ChatPluginDashboardsViewModel @Inject constructor(
         _busy.update { it + key }
         viewModelScope.launch {
             val next = try {
-                ProviderDashboardState.Success(
-                    source.action(definition, actionId, formValues, latestContext.copy(refreshReason = "button"))
-                )
+                source.action(definition, actionId, formValues, latestContext.copy(refreshReason = "button"))
+                    ?.let { ProviderDashboardState.Success(it) } ?: ProviderDashboardState.Hidden
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -119,7 +124,7 @@ class ChatPluginDashboardsViewModel @Inject constructor(
                 ProviderDashboardState.Error(e.message ?: ACTION_FAILED)
             }
             _busy.update { it - key }
-            _states.update { it + (key to next) }
+            applyState(key, next)
         }
     }
 
@@ -128,17 +133,26 @@ class ChatPluginDashboardsViewModel @Inject constructor(
         _states.update { it + (definition.key to ProviderDashboardState.Loading) }
         viewModelScope.launch {
             val next = try {
-                ProviderDashboardState.Success(
-                    source.render(definition, context.copy(refreshReason = reason.id))
-                )
+                source.render(definition, context.copy(refreshReason = reason.id))
+                    ?.let { ProviderDashboardState.Success(it) } ?: ProviderDashboardState.Hidden
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 FileLogger.w(TAG, "插件面板渲染失败 key=${definition.key} reason=${reason.id}", e)
                 ProviderDashboardState.Error(e.message ?: RENDER_FAILED)
             }
-            _states.update { it + (definition.key to next) }
+            applyState(definition.key, next)
         }
+    }
+
+    /** 成功渲染出卡片的面板进入占位名单，隐藏的移出；加载与错误态不改变名单。 */
+    private fun applyState(key: String, state: ProviderDashboardState) {
+        when (state) {
+            is ProviderDashboardState.Success -> revealed += key
+            ProviderDashboardState.Hidden -> revealed -= key
+            else -> Unit
+        }
+        _states.update { it + (key to state) }
     }
 
     private companion object {

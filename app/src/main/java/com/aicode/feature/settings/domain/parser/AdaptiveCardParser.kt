@@ -581,6 +581,7 @@ object AdaptiveCardParser {
             color = color,
             isSubtle = isSubtle,
             maxLines = maxLines,
+            strike = obj["strike"]?.primitiveBooleanOrNull() ?: obj["strikethrough"]?.primitiveBooleanOrNull() ?: false,
             verticalAlignment = verticalAlignment,
             horizontalAlignment = horizontalAlignment,
             padding = padding,
@@ -645,7 +646,13 @@ object AdaptiveCardParser {
         val text = obj["text"]?.primitiveStringOrNull() ?: ""
         val style = ContainerStyle.fromString(obj["style"]?.primitiveStringOrNull())
         val icon = obj["icon"]?.primitiveStringOrNull()
-        return BadgeElement(text = text, style = style, icon = icon)
+        return BadgeElement(
+            text = text,
+            style = style,
+            icon = icon,
+            fontSizeSp = parseSpOrNull(obj["size"] ?: obj["fontSize"]),
+            border = obj["border"]?.primitiveBooleanOrNull() ?: true
+        )
     }
 
     private fun parseStatusDot(obj: JsonObject): StatusDotElement {

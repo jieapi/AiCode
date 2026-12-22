@@ -76,6 +76,7 @@ internal fun DashboardTestResultBox(
                 lastError = null
                 lastRawOutput = ""
             }
+            ProviderDashboardState.Hidden -> Unit
         }
     }
 

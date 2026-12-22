@@ -522,7 +522,7 @@ definePlugin({
 
 `contributes.dashboards` 与 `chat.input.toolbar` 入口的 handler 用同一套参数：`args.kind` 为 `render` 时渲染卡片，为 `action` 时处理卡片内 `submit` 按钮的回调，此时带 `action.id` 与 `formValues`（同卡片内 `Input.*` 节点的值）。`args.context` 与供应商面板脚本的环境变量同构（`model`、`sessionId`、`agentState`、`refreshReason`、各项 token，以及会话调用聚合 `callCount`、`modelDurationMillis`、`avgTtfbMillis`、`outputTokensPerSecond`、`totalCachedTokens` 与上下文用量 `contextUsedTokens` / `contextLimitTokens`）；`chat.input.toolbar` 入口在点击时与之后的每次自动刷新都会带上当时的 `context`。弹层打开期间，宿主在会话就绪、每次模型请求返回、一轮任务结束时静默重新调用同一 handler（不带 `action`），用返回的卡片替换内容，已填的表单值保留。
 
-返回值是 Adaptive Card 对象（或其 JSON 文本）；`ui.invoke` 也可把卡片放在返回值的 `card` 字段。SDK 导出了 `DashboardArgs` / `DashboardCard` 类型：
+返回值是 Adaptive Card 对象（或其 JSON 文本）；`ui.invoke` 也可把卡片放在返回值的 `card` 字段。面板 handler（`contributes.dashboards`）返回 `null` 表示本次不展示：宿主不渲染、不占位，之后按 `refreshOn` 再次询问时可以返回卡片重新出现，`demo.dashboard` 的待办面板在当前会话没有待办时就是这样隐藏的。SDK 导出了 `DashboardArgs` / `DashboardCard` 类型：
 
 ```ts
 import { definePlugin, type DashboardArgs, type DashboardCard } from '@jieapi/plugin-sdk';

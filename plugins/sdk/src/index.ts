@@ -183,14 +183,14 @@ export interface DashboardContextArgs {
   refreshReason: string;
 }
 
-/** 渲染面板或打开弹层；返回 [DashboardCard]（或其 JSON 文本）。 */
+/** 渲染面板或打开弹层；返回 [DashboardCard]（或其 JSON 文本）。面板 handler 返回 `null` 表示本次不展示该面板：不占位，之后按 refreshOn 再询问。 */
 export interface DashboardRenderArgs {
   kind: 'render';
   id: string;
   context: DashboardContextArgs;
 }
 
-/** 卡片内 `submit` 按钮的回调：`formValues` 为同卡片内 `Input.*` 节点的值，返回新卡片替换当前内容。 */
+/** 卡片内 `submit` 按钮的回调：`formValues` 为同卡片内 `Input.*` 节点的值，返回新卡片替换当前内容；返回 `null` 则收起面板。 */
 export interface DashboardActionArgs {
   kind: 'action';
   id: string;

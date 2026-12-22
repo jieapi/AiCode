@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -24,6 +25,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PluginDashboardSourceTest {
@@ -85,7 +87,7 @@ class PluginDashboardSourceTest {
         coVerify {
             runtimeManager.invoke("demo.dash", "1.0.0", runtime, "dashboard.render", any(), "dashboard.invoke", 15_000L)
         }
-        assertEquals(1, result.card.body.size)
+        assertEquals(1, result!!.card.body.size)
         assertEquals("{\"type\":\"AdaptiveCard\",\"version\":\"1.5\",\"body\":[{\"type\":\"TextBlock\",\"text\":\"ok\"}]}", result.rawOutput)
     }
 
@@ -145,7 +147,14 @@ class PluginDashboardSourceTest {
         val (source, _) = source(listOf(plugin(active = true)), result = textCard)
         val definition = source.definitions.first().single()
         val result = source.render(definition, DashboardContext())
-        assertEquals(1, result.card.body.size)
+        assertEquals(1, result!!.card.body.size)
+    }
+
+    @Test
+    fun render_nullResult_isHidden() = runTest {
+        val (source, _) = source(listOf(plugin(active = true)), result = JsonNull)
+        val definition = source.definitions.first().single()
+        assertNull(source.render(definition, DashboardContext()))
     }
 
     @Test

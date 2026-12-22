@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -36,7 +37,7 @@ class PluginDashboardSource @Inject constructor(
         plugins.filter { it.isActive }.flatMap { plugin -> plugin.content.dashboards.map { it.toDefinition() } }
     }
 
-    override suspend fun render(definition: DashboardDefinition, context: DashboardContext): ProviderDashboardResult {
+    override suspend fun render(definition: DashboardDefinition, context: DashboardContext): ProviderDashboardResult? {
         val args = buildJsonObject {
             put("kind", "render")
             put("id", definition.localId)
@@ -50,7 +51,7 @@ class PluginDashboardSource @Inject constructor(
         actionId: String,
         formValues: Map<String, Any>,
         context: DashboardContext
-    ): ProviderDashboardResult {
+    ): ProviderDashboardResult? {
         val formJson = formValues.toFormValuesJson()
         if (formJson.toString().length > MAX_FORM_BYTES) {
             throw IllegalStateException(DASHBOARD_FORM_TOO_LARGE)
@@ -65,7 +66,7 @@ class PluginDashboardSource @Inject constructor(
         return invoke(definition, args, ACTION_TIMEOUT_MS)
     }
 
-    private suspend fun invoke(definition: DashboardDefinition, args: JsonObject, timeoutMs: Long): ProviderDashboardResult {
+    private suspend fun invoke(definition: DashboardDefinition, args: JsonObject, timeoutMs: Long): ProviderDashboardResult? {
         val plugin = manager.plugins.value.firstOrNull { it.id == definition.pluginId && it.isActive }
             ?: throw IllegalStateException(DASHBOARD_UNAVAILABLE)
         val dashboard: PluginDashboard = plugin.content.dashboards.firstOrNull { it.localId == definition.localId }
@@ -89,7 +90,9 @@ class PluginDashboardSource @Inject constructor(
         refreshOn = refreshOn.ifEmpty { DashboardRefreshReason.DEFAULT }
     )
 
-    private fun parseCard(raw: JsonElement): ProviderDashboardResult {
+    /** handler 返回 null 表示本次不展示；空卡片仍视为无效，避免把解析失败的卡片当成隐藏。 */
+    private fun parseCard(raw: JsonElement): ProviderDashboardResult? {
+        if (raw is JsonNull) return null
         val text = (raw as? JsonPrimitive)?.takeIf { it.isString }?.content
             ?: Json.encodeToString(JsonElement.serializer(), raw)
         if (text.length > MAX_CARD_BYTES) throw IllegalStateException(DASHBOARD_CARD_TOO_LARGE)

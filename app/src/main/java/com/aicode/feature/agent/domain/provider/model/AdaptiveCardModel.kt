@@ -351,6 +351,8 @@ data class TextBlockElement(
     val color: CardColor = CardColor.Default,
     val isSubtle: Boolean = false,
     val maxLines: Int? = null,
+    /** 删除线。 */
+    val strike: Boolean = false,
     val verticalAlignment: String? = null,
     val horizontalAlignment: String? = null,
     val padding: CardPadding? = null,
@@ -392,7 +394,10 @@ data class MetricElement(
 data class BadgeElement(
     val text: String,
     val style: ContainerStyle = ContainerStyle.DEFAULT,
-    val icon: String? = null
+    val icon: String? = null,
+    /** 文字与图标字号（sp）；缺省 11。 */
+    val fontSizeSp: Float? = null,
+    val border: Boolean = true
 ) : AdaptiveCardElement
 
 /**

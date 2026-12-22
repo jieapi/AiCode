@@ -4,7 +4,7 @@
 
 AI 助手与开发者可以依据此规范，编写面板脚本（Python / Node / Shell）输出结构化卡片 JSON，从而完全自定义面板在收起态（Compact）与展开态（Expanded）下的排版、配色、进度条、指标卡片及明细信息。
 
-点击聊天输入框上方的面板可展开或收起。面板没有固定标题：收起态显示卡片 `compact`（缺省时宿主自动取 `body` 前几项），展开态显示 `body`，全部由卡片自己排版。展开正文最多占聊天区域可用高度的约 40%；内容较长时，在正文内上下滑动即可查看全部内容，输入框仍保留在面板下方。短面板按实际内容高度显示，无需在脚本中截断明细列表。
+点击聊天输入框上方的面板可展开或收起。面板没有固定标题：收起态显示卡片 `compact`（缺省时宿主自动取 `body` 前几项），展开后这一行仍然保留、充当标题行，`body` 在它下方展开，全部由卡片自己排版。展开正文最多占聊天区域可用高度的约 40%；内容较长时，在正文内上下滑动即可查看全部内容，输入框仍保留在面板下方。短面板按实际内容高度显示，无需在脚本中截断明细列表。
 
 ---
 
@@ -318,6 +318,7 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
   | `color` | String | `"Default"` | 文字颜色：语义色或 `#10B981` 等 Hex 颜色 |
   | `isSubtle` | Boolean | `false` | 为 `true` 时自动降低透明度，呈现次要文字灰度效果 |
   | `maxLines` | Int | `null` | 最大行数限制，超出自动显示省略号（`...`） |
+  | `strike` | Boolean | `false` | 删除线 |
   | `horizontalAlignment` | String | `"Left"` | 对齐：`"Left"`, `"Center"`, `"Right"`, `"Justify"` |
   | `padding` / `margin` | Number / Array / Object | `null` | 内/外边距 |
 
@@ -363,6 +364,8 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
   | `text` | String | `""` | 徽章内的短文本 |
   | `style` | String | `"Default"` | 风格：`"Good"` (浅绿底绿字), `"Warning"` (浅黄底黄字), `"Attention"` (浅红底红字), `"Accent"` (浅蓝底蓝字), `"Subtle"` (灰底黑字) |
   | `icon` | String | `null` | 徽章前置小图标名称 |
+  | `size` | Number | `11` | 文字与图标字号（sp） |
+  | `border` | Boolean | `true` | `false` 不描边，只有底色 |
 
 #### `StatusDot`（状态呼吸小圆点）
 极简的状态指示圆点，常用于收起态中快速指示连通性与余额健康度。
@@ -694,12 +697,12 @@ Adaptive Cards 使用语义色彩系统，确保在亮色模式（Light Mode）�
 
 面板不只能由供应商的脚本生成，插件也可以注册：
 
-- `contributes.dashboards`：在输入框上方挂常驻面板，与供应商面板同款卡片，按 `refreshOn` 订阅刷新时机；
+- `contributes.dashboards`：在输入框上方挂自定义面板，与供应商面板同款卡片，按 `refreshOn` 订阅刷新时机；面板默认不占位，handler 首次返回卡片后才显示，返回 `null` 时本次让出位置，之后刷新时再问，所以插件可以自己决定什么时候出现。
 - `uiEntries` 的 `chat.input.toolbar` 槽位：在输入框工具栏「+」左侧加一个图标按钮，点击后执行插件代码，返回卡片时以底部弹层展示。
 
 两者的卡片都由插件 runtime 的 handler 返回（而不是脚本输出），所以能把用户的操作回调给同一 handler，在进程内保持状态；清单字段见[插件清单 · dashboards](/advanced/plugin/manifest#dashboards)，handler 参数见[进程协议 · 自定义面板 handler](/advanced/plugin/tools-runtime#自定义面板-handler)。
 
-两种容器都不带固定标题：面板收起态显示卡片 `compact`、展开态显示 `body`，点击面板切换；弹层只有拖拽手柄，内容从第一行起就是卡片。想在顶部放「图标 + 标题 + 大数字」，把它写成 `body` 的第一项即可。面板与弹层拿到的 `context` 相同；弹层打开期间会跟随面板的自动刷新时机（会话就绪、每次模型请求返回、一轮结束）静默重拉，所以两边数据保持同步。弹层里 `ActionButton` 的 `openUrl` / `copy` / `submit` 都会生效，`refresh` 没有刷新语义、不会触发。
+两种容器都不带固定标题：面板收起态显示卡片 `compact`，展开后 `compact` 仍是顶行（标题行）、`body` 在下方，点击顶行切换；弹层只有拖拽手柄，内容从第一行起就是卡片。想在顶部放「图标 + 标题 + 徽章」，写进 `compact` 即可。面板与弹层拿到的 `context` 相同；弹层打开期间会跟随面板的自动刷新时机（会话就绪、每次模型请求返回、一轮结束）静默重拉，所以两边数据保持同步。弹层里 `ActionButton` 的 `openUrl` / `copy` / `submit` 都会生效，`refresh` 没有刷新语义、不会触发。
 
 ### 卡片内表单与提交
 
@@ -754,15 +757,16 @@ const card: DashboardCard = Card.build([
 
 | 方法 | 对应节点 |
 | :--- | :--- |
-| `Card.text(text, { size, fontWeight, color, subtle, align, maxLines, lineHeight, flex })` | `TextBlock` |
+| `Card.text(text, { size, fontWeight, color, subtle, align, maxLines, lineHeight, strike, flex })` | `TextBlock` |
 | `Card.row(items, { gap, valign })` / `Card.column(items, { width, widthDp, separator, align, valign })` / `Card.columns(items, { gap, align })` | `Row` / `Column` / `ColumnSet` |
 | `Card.container(items, { style, radius, border, bleed, gap })` | `Container` |
 | `Card.icon(name, { size, color })` / `Card.svg(path, { viewBox, size, color })` | `Image` |
 | `Card.progress(value, { color, height, radius, showPercent, text })` | `ProgressBar` |
 | `Card.facts([[title, value]], { size, gap })` | `FactSet` |
-| `Card.badge(text, style, icon)` / `Card.dot(color, size)` / `Card.divider(spacing)` | `Badge` / `StatusDot` / `Divider` |
+| `Card.badge(text, style, { icon, size, border })` / `Card.dot(color, size)` / `Card.divider(spacing)` | `Badge` / `StatusDot` / `Divider` |
 | `Card.spacer(height)` / `Card.fill()` | `Spacer`（后者弹性占满剩余宽度） |
 | `Card.button(title, { action, id, url, value, icon, style })` | `ActionButton` |
+| `Card.input(id, { label, placeholder, defaultValue, multiline })` | `Input.text`（值随 `submit` 以 `formValues[id]` 回到 handler） |
 | `Card.metric({ label, value, unit, subText, percent, color, trend })` | `Metric` |
 
 所有元素共用的 `padding` / `margin` 可传数字、`[纵向, 横向]` 或 `{ top, right, bottom, left }`；`visible: false` 隐藏元素。Python / Shell 插件仍按上表手写 JSON。

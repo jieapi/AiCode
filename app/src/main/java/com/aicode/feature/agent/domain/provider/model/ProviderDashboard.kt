@@ -15,4 +15,6 @@ sealed interface ProviderDashboardState {
     data object Loading : ProviderDashboardState
     data class Success(val result: ProviderDashboardResult) : ProviderDashboardState
     data class Error(val message: String, val rawOutput: String = "") : ProviderDashboardState
+    /** 提供方本次不展示面板：不渲染、不占位，仍参与后续刷新。 */
+    data object Hidden : ProviderDashboardState
 }

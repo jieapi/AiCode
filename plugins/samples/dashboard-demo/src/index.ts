@@ -5,8 +5,113 @@ import {
   type DashboardArgs,
   type DashboardCard,
   type PluginArgs,
-  type PluginHandler
+  type PluginHandler,
+  type ToolBeforeHookResult
 } from '@jieapi/plugin-sdk';
+
+// ───────────────────────── 待办面板（输入框上方） ─────────────────────────
+
+type TodoStatus = 'pending' | 'in_progress' | 'completed';
+
+interface TodoItem {
+  subject: string;
+  description: string;
+  status: TodoStatus;
+}
+
+// 进程内状态，按会话归档：AI 每次调用 todo 工具都整体替换该会话的列表，切换会话后各自独立。
+const todosBySession = new Map<string, TodoItem[]>();
+
+function todosOf(sessionId: string | undefined): TodoItem[] {
+  return (sessionId ? todosBySession.get(sessionId) : undefined) ?? [];
+}
+
+function isStatus(value: unknown): value is TodoStatus {
+  return value === 'pending' || value === 'in_progress' || value === 'completed';
+}
+
+/** todo 工具的参数是 `items`：每项为 `{subject, description?, status?, priority?}`，也允许纯字符串；整体替换当前列表。 */
+function readTodos(raw: unknown): TodoItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item): TodoItem[] => {
+    if (typeof item === 'string') {
+      const subject = item.trim();
+      return subject ? [{ subject, description: '', status: 'pending' }] : [];
+    }
+    if (!item || typeof item !== 'object') return [];
+    const { subject, description, status } = item as { subject?: unknown; description?: unknown; status?: unknown };
+    const text = String(subject ?? '').trim();
+    if (!text) return [];
+    return [{ subject: text, description: String(description ?? '').trim(), status: isStatus(status) ? status : 'pending' }];
+  });
+}
+
+/** 与内置待办一致的状态图标：完成为绿勾，进行中为 8dp 实心点，待办为空心圈，都占 16dp 位置。 */
+function statusIcon(item: TodoItem): CardNode {
+  if (item.status === 'completed') return Card.icon('check', { size: 16, color: 'Good' });
+  if (item.status === 'in_progress') return Card.container([Card.dot('Accent', 8)], { padding: 4 });
+  return Card.icon('circle', { size: 16, color: 'Subtle' });
+}
+
+function todoCard(todos: TodoItem[]): DashboardCard {
+  const doneCount = todos.filter((item) => item.status === 'completed').length;
+  const inProgress = todos.find((item) => item.status === 'in_progress');
+
+  const rows: CardNode[] = todos.map((item) => {
+    const completed = item.status === 'completed';
+    const title = Card.row(
+      [
+        statusIcon(item),
+        Card.text(item.subject, { size: 12, flex: 1, maxLines: 2, subtle: completed, strike: completed }),
+        ...(item.status === 'in_progress' ? [Card.badge('进行中', 'Accent', { size: 11, border: false })] : [])
+      ],
+      { gap: 8 }
+    );
+    // 描述与标题左对齐到图标之后（16dp 图标 + 8dp 间距），已完成项不显示描述。
+    if (!item.description || completed) return title;
+    return Card.column(
+      [title, Card.text(item.description, { size: 12, subtle: true, maxLines: 2, padding: { left: 24 } })],
+      { gap: 2 }
+    );
+  });
+
+  const body: CardNode[] = [
+    Card.column(rows.length > 0 ? rows : [Card.text('还没有待办：让 AI 用 todo 工具规划任务', { size: 12, subtle: true })], { gap: 4 })
+  ];
+
+  // 顶行（收起态）在展开后仍然显示，充当标题行。
+  const compact = Card.row(
+    [
+      Card.icon('check-square', { size: 15, color: 'Accent' }),
+      Card.text('待办', { size: 13, fontWeight: 'Bolder' }),
+      Card.badge(
+        todos.length === 0 ? '暂无待办' : doneCount === todos.length ? '全部完成' : `${doneCount}/${todos.length} 完成`,
+        'Subtle',
+        { size: 11, border: false }
+      ),
+      ...(inProgress ? [Card.text(inProgress.subject, { size: 12, subtle: true, flex: 1, maxLines: 1 })] : [Card.fill()])
+    ],
+    { gap: 6 }
+  );
+  return Card.build(body, { compact, gap: 4 });
+}
+
+/** `agent.tool.before`：只读 todo 工具的参数，按会话归档；不改写也不拦截，其他工具原样放行。 */
+const syncTodo = ((raw: PluginArgs): ToolBeforeHookResult => {
+  const args = raw as { sessionId?: unknown; toolName?: unknown; arguments?: { items?: unknown } };
+  const sessionId = String(args.sessionId ?? '');
+  if (sessionId && args.toolName === 'todo') todosBySession.set(sessionId, readTodos(args.arguments?.items));
+  return {};
+}) satisfies PluginHandler;
+
+/** `contributes.dashboards` 的 handler：只渲染当前会话的待办；没有待办时返回 null，面板本次不显示。 */
+const renderTodo = ((raw: PluginArgs): DashboardCard | null => {
+  const args = raw as unknown as DashboardArgs;
+  const items = todosOf(args.context?.sessionId);
+  return items.length > 0 ? todoCard(items) : null;
+}) satisfies PluginHandler;
+
+// ───────────────────────── 用量详情（工具栏弹层） ─────────────────────────
 
 interface UsageContext {
   totalInputTokens?: unknown;
@@ -33,10 +138,6 @@ interface Usage {
   ttfbMs: number;
   tps: number;
 }
-
-// 进程内状态：快照次数跨调用保留，用来演示 submit 回调。
-let snapshots = 0;
-let lastSnapshot = '';
 
 function num(value: unknown): number {
   const n = Number(value);
@@ -72,8 +173,8 @@ function percent(part: number, whole: number): number | null {
   return whole > 0 ? Math.min(100, (part / whole) * 100) : null;
 }
 
-/** 图标 + 标题 + 副标题 + 右侧大数字；收起态不显示，只用于展开后的首行。 */
-function header(u: Usage): CardNode {
+/** 图标 + 标题 + 副标题 + 右侧大数字。 */
+function usageHeader(u: Usage): CardNode {
   const badge = Card.container([Card.icon('database', { size: 18, color: 'Accent' })], {
     style: 'Accent',
     radius: 14,
@@ -112,12 +213,12 @@ function group(icon: string, title: string, trailing: string, ...items: CardNode
   );
 }
 
-function usageCard(raw: UsageContext | undefined, placement: 'panel' | 'sheet'): DashboardCard {
+function usageCard(raw: UsageContext | undefined): DashboardCard {
   const u = usageOf(raw);
   const ctxPct = percent(u.contextUsed, u.contextLimit);
   const cachePct = percent(u.cached, u.input);
   const body: CardNode[] = [
-    header(u),
+    usageHeader(u),
     group(
       'clock',
       '上下文用量',
@@ -146,52 +247,35 @@ function usageCard(raw: UsageContext | undefined, placement: 'panel' | 'sheet'):
         ['输出速度（TPS）', `${fmtInt(u.tps)} tok/s`]
       ], { size: 13 })
     ),
-    Card.row(
-      [
-        ...(placement === 'panel' ? [Card.button('刷新', { action: 'refresh', style: 'Subtle' })] : []),
-        Card.fill(),
-        Card.button('记一次快照', { action: 'submit', id: 'snapshot', style: 'Accent' })
-      ],
-      { gap: 8 }
-    ),
+    Card.row([Card.fill(), Card.button('记一次快照', { action: 'submit', id: 'snapshot', style: 'Accent' })], { gap: 8 }),
     Card.text(snapshots > 0 ? `已记 ${snapshots} 次快照，最近一次：${lastSnapshot}` : '', {
       size: 12,
       subtle: true,
       visible: snapshots > 0
     })
   ];
-  const compact = Card.row([
-    Card.dot('Good'),
-    Card.text(`上下文 ${ctxPct === null ? '-' : `${ctxPct.toFixed(0)}%`}`, { size: 12, fontWeight: 'Bolder' }),
-    Card.text(`缓存 ${cachePct === null ? '-' : `${cachePct.toFixed(1)}%`}`, { size: 12, subtle: true }),
-    Card.text(`↓ ${fmtInt(u.output)}`, { size: 12, subtle: true })
-  ]);
-  return Card.build(body, { compact, gap: 10 });
+  return Card.build(body, { gap: 10 });
 }
+
+let snapshots = 0;
+let lastSnapshot = '';
 
 function snapshot(u: Usage): void {
   snapshots += 1;
   lastSnapshot = `${u.calls} 次调用，累计 ${fmtInt(u.input + u.output)} tokens`;
 }
 
-/** `contributes.dashboards` 的 handler：render 给面板内容，action 处理卡片内 submit。 */
-const renderSession = ((raw: PluginArgs): DashboardCard => {
-  const args = raw as unknown as DashboardArgs;
-  const ctx = args.context as unknown as UsageContext | undefined;
-  if (args.kind === 'action' && String(args.action?.id) === 'snapshot') snapshot(usageOf(ctx));
-  return usageCard(ctx, 'panel');
-}) satisfies PluginHandler;
-
 /** `chat.input.toolbar` 入口：首次点击渲染用量详情，卡片内 submit 带 `kind=action` 再次进入同一 handler。 */
 const openTool = ((raw: PluginArgs): DashboardCard => {
   const args = raw as PluginArgs & { kind?: unknown; action?: { id?: unknown }; context?: unknown };
   const ctx = args.context as UsageContext | undefined;
   if (args.kind === 'action' && String(args.action?.id) === 'snapshot') snapshot(usageOf(ctx));
-  return usageCard(ctx, 'sheet');
+  return usageCard(ctx);
 }) satisfies PluginHandler;
 
 const handlers = {
-  'dashboard.render': renderSession,
+  'todo.sync': syncTodo,
+  'todo.render': renderTodo,
   'dashboard.tool': openTool
 } satisfies Record<string, PluginHandler>;
 
