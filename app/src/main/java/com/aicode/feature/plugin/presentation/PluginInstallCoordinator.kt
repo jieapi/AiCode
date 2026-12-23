@@ -3,6 +3,7 @@ package com.aicode.feature.plugin.presentation
 import android.content.Context
 import android.net.Uri
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.plugin.domain.DevRegistrationResult
 import com.aicode.feature.plugin.domain.PluginError
 import com.aicode.feature.plugin.domain.PluginErrorCode
 import com.aicode.feature.plugin.domain.PluginInstallOrigin
@@ -141,16 +142,27 @@ class PluginInstallCoordinator @Inject constructor(
         }
     }
 
-    /** 打开尚未登记的开发项目的开关：直接从开发目录登记并启用。 */
+    /** 打开尚未登记的开发项目的开关：直接从开发目录登记并启用；失败原因以对话框展示。 */
     fun enableDevProject(project: PluginDevProject, scope: CoroutineScope) {
         scope.launch(Dispatchers.IO) {
-            if (devProjects.prepare(project) && manager.registerDevelopment(project.dirName)) {
-                devProjects.onInstalled(project.dirName, scope)
-                setEnabled(PluginManifestParser.developmentPluginId(project.pluginId), true, scope)
-            } else {
-                FileLogger.w(TAG, "登记开发插件失败: ${project.dirName}")
+            val failure: List<PluginError>? = run {
+                devProjects.prepare(project)?.let { return@run listOf(it) }
+                when (val result = manager.registerDevelopment(project.dirName)) {
+                    is DevRegistrationResult.Registered -> {
+                        devProjects.onInstalled(project.dirName, scope)
+                        setEnabled(result.plugin.id, true, scope)
+                        null
+                    }
+                    is DevRegistrationResult.Failed -> result.errors
+                }
             }
+            if (failure != null) showDevFailure(failure)
         }
+    }
+
+    /** 开发插件登记 / 重载失败：复用导入失败对话框，标题换成开发场景。 */
+    fun showDevFailure(errors: List<PluginError>) {
+        _importState.value = PluginImportState.Failed(errors, devProject = true)
     }
 
     fun setEnabled(id: String, enabled: Boolean, scope: CoroutineScope) {

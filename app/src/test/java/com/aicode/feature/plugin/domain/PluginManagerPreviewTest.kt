@@ -82,7 +82,7 @@ class PluginManagerPreviewTest : PluginManagerTestBase() {
         installAndEnable()
         val project = File(manager.devDir, "paper").apply { mkdirs() }
         File(project, "plugin.json").writeText(PluginFixtures.themeManifest())
-        assertFalse(manager.registerDevelopment(project.name))
+        assertTrue(manager.registerDevelopment(project.name) is DevRegistrationResult.Failed)
         assertEquals(skillName, manager.activeSkills().single().name)
     }
 

@@ -40,7 +40,7 @@ class PluginManagerDevelopmentTest : PluginManagerTestBase() {
         val project = writeDevProject()
         File(project, "node_modules").mkdirs()
 
-        assertTrue(manager.registerDevelopment(project.name))
+        assertTrue(manager.registerDevelopment(project.name) is DevRegistrationResult.Registered)
 
         val development = manager.plugins.value.single { it.record.sourceKind == SOURCE_DEVELOPMENT }
         assertEquals(developmentId, development.id)
@@ -67,7 +67,7 @@ class PluginManagerDevelopmentTest : PluginManagerTestBase() {
     @Test
     fun developmentDependencies_comeFromDevelopmentDirectory() = runTest {
         val project = writeDevProject()
-        assertTrue(manager.registerDevelopment(project.name))
+        assertTrue(manager.registerDevelopment(project.name) is DevRegistrationResult.Registered)
         assertFalse(manager.plugins.value.single().record.dependenciesReady)
 
         File(project, "node_modules").mkdirs()
@@ -78,7 +78,7 @@ class PluginManagerDevelopmentTest : PluginManagerTestBase() {
     @Test
     fun developmentReload_followsManifestChanges() = runTest {
         val project = writeDevProject()
-        assertTrue(manager.registerDevelopment(project.name))
+        assertTrue(manager.registerDevelopment(project.name) is DevRegistrationResult.Registered)
         File(project, "plugin.json").writeText(
             File(project, "plugin.json").readText().replace("\"version\": \"1.0.0\"", "\"version\": \"1.1.0\"")
         )
@@ -90,7 +90,7 @@ class PluginManagerDevelopmentTest : PluginManagerTestBase() {
     fun uninstallingDevelopment_leavesPackageOfSameManifestIdUntouched() = runTest {
         check(manager.install(previewOf(runtimePackage()).token) is PluginInstallResult.Installed)
         check(manager.setEnabled(PluginFixtures.PLUGIN_ID, true))
-        assertTrue(manager.registerDevelopment(writeDevProject().name))
+        assertTrue(manager.registerDevelopment(writeDevProject().name) is DevRegistrationResult.Registered)
 
         assertTrue(manager.uninstall(developmentId))
 

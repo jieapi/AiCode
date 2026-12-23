@@ -150,7 +150,11 @@ class PluginsViewModel @Inject constructor(
     }
 
     fun reloadDevProject(dirName: String) {
-        viewModelScope.launch(Dispatchers.IO) { devProjectsCoordinator.reloadDevProject(dirName) }
+        viewModelScope.launch(Dispatchers.IO) {
+            devProjectsCoordinator.reloadDevProject(dirName)?.let { error ->
+                installCoordinator.showDevFailure(listOf(error))
+            }
+        }
     }
 
     fun setEnabled(id: String, enabled: Boolean) {

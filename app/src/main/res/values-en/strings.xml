@@ -2687,6 +2687,9 @@
     <string name="plugin_theme_contribution_title">Theme packs</string>
     <string name="plugin_theme_contribution_description">Enable this plugin to choose its themes in Appearance settings</string>
     <string name="plugin_theme_dev_unsupported">Theme packs do not support developer sideloading. Import the pack as a ZIP instead.</string>
+    <string name="plugins_dev_enable_failed_title">Can\'t enable this dev plugin</string>
+    <string name="plugins_error_dev_dependencies_missing">Project dependencies are not installed. Open the project directory in the terminal and run: %1$s</string>
+    <string name="plugins_error_dev_build_failed">Automatic build failed. See the full output in the \'Building dev plugin\' terminal tab: %1$s</string>
     <string name="plugins_capability_model_access">Model access</string>
     <string name="plugins_capability_model_access_desc">Can call configured AI providers</string>
     <string name="plugins_capability_shizuku">Shizuku</string>
@@ -2868,7 +2871,6 @@
     <string name="plugin_deps_terminal_closed">The dependency install terminal was closed</string>
     <string name="plugin_deps_no_output">Dependency installation failed with no output</string>
     <string name="plugin_deps_prepare_failed">Failed to prepare dependencies</string>
-    <string name="plugin_dev_deps_tab_title">Installing dev plugin dependencies %1$s</string>
     <string name="plugin_dev_build_tab_title">Building dev plugin %1$s</string>
     <string name="plugin_dev_page_server_tab_title">Dev page server %1$s</string>
     <string name="tool_reason_rm_root">Safety guard: refusing to run a high-risk delete (root directory)</string>

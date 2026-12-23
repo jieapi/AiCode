@@ -17,7 +17,6 @@ import com.aicode.feature.plugin.domain.PluginOverlaySurface
 import com.aicode.core.plugin.PluginPage
 import com.aicode.feature.plugin.presentation.PluginWebBridgeInstaller
 import com.aicode.feature.plugin.presentation.PluginWebViewFactory
-import com.aicode.feature.plugin.runtime.PluginDevPageServerState
 import com.aicode.feature.plugin.runtime.PluginLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.ConcurrentHashMap
@@ -403,7 +402,7 @@ class PluginOverlayManager @Inject constructor(
             onPageMessage = { payload -> eventSink?.invoke(surface.pluginId, surface.key, payload) },
             onClose = { removeWindowById(surface.key) }
         )
-        PluginWebBridgeInstaller.install(webView, bridge, PluginDevPageServerState.get(surface.pluginId)?.origin) { message ->
+        PluginWebBridgeInstaller.install(webView, bridge) { message ->
             bridge.postMessage(message)
         }
         window.bindBridge(bridge)

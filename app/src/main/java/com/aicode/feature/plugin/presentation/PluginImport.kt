@@ -68,7 +68,11 @@ internal fun PluginImportHost(viewModel: PluginsViewModel) {
     when (val current = state) {
         PluginImportState.Idle -> Unit
         PluginImportState.Reading -> ProgressDialog(R.string.plugins_reading)
-        is PluginImportState.Failed -> ImportFailedDialog(current.errors, onDismiss = viewModel::dismissImport)
+        is PluginImportState.Failed -> ImportFailedDialog(
+            current.errors,
+            devProject = current.devProject,
+            onDismiss = viewModel::dismissImport
+        )
         is PluginImportState.Preview -> if (!current.installImmediately || !current.installing) {
             // 商店安装进度由详情页底部按钮展示，这里不再弹「安装中」对话框。
             PluginPreviewSheet(
@@ -91,10 +95,16 @@ private fun ProgressDialog(@StringRes titleRes: Int) {
 }
 
 @Composable
-private fun ImportFailedDialog(errors: List<PluginError>, onDismiss: () -> Unit) {
+private fun ImportFailedDialog(errors: List<PluginError>, devProject: Boolean, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.plugins_import_failed_title)) },
+        title = {
+            Text(
+                stringResource(
+                    if (devProject) R.string.plugins_dev_enable_failed_title else R.string.plugins_import_failed_title
+                )
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 errors.take(MAX_LISTED_ERRORS).forEach { error ->
@@ -285,6 +295,8 @@ internal fun pluginErrorMessage(error: PluginError): String {
         PluginErrorCode.FILE_MISSING -> stringResource(R.string.plugins_error_file_missing, detail)
         PluginErrorCode.CONTENT_INVALID -> stringResource(R.string.plugins_error_content_invalid, detail)
         PluginErrorCode.THEME_DEV_UNSUPPORTED -> stringResource(R.string.plugin_theme_dev_unsupported)
+        PluginErrorCode.DEV_DEPENDENCIES_MISSING -> stringResource(R.string.plugins_error_dev_dependencies_missing, detail)
+        PluginErrorCode.DEV_BUILD_FAILED -> stringResource(R.string.plugins_error_dev_build_failed, detail)
         PluginErrorCode.STORAGE_FAILED -> stringResource(R.string.plugins_error_storage_failed)
         PluginErrorCode.PREVIEW_EXPIRED -> stringResource(R.string.plugins_error_preview_expired)
     }

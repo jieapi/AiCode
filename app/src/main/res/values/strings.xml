@@ -2684,6 +2684,9 @@
     <string name="plugin_theme_contribution_title">主题包</string>
     <string name="plugin_theme_contribution_description">启用后可在外观设置中选择主题</string>
     <string name="plugin_theme_dev_unsupported">主题包不支持开发者侧载，请将其打包为 ZIP 后导入。</string>
+    <string name="plugins_dev_enable_failed_title">无法启用开发插件</string>
+    <string name="plugins_error_dev_dependencies_missing">项目依赖尚未安装，请先在终端进入项目目录执行：%1$s</string>
+    <string name="plugins_error_dev_build_failed">自动构建失败，完整输出见「构建开发插件」终端标签：%1$s</string>
     <string name="plugins_capability_model_access">模型调用</string>
     <string name="plugins_capability_model_access_desc">可调用已配置的 AI 供应商</string>
     <string name="plugins_capability_shizuku">Shizuku</string>
@@ -2865,7 +2868,6 @@
     <string name="plugin_deps_terminal_closed">依赖安装终端已关闭</string>
     <string name="plugin_deps_no_output">依赖安装失败，未产生输出</string>
     <string name="plugin_deps_prepare_failed">依赖准备失败</string>
-    <string name="plugin_dev_deps_tab_title">安装开发插件依赖 %1$s</string>
     <string name="plugin_dev_build_tab_title">构建开发插件 %1$s</string>
     <string name="plugin_dev_page_server_tab_title">开发页面服务 %1$s</string>
     <string name="tool_reason_rm_root">安全防护：禁止执行高危删除操作（根目录删除）</string>

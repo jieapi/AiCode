@@ -20,7 +20,6 @@ import com.aicode.core.util.FileLogger
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginManifestParser
 import com.aicode.feature.plugin.domain.PluginStatus
-import com.aicode.feature.plugin.runtime.PluginDevPageServerState
 import com.aicode.feature.settings.plugin.PluginDevProjectRef
 import com.aicode.feature.settings.plugin.PluginSettingsContribution
 import com.aicode.feature.settings.plugin.PluginSettingsController
@@ -272,9 +271,7 @@ private class PluginSettingsControllerImpl(
                         runCatching { webView.evaluateJavascript(script, null) }
                     }
                 )
-                PluginWebBridgeInstaller.install(
-                    webView, bridge, PluginDevPageServerState.get(target.pluginId)?.origin
-                ) { message ->
+                PluginWebBridgeInstaller.install(webView, bridge) { message ->
                     bridge.postMessage(message)
                 }
                 PluginWebViewCache.put(target.cacheKey, webView)

@@ -29,7 +29,10 @@ sealed interface PluginImportState {
         val installImmediately: Boolean = false
     ) : PluginImportState
 
-    data class Failed(val errors: List<PluginError>) : PluginImportState
+    /**
+     * 校验或登记失败；[devProject] 为 true 时表示是「开发中」里打开开关或重载失败，对话框标题相应不同。
+     */
+    data class Failed(val errors: List<PluginError>, val devProject: Boolean = false) : PluginImportState
 }
 
 /**

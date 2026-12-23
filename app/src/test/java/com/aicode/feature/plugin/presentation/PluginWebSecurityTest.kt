@@ -103,23 +103,37 @@ class PluginWebSecurityTest {
 
     @Test
     fun runningPageDevServerOriginIsTrustedOnlyForItsOwnPort() {
-        val dev = "http://127.0.0.1:5173"
-        assertTrue(isTrustedBridgeFrame(true, "http", "127.0.0.1", 5173, dev))
-        assertFalse(isTrustedBridgeFrame(false, "http", "127.0.0.1", 5173, dev))
-        assertFalse(isTrustedBridgeFrame(true, "http", "127.0.0.1", 5174, dev))
-        assertFalse(isTrustedBridgeFrame(true, "http", "127.0.0.1", 5173, null))
+        assertFalse(isTrustedBridgeFrame(true, "http", "127.0.0.1", 5173))
+        PluginDevPageServerState.put("dev-community.demo-kit", createTempDir(prefix = "dev-page"), 5173)
+        try {
+            assertTrue(isTrustedBridgeFrame(true, "http", "127.0.0.1", 5173))
+            assertTrue(isTrustedBridgeFrame(true, "HTTP", "127.0.0.1", 5173))
+            assertFalse(isTrustedBridgeFrame(false, "http", "127.0.0.1", 5173))
+            assertFalse(isTrustedBridgeFrame(true, "http", "127.0.0.1", 5174))
+            assertFalse(isTrustedBridgeFrame(true, "https", "127.0.0.1", 5173))
+            assertFalse(isTrustedBridgeFrame(true, "http", "localhost", 5173))
+        } finally {
+            PluginDevPageServerState.clear()
+        }
     }
 
     @Test
-    fun bridgeAllowedOriginsIncludeOnlyLoopbackDevServer() {
-        assertEquals(setOf(PluginWebBridgeInstaller.VIRTUAL_ORIGIN), PluginWebBridgeInstaller.allowedOrigins(null))
-        assertEquals(
-            setOf(PluginWebBridgeInstaller.VIRTUAL_ORIGIN, "http://127.0.0.1:5173"),
-            PluginWebBridgeInstaller.allowedOrigins("http://127.0.0.1:5173")
-        )
-        for (unsafe in listOf("http://evil.example:5173", "http://localhost:5173", "https://127.0.0.1:5173")) {
-            assertEquals(setOf(PluginWebBridgeInstaller.VIRTUAL_ORIGIN), PluginWebBridgeInstaller.allowedOrigins(unsafe))
+    fun devServerPortDriftKeepsBridgeTrusted() {
+        val dir = createTempDir(prefix = "dev-page")
+        PluginDevPageServerState.put("dev-community.demo-kit", dir, 5173)
+        assertTrue(isTrustedBridgeFrame(true, "http", "127.0.0.1", 5173))
+        PluginDevPageServerState.put("dev-community.demo-kit", dir, 5174)
+        try {
+            assertTrue(isTrustedBridgeFrame(true, "http", "127.0.0.1", 5174))
+            assertFalse(isTrustedBridgeFrame(true, "http", "127.0.0.1", 5173))
+        } finally {
+            PluginDevPageServerState.clear()
         }
+    }
+
+    @Test
+    fun bridgeAllowedOriginRulesDelegateTrustToFrameCheck() {
+        assertEquals(setOf("*"), PluginWebBridgeInstaller.ALLOWED_ORIGIN_RULES)
     }
 
     @Test
@@ -137,6 +151,44 @@ class PluginWebSecurityTest {
             File(dir, "src/pages").mkdirs()
             File(dir, "src/pages/config.html").writeText("<!doctype html>")
             assertEquals("http://127.0.0.1:5173/config.html", PluginWebViewFactory.pageUrl(page))
+        } finally {
+            PluginDevPageServerState.clear()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pageUrlResolvesPageSourceInSubDirectory() {
+        val dir = createTempDir(prefix = "dev-page")
+        try {
+            File(dir, "src/pages/settings/advanced").mkdirs()
+            File(dir, "src/pages/settings/advanced/config.html").writeText("<!doctype html>")
+            PluginDevPageServerState.put("dev-community.demo-kit", dir, 5173)
+            val page = PluginPage(
+                pluginId = "dev-community.demo-kit", localId = "config",
+                title = LocalizedText(mapOf("default" to "Config")), slot = null,
+                pageFile = "dist/pages/config.html", icon = "settings", installDir = dir
+            )
+            assertEquals("http://127.0.0.1:5173/settings/advanced/config.html", PluginWebViewFactory.pageUrl(page))
+        } finally {
+            PluginDevPageServerState.clear()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pageUrlIgnoresNonHtmlAndMissingPages() {
+        val dir = createTempDir(prefix = "dev-page")
+        try {
+            File(dir, "src/pages").mkdirs()
+            File(dir, "src/pages/config.html").writeText("<!doctype html>")
+            PluginDevPageServerState.put("dev-community.demo-kit", dir, 5173)
+            val page = PluginPage(
+                pluginId = "dev-community.demo-kit", localId = "config",
+                title = LocalizedText(mapOf("default" to "Config")), slot = null,
+                pageFile = "dist/pages/missing.html", icon = "settings", installDir = dir
+            )
+            assertEquals(PluginWebViewFactory.PAGE_BASE_URL + "dist/pages/missing.html", PluginWebViewFactory.pageUrl(page))
         } finally {
             PluginDevPageServerState.clear()
             dir.deleteRecursively()

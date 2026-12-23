@@ -51,7 +51,6 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.plugin.PluginEntryContext
 import com.aicode.core.plugin.PluginPage
-import com.aicode.feature.plugin.runtime.PluginDevPageServerState
 import com.aicode.feature.plugin.runtime.PluginLog
 import java.util.concurrent.atomic.AtomicReference
 
@@ -134,9 +133,7 @@ fun PluginWebPanelScreen(
         }
         // 注入对象只在页面下次加载时出现；这里先注册，LaunchedEffect 随后 loadUrl。
         // 缓存复用时桥可能已经注册过，installer 按 WebView + 桥实例去重。
-        PluginWebBridgeInstaller.install(webView, bridge, PluginDevPageServerState.get(page.pluginId)?.origin) { message ->
-            bridge.postMessage(message)
-        }
+        PluginWebBridgeInstaller.install(webView, bridge) { message -> bridge.postMessage(message) }
         bridge
     }
 

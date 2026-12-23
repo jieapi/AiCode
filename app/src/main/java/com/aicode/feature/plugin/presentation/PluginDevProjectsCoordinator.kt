@@ -9,6 +9,7 @@ import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.ManifestParseResult
 import com.aicode.feature.plugin.domain.PluginContent
 import com.aicode.feature.plugin.domain.PluginContentLoader
+import com.aicode.feature.plugin.domain.PluginDevSourceFiles
 import com.aicode.feature.plugin.domain.PluginError
 import com.aicode.feature.plugin.domain.PluginErrorCode
 import com.aicode.feature.plugin.domain.PluginInstallOrigin
@@ -25,6 +26,7 @@ import com.aicode.feature.plugin.runtime.PluginRuntimeManager
 import com.aicode.feature.workspace.watch.FileChangeHub
 import com.aicode.feature.workspace.watch.WatchFilter
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -38,10 +40,27 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** 一次重载的判定结果。 */
+private enum class ReloadDecision {
+    /** 没有变化，不做任何事。 */
+    NONE,
+
+    /** 只有页面源码变化且页面开发服务器在运行，由它即时编译，不重启运行时。 */
+    PAGES_ONLY,
+
+    /** 需要重新构建并重载运行时。 */
+    RELOAD
+}
 
 /**
  * 开发项目协调器：开发模式开关、开发目录（`~/.aicode/plugin-dev`）的项目扫描与文件监听，
  * 以及已登记开发项目在内容或版本变化后的自动重载。
+ *
+ * 每个项目持有独立的重载锁：同一项目内保存事件串行处理，不同项目之间并行，
+ * 一个项目安装依赖时不会阻塞其他项目的重载。
  *
  * 不持有协程作用域：开发开关的收集与目录监听由 ViewModel 调用 [observe] 启动；其余动作经 [scope] 参数在调用方作用域执行。
  */
@@ -67,11 +86,22 @@ class PluginDevProjectsCoordinator @Inject constructor(
     val devRefreshing: StateFlow<Boolean> = _devRefreshing.asStateFlow()
 
     private var devWatcherJob: Job? = null
-    private val devLastLoaded = mutableMapOf<String, Long>()
-    private val devLastBuilt = mutableMapOf<String, Long>()
+
+    /** [observe] 传入的作用域，自动重载在其中执行，不阻塞文件监听。 */
+    private var reloadScope: CoroutineScope? = null
+
+    /** 每个项目的重载锁；按目录名索引，项目移除后由 [scanDevChanges] 清理。 */
+    private val reloadLocks = ConcurrentHashMap<String, Mutex>()
+
+    /** 最近一次成功加载时的源码时间戳基线。 */
+    private val devLastLoaded = ConcurrentHashMap<String, Long>()
+
+    /** 最近一次成功构建时，页面源码以外文件的最新修改时间。 */
+    private val devLastBuilt = ConcurrentHashMap<String, Long>()
 
     /** 启动开发开关的收集：开启时扫描项目并监听目录，关闭时停止监听并清空列表。 */
     fun observe(scope: CoroutineScope) {
+        reloadScope = scope
         scope.launch {
             devSettingsRepository.enabled.collect { enabled ->
                 _devMode.value = enabled
@@ -105,7 +135,7 @@ class PluginDevProjectsCoordinator @Inject constructor(
 
     /** 开发项目登记完成后记录该目录的加载基线并刷新项目列表。 */
     suspend fun onInstalled(dirName: String, scope: CoroutineScope) {
-        devLastLoaded[dirName] = devDirModified(dirName)
+        markLoaded(dirName)
         refreshDevProjects(scope)
     }
 
@@ -120,7 +150,7 @@ class PluginDevProjectsCoordinator @Inject constructor(
                     if (manifestFile.isFile) PluginManifestParser.parse(manifestFile.readText()) else null
                 }.getOrNull()
                 val isTheme = (parsed as? ManifestParseResult.Success)?.manifest?.themes?.isNotEmpty() == true
-                val lastModified = if (isTheme) manifestFile.lastModified() else sourceFiles(dir).maxOfOrNull { it.lastModified() } ?: 0L
+                val lastModified = if (isTheme) manifestFile.lastModified() else PluginDevSourceFiles.lastModified(dir)
                 val development = (parsed as? ManifestParseResult.Success)?.manifest?.let { manifest ->
                     manager.plugins.value.firstOrNull { plugin ->
                         plugin.id == PluginManifestParser.developmentPluginId(manifest.id) &&
@@ -192,7 +222,7 @@ class PluginDevProjectsCoordinator @Inject constructor(
                     fileChangeHub.watchHostDir(
                         hostDir = manager.devDir,
                         recursive = true,
-                        filter = WatchFilter(ignoredNames = DEV_IGNORED_NAMES, followGitignore = false),
+                        filter = WatchFilter(ignoredNames = PluginDevSourceFiles.IGNORED_DIR_NAMES, followGitignore = false),
                         fallbackPoll = true
                     )
                         .debounce(DEV_RELOAD_DEBOUNCE_MS)
@@ -207,29 +237,73 @@ class PluginDevProjectsCoordinator @Inject constructor(
         }
     }
 
-    /** 重扫开发目录；已登记项目内容或版本有变化时重新读取开发目录。 */
+    /**
+     * 重扫开发目录；已登记项目内容或版本有变化时重新读取开发目录。
+     * 变化的项目各自在自己的协程里重载，不同项目互不阻塞，也不阻塞监听本身。
+     */
     private suspend fun scanDevChanges() {
         val projects = scanDevProjects()
         _devProjects.value = projects
-        projects.forEach { project ->
-            if (project.error != null) return@forEach
-            val baseline = devLastLoaded[project.dirName]
-            val versionChanged = project.installedVersion != null &&
-                project.installedVersion != project.version
-            if (baseline == null && !versionChanged) {
-                if (project.installedVersion != null) devLastLoaded[project.dirName] = project.lastModified
-                return@forEach
+        val live = projects.map { it.dirName }.toSet()
+        listOf(devLastLoaded, devLastBuilt, reloadLocks).forEach { it.keys.retainAll(live) }
+        val scope = reloadScope ?: return
+        projects.filter { it.error == null }.forEach { project ->
+            scope.launch(Dispatchers.IO) { reloadIfChanged(project) }
+        }
+        reconcilePageServers(projects)
+    }
+
+    /** 对照基线判断项目是否需要重载；需要时在该项目的锁内执行。 */
+    private suspend fun reloadIfChanged(project: PluginDevProject) {
+        if (!project.installedDevelopment || project.installedVersion == null) return
+        val versionChanged = project.installedVersion != project.version
+        val baseline = devLastLoaded[project.dirName]
+        // 首次看到已登记的项目（例如应用启动后）只记录基线，不重载。
+        if (baseline == null && !versionChanged) {
+            devLastLoaded[project.dirName] = project.lastModified
+            return
+        }
+        if (!versionChanged && baseline != null && project.lastModified <= baseline) return
+        reloadLocks.getOrPut(project.dirName) { Mutex() }.withLock {
+            // 等锁期间可能已被上一轮重载更新基线。
+            val current = _devProjects.value.firstOrNull { it.dirName == project.dirName } ?: return@withLock
+            if (!versionChanged && devLastLoaded[project.dirName]?.let { current.lastModified <= it } == true) return@withLock
+            val decision = decideReload(current)
+            val error = when (decision) {
+                ReloadDecision.NONE, ReloadDecision.PAGES_ONLY -> null
+                ReloadDecision.RELOAD -> reloadDevProject(current)
             }
-            if (project.installedVersion != null && project.installedDevelopment &&
-                (versionChanged || project.lastModified > (baseline ?: 0L))
-            ) {
-                if (reloadDevProject(project)) {
-                    devLastLoaded[project.dirName] = devDirModified(project.dirName)
+            if (error == null) {
+                markLoaded(project.dirName)
+                if (decision == ReloadDecision.RELOAD) {
                     FileLogger.i(TAG, "开发插件已重载: ${project.dirName}")
                 }
             }
         }
-        reconcilePageServers(projects)
+    }
+
+    /**
+     * 记录加载基线。插件进程在重载后启动时可能向项目目录写入文件，基线取「当前时间 + 宽限期」，
+     * 避免这类写入立刻再触发一轮重载；宽限期之后的保存照常触发。
+     */
+    private fun markLoaded(dirName: String) {
+        devLastLoaded[dirName] = maxOf(devDirModified(dirName), System.currentTimeMillis() + RELOAD_SETTLE_GRACE_MS)
+    }
+
+    /**
+     * 页面开发服务器运行时，页面源码由它即时编译；只有页面以外的源码变化才需要重新构建并重载运行时。
+     * 没有构建脚本的项目不做页面分流，任何源码变化都重载运行时。
+     */
+    private fun decideReload(project: PluginDevProject): ReloadDecision {
+        val id = PluginManifestParser.developmentPluginId(project.pluginId)
+        val dir = File(manager.devDir, project.dirName)
+        val pageServerRunning = pageServer.isReady(id)
+        val hasBuild = commandRunner.needsBuild(dir)
+        val runtimeTouched = devLastBuilt[project.dirName]?.let { runtimeModified(dir) > it } ?: false
+        return when {
+            pageServerRunning && hasBuild && !runtimeTouched -> ReloadDecision.PAGES_ONLY
+            else -> ReloadDecision.RELOAD
+        }
     }
 
     /** 启用中的开发插件有页面源码时启动页面开发服务器，不再符合条件时停止。 */
@@ -244,84 +318,86 @@ class PluginDevProjectsCoordinator @Inject constructor(
             val dir = File(manager.devDir, project.dirName)
             if (pageServer.supports(dir) && !pageServer.isRunning(id)) pageServer.start(id, dir)
         }
-        runningPageServerIds().filter { it !in wanted }.forEach(pageServer::stop)
+        PluginDevPageServerState.ids().filter { it !in wanted }.forEach(pageServer::stop)
     }
 
-    private fun runningPageServerIds(): Set<String> = PluginDevPageServerState.ids()
-
-    /** 登记前准备开发项目：缺少依赖时安装，登记了 build 脚本时构建。 */
-    suspend fun prepare(project: PluginDevProject): Boolean {
-        if (!buildIfNeeded(project, PluginManifestParser.developmentPluginId(project.pluginId))) return false
-        devLastLoaded[project.dirName] = devDirModified(project.dirName)
-        return true
-    }
-
-    /** 重新读取已登记的开发项目并重启其运行时；未登记时返回 false。 */
-    suspend fun reloadDevProject(dirName: String): Boolean {
-        val project = _devProjects.value.firstOrNull { it.dirName == dirName && it.installedDevelopment }
-            ?: return false
-        if (!reloadDevProject(project)) return false
-        devLastLoaded[dirName] = devDirModified(dirName)
-        return true
-    }
-
-    private suspend fun buildIfNeeded(project: PluginDevProject, id: String): Boolean {
+    /**
+     * 登记前准备开发项目：依赖由开发者自行安装，这里只检查声明了依赖却未安装的情况；
+     * 登记了 build 脚本时构建。返回 null 表示可以登记，否则返回要展示给使用者的错误。
+     */
+    suspend fun prepare(project: PluginDevProject): PluginError? {
         val dir = File(manager.devDir, project.dirName)
-        if (!commandRunner.needsBuild(dir)) return true
-        if (!File(dir, "node_modules").isDirectory) {
-            val result = commandRunner.installDependencies(dir, id)
-            if (result is PluginDevCommandResult.Failed) {
-                FileLogger.w(TAG, "开发插件依赖安装失败: ${project.dirName}\n${result.message}")
-                return false
-            }
+        val manifest = runCatching {
+            (PluginManifestParser.parse(File(dir, "plugin.json").readText()) as? ManifestParseResult.Success)?.manifest
+        }.getOrNull()
+        val missing = PluginDevSourceFiles.missingDependencyCommand(dir, manifest?.runtime?.dependencies)
+        if (missing != null) {
+            FileLogger.w(TAG, "开发插件依赖未安装: ${project.dirName}，建议执行: $missing")
+            return PluginError(PluginErrorCode.DEV_DEPENDENCIES_MISSING, missing)
         }
-        val result = commandRunner.build(dir, id, skipPages = pageServer.isRunning(id))
+        val error = buildIfNeeded(project, PluginManifestParser.developmentPluginId(project.pluginId))
+        if (error != null) return error
+        markLoaded(project.dirName)
+        return null
+    }
+
+    /** 重新读取已登记的开发项目并重启其运行时；未登记或失败时返回错误。 */
+    suspend fun reloadDevProject(dirName: String): PluginError? {
+        val project = _devProjects.value.firstOrNull { it.dirName == dirName && it.installedDevelopment }
+            ?: return PluginError(PluginErrorCode.FILE_MISSING, dirName)
+        return reloadLocks.getOrPut(dirName) { Mutex() }.withLock {
+            val error = reloadDevProject(project)
+            if (error == null) markLoaded(dirName)
+            error
+        }
+    }
+
+    /** 登记了 build 脚本时构建；返回 null 表示无需构建或构建成功。 */
+    private suspend fun buildIfNeeded(project: PluginDevProject, id: String): PluginError? {
+        val dir = File(manager.devDir, project.dirName)
+        if (!commandRunner.needsBuild(dir)) return null
+        val result = commandRunner.build(dir, id, skipPages = pageServer.isReady(id))
         if (result is PluginDevCommandResult.Failed) {
             FileLogger.w(TAG, "开发插件构建失败: ${project.dirName}\n${result.message}")
-            return false
+            return PluginError(PluginErrorCode.DEV_BUILD_FAILED, result.message.take(MAX_ERROR_DETAIL_CHARS))
         }
         devLastBuilt[project.dirName] = runtimeModified(dir)
-        return true
+        return null
     }
 
     /** 页面源码以外文件的最新修改时间。 */
-    private fun runtimeModified(dir: File): Long = sourceFiles(dir)
+    private fun runtimeModified(dir: File): Long = PluginDevSourceFiles.of(dir)
         .filter { !it.relativeTo(dir).invariantSeparatorsPath.startsWith("src/pages/") }
         .maxOfOrNull { it.lastModified() } ?: 0L
 
-    private suspend fun reloadDevProject(project: PluginDevProject): Boolean {
+    private suspend fun reloadDevProject(project: PluginDevProject): PluginError? {
         val id = PluginManifestParser.developmentPluginId(project.pluginId)
-        val dir = File(manager.devDir, project.dirName)
         return try {
-            // 页面开发服务器运行时，页面源码由它即时编译；只有页面以外的源码变化才需要重新构建并重载运行时。
-            val pagesOnly = pageServer.isRunning(id) && commandRunner.needsBuild(dir) &&
-                runtimeModified(dir) <= (devLastBuilt[project.dirName] ?: 0L)
-            if (pagesOnly) return true
-            if (!buildIfNeeded(project, id)) return false
-            if (!manager.reloadDevelopment(project.dirName)) return false
+            buildIfNeeded(project, id)?.let { return it }
+            if (!manager.reloadDevelopment(project.dirName)) {
+                return PluginError(PluginErrorCode.CONTENT_INVALID, project.dirName)
+            }
             pluginRuntimeManager.closePlugin(id)
             pluginHookDispatcher.dispatchPluginInstalled(id, project.installedVersion)
-            true
+            null
         } catch (e: Exception) {
             FileLogger.w(TAG, "自动重载开发插件失败: ${project.dirName}", e)
-            false
+            PluginError(PluginErrorCode.CONTENT_INVALID, e.message ?: e.javaClass.simpleName)
         }
     }
 
     /** 源码文件的最新修改时间；依赖与构建产物目录不计入。 */
-    private fun devDirModified(dirName: String): Long = sourceFiles(File(manager.devDir, dirName))
-        .maxOfOrNull { it.lastModified() } ?: 0L
-
-    private fun sourceFiles(dir: File) = dir.walkTopDown().filter {
-        it.isFile && it.relativeTo(dir).invariantSeparatorsPath.split('/').none { part -> part in DEV_IGNORED_NAMES }
-    }
+    private fun devDirModified(dirName: String): Long = PluginDevSourceFiles.lastModified(File(manager.devDir, dirName))
 
     private companion object {
         const val TAG = "PluginDevProjectsCoordinator"
         const val DEV_RELOAD_DEBOUNCE_MS = 500L
         const val DEV_WATCH_RETRY_MS = 1_000L
 
-        /** 构建产物类目录不参与开发目录监听，避免一次编译触发整批重扫。 */
-        val DEV_IGNORED_NAMES = setOf(".git", "node_modules", ".venv", "__pycache__", ".idea", "dist")
+        /** 弹窗里展示的构建输出上限；完整输出在对应的终端标签里。 */
+        const val MAX_ERROR_DETAIL_CHARS = 600
+
+        /** 重载完成后忽略项目目录写入的时间，覆盖插件进程启动时的落盘。 */
+        const val RELOAD_SETTLE_GRACE_MS = 2_000L
     }
 }

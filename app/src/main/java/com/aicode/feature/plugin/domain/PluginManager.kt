@@ -84,6 +84,12 @@ sealed interface PluginInstallResult {
     data class Failed(val error: PluginError) : PluginInstallResult
 }
 
+/** 从开发目录登记开发插件的结果；失败时带上清单或贡献加载的具体错误。 */
+sealed interface DevRegistrationResult {
+    data class Registered(val plugin: InstalledPlugin) : DevRegistrationResult
+    data class Failed(val errors: List<PluginError>) : DevRegistrationResult
+}
+
 /**
  * 插件的安装、启停与贡献聚合。
  *
@@ -261,7 +267,7 @@ class PluginManager internal constructor(
         applyPluginTheme(theme, slots)
 
     /** 从开发目录登记开发插件，使用带前缀的独立 ID，不影响同清单 ID 的正式插件。 */
-    suspend fun registerDevelopment(dirName: String): Boolean = registerDevDirectory(dirName)
+    suspend fun registerDevelopment(dirName: String): DevRegistrationResult = registerDevDirectory(dirName)
 
     /** 开发目录保存后直接重读清单与贡献，不重新打包也不触碰正式安装目录。 */
     suspend fun reloadDevelopment(dirName: String): Boolean = reloadDevDirectory(dirName)

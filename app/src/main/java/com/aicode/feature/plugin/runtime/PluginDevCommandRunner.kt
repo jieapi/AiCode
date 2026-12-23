@@ -28,8 +28,7 @@ sealed interface PluginDevCommandResult {
 }
 
 /**
- * 在开发目录执行开发模式需要的命令：缺少依赖时安装依赖、保存后执行项目自己的 build 脚本。
- * 容器只执行固定的安装命令与项目 package.json 里登记的 build 脚本。
+ * 在开发目录执行开发模式需要的构建命令。依赖由开发者自行在项目目录安装，这里只执行项目 package.json 里登记的 build 脚本。
  */
 @Singleton
 class PluginDevCommandRunner @Inject constructor(
@@ -47,16 +46,6 @@ class PluginDevCommandRunner @Inject constructor(
             Json.parseToJsonElement(file.readText()).jsonObject["scripts"]?.jsonObject
         }.getOrNull() ?: return false
         return scripts["build"]?.toString()?.takeIf { it != "null" }?.isNotBlank() == true
-    }
-
-    suspend fun installDependencies(dir: File, pluginId: String): PluginDevCommandResult {
-        val missing = missingCommands("node", "npm")
-        if (missing.isNotEmpty()) return failed(appContext.getString(R.string.plugin_deps_missing_tools, missing.joinToString(", ")))
-        return run(
-            pluginId,
-            "cd ${shellQuote(installer.containerPathFor(dir))} && npm install --no-audit --no-fund",
-            appContext.getString(R.string.plugin_dev_deps_tab_title, pluginId)
-        )
     }
 
     suspend fun build(dir: File, pluginId: String, skipPages: Boolean): PluginDevCommandResult {

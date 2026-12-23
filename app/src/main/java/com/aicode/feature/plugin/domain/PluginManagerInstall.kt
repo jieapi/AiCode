@@ -304,14 +304,19 @@ internal suspend fun PluginManager.removeInstalled(id: String): Boolean = withCo
 
 /**
  * 从开发目录登记开发插件：不拷贝到安装目录，也不替换同清单 ID 的正式插件。
- * 同目录重复登记时保留启用状态；读取失败时不改变现状。
+ * 同目录重复登记时保留启用状态；读取失败时返回具体错误，不改变现状。
  */
-internal suspend fun PluginManager.registerDevDirectory(dirName: String): Boolean = withContext(Dispatchers.IO) {
+internal suspend fun PluginManager.registerDevDirectory(dirName: String): DevRegistrationResult = withContext(Dispatchers.IO) {
     mutex.withLock {
         ensureLoaded()
         val dir = developmentDir(dirName)
-        val manifest = readDevelopmentManifest(dir) ?: return@withLock false
-        if (manifest.themes.isNotEmpty()) return@withLock false
+        val parsed = readDevelopmentManifestResult(dir)
+            ?: return@withLock DevRegistrationResult.Failed(listOf(PluginError(PluginErrorCode.MANIFEST_MISSING, PluginPackageReader.MANIFEST_FILE)))
+        val manifest = (parsed as? ManifestParseResult.Success)?.manifest
+            ?: return@withLock DevRegistrationResult.Failed((parsed as ManifestParseResult.Failure).errors)
+        if (manifest.themes.isNotEmpty()) {
+            return@withLock DevRegistrationResult.Failed(listOf(PluginError(PluginErrorCode.THEME_DEV_UNSUPPORTED)))
+        }
         val id = PluginManifestParser.developmentPluginId(manifest.id)
         val record = PluginRecord(
             id = id,
@@ -326,10 +331,14 @@ internal suspend fun PluginManager.registerDevDirectory(dirName: String): Boolea
             installRevision = UUID.randomUUID().toString()
         )
         val loaded = loadDevelopment(record, dir)
-        if (loaded.status != PluginStatus.OK) return@withLock false
+        if (loaded.status != PluginStatus.OK) {
+            return@withLock DevRegistrationResult.Failed(
+                loaded.errors.ifEmpty { listOf(PluginError(PluginErrorCode.CONTENT_INVALID, loaded.status.name)) }
+            )
+        }
         store.save(_plugins.value.filter { it.id != id }.map { it.record } + loaded.record)
         publish(_plugins.value.filter { it.id != id } + loaded)
-        true
+        DevRegistrationResult.Registered(loaded)
     }
 }
 
@@ -385,23 +394,16 @@ private fun PluginManager.developmentDir(dirName: String): File {
     return dir
 }
 
-private fun PluginManager.readDevelopmentManifest(dir: File): PluginManifest? {
+private fun PluginManager.readDevelopmentManifestResult(dir: File): ManifestParseResult? {
     val file = File(dir, PluginPackageReader.MANIFEST_FILE)
     if (!file.isFile || file.length() > PluginManifestParser.MAX_MANIFEST_BYTES) return null
-    return (PluginManifestParser.parse(file.readText(), hostApi) as? ManifestParseResult.Success)?.manifest
+    return PluginManifestParser.parse(file.readText(), hostApi)
 }
 
-private fun PluginManager.directoryFingerprint(dir: File): String {
-    val digest = java.security.MessageDigest.getInstance("SHA-256")
-    dir.walkTopDown()
-        .filter { it.isFile && it.relativeTo(dir).invariantSeparatorsPath.split('/').none { part -> part in setOf(".git", "node_modules", ".venv", "__pycache__", ".idea") } }
-        .sortedBy { it.relativeTo(dir).invariantSeparatorsPath }
-        .forEach { file ->
-            digest.update(file.relativeTo(dir).invariantSeparatorsPath.toByteArray(Charsets.UTF_8))
-            digest.update(file.readBytes())
-        }
-    return digest.digest().joinToString("") { "%02x".format(it) }
-}
+private fun PluginManager.readDevelopmentManifest(dir: File): PluginManifest? =
+    (readDevelopmentManifestResult(dir) as? ManifestParseResult.Success)?.manifest
+
+private fun PluginManager.directoryFingerprint(dir: File): String = PluginDevSourceFiles.fingerprint(dir)
 
 internal fun PluginManager.loadInstalled(
     record: PluginRecord,
