@@ -26,6 +26,7 @@ import com.aicode.MAX_PANE_SPLIT
 import com.aicode.MIN_PANE_SPLIT
 import com.aicode.WorkbenchPaneContent
 import com.aicode.WorkbenchPaneKind
+import com.aicode.core.ui.enterFade
 import com.aicode.core.ui.VerticalSplitHandle
 import com.aicode.feature.agent.presentation.AIAgentViewModel
 import com.aicode.feature.agent.presentation.component.AIChatPanel
@@ -222,13 +223,18 @@ internal fun NavGraphBuilder.chatNavGraph(state: ChatNavGraphState) {
                 }
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
+                    // 聊天与编辑器之间切换：新出现的一侧短淡入，另一侧立即离开组合。
                     if (state.editorSurface.paneKind == WorkbenchPaneKind.EDITOR) {
-                        state.homeStateHolder.SaveableStateProvider("home-editor") {
-                            editorSurface()
+                        Box(modifier = Modifier.fillMaxSize().enterFade("home-editor")) {
+                            state.homeStateHolder.SaveableStateProvider("home-editor") {
+                                editorSurface()
+                            }
                         }
                     } else {
-                        state.homeStateHolder.SaveableStateProvider("home-chat") {
-                            chatSurface()
+                        Box(modifier = Modifier.fillMaxSize().enterFade("home-chat")) {
+                            state.homeStateHolder.SaveableStateProvider("home-chat") {
+                                chatSurface()
+                            }
                         }
                     }
                 }
