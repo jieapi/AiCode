@@ -1748,7 +1748,7 @@
     <!-- Subagent Settings -->
     <string name="settings_subagents">Subagents</string>
     <string name="subagents_empty">No custom subagents yet</string>
-    <string name="subagents_empty_hint">Tap + in the top bar to create one, or drop an agent\'s .md definition into ~/.aicode/agents/</string>
+    <string name="subagents_empty_hint">Tap + in the top bar to create one</string>
     <string name="subagents_no_project">No subagents in this project</string>
     <string name="subagents_no_global">No global subagents</string>
     <string name="subagents_delete_confirm_title">Delete subagent</string>
@@ -2501,6 +2501,8 @@
     <string name="plugins_store_download_preparing">Parsing…</string>
     <string name="plugins_store_download_progress">%1$d%%</string>
     <string name="plugins_store_error_network">Cannot reach the index repository. Check the network or URL.</string>
+    <string name="plugins_store_error_network_title">Cannot reach the index repository</string>
+    <string name="plugins_store_error_network_hint">Check the network or URL.</string>
     <string name="plugins_store_error_invalid">The index is invalid and was rejected.</string>
     <string name="plugins_store_error_no_release">No installable release found.</string>
     <string name="plugins_store_error_download">Could not download the plugin package. Check your connection and try again.</string>

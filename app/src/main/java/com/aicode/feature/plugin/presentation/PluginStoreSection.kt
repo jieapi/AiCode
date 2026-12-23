@@ -243,7 +243,8 @@ internal fun PluginStoreSection(
                     // 索引加载失败不放单独的重试按钮，下拉刷新即可重试。
                     SettingsEmptyState(
                         icon = FeatherIcons.CloudOff,
-                        title = storeErrorMessage(error),
+                        title = storeErrorTitle(error),
+                        hint = storeErrorHint(error),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = Spacing.xl)
@@ -374,6 +375,20 @@ internal fun pluginTagText(tags: List<String>): String {
 }
 
 /** 索引读取失败时的整页占位，与商店空态用同一套版式。 */
+/** 列表页的索引错误标题：网络错误只说现象，原因放到 [storeErrorHint]。 */
+@Composable
+internal fun storeErrorTitle(error: PluginStoreError): String = when (error.code) {
+    PluginStoreErrorCode.NETWORK -> stringResource(R.string.plugins_store_error_network_title)
+    else -> storeErrorMessage(error)
+}
+
+/** 列表页索引错误的补充提示；只有网络错误需要提示用户排查方向。 */
+@Composable
+internal fun storeErrorHint(error: PluginStoreError): String? = when (error.code) {
+    PluginStoreErrorCode.NETWORK -> stringResource(R.string.plugins_store_error_network_hint)
+    else -> null
+}
+
 @Composable
 internal fun storeErrorMessage(error: PluginStoreError): String = when (error.code) {
     PluginStoreErrorCode.NETWORK -> stringResource(R.string.plugins_store_error_network)

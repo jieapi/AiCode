@@ -153,17 +153,6 @@ internal data class StreamingAssistantSlot(
     val reasoning: String
 )
 
-/** 流式尾部的结构快照；与 [StreamingAssistantSlot] 一样不随每个 delta 变化。 */
-internal data class StreamingTailStructure(
-    val slots: List<StreamingAssistantSlot>,
-    val showStreaming: Boolean,
-    val showReasoning: Boolean
-) {
-    companion object {
-        val EMPTY = StreamingTailStructure(slots = emptyList(), showStreaming = false, showReasoning = false)
-    }
-}
-
 private fun StreamingAssistantMessage.toSlot(): StreamingAssistantSlot {
     val live = !settled
     return StreamingAssistantSlot(
@@ -312,7 +301,7 @@ internal fun rememberStreamingTail(
     // 只在这些状态翻转时变化；逐字增长的正文 / 思考与打字进度只在下方协程和列表项里读取。
     // 模型每个 delta 都会发射一次，若在面板作用域里取值，整个聊天面板会跟着每秒重组几十次，
     // 所有可见消息项都跟着重跑。
-    var structure by remember(sessionId) { mutableStateOf(StreamingTailStructure.EMPTY) }
+    var slotsState by remember(sessionId) { mutableStateOf<List<StreamingAssistantSlot>>(emptyList()) }
     // 交棒判定需要上一轮各条目的全文，完整列表只在协程里维护，不进入组合。
     val retained = remember(sessionId) { mutableListOf<StreamingAssistantMessage>() }
     val liveReasoning = remember(sessionId) { mutableStateOf("") }
@@ -326,12 +315,8 @@ internal fun rememberStreamingTail(
             val last = reconciled.lastOrNull()
             liveReasoning.value = last?.reasoning.orEmpty()
             liveContent.value = last?.content.orEmpty()
-            val next = StreamingTailStructure(
-                slots = reconciled.map { it.toSlot() },
-                showStreaming = reconciled.any { it.content.hasVisibleContent() },
-                showReasoning = reconciled.any { it.reasoning.hasVisibleContent() }
-            )
-            if (next != structure) structure = next
+            val next = reconciled.map { it.toSlot() }
+            if (next != slotsState) slotsState = next
             if (current != null && canAcknowledgeStreamingAssistant(
                     current, reconciled, renderedMessages, sessionId, messagesReady
                 )
@@ -340,8 +325,15 @@ internal fun rememberStreamingTail(
             }
         }
     }
-    val current = structure
-    val last = current.slots.lastOrNull()
+    val current = slotsState
+    // 占位条目与落库消息共用同一个列表键，二者必须在同一帧互斥：协程里的结构更新晚于本帧组合，
+    // 落库消息已经进入列表而占位还没撤走的那一帧会撞键。这里按当前已落库的消息同步过滤，
+    // 保证任何一帧都不会同时出现。
+    val renderedIds = remember(renderedMessages) { renderedMessages.mapTo(HashSet()) { it.id } }
+    val slots = remember(current, renderedIds) {
+        current.filter { it.messageId !in renderedIds }
+    }
+    val last = slots.lastOrNull()
 
     // 打字机渲染进度：持有在 LazyColumn 之外，尾巴 item 滚出视口被 dispose 后进度不丢。
     val typewriter = rememberTypewriterStreamingText(
@@ -358,13 +350,13 @@ internal fun rememberStreamingTail(
         sessionKey = last?.messageId,
     )
     return StreamingTailState(
-        slots = current.slots,
+        slots = slots,
         last = last,
         typewriterRenderText = typewriter.text,
         typewriterReasoningText = typewriterReasoning.text,
-        showStreaming = current.showStreaming,
-        showReasoning = current.showReasoning,
-        renderedItemCount = chatItemCount + 1 + current.slots.sumOf {
+        showStreaming = slots.any { it.contentVisible },
+        showReasoning = slots.any { it.reasoningVisible },
+        renderedItemCount = chatItemCount + 1 + slots.sumOf {
             (if (it.contentVisible) 1 else 0) + (if (it.reasoningVisible) 1 else 0)
         }
     )

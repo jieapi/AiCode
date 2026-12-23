@@ -1747,7 +1747,7 @@
     <!-- Subagent Settings -->
     <string name="settings_subagents">子代理</string>
     <string name="subagents_empty">还没有自定义子代理</string>
-    <string name="subagents_empty_hint">点右上角「+」新建一个，或把 agent 的 .md 定义放进 ~/.aicode/agents/</string>
+    <string name="subagents_empty_hint">点右上角「+」新建一个</string>
     <string name="subagents_no_project">当前项目暂无子代理</string>
     <string name="subagents_no_global">暂无全局子代理</string>
     <string name="subagents_delete_confirm_title">删除子代理</string>
@@ -2499,6 +2499,8 @@
     <string name="plugins_store_download_preparing">解析中</string>
     <string name="plugins_store_download_progress">%1$d%%</string>
     <string name="plugins_store_error_network">无法连接索引仓库，请检查网络或地址。</string>
+    <string name="plugins_store_error_network_title">无法连接索引仓库</string>
+    <string name="plugins_store_error_network_hint">请检查网络或地址。</string>
     <string name="plugins_store_error_invalid">索引内容无效，已拒绝加载。</string>
     <string name="plugins_store_error_no_release">未找到可安装的插件版本。</string>
     <string name="plugins_store_error_download">插件包下载失败，请检查网络连接后重试。</string>
