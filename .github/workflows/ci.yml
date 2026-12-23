@@ -71,6 +71,11 @@ jobs:
       - name: Check plugin page bridge
         run: node scripts/check-page-bridge.mjs
 
+      # 插件页面主题变量对账：宿主 PluginThemeTokens 输出的 --aicode-* 必须覆盖组件库 ui.css
+      # 引用的全部契约变量，否则组件库随 npm 发布后在某些宿主版本上会丢色。
+      - name: Check plugin theme tokens
+        run: node scripts/check-theme-tokens.mjs
+
       # 插件清单校验：用 plugins/schema/plugin.schema.json 校验仓库内所有 plugin.json，
       # 字段写错在 CI 就暴露，不用等装到设备上被 PluginManifestParser 拒绝。
       - name: Check plugin manifests

@@ -13,7 +13,9 @@
     "paths": {
       "@jieapi/plugin-sdk": ["./sdk/src/index.ts"],
       "@jieapi/plugin-sdk/page": ["./sdk/types/aicode.d.ts"],
-      "@jieapi/plugin-sdk/page/vue": ["./sdk/types/aicode-vue.d.ts"]
+      "@jieapi/plugin-sdk/page/vue": ["./sdk/types/aicode-vue.d.ts"],
+      "@jieapi/plugin-sdk/ui": ["./sdk/types/aicode-vue.d.ts"],
+      "@jieapi/plugin-sdk/ui.css": ["./page-sdk/src/css.d.ts"]
     }
   },
   "include": [

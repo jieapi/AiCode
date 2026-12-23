@@ -67,7 +67,7 @@
 
 ## 加载资源
 
-HTML 壳的完整写法见[页面构建](/advanced/plugin/source-build#html-壳)。`/__aicode/theme.css` 提供主题变量，`/__aicode/aicode.js` 注入页面桥，`/__aicode/vue.global.prod.js` 与 `aicode-ui-vue.js` 提供 Vue 和组件库。
+HTML 壳的完整写法见[页面构建](/advanced/plugin/source-build#html-壳)。`/__aicode/theme.css` 提供主题变量，`/__aicode/aicode.js` 注入页面桥，`/__aicode/vue.global.prod.js` 提供 Vue 运行时；组件库与样式随插件产物发布，引入方式见[Vue 组件库](/advanced/plugin/ui-components#vue-组件库)。
 
 页面入口使用包内 `.html` / `.htm`，资源经宿主虚拟域加载；页面大小限制见[安装限制](/advanced/plugin/packaging#安装限制)。
 

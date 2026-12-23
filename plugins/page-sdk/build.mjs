@@ -1,21 +1,25 @@
 #!/usr/bin/env node
 /**
- * 构建页面 SDK（`/__aicode/`）：
- *   src/aicode      → app/src/main/assets/plugin-ui/aicode.js         + plugins/sdk/types/aicode.d.ts
- *   src/aicode-ui   → app/src/main/assets/plugin-ui/aicode-ui-vue.js
+ * 构建页面 SDK：
+ *   src/aicode           → app/src/main/assets/plugin-ui/aicode.js          宿主桥（IIFE）
+ *   src/aicode-ui/global  → app/src/main/assets/plugin-ui/aicode-ui-vue.js    宿主内置组件库（IIFE，挂 window.AicodeUI）
+ *   src/aicode-ui/index   → plugins/sdk/dist/ui/index.mjs                    npm 入口 @jieapi/plugin-sdk/ui（ESM，vue external）
+ *   src/aicode-ui/ui.css  → app/src/main/assets/plugin-ui/ui.css 与 plugins/sdk/dist/ui/ui.css
+ *   src/aicode           → plugins/sdk/types/aicode.d.ts（类型由 tsc 生成）
  *
- * Vue 不打进产物：组件库与示例页面一样引用 window.Vue（/__aicode/vue.global.prod.js），
- * 且只物化源码实际从 'vue' 导入的名字。产物随 APK 发布，必须提交；改源码后重跑本脚本。
+ * Vue 不打进产物：IIFE 产物引用 window.Vue（/__aicode/vue.global.prod.js），只物化源码实际从 'vue'
+ * 导入的名字；ESM 产物保留 `import ... from 'vue'`，由插件构建脚本映射到 window.Vue。
+ * app/src/main/assets 下的产物随 APK 发布，必须提交；改源码后重跑本脚本。
  *
- * 用法：node page-sdk/build.mjs                     构建两个产物并生成 aicode.d.ts
+ * 用法：node page-sdk/build.mjs                     构建全部产物并生成 aicode.d.ts
  *       node page-sdk/build.mjs --types             只生成 aicode.d.ts
- *       node page-sdk/build.mjs --out-dir <dir>     产物写到指定目录（试构建，不动 SDK 类型）
+ *       node page-sdk/build.mjs --out-dir <dir>     宿主产物写到指定目录（试构建，不产出 npm 入口与 SDK 类型）
  */
 
 import { build } from 'esbuild';
 import { parse, compileScript } from 'vue/compiler-sfc';
 import { execFileSync } from 'node:child_process';
-import { access, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,6 +30,8 @@ const srcDir = path.join(sdkDir, 'src');
 const assetDir = path.join(repoRoot, 'app', 'src', 'main', 'assets', 'plugin-ui');
 const typesTmp = path.join(sdkDir, '.d.ts-tmp');
 const typesOut = path.join(pluginsDir, 'sdk', 'types');
+const npmOut = path.join(pluginsDir, 'sdk', 'dist', 'ui');
+const uiCss = path.join(srcDir, 'aicode-ui', 'ui.css');
 
 // 用普通标识即可：namespace 已隔离，不以 \0 开头是为了产物里的路径注释不含控制字符。
 const VUE_GLOBAL_ID = 'aicode:vue-global';
@@ -118,17 +124,18 @@ function vueGlobalPlugin(names) {
   };
 }
 
-async function bundle(entry, outfile, vueNames) {
+async function bundle(entry, outfile, { vueNames, format = 'iife' } = {}) {
   if (!(await exists(path.join(sdkDir, entry)))) {
     console.log(`${path.relative(repoRoot, outfile)}  跳过：${entry} 不存在`);
     return;
   }
+  const esm = format === 'esm';
   await build({
     absWorkingDir: sdkDir,
     entryPoints: [entry],
     outfile,
     bundle: true,
-    format: 'iife',
+    format,
     platform: 'browser',
     target: ['es2018'],
     charset: 'utf8',
@@ -136,10 +143,18 @@ async function bundle(entry, outfile, vueNames) {
     legalComments: 'none',
     banner: { js: BANNER },
     logLevel: 'warning',
-    plugins: [vueGlobalPlugin(vueNames), sfcPlugin()]
+    ...(esm ? { external: ['vue'] } : {}),
+    plugins: [...(esm ? [] : [vueGlobalPlugin(vueNames)]), sfcPlugin()]
   });
   const bytes = (await readFile(outfile)).byteLength;
   console.log(`${path.relative(repoRoot, outfile)}  ${(bytes / 1024).toFixed(1)} KiB`);
+}
+
+async function writeUiCss(outDir) {
+  await mkdir(outDir, { recursive: true });
+  const outfile = path.join(outDir, 'ui.css');
+  await copyFile(uiCss, outfile);
+  console.log(`${path.relative(repoRoot, outfile)}  已同步`);
 }
 
 async function generateTypes() {
@@ -176,8 +191,13 @@ async function main() {
   await mkdir(outDir, { recursive: true });
   if (!typesOnly) {
     const vueNames = await collectVueNames();
-    await bundle('src/aicode/index.ts', path.join(outDir, 'aicode.js'), vueNames);
-    await bundle('src/aicode-ui/index.ts', path.join(outDir, 'aicode-ui-vue.js'), vueNames);
+    await bundle('src/aicode/index.ts', path.join(outDir, 'aicode.js'), { vueNames });
+    await bundle('src/aicode-ui/global.ts', path.join(outDir, 'aicode-ui-vue.js'), { vueNames });
+    await writeUiCss(outDir);
+    if (!customOutDir) {
+      await bundle('src/aicode-ui/index.ts', path.join(npmOut, 'index.mjs'), { format: 'esm' });
+      await writeUiCss(npmOut);
+    }
   }
   if (!customOutDir) await generateTypes();
 }

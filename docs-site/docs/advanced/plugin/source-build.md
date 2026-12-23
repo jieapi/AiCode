@@ -22,23 +22,28 @@ my-plugin/
 │   ├── handlers/
 │   │   └── tools.ts
 │   └── pages/
-│       ├── config.html
+│       ├── index.html
+│       ├── index.ts
+│       ├── index.vue
 │       ├── config.ts
-│       └── config.vue
+│       └── views/
+│           ├── HelloView.vue
+│           ├── ConfigView.vue
+│           └── QuickView.vue
 └── dist/
     ├── main.js
     └── pages/
-        ├── config.html
+        ├── index.html
         └── assets/
 ```
 
 - `src/`、`types/` 和构建脚本用于开发；`dist/` 是生成产物，修改源码后重新构建。
-- `plugin.json` 的 `runtime.entry` 指向 `dist/main.js`，页面入口指向 `dist/pages/*.html`。
+- `plugin.json` 的 `runtime.entry` 指向 `dist/main.js`，页面入口指向 `dist/pages/index.html`。
 - Markdown、JSON Schema 和 MCP 配置直接编辑，按清单引用随包交付。
 
 ## 运行时与 SDK
 
-独立项目使用 npm 包 `@jieapi/plugin-sdk`，当前契约版本为 `0.2.0`，依赖范围使用 `^0.2.0`，对应清单 `engines.pluginApi: "^1.0.0"`。SDK 包版本与宿主插件 API 版本不是同一编号。在 `src/index.ts` 注册 handler：
+独立项目使用 npm 包 `@jieapi/plugin-sdk`，当前契约版本为 `0.3.0`，依赖范围使用 `^0.3.0`，对应清单 `engines.pluginApi: "^1.0.0"`。SDK 包版本与宿主插件 API 版本不是同一编号。在 `src/index.ts` 注册 handler：
 
 ```ts
 import { definePlugin } from '@jieapi/plugin-sdk';
@@ -78,17 +83,18 @@ handler 的键必须与清单中的 `handler` 一致。工具参数由 `inputSch
 
 ## 页面构建
 
-每个页面在 `src/pages/` 中使用同名的三个文件：
+构建脚本把 `src/pages/*.html` 各作为一个页面入口，每个入口需要同名的 `.vue` 作为根组件；多个页面共用一个 HTML 时，用路由在各视图之间切换。
 
 | 文件 | 职责 |
 | --- | --- |
-| `config.html` | HTML 壳，加载宿主资源和 `.ts` 入口 |
-| `config.ts` | 创建 Vue 应用并注册组件库 |
-| `config.vue` | 用 `<template>`、`<script setup lang="ts">` 和 `<style>` 编写界面 |
+| `index.html` | HTML 壳，加载宿主资源与 `.ts` 入口 |
+| `index.ts` | 创建 Vue 应用、注册组件库与路由 |
+| `index.vue` | 根组件，放页面骨架与 `<router-view>` |
+| `views/*.vue` | 各视图，用 `<template>`、`<script setup lang="ts">` 和 `<style>` 编写 |
 
 ### HTML 壳
 
-`src/pages/config.html`：
+`src/pages/index.html`：
 
 ```html
 <!doctype html>
@@ -97,59 +103,63 @@ handler 的键必须与清单中的 `handler` 一致。工具参数由 `inputSch
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/__aicode/theme.css">
-  <link rel="stylesheet" href="/__aicode/ui.css">
 </head>
 <body>
   <div id="app"></div>
-  <script src="/__aicode/vue.global.prod.js"></script>
-  <script src="/__aicode/aicode-ui-vue.js"></script>
   <script src="/__aicode/aicode.js"></script>
-  <script type="module" src="./config.ts"></script>
+  <script type="module" src="./index.ts"></script>
 </body>
 </html>
 ```
 
-`/__aicode/*` 由宿主提供，不参与打包。页面使用宿主 Vue runtime，业务代码和其他资源随插件发布。
+`/__aicode/*` 由宿主提供，不参与打包：`theme.css` 是随 App 主题变化的主题变量，`aicode.js` 是页面桥。Vue、vue-router、组件库与页面业务代码全部随插件发布。
 
 ### Vue 入口
 
-`src/pages/config.ts`：
+`src/pages/index.ts`：
 
 ```ts
 import { createApp } from 'vue';
-import App from './config.vue';
+import { createRouter, createWebHashHistory } from 'vue-router';
+import { AicodeUI } from '@jieapi/plugin-sdk/ui';
+import '@jieapi/plugin-sdk/ui.css';
+import App from './index.vue';
+import HelloView from './views/HelloView.vue';
 
-const app = createApp(App);
-if (window.AicodeUI) app.use(window.AicodeUI);
-app.mount('#app');
+// 必须用 hash 路由：createWebHistory 的路径会被 WebView 主框架导航拦截。
+const router = createRouter({
+  history: createWebHashHistory(),
+  routes: [{ path: '/', component: HelloView }]
+});
+
+createApp(App).use(AicodeUI).use(router).mount('#app');
 ```
 
-构建脚本将 `vue` 导入映射到 `window.Vue`，页面产物不会再携带一份 Vue runtime。
+多个入口（配置页、设置页分组、顶栏菜单）可以指向同一个 HTML，在根组件里按 `aicode.context().pageId` 切换初始路由。
 
 ### 单文件组件
 
-`src/pages/config.vue` 中可直接调用有类型提示的页面桥：
+视图文件（如 `src/pages/views/ConfigView.vue`）中可直接调用有类型提示的页面桥：
 
 ```vue
 <template>
-  <main class="aicode-page">
-    <aicode-field label="名称">
-      <aicode-input v-model="name" placeholder="输入名称" />
+  <aicode-group title="问候语">
+    <aicode-field label="问候语">
+      <aicode-input v-model="greeting" placeholder="输入一句问候" />
     </aicode-field>
-    <aicode-button @click="save">保存</aicode-button>
-    <p>{{ status }}</p>
-  </main>
+  </aicode-group>
+  <aicode-button variant="primary" @click="save">保存</aicode-button>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
 
-const name = ref('');
+const greeting = ref('');
 const status = ref('');
 
 async function save(): Promise<void> {
   try {
-    await aicode.fs.write('data://config.json', JSON.stringify({ name: name.value }));
+    await aicode.fs.write('data://config.json', JSON.stringify({ greeting: greeting.value }));
     status.value = '已保存';
   } catch (error) {
     status.value = '保存失败：' + (error as Error).message;
@@ -171,10 +181,13 @@ import '@jieapi/plugin-sdk/page';
 import '@jieapi/plugin-sdk/page/vue';
 ```
 
+`@jieapi/plugin-sdk/ui` 不需要额外引入类型，`import` 时自动获得。
+
 | 类型入口 | 提供内容 |
 | --- | --- |
-| `@jieapi/plugin-sdk/page` | `window.aicode`、全局 `aicode`、`AicodeUI`，以及桥方法、返回值和事件 payload |
+| `@jieapi/plugin-sdk/page` | `window.aicode`、全局 `aicode`，以及桥方法、返回值和事件 payload |
 | `@jieapi/plugin-sdk/page/vue` | Vue `GlobalComponents` 中的 `aicode-*` 组件、props 与事件类型，包括 `v-model` 更新事件 |
+| `@jieapi/plugin-sdk/ui` | 组件库运行时导出：`AicodeUI`、各组件、`icons` 与 `renderMarkdown` |
 
 类型声明仅用于开发，不会进入页面产物。模板的 `npm run typecheck` 使用 `tsc` 检查 `.ts` 文件；Vue SFC 还需结合 Vue 编辑器的类型提示、页面构建和真机验证。
 
@@ -184,10 +197,10 @@ import '@jieapi/plugin-sdk/page/vue';
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm run build` | 构建运行时与页面 |
+| `npm run build` | 构建运行时与页面，产物默认压缩 |
 | `npm run watch` | 监听源码并重新构建 |
 | `npm run typecheck` | 检查 TypeScript 类型 |
-| `npm run build -- --minify` | 压缩产物 |
+| `npm run build -- --no-minify` | 产出未压缩的页面脚本，便于调试 |
 
 构建后按[开发者侧载](/advanced/plugin/quick-start#_3-开发者侧载)验证；开发目录与侧载目录分开时，需同步最新产物。发布文件与大小限制统一见[打包文档](/advanced/plugin/packaging)。
 

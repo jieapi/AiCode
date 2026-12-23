@@ -625,3 +625,32 @@ for (const status of ['success', 'error', 'cancelled']) {
     assert.deepEqual(harness.errors, []);
   });
 }
+
+test('@jieapi/plugin-sdk/ui 入口导出与类型声明一致且不挂全局', () => {
+  const sdkDir = path.join(__dirname, '..', 'plugins', 'sdk');
+  const pkg = JSON.parse(fs.readFileSync(path.join(sdkDir, 'package.json'), 'utf8'));
+  assert.equal(pkg.exports['./ui'].import, './dist/ui/index.mjs');
+  assert.equal(pkg.exports['./ui.css'].default, './dist/ui/ui.css');
+  assert.equal(pkg.exports['./ui.css'].types, './types/ui.css.d.ts');
+
+  const runtime = fs.readFileSync(path.join(sdkDir, pkg.exports['./ui'].import), 'utf8');
+  assert.ok(!runtime.includes('window.AicodeUI'), 'npm 入口不应挂 window.AicodeUI');
+  assert.ok(runtime.includes('from "vue"'), 'vue 应保持 external，由插件构建映射到 window.Vue');
+
+  const exported = runtime.match(/\nexport \{([^}]*)\};/);
+  assert.ok(exported, 'npm 入口缺少 export 块');
+  const runtimeNames = exported[1]
+    .split(',')
+    .map((name) => name.trim().split(/\s+as\s+/).pop())
+    .filter(Boolean)
+    .sort();
+  const types = fs.readFileSync(path.join(sdkDir, pkg.exports['./ui'].types), 'utf8');
+  const typeNames = [...types.matchAll(/^export const (\w+):/gm)].map((match) => match[1]).sort();
+  assert.deepEqual(runtimeNames, typeNames);
+  assert.ok(runtimeNames.includes('AicodeUI'));
+  assert.ok(fs.existsSync(path.join(sdkDir, pkg.exports['./ui.css'].default)), '缺少 @jieapi/plugin-sdk/ui.css');
+  assert.ok(
+    fs.existsSync(path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'plugin-ui', 'ui.css')),
+    '宿主内置 ui.css 缺失，旧插件页面会丢样式'
+  );
+});

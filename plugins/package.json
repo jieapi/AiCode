@@ -6,20 +6,24 @@
     "node": ">=18"
   },
   "scripts": {
-    "build:plugins": "node build.mjs",
+    "build:plugins": "node page-sdk/build.mjs && node build.mjs",
     "test:create": "node ../scripts/test-plugin-create.cjs",
     "build:sdk": "tsc -p sdk/tsconfig.json",
     "build:page-sdk": "node page-sdk/build.mjs",
     "typecheck:page-sdk": "tsc --noEmit -p page-sdk/tsconfig.json",
-    "check:page-sdk": "node page-sdk/build.mjs && git diff --exit-code -- app/src/main/assets/plugin-ui/aicode.js app/src/main/assets/plugin-ui/aicode-ui-vue.js plugins/sdk/types/aicode.d.ts plugins/sdk/types/aicode",
+    "check:page-sdk": "node page-sdk/build.mjs && git diff --exit-code -- app/src/main/assets/plugin-ui/aicode.js app/src/main/assets/plugin-ui/aicode-ui-vue.js app/src/main/assets/plugin-ui/ui.css plugins/sdk/types/aicode.d.ts plugins/sdk/types/aicode",
     "typecheck:sdk": "tsc --noEmit -p sdk/test/tsconfig.json",
-    "watch:plugins": "node build.mjs --watch",
+    "watch:plugins": "node page-sdk/build.mjs && node build.mjs --watch",
     "typecheck:plugins": "tsc --noEmit -p tsconfig.json",
     "check:host-methods": "node ../scripts/check-host-methods.mjs",
     "check:page-bridge": "node ../scripts/check-page-bridge.mjs",
+    "check:theme-tokens": "node ../scripts/check-theme-tokens.mjs",
     "check:hook-events": "node ../scripts/sync-hook-events.mjs --check",
     "sync:hook-events": "node ../scripts/sync-hook-events.mjs",
     "check:manifests": "node schema/check-manifests.cjs"
+  },
+  "dependencies": {
+    "@jieapi/plugin-sdk": "file:./sdk"
   },
   "devDependencies": {
     "@types/node": "^18.19.130",
@@ -27,6 +31,7 @@
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vite": "^5.4.21",
-    "vue": "3.5.45"
+    "vue": "3.5.45",
+    "vue-router": "^4.6.5"
   }
 }
