@@ -1,11 +1,8 @@
 package com.aicode.feature.agent.presentation.component
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import com.aicode.core.ui.panelEnter
+import com.aicode.core.ui.panelExit
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image as ComposeImage
 import androidx.compose.foundation.background
@@ -155,8 +152,8 @@ internal fun QueuedRequestPanel(
             }
             AnimatedVisibility(
                 visible = effectiveExpanded,
-                enter = fadeIn(tween(180)) + expandVertically(tween(220)),
-                exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
+                enter = panelEnter(),
+                exit = panelExit()
             ) {
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 160.dp),

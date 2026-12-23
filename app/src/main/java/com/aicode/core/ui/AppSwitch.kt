@@ -1,9 +1,7 @@
 package com.aicode.core.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.aicode.core.theme.Motion
 
 /**
  * 全局统一的精致紧凑型开关组件：
@@ -52,7 +51,7 @@ fun AppSwitch(
     }
     val animatedTrackColor by animateColorAsState(
         targetValue = targetTrackColor,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = tween(Motion.DURATION_MEDIUM_MS),
         label = "switchTrackColor"
     )
 
@@ -62,10 +61,7 @@ fun AppSwitch(
     // 滑块位移（轨道宽 42dp，内边距 2dp，滑块 20dp，位移范围 2dp -> 20dp）
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 20.dp else 2.dp,
-        animationSpec = spring(
-            dampingRatio = 0.8f,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        animationSpec = Motion.settled(),
         label = "switchThumbOffset"
     )
 
