@@ -21,11 +21,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -60,6 +62,9 @@ import kotlinx.coroutines.isActive
 
 /** 商店列表在分类标签之外的快捷筛选。 */
 private enum class StoreQuickFilter { OFFICIAL, UPDATABLE, TRENDING }
+
+/** 列表没有可显示的行时替代列表的状态。 */
+private enum class StoreListState { Loading, IndexError, Empty, SearchEmpty }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -144,6 +149,19 @@ internal fun PluginStoreSection(
     // 安装/下载错误归属具体插件，只在该插件详情页展示；整页错误只处理索引错误。
     val indexError = state.error?.takeIf { it.itemKey == null }
 
+    // 吸顶表头（搜索框 + 分类栏）的实际高度：没有可显示的行时，状态内容要在表头与底部悬浮栏
+    // 之间的空白区域里居中，需要把它们从可居中区域里扣掉。
+    var searchHeaderPx by remember { mutableIntStateOf(0) }
+    var filterHeaderPx by remember { mutableIntStateOf(0) }
+    val headerReserve = with(LocalDensity.current) { (searchHeaderPx + filterHeaderPx).toDp() }
+    val storeState = when {
+        state.loading && state.items.isEmpty() -> StoreListState.Loading
+        indexError != null && state.items.isEmpty() -> StoreListState.IndexError
+        state.items.isEmpty() -> StoreListState.Empty
+        filteredItems.isEmpty() -> StoreListState.SearchEmpty
+        else -> null
+    }
+
     PullToRefreshBox(
         isRefreshing = state.refreshing,
         onRefresh = viewModel::refresh,
@@ -152,7 +170,7 @@ internal fun PluginStoreSection(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = 112.dp),
+            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = PLUGIN_LIST_BOTTOM_RESERVE),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             // 搜索框与分类栏在首次加载期间就显示：用户可以提前输入关键词，页面结构也不会在加载
@@ -165,6 +183,7 @@ internal fun PluginStoreSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(settingsPageBackground())
+                        .onSizeChanged { searchHeaderPx = it.height }
                         .padding(bottom = Spacing.xs)
                 )
             }
@@ -189,72 +208,73 @@ internal fun PluginStoreSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(settingsPageBackground())
+                        .onSizeChanged { filterHeaderPx = it.height }
                         .padding(bottom = Spacing.xs)
                 )
             }
-            when {
-                state.loading && state.items.isEmpty() -> item(key = "loading", contentType = "loading") {
-                    // 首次加载用与真实行同构的骨架屏占位，比居中转圈更能预示即将出现的内容。
-                    PluginStoreSkeleton(rows = 9, modifier = Modifier.fillParentMaxSize(), fillHeight = true)
-                }
-                indexError != null && state.items.isEmpty() -> item(key = "error", contentType = "empty") {
-                    StoreErrorState(
-                        error = indexError,
-                        onRetry = viewModel::refresh,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.xl, vertical = 48.dp)
-                    )
-                }
-                state.items.isEmpty() -> item(key = "empty", contentType = "empty") {
-                    SettingsEmptyState(
-                        icon = FeatherIcons.ShoppingBag,
-                        title = stringResource(R.string.plugins_store_empty_title),
-                        hint = stringResource(R.string.plugins_store_empty_hint),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.xl, vertical = 48.dp)
-                    )
-                }
-                else -> {
-                    if (filteredItems.isEmpty()) {
-                        item(key = "search-empty", contentType = "empty") {
-                            when {
-                                !trendingSelected || visibleItems.isNotEmpty() -> PluginSearchEmptyState()
-                                state.trendingLoading -> Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xl),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-                                }
-                                else -> SettingsEmptyState(
-                                    icon = FeatherIcons.ShoppingBag,
-                                    title = stringResource(R.string.plugins_store_trending_empty_title),
-                                    hint = stringResource(R.string.plugins_store_trending_empty_hint),
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xl, vertical = 48.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        items(
-                            items = filteredItems,
-                            key = { it.storeItemKey() },
-                            contentType = { "store-row" }
-                        ) { item ->
-                            LazyGroupItem {
-                                StorePluginRow(
-                                    item = item,
-                                    rankEntry = trendingRanks[item.storeItemKey()],
-                                    languageTag = languageTag,
-                                    viewModel = viewModel,
-                                    refreshVersion = state.logoRefreshVersion,
-                                    onClick = { onOpenDetail(item) }
-                                )
-                            }
-                        }
+            if (storeState == null) {
+                items(
+                    items = filteredItems,
+                    key = { it.storeItemKey() },
+                    contentType = { "store-row" }
+                ) { item ->
+                    LazyGroupItem {
+                        StorePluginRow(
+                            item = item,
+                            rankEntry = trendingRanks[item.storeItemKey()],
+                            languageTag = languageTag,
+                            viewModel = viewModel,
+                            refreshVersion = state.logoRefreshVersion,
+                            onClick = { onOpenDetail(item) }
+                        )
                     }
                 }
             }
+        }
+        // 没有可显示的行时，状态内容叠在列表之上、在表头与底部悬浮栏之间的空白区域居中，
+        // 不作为列表项排在表头正下方。
+        when (storeState) {
+            StoreListState.Loading -> PluginListStateContainer(top = headerReserve) {
+                // 首次加载用与真实行同构的骨架屏占位，比居中转圈更能预示即将出现的内容。
+                PluginStoreSkeleton(rows = 9, modifier = Modifier.fillMaxSize(), fillHeight = true)
+            }
+            StoreListState.IndexError -> indexError?.let { error ->
+                PluginListStateContainer(top = headerReserve) {
+                    // 索引加载失败不放单独的重试按钮，下拉刷新即可重试。
+                    SettingsEmptyState(
+                        icon = FeatherIcons.CloudOff,
+                        title = storeErrorMessage(error),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.xl)
+                    )
+                }
+            }
+            StoreListState.Empty -> PluginListStateContainer(top = headerReserve) {
+                SettingsEmptyState(
+                    icon = FeatherIcons.ShoppingBag,
+                    title = stringResource(R.string.plugins_store_empty_title),
+                    hint = stringResource(R.string.plugins_store_empty_hint),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.xl)
+                )
+            }
+            StoreListState.SearchEmpty -> PluginListStateContainer(top = headerReserve) {
+                when {
+                    !trendingSelected || visibleItems.isNotEmpty() -> PluginSearchEmptyState()
+                    state.trendingLoading -> CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+                    else -> SettingsEmptyState(
+                        icon = FeatherIcons.ShoppingBag,
+                        title = stringResource(R.string.plugins_store_trending_empty_title),
+                        hint = stringResource(R.string.plugins_store_trending_empty_hint),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.xl)
+                    )
+                }
+            }
+            null -> Unit
         }
     }
 }
@@ -354,24 +374,6 @@ internal fun pluginTagText(tags: List<String>): String {
 }
 
 /** 索引读取失败时的整页占位，与商店空态用同一套版式。 */
-@Composable
-private fun StoreErrorState(
-    error: PluginStoreError,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    SettingsEmptyState(
-        icon = FeatherIcons.CloudOff,
-        title = storeErrorMessage(error),
-        actions = {
-            TextButton(onClick = onRetry) {
-                Text(stringResource(R.string.plugins_store_retry))
-            }
-        },
-        modifier = modifier
-    )
-}
-
 @Composable
 internal fun storeErrorMessage(error: PluginStoreError): String = when (error.code) {
     PluginStoreErrorCode.NETWORK -> stringResource(R.string.plugins_store_error_network)

@@ -2442,7 +2442,7 @@
     <string name="plugins_action_confirm_message">Run “%1$s”?</string>
     <string name="plugins_import">Import plugin</string>
     <string name="plugins_empty_title">No plugins installed</string>
-    <string name="plugins_empty_hint">Tap + to import a plugin package (.zip). Plugins can give the AI extra skills and sub-agents.</string>
+    <string name="plugins_empty_hint">Tap + to import a plugin package (.zip).</string>
     <string name="plugins_item_subtitle">v%1$s · %2$s</string>
     <string name="plugins_search_placeholder">Search plugins…</string>
     <string name="plugins_search_empty">No matching plugins found</string>

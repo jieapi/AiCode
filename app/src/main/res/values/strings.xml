@@ -2440,7 +2440,7 @@
     <string name="plugins_action_confirm_message">要执行「%1$s」吗？</string>
     <string name="plugins_import">导入插件</string>
     <string name="plugins_empty_title">还没有安装插件</string>
-    <string name="plugins_empty_hint">点右上角「＋」导入插件包（.zip）。插件可以为 AI 提供额外的技能和子代理。</string>
+    <string name="plugins_empty_hint">点右上角「＋」导入插件包（.zip）。</string>
     <string name="plugins_item_subtitle">v%1$s · %2$s</string>
     <string name="plugins_search_placeholder">搜索插件…</string>
     <string name="plugins_search_empty">未找到匹配的插件</string>
