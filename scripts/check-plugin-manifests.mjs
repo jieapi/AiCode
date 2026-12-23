@@ -21,7 +21,7 @@ const SCHEMA = 'plugins/schema/plugin.schema.json';
 
 /** 被校验的清单：仓库自己维护的那些。plugin-official 是外部仓库源码，不在此列。 */
 function collectManifests() {
-  const files = ['plugins/template/plugin.json'];
+  const files = ['plugins/create-aicode-plugin/template/plugin.json'];
   const samplesDir = join(root, 'plugins/samples');
   for (const name of readdirSync(samplesDir)) {
     if (!statSync(join(samplesDir, name)).isDirectory()) continue;

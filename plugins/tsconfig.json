@@ -22,7 +22,7 @@
     "sdk/test/**/*.ts",
     "samples/**/*.ts",
     "samples/**/*.d.ts",
-    "template/types/**/*.d.ts",
-    "template/src/**/*.ts"
+    "create-aicode-plugin/template/types/**/*.d.ts",
+    "create-aicode-plugin/template/src/**/*.ts"
   ]
 }

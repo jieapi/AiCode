@@ -76,6 +76,11 @@ jobs:
       - name: Check plugin manifests
         run: node scripts/check-plugin-manifests.mjs
 
+      # create-aicode-plugin 脚手架离线自测：从包内模板非交互生成项目，
+      # 断言标识替换、--no-pages 与失败路径；模板改版式或脚手架参数变动在这里暴露。
+      - name: Self-test plugin scaffold
+        run: node scripts/test-plugin-create.cjs
+
       # 插件 hook 事件对账：宿主 HookEventSpec 枚举 ↔ plugin.schema.json 的 hookEvent 枚举 ↔
       # docs hooks.md 事件表 ↔ host.d.ts 的 PluginObservationPayloads 键 ↔ prompts 是否提到全部事件。
       # 新增 / 改名事件忘跑 npm --prefix plugins run sync:hook-events 会在这里被拦。

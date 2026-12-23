@@ -1,5 +1,5 @@
 {
-  "$schema": "../schema/plugin.schema.json",
+  "$schema": "https://raw.githubusercontent.com/jieapi/AiCode/main/plugins/schema/plugin.schema.json",
   "manifestVersion": 1,
   "id": "example.hello",
   "name": {

@@ -7,6 +7,7 @@
   },
   "scripts": {
     "build:plugins": "node build.mjs",
+    "test:create": "node ../scripts/test-plugin-create.cjs",
     "build:sdk": "tsc -p sdk/tsconfig.json",
     "build:page-sdk": "node page-sdk/build.mjs",
     "typecheck:page-sdk": "tsc --noEmit -p page-sdk/tsconfig.json",

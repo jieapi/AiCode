@@ -66,7 +66,7 @@ feature-based 分层 + DDD。入口 `AIEditorApp` 初始化日志 / 保活、MCP
 - **运行时**：`PluginRuntimeManager` 在本地容器内以子进程运行 `runtime.entry`（JavaScript / Python），工具与 hooks 通过 JSON-RPC 调宿主；`PluginToolManager` 把生效插件的工具注册进 `ToolRegistry`，`PluginHookDispatcher` 派发 `app.started`、工具前后、HTTP、审批与备份等 hooks。事件名、模式与文档文案的事实源是 `plugin/domain/HookEventSpec` 枚举；observe 事件 payload 由 `PluginObserveEvent` / `AgentObserveEvent` sealed 类经 kotlinx.serialization 生成（带 `event` 判别键，可空字段显式 `null`），可写 hook 走 `HookTransformHandlers` 的泛型链。
 - **商店标签（分类）**：`PluginTags`（`data/index/PluginIndexModels.kt`）固定 9 类 —— `provider` / `tool` / `skill` / `agent` / `mcp` / `ui` / `integration` / `editor` / `other`；每个插件最多 4 个且不可重复；增删分类必须同步 `PluginIndexParser`、`plugin-index/schema/index.schema.json` 与索引 README。
 - **页面与浮层**：插件页面是 WebView HTML，经 `presentation/PluginWebBridge` 与页面 SDK（源码 `plugins/page-sdk/src`，TypeScript + Vue SFC，`npm --prefix plugins run build:page-sdk` 生成 `assets/plugin-ui/aicode.js`、`aicode-ui-vue.js` 与 `sdk/types/aicode.d.ts`）访问宿主能力；`overlay/` 管理可拖拽 / 吸附的系统浮层。SSH 模式下插件仍只在手机端运行；插件进程与 Bash 同级，宿主路径限制见 `PluginHostPaths`。
-- **仓库目录**：`plugins/`（共享 SDK、示例 `samples/`、独立模板 `template/` 与 TypeScript 构建脚本，`npm --prefix plugins run build:plugins`）随主仓库提交；`plugin-index/`、`plugin-official/`、`plugin-packages/` 被 `.gitignore` 忽略，分别是独立索引仓库、官方插件源码与 `scripts/package-plugins.py` 生成的打包产物，不要提交进主仓库。
+- **仓库目录**：`plugins/`（共享 SDK、示例 `samples/`、脚手架 `create-aicode-plugin/` 与 TypeScript 构建脚本，`npm --prefix plugins run build:plugins`）随主仓库提交；插件模板只维护一份，位于 `plugins/create-aicode-plugin/template/`，随 npm 包 `create-aicode-plugin` 发布，自测 `npm --prefix plugins run test:create`；`plugin-index/`、`plugin-official/`、`plugin-packages/` 被 `.gitignore` 忽略，分别是独立索引仓库、官方插件源码与 `scripts/package-plugins.py` 生成的打包产物，不要提交进主仓库。
 
 ### 数据库与迁移
 

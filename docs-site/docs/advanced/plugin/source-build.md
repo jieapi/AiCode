@@ -4,7 +4,7 @@
 
 ## 项目结构
 
-独立模板 `plugins/template/` 的主要文件如下：
+脚手架生成的项目主要文件如下：
 
 ```text
 my-plugin/
