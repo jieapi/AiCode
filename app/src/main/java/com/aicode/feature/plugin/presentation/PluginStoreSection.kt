@@ -46,6 +46,7 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.feature.plugin.data.index.PluginTags
 import com.aicode.feature.plugin.data.index.nextPluginStorePeriod
+import com.aicode.core.ui.PluginStoreSkeleton
 import com.aicode.core.ui.LazyGroupItem
 import com.aicode.core.ui.ModelSearchField
 import com.aicode.core.ui.SettingsEmptyState
@@ -154,12 +155,8 @@ internal fun PluginStoreSection(
         ) {
             when {
                 state.loading && state.items.isEmpty() -> item(key = "loading", contentType = "loading") {
-                    Box(
-                        modifier = Modifier.fillParentMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-                    }
+                    // 首次加载用与真实行同构的骨架屏占位，比居中转圈更能预示即将出现的内容。
+                    PluginStoreSkeleton(rows = 9, modifier = Modifier.fillParentMaxSize(), fillHeight = true)
                 }
                 indexError != null && state.items.isEmpty() -> item(key = "error", contentType = "empty") {
                     StoreErrorState(

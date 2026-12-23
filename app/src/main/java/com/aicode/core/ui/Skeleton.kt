@@ -7,6 +7,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -121,6 +123,79 @@ fun SessionListSkeleton(rows: Int, modifier: Modifier = Modifier) {
                     )
                     SkeletonBox(width = null, fraction = 0.36f, height = 10.dp, shape = rounded, animate = animate)
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 与插件商店行同构的骨架：圆角图标位 + 名称、作者与版本、描述三行 + 行尾箭头位。
+ *
+ * [fillHeight] 为 true 时按调用方给的最大高度自动算行数，把整屏铺满；否则固定画 [rows] 行。
+ */
+@Composable
+fun PluginStoreSkeleton(
+    rows: Int,
+    modifier: Modifier = Modifier,
+    fillHeight: Boolean = false
+) {
+    val animate = motionEnabled()
+    val rounded = androidx.compose.foundation.shape.RoundedCornerShape(Radius.sm)
+    val iconShape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.mdLarge)
+    if (fillHeight) {
+        BoxWithConstraints(modifier = modifier) {
+            val rowHeightPx = with(LocalDensity.current) { PLUGIN_STORE_SKELETON_ROW_HEIGHT.toPx() }
+            val count = (constraints.maxHeight / rowHeightPx).toInt().coerceIn(3, 14)
+            PluginStoreSkeletonRows(count, animate, rounded, iconShape)
+        }
+    } else {
+        Column(modifier = modifier.fillMaxWidth()) {
+            PluginStoreSkeletonRows(rows, animate, rounded, iconShape)
+        }
+    }
+}
+
+/** 单行骨架的高度：44dp 图标加上下各 12dp 内边距。 */
+private val PLUGIN_STORE_SKELETON_ROW_HEIGHT = 68.dp
+
+@Composable
+private fun PluginStoreSkeletonRows(
+    rows: Int,
+    animate: Boolean,
+    rounded: Shape,
+    iconShape: Shape
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        repeat(rows) { index ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.lg, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SkeletonBox(width = 44.dp, fraction = null, height = 44.dp, shape = iconShape, animate = animate)
+                Spacer(Modifier.width(Spacing.md))
+                Column(modifier = Modifier.weight(1f)) {
+                    SkeletonBox(
+                        width = null,
+                        fraction = if (index % 3 == 0) 0.28f else 0.4f,
+                        height = 14.dp,
+                        shape = rounded,
+                        animate = animate
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    SkeletonBox(width = null, fraction = 0.22f, height = 11.dp, shape = rounded, animate = animate)
+                    Spacer(Modifier.height(6.dp))
+                    SkeletonBox(
+                        width = null,
+                        fraction = if (index % 2 == 0) 0.82f else 0.64f,
+                        height = 11.dp,
+                        shape = rounded,
+                        animate = animate
+                    )
+                }
+                Spacer(Modifier.width(Spacing.sm))
+                SkeletonBox(width = 18.dp, fraction = null, height = 18.dp, shape = rounded, animate = animate)
             }
         }
     }
