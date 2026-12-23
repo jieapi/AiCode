@@ -12,7 +12,7 @@ cd my-plugin
 npm install
 ```
 
-按提示填写插件 ID（两段、以点分隔，例如 `community.demo-kit`）、显示名称和中文名称；不想生成配置页示例时在询问时回答 `n`，或直接加参数：
+按提示填写插件 ID（两段、以点分隔，例如 `community.demo-kit`）、显示名称和中文名称；不想生成页面示例（插件配置页与设置页入口）时在询问时回答 `n`，或直接加参数：
 
 ```bash
 npm create aicode-plugin@latest my-plugin -- --id community.demo-kit --name "Demo Kit" --no-pages

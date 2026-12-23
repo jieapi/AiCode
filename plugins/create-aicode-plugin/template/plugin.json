@@ -10,8 +10,8 @@
   "publisher": "example",
   "repository": "https://github.com/example/hello-plugin",
   "description": {
-    "default": "A minimal AiCode plugin built from TypeScript, with an echo tool and a config page example.",
-    "zh-CN": "用 TypeScript 构建的最小 AiCode 插件，包含 echo 工具与配置页示例。"
+    "default": "Minimal AiCode plugin template: an echo tool, a settings entry, a header menu entry and a config page.",
+    "zh-CN": "最小 AiCode 插件模板：一个 echo 工具，以及设置页入口、顶栏菜单入口和配置页。"
   },
   "license": "MIT",
   "engines": {
@@ -22,7 +22,28 @@
     "entry": "dist/main.js"
   },
   "contributes": {
-    "configPage": "dist/pages/config.html",
+    "configPage": "dist/pages/index.html",
+    "uiEntries": [
+      {
+        "id": "hello",
+        "title": {
+          "default": "Hello",
+          "zh-CN": "问好"
+        },
+        "slot": "settings.ai",
+        "page": "dist/pages/index.html",
+        "icon": "settings"
+      },
+      {
+        "id": "quick",
+        "title": {
+          "default": "Quick Hello",
+          "zh-CN": "快速问好"
+        },
+        "slot": "chat.header.menu",        "page": "dist/pages/index.html",
+        "icon": "bolt"
+      }
+    ],
     "tools": [
       {
         "id": "echo",

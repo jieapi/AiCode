@@ -21,7 +21,7 @@ const HELP = `用法：npm create aicode-plugin@latest <目录名> [选项]
   --name <名称>       插件显示名称（默认语言）
   --name-zh <中文名>  简体中文显示名称
   --pages | --no-pages
-                     是否生成配置页示例（默认生成）
+                     是否生成页面示例（配置页、设置页入口、顶栏菜单入口，默认生成）
   --yes, -y           全部使用默认值，不交互
   --help, -h          显示本说明
 
@@ -149,7 +149,7 @@ async function main() {
     const id = await askPluginId(options.id ?? defaultId(dirName), rl);
     const name = options.name ?? (await ask('插件名称', defaultName(dirName), rl));
     const nameZh = options.nameZh ?? (await ask('中文名称', name, rl));
-    const pages = options.pages ?? (await askYesNo('生成配置页示例', true, rl));
+    const pages = options.pages ?? (await askYesNo('生成页面示例', true, rl));
 
     const target = path.resolve(process.cwd(), dirName);
     if (!(await isEmptyDir(target))) throw new Error(`目录已存在且不为空：${target}`);
@@ -169,6 +169,7 @@ async function main() {
     manifest.publisher = id.split('.')[0];
     if (!pages) {
       delete manifest.contributes.configPage;
+      delete manifest.contributes.uiEntries;
       await rm(path.join(target, 'src', 'pages'), { recursive: true, force: true });
     }
     await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
