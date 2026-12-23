@@ -126,7 +126,7 @@ class PluginDevProjectsCoordinator @Inject constructor(
         scope.launch(Dispatchers.IO) {
             _devRefreshing.value = true
             try {
-                _devProjects.value = scanDevProjects()
+                scanDevChanges()
             } finally {
                 _devRefreshing.value = false
             }
@@ -258,8 +258,15 @@ class PluginDevProjectsCoordinator @Inject constructor(
         if (!project.installedDevelopment || project.installedVersion == null) return
         val versionChanged = project.installedVersion != project.version
         val baseline = devLastLoaded[project.dirName]
-        // 首次看到已登记的项目（例如应用启动后）只记录基线，不重载。
+        // 首次看到已登记的项目（例如应用启动后）只记录基线，不重载；
+        // 但构建产物缺失（如手动删除 dist）时记录会显示损坏，直接重建而不是等源码变化。
         if (baseline == null && !versionChanged) {
+            if (devPluginBroken(project)) {
+                val error = reloadDevProject(project)
+                if (error == null) markLoaded(project.dirName)
+                else FileLogger.w(TAG, "开发插件产物缺失，自动重建失败: ${project.dirName}")
+                return
+            }
             devLastLoaded[project.dirName] = project.lastModified
             return
         }
@@ -280,6 +287,13 @@ class PluginDevProjectsCoordinator @Inject constructor(
                 }
             }
         }
+    }
+
+    /** 已登记的开发插件当前是否未能正常加载（如构建产物被删）。 */
+    private fun devPluginBroken(project: PluginDevProject): Boolean {
+        val id = PluginManifestParser.developmentPluginId(project.pluginId)
+        val installed = manager.plugins.value.firstOrNull { it.id == id } ?: return false
+        return installed.status != PluginStatus.OK
     }
 
     /**
