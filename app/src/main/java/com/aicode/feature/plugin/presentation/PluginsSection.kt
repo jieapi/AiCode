@@ -103,6 +103,7 @@ internal fun PluginsSection(
     onSetDevEnabled: (PluginDevProject, Boolean) -> Unit,
     onOpenDetail: (InstalledPlugin) -> Unit,
     onToggleEnabled: (InstalledPlugin, Boolean) -> Unit,
+    pendingToggles: Map<String, Boolean>,
     onShowStorePreview: (PluginStorePreview) -> Unit,
     onOpenStoreDetail: (PluginStoreItem) -> Unit
 ) {
@@ -161,7 +162,8 @@ internal fun PluginsSection(
                             storeViewModel.refresh()
                         },
                         onOpenDetail = onOpenDetail,
-                        onToggleEnabled = onToggleEnabled
+                        onToggleEnabled = onToggleEnabled,
+                        pendingToggles = pendingToggles
                     )
                     pageCount == 3 && page == 1 -> DevPluginsPage(
                         projects = devProjects,
@@ -173,7 +175,8 @@ internal fun PluginsSection(
                         refreshing = devRefreshing,
                         onRefresh = onRefreshDevProjects,
                         onOpenDetail = onOpenDevDetail,
-                        onSetEnabled = onSetDevEnabled
+                        onSetEnabled = onSetDevEnabled,
+                        pendingToggles = pendingToggles
                     )
                     else -> PluginStorePage(
                         onShowPreview = onShowStorePreview,
@@ -213,7 +216,8 @@ private fun InstalledPluginsPage(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     onOpenDetail: (InstalledPlugin) -> Unit,
-    onToggleEnabled: (InstalledPlugin, Boolean) -> Unit
+    onToggleEnabled: (InstalledPlugin, Boolean) -> Unit,
+    pendingToggles: Map<String, Boolean>
 ) {
     var selectedFilter by rememberSaveable { mutableStateOf(InstalledPluginFilter.ALL) }
     val filteredPlugins = remember(plugins, searchQuery, selectedFilter, languageTag) {
@@ -292,6 +296,7 @@ private fun InstalledPluginsPage(
                             languageTag = languageTag,
                             update = updates[plugin.id],
                             onToggleEnabled = { onToggleEnabled(plugin, it) },
+                            pendingToggle = pendingToggles[plugin.id],
                             onClick = { onOpenDetail(plugin) }
                         )
                     }

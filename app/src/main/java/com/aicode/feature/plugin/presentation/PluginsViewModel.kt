@@ -54,6 +54,8 @@ class PluginsViewModel @Inject constructor(
 
     val importState: StateFlow<PluginImportState> = installCoordinator.importState
 
+    val pendingToggles: StateFlow<Map<String, Boolean>> = installCoordinator.pendingToggles
+
     val dependencyStates: StateFlow<Map<String, PluginDependencyUiState>> = runtimeState.dependencyStates
 
     val languageServerInstallStates = runtimeState.languageServerInstallStates

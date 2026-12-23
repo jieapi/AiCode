@@ -21,6 +21,7 @@ import com.aicode.feature.plugin.runtime.PluginTipManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,23 @@ class PluginInstallCoordinator @Inject constructor(
 ) {
     private val _importState = MutableStateFlow<PluginImportState>(PluginImportState.Idle)
     val importState: StateFlow<PluginImportState> = _importState.asStateFlow()
+
+    private val pendingEnabled = ConcurrentHashMap<String, Boolean>()
+    private val _pendingToggles = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+
+    /** 正在切换启停的插件及其目标状态；同一插件切换完成前再次点击会被忽略。 */
+    val pendingToggles: StateFlow<Map<String, Boolean>> = _pendingToggles.asStateFlow()
+
+    private fun beginToggle(id: String, enabled: Boolean): Boolean {
+        if (pendingEnabled.putIfAbsent(id, enabled) != null) return false
+        _pendingToggles.value = pendingEnabled.toMap()
+        return true
+    }
+
+    private fun endToggle(id: String) {
+        pendingEnabled.remove(id)
+        _pendingToggles.value = pendingEnabled.toMap()
+    }
 
     fun import(uri: Uri, scope: CoroutineScope) {
         if (!acceptsImport()) return
@@ -144,19 +162,25 @@ class PluginInstallCoordinator @Inject constructor(
 
     /** 打开尚未登记的开发项目的开关：直接从开发目录登记并启用；失败原因以对话框展示。 */
     fun enableDevProject(project: PluginDevProject, scope: CoroutineScope) {
+        val id = PluginManifestParser.developmentPluginId(project.pluginId)
+        if (!beginToggle(id, true)) return
         scope.launch(Dispatchers.IO) {
-            val failure: List<PluginError>? = run {
-                devProjects.prepare(project)?.let { return@run listOf(it) }
-                when (val result = manager.registerDevelopment(project.dirName)) {
-                    is DevRegistrationResult.Registered -> {
-                        devProjects.onInstalled(project.dirName, scope)
-                        setEnabled(result.plugin.id, true, scope)
-                        null
+            try {
+                val failure: List<PluginError>? = run {
+                    devProjects.prepare(project)?.let { return@run listOf(it) }
+                    when (val result = manager.registerDevelopment(project.dirName)) {
+                        is DevRegistrationResult.Registered -> {
+                            devProjects.onInstalled(project.dirName, scope)
+                            applyEnabled(result.plugin.id, true)
+                            null
+                        }
+                        is DevRegistrationResult.Failed -> result.errors
                     }
-                    is DevRegistrationResult.Failed -> result.errors
                 }
+                if (failure != null) showDevFailure(failure)
+            } finally {
+                endToggle(id)
             }
-            if (failure != null) showDevFailure(failure)
         }
     }
 
@@ -166,20 +190,29 @@ class PluginInstallCoordinator @Inject constructor(
     }
 
     fun setEnabled(id: String, enabled: Boolean, scope: CoroutineScope) {
+        if (!beginToggle(id, enabled)) return
         scope.launch(Dispatchers.IO) {
-            if (!enabled) pluginHookDispatcher.dispatchPluginDisabled(id)
-            if (manager.setEnabled(id, enabled)) {
-                if (enabled) {
-                    pluginHookDispatcher.dispatchPluginEnabled(id)
-                } else {
-                    removeProviders(id)
-                }
+            try {
+                applyEnabled(id, enabled)
+            } finally {
+                endToggle(id)
             }
-            if (!enabled) {
-                pluginTerminalRunner.closePlugin(id)
-                tipManager.dismissPlugin(id)
-                overlayManager.closePlugin(id)
+        }
+    }
+
+    private suspend fun applyEnabled(id: String, enabled: Boolean) {
+        if (!enabled) pluginHookDispatcher.dispatchPluginDisabled(id)
+        if (manager.setEnabled(id, enabled)) {
+            if (enabled) {
+                pluginHookDispatcher.dispatchPluginEnabled(id)
+            } else {
+                removeProviders(id)
             }
+        }
+        if (!enabled) {
+            pluginTerminalRunner.closePlugin(id)
+            tipManager.dismissPlugin(id)
+            overlayManager.closePlugin(id)
         }
     }
 

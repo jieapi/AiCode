@@ -73,7 +73,8 @@ internal fun DevPluginsPage(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     onOpenDetail: (PluginDevProject) -> Unit,
-    onSetEnabled: (PluginDevProject, Boolean) -> Unit
+    onSetEnabled: (PluginDevProject, Boolean) -> Unit,
+    pendingToggles: Map<String, Boolean>
 ) {
     val languageTag = currentLanguageTag()
     var selectedFilter by rememberSaveable { mutableStateOf(InstalledPluginFilter.ALL) }
@@ -153,6 +154,7 @@ internal fun DevPluginsPage(
                                 languageTag = languageTag,
                                 update = null,
                                 onToggleEnabled = { onSetEnabled(project, it) },
+                                pendingToggle = pendingToggles[PluginManifestParser.developmentPluginId(project.pluginId)],
                                 onClick = { onOpenDetail(project) }
                             )
                         } else {

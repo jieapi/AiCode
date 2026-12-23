@@ -118,6 +118,7 @@ private class PluginSettingsControllerImpl(
         val devProjects by viewModel.devProjects.collectAsStateWithLifecycle()
         val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
         val devRefreshing by viewModel.devRefreshing.collectAsStateWithLifecycle()
+        val pendingToggles by viewModel.pendingToggles.collectAsStateWithLifecycle()
         PluginsSection(
             plugins = plugins,
             loaded = loaded,
@@ -151,6 +152,7 @@ private class PluginSettingsControllerImpl(
             },
             onOpenDetail = onOpenDetail,
             onToggleEnabled = { plugin, enabled -> viewModel.setEnabled(plugin.id, enabled) },
+            pendingToggles = pendingToggles,
             onShowStorePreview = viewModel::showPreview,
             onOpenStoreDetail = { item ->
                 openedStoreItem = item
@@ -170,9 +172,11 @@ private class PluginSettingsControllerImpl(
         val backupGrantedPluginIds by viewModel.backupGrantedPluginIds.collectAsStateWithLifecycle()
         val chatDisplayGrants by viewModel.chatDisplayGrants.collectAsStateWithLifecycle()
         val shizukuState by viewModel.shizukuState.collectAsStateWithLifecycle()
+        val pendingToggles by viewModel.pendingToggles.collectAsStateWithLifecycle()
         PluginDetailSection(
             plugin = plugin,
             onToggleEnabled = { viewModel.setEnabled(plugin.id, it) },
+            pendingToggle = pendingToggles[plugin.id],
             bridgeFactory = { page, post, onClosePage ->
                 viewModel.createWebBridge(
                     page = page,
