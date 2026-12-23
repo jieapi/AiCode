@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +48,7 @@ import com.aicode.core.theme.semanticColors
 import com.aicode.feature.plugin.data.index.PluginTags
 import com.aicode.feature.plugin.data.index.nextPluginStorePeriod
 import com.aicode.core.ui.PluginStoreSkeleton
+import com.aicode.core.ui.settingsPageBackground
 import com.aicode.core.ui.LazyGroupItem
 import com.aicode.core.ui.ModelSearchField
 import com.aicode.core.ui.SettingsEmptyState
@@ -153,6 +155,43 @@ internal fun PluginStoreSection(
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
+            // 搜索框与分类栏在首次加载期间就显示：用户可以提前输入关键词，页面结构也不会在加载
+            // 完成后突然多出一块。分类中的插件标签要等索引到了才知道有哪些，加载期间先只显示固定项。
+            stickyHeader(key = "search", contentType = "search") {
+                ModelSearchField(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = stringResource(R.string.plugins_search_placeholder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(settingsPageBackground())
+                        .padding(bottom = Spacing.xs)
+                )
+            }
+            stickyHeader(key = "tags", contentType = "tags") {
+                PluginFilterRow(
+                    tags = availableTags,
+                    selectedTag = selectedTag,
+                    selectedQuickFilter = selectedQuickFilter,
+                    onSelectAll = {
+                        selectedTag = null
+                        selectedQuickFilter = null
+                    },
+                    onSelectQuickFilter = { filter ->
+                        selectedQuickFilter =
+                            if (selectedQuickFilter == filter) null else filter
+                        selectedTag = null
+                    },
+                    onSelectTag = { tag ->
+                        selectedTag = tag
+                        selectedQuickFilter = null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(settingsPageBackground())
+                        .padding(bottom = Spacing.xs)
+                )
+            }
             when {
                 state.loading && state.items.isEmpty() -> item(key = "loading", contentType = "loading") {
                     // 首次加载用与真实行同构的骨架屏占位，比居中转圈更能预示即将出现的内容。
@@ -178,37 +217,6 @@ internal fun PluginStoreSection(
                     )
                 }
                 else -> {
-                    item(key = "search", contentType = "search") {
-                        ModelSearchField(
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            placeholder = stringResource(R.string.plugins_search_placeholder),
-                            modifier = Modifier.padding(bottom = Spacing.xs)
-                        )
-                    }
-                    if (state.items.isNotEmpty()) {
-                        item(key = "tags", contentType = "tags") {
-                            PluginFilterRow(
-                                tags = availableTags,
-                                selectedTag = selectedTag,
-                                selectedQuickFilter = selectedQuickFilter,
-                                onSelectAll = {
-                                    selectedTag = null
-                                    selectedQuickFilter = null
-                                },
-                                onSelectQuickFilter = { filter ->
-                                    selectedQuickFilter =
-                                        if (selectedQuickFilter == filter) null else filter
-                                    selectedTag = null
-                                },
-                                onSelectTag = { tag ->
-                                    selectedTag = tag
-                                    selectedQuickFilter = null
-                                },
-                                modifier = Modifier.padding(bottom = Spacing.xs)
-                            )
-                        }
-                    }
                     if (filteredItems.isEmpty()) {
                         item(key = "search-empty", contentType = "empty") {
                             when {
