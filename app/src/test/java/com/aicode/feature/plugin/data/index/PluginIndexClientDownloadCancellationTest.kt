@@ -57,19 +57,26 @@ class PluginIndexClientDownloadCancellationTest {
                         headerEnd = (headerEnd shl 8) or byte
                     }
                     socket.getOutputStream().apply {
-                        write(
-                            "HTTP/1.1 200 OK\r\nContent-Length: 1048576\r\nConnection: keep-alive\r\n\r\n"
-                                .toByteArray()
-                        )
-                        write(ByteArray(64 * 1024))
-                        flush()
+                        try {
+                            write(
+                                "HTTP/1.1 200 OK\r\nContent-Length: 1048576\r\nConnection: keep-alive\r\n\r\n"
+                                    .toByteArray()
+                            )
+                            write(ByteArray(64 * 1024))
+                            flush()
+                        } catch (_: IOException) {
+                            // 取消发生在写响应期间同样算连接已关闭
+                            disconnected.set(true)
+                        }
                     }
                     requestChecked.countDown()
-                    try {
-                        disconnected.set(input.read() < 0)
-                    } catch (_: SocketTimeoutException) {
-                    } catch (_: IOException) {
-                        disconnected.set(true)
+                    if (!disconnected.get()) {
+                        try {
+                            disconnected.set(input.read() < 0)
+                        } catch (_: SocketTimeoutException) {
+                        } catch (_: IOException) {
+                            disconnected.set(true)
+                        }
                     }
                 }
             } catch (_: IOException) {
@@ -99,6 +106,8 @@ class PluginIndexClientDownloadCancellationTest {
             assertTrue("The streamed download should still be active", download.isActive)
             download.cancelAndJoin()
             assertTrue(requestChecked.await(5, TimeUnit.SECONDS))
+            // 等服务端线程读完并得出结论，否则会在它还没 read 时抢先断言
+            serverThread.join(10_000)
             assertTrue("Cancellation should close the download socket", disconnected.get())
             assertTrue("The local server should handle the request", !serverFailure.get())
         } finally {
