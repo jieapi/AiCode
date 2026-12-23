@@ -6,6 +6,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import com.aicode.core.theme.Motion
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -90,6 +95,12 @@ internal fun canAcknowledgeStreamingAssistant(
 /** 连续新消息的入场错开间隔（ms）与总上限：一次插入很多卡片时不能让最后一张等好几秒。 */
 private const val MESSAGE_ENTRY_STAGGER_MS = 90L
 private const val MESSAGE_ENTRY_MAX_STAGGER_MS = 360L
+
+/** 尾部状态切换时的上浮幅度：比消息入场小，只提示「换了一种状态」。 */
+private val TailEntryRise = 4.dp
+
+/** 播放入场的消息类型：用户发送与助手落库的新消息，以及工具卡片。 */
+private val MESSAGE_ENTRY_ROLES = setOf(MessageRole.USER, MessageRole.ASSISTANT, MessageRole.TOOL)
 
 /** 消息条数超过此值后，渲染项列表改在后台线程重建。 */
 private const val ASYNC_CHAT_ITEMS_THRESHOLD = 120
@@ -543,7 +554,18 @@ internal fun LazyListScope.chatMessageItems(
     // 列表底部，后续工具调用与思考都跑到它上方，直到页面重建才恢复。
     // 把 tailKind 编进 key/contentType，状态一变就重建该节点，避免错误复用。
     item(key = "__active__:${tail.kind}", contentType = "tail:${tail.kind}") {
-        Column {
+        // 状态切换会重建本节点，这里给新状态一个短淡入；进度只在 graphicsLayer 里读取。
+        val entry = remember { Animatable(0f) }
+        val animate = chatAnimationsEnabled()
+        LaunchedEffect(entry) {
+            if (animate) entry.animateTo(1f, tween(Motion.DURATION_SHORT_MS)) else entry.snapTo(1f)
+        }
+        Column(
+            modifier = Modifier.graphicsLayer {
+                alpha = entry.value
+                translationY = (1f - entry.value) * TailEntryRise.toPx()
+            }
+        ) {
             when (tail.kind) {
                 TailKind.THINKING -> ThinkingBubble(label = tail.thinkingLabel.value)
                 TailKind.QUEUED -> ThinkingBubble(
@@ -599,7 +621,7 @@ private class MessageEntryScheduler {
             seen += message.id
             val appendedAtTail = message.timestamp >= maxSeenTimestamp
             maxSeenTimestamp = maxOf(maxSeenTimestamp, message.timestamp)
-            if (appendedAtTail && message.role == MessageRole.TOOL) {
+            if (appendedAtTail && message.role in MESSAGE_ENTRY_ROLES) {
                 delays[message.id] = (consecutive * MESSAGE_ENTRY_STAGGER_MS)
                     .coerceAtMost(MESSAGE_ENTRY_MAX_STAGGER_MS)
                 consecutive++

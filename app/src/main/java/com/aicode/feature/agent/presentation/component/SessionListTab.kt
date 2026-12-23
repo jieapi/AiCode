@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
+import com.aicode.core.ui.SessionListSkeleton
 import com.aicode.core.ui.SettingsDivider
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.presentation.ExternalSessionUiMapper
@@ -122,13 +122,8 @@ internal fun SessionListTab(state: SessionListTabState) {
 @Composable
 private fun SessionListContent(state: SessionListTabState) {
     if (state.sessionsLoading && state.workspaceGroups.isEmpty() && state.externalSessionGroups.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
-                strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        // 首次加载用与真实行同构的骨架屏占位，比居中转圈更能预示即将出现的内容。
+        SessionListSkeleton(rows = 6)
         return
     }
     if (state.workspaceGroups.isEmpty() && state.externalSessionGroups.isEmpty()) {
