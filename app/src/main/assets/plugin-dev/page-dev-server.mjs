@@ -2,7 +2,7 @@
 // 用法：node page-dev-server.mjs <项目目录> <首选端口>
 // 监听成功后只在 stdout 打印一行 AICODE_PAGE_DEV_PORT=<端口>，其余日志走 stderr。
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const [, , projectDirArg, preferredPortArg] = process.argv;
@@ -18,6 +18,35 @@ const HOST = '127.0.0.1';
 const VUE_GLOBAL_ID = '\0aicode-vue-global';
 
 const projectRequire = createRequire(path.join(projectDir, 'package.json'));
+
+/**
+ * 页面 HTML 是否加载宿主的 `/__aicode/vue.global.prod.js`：
+ * 是则用 window.Vue（存量插件写法）；否则 Vue 由页面产物自行打包，开发模式也如此。
+ */
+function pagesUseGlobalVue() {
+  const stack = [path.join(projectDir, 'src/pages')];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    let entries;
+    try {
+      entries = readdirSync(current, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules') stack.push(path.join(current, entry.name));
+      } else if (entry.isFile() && entry.name.endsWith('.html')) {
+        if (readFileSync(path.join(current, entry.name), 'utf8').includes('vue.global.prod.js')) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+const useGlobalVue = pagesUseGlobalVue();
 
 function resolveFromProject(name) {
   try {
@@ -48,16 +77,19 @@ function resolveEsmEntry(name) {
 
 const { createServer } = await import(resolveEsmEntry('vite'));
 const { default: vue } = await import(resolveEsmEntry('@vitejs/plugin-vue'));
-// vue 包没有 "type": "module"，ESM 入口无法被 Node 直接加载，改走 CJS 入口读导出名。
-const vueExports = projectRequire(resolveFromProject('vue'));
 
-const VUE_EXPORT_NAMES = Object.keys(vueExports).filter(
-  (name) => name !== 'default' && /^[A-Za-z_$][\w$]*$/.test(name)
-);
+function vueExportNames() {
+  // vue 包没有 "type": "module"，ESM 入口无法被 Node 直接加载，改走 CJS 入口读导出名。
+  const vueExports = projectRequire(resolveFromProject('vue'));
+  return Object.keys(vueExports).filter(
+    (name) => name !== 'default' && /^[A-Za-z_$][\w$]*$/.test(name)
+  );
+}
 
-// 页面运行时使用宿主注入的 window.Vue，不把 Vue 打进模块图。开发模式下页面改用项目依赖里的
-// 开发版 Vue（见 vueDevGlobalPlugin），它提供 __VUE_HMR_RUNTIME__，单文件组件才能热更新。
-function vueGlobalPlugin() {
+// 存量页面（HTML 加载了宿主 vue.global.prod.js）：页面运行时使用宿主注入的 window.Vue，
+// 不把 Vue 打进模块图。开发模式下页面改用项目依赖里的开发版 Vue（见 vueDevGlobalPlugin），
+// 它提供 __VUE_HMR_RUNTIME__，单文件组件才能热更新。
+function vueGlobalPlugin(names) {
   return {
     name: 'aicode-vue-global',
     enforce: 'pre',
@@ -71,17 +103,13 @@ function vueGlobalPlugin() {
         'const Vue = window.Vue;',
         'if (!Vue) throw new Error("Aicode page requires /__aicode/vue.global.prod.js");',
         'export default Vue;',
-        ...VUE_EXPORT_NAMES.map((name) => `export const ${name} = Vue.${name};`)
+        ...names.map((name) => `export const ${name} = Vue.${name};`)
       ].join('\n');
     }
   };
 }
 
 const VUE_DEV_PATH = '/__aicode-dev/vue.global.js';
-const vueDevFile = path.join(
-  path.dirname(projectRequire.resolve('vue/package.json')),
-  'dist/vue.global.js'
-);
 
 // 把页面里的正式版 Vue 换成开发版；路径避开 /__aicode/，该前缀由宿主拦截，不会到达这里。
 function vueDevGlobalPlugin() {
@@ -89,6 +117,10 @@ function vueDevGlobalPlugin() {
     name: 'aicode-vue-dev-global',
     configureServer(server) {
       server.middlewares.use(VUE_DEV_PATH, (_req, res) => {
+        const vueDevFile = path.join(
+          path.dirname(projectRequire.resolve('vue/package.json')),
+          'dist/vue.global.js'
+        );
         res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
         res.setHeader('Cache-Control', 'no-store');
         res.end(readFileSync(vueDevFile));
@@ -101,6 +133,8 @@ function vueDevGlobalPlugin() {
 }
 
 async function listenOn(port) {
+  // 打包 Vue 的页面直接让 Vite 从项目依赖解析 vue；只有存量页面才注入全局 Vue 映射。
+  const plugins = useGlobalVue ? [vueGlobalPlugin(vueExportNames()), vueDevGlobalPlugin(), vue()] : [vue()];
   const server = await createServer({
     configFile: false,
     root: path.join(projectDir, 'src/pages'),
@@ -113,7 +147,7 @@ async function listenOn(port) {
       strictPort: true,
       hmr: { host: HOST, port }
     },
-    plugins: [vueGlobalPlugin(), vueDevGlobalPlugin(), vue()]
+    plugins
   });
   try {
     await server.listen();

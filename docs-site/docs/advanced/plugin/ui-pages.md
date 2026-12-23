@@ -67,20 +67,15 @@
 
 ## 加载资源
 
-HTML 壳的完整写法见[页面构建](/advanced/plugin/source-build#html-壳)。`/__aicode/theme.css` 提供主题变量，`/__aicode/aicode.js` 注入页面桥，`/__aicode/vue.global.prod.js` 提供 Vue 运行时；组件库与样式随插件产物发布，引入方式见[Vue 组件库](/advanced/plugin/ui-components#vue-组件库)。
+HTML 壳的完整写法见[页面构建](/advanced/plugin/source-build#html-壳)。`/__aicode/theme.css` 提供主题变量，`/__aicode/aicode.js` 注入页面桥；Vue、vue-router、组件库与样式全部随插件产物打包，引入方式见[Vue 组件库](/advanced/plugin/ui-components#vue-组件库)。宿主仍提供 `/__aicode/vue.global.prod.js` 与 `/__aicode/vue-router.global.prod.js`，仅供尚未迁移的存量插件引用，新插件不要使用。
 
 页面入口使用包内 `.html` / `.htm`，资源经宿主虚拟域加载；页面大小限制见[安装限制](/advanced/plugin/packaging#安装限制)。
 
 ## 页面路由
 
-宿主还提供 `/__aicode/vue-router.global.prod.js`（Vue Router 4.x 的官方 global prod 构建）。需要路由的页面在 Vue 之后引入它：
+页面路由使用 npm 包 `vue-router`（4.x），随页面产物打包。在项目里 `import { createRouter, createWebHashHistory } from 'vue-router'`，创建路由并在组件中放置 `<router-view>`，写法见[Vue 入口](/advanced/plugin/source-build#vue-入口)。必须使用 hash 模式：`createWebHistory()` 生成的路径会被 WebView 主框架导航拦截。页面的返回处理见[返回键](#返回键)。
 
-```html
-<script src="/__aicode/vue.global.prod.js"></script>
-<script src="/__aicode/vue-router.global.prod.js"></script>
-```
-
-通过 `VueRouter.createRouter({history: VueRouter.createWebHashHistory(), routes})` 创建路由，并在组件中放置 `<router-view>`。必须使用 hash 模式：`createWebHistory()` 生成的路径会被 WebView 主框架导航拦截。页面的返回处理见[返回键](#返回键)。
+存量的无构建页面仍可使用宿主提供的 `/__aicode/vue-router.global.prod.js`（`window.VueRouter`），但新插件不要采用这种方式。
 
 ## 安全边界与资源缓存
 
