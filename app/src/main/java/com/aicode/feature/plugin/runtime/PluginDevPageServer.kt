@@ -245,7 +245,12 @@ class PluginDevPageServer @Inject constructor(
 
     /** 把 APK 内的开发服务器脚本释放到容器可见目录；内容一致时不重写。 */
     private fun ensureScript(): File? {
-        val target = File(installer.aicodeDir, "plugins/dev-tools/$SCRIPT_NAME")
+        val target = File(installer.aicodeDir, "lib/plugin-dev/$SCRIPT_NAME")
+        // 旧版本把脚本放在 plugins/dev-tools/ 下，容易和已安装插件混淆；首次启动时清理。
+        val legacy = File(installer.aicodeDir, "plugins/dev-tools/$SCRIPT_NAME")
+        if (legacy.isFile && legacy.delete()) {
+            legacy.parentFile?.takeIf { it.list()?.isEmpty() == true }?.delete()
+        }
         return try {
             val bytes = appContext.assets.open("plugin-dev/$SCRIPT_NAME").use { it.readBytes() }
             if (!target.isFile || !target.readBytes().contentEquals(bytes)) {
