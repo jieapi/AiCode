@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -113,10 +114,12 @@ internal fun PluginStoreSection(
     val visibleItems = remember(state.items, state.trendingEntries, trendingSelected) {
         if (trendingSelected) state.trendingItems else state.items
     }
-    val trendingSlots = remember(trendingSelected, state.trendingEntries) {
-        if (trendingSelected) state.trendingEntries.mapNotNull { entry ->
-            entry.slot?.let { entry.itemKey to it }
-        }.toMap() else emptyMap()
+    val trendingRanks = remember(trendingSelected, state.trendingEntries) {
+        if (trendingSelected) {
+            state.trendingEntries.associateBy { it.itemKey }
+        } else {
+            emptyMap()
+        }
     }
     val filteredItems = remember(visibleItems, searchQuery, activeTag, selectedQuickFilter, languageTag) {
         val query = searchQuery.trim().lowercase()
@@ -236,7 +239,7 @@ internal fun PluginStoreSection(
                             LazyGroupItem {
                                 StorePluginRow(
                                     item = item,
-                                    rankSlot = trendingSlots[item.storeItemKey()],
+                                    rankEntry = trendingRanks[item.storeItemKey()],
                                     languageTag = languageTag,
                                     viewModel = viewModel,
                                     refreshVersion = state.logoRefreshVersion,

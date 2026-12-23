@@ -17,6 +17,7 @@ import com.aicode.feature.plugin.data.index.PluginStoreRanking
 import com.aicode.feature.plugin.data.index.isPluginIndexCacheFresh
 import com.aicode.feature.plugin.data.index.isPluginRepoStatsCacheFresh
 import com.aicode.feature.plugin.data.index.periodIndexAt
+import com.aicode.feature.plugin.data.index.periodIndexAtOrFallback
 import com.aicode.feature.plugin.data.index.pluginStorePeriodStart
 import com.aicode.feature.plugin.data.index.rankPluginStore
 import com.aicode.feature.plugin.domain.PluginError
@@ -79,6 +80,8 @@ internal fun rankedStoreCatalog(
 
 data class PluginStoreTrendingEntry internal constructor(
     val itemKey: String,
+    /** 热榜名次，从 1 开始。 */
+    val rank: Int,
     internal val slot: PluginStoreRankSlot? = null
 )
 
@@ -91,7 +94,9 @@ internal fun computeTrendingEntries(
     val catalog = rankedStoreCatalog(items, rankings)
     if (catalog.isEmpty()) return emptyList()
     val sourceIds = catalog.map { it.source.id }.distinct()
-    val activePeriods = sourceIds.associateWith { rankings.getValue(it).periodIndexAt(now) }
+    val activePeriods = sourceIds.associateWith { sourceId ->
+        rankings.getValue(sourceId).periodIndexAtOrFallback(now)
+    }
     val recommendations = sourceIds.singleOrNull()?.let { sourceId ->
         rankings.getValue(sourceId).periods.getOrNull(activePeriods.getValue(sourceId))?.recommendations
     }
@@ -107,8 +112,8 @@ internal fun computeTrendingEntries(
         scores[id] = ranking.scores.getValue(id)
         if (period >= 0) priorities[id] = ranking.recommendationPriorities.getValue(id)[period]
     }
-    return rankPluginStore(scores, priorities, recommendations).map { entry ->
-        PluginStoreTrendingEntry(itemKeys.getValue(entry.pluginId), entry.slot)
+    return rankPluginStore(scores, priorities, recommendations).mapIndexed { index, entry ->
+        PluginStoreTrendingEntry(itemKeys.getValue(entry.pluginId), index + 1, entry.slot)
     }
 }
 
