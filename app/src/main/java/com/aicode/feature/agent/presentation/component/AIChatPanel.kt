@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,9 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.aicode.R
 import com.aicode.core.plugin.PluginEntryContext
 import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.core.theme.Spacing
@@ -120,22 +117,8 @@ fun AIChatPanel(
         renderedMessages = items.renderedMessages,
         chatItemCount = items.chatItems.size
     )
-    // 等待模型或工具执行时的状态文案：
-    // 1. 若当前有正在执行的工具（runningTool）或模型正在准备的工具（preparingTool，工具名先到参数还在流式），
-    //    直接说清在做什么（「正在读取文件」、「正在给子代理发消息」等，见 toolRunningLabelRes）；
-    // 2. 否则（如等待模型首字吐出、纯思考间隙）兜底显示「正在思考」。
-    // 运行中的工具带参数，可据此区分同一工具的不同动作；参数还在流式时只有工具名，用名称级默认文案。
-    val activeTool = state.run.runningTool.lastOrNull()?.takeIf { it.toolName.isNotBlank() }
-    val activeToolLabelRes = remember(activeTool?.toolName, activeTool?.toolArgs) {
-        activeTool?.let { toolRunningLabelRes(it.toolName, it.toolArgs) }
-    }
-    val thinkingLabel = state.run.pluginThinkingLabel
-        ?: activeToolLabelRes?.let { stringResource(it) }
-        ?: state.run.preparingTool?.let { stringResource(toolRunningLabelRes(it)) }
-        ?: stringResource(R.string.chat_status_thinking)
-    val tail = rememberChatTailState(state, streaming, thinkingLabel)
-    // 正在执行的工具 id 集合：只让集合内容参与 remember key，避免实时输出逐字刷新导致整表重建。
-    val runningToolIds by remember { derivedStateOf { state.run.runningTool.mapTo(HashSet()) { it.messageId } } }
+    // 正在执行的工具 id 集合在列表项里从流派生，面板作用域不订阅工具的逐字进度。
+    val tail = rememberChatTailState(state, streaming)
 
     // 贴底滚动留白：首帧测量前用兜底值（约输入框 + 间距），实测悬浮层高度后改为动态值，
     // 横幅/面板/输入框任何形态下最后一条消息都停在悬浮层上方不被遮挡。
@@ -161,7 +144,7 @@ fun AIChatPanel(
         state = scrollFollow,
         latestIsAtBottom = latestIsAtBottom,
         messagesReady = state.session.messagesReady,
-        streamingAssistant = state.run.streamingAssistant,
+        streamingAssistant = viewModel.streamingAssistant,
         currentSessionId = state.session.sessionId,
         pendingScroll = state.run.pendingScroll,
         chatItems = items.chatItems,
@@ -187,30 +170,50 @@ fun AIChatPanel(
 
     val attachmentOpener = rememberAttachmentOpener(viewModel = viewModel, scope = scope)
 
-    // 各列表项共享的宿主状态：展开态、耗时/用量、工具运行态与显示投影都在这里取。
-    val chatItemHost = ChatItemHost(
-        viewModel = viewModel,
-        expansion = chatExpansion,
-        markdownCache = markdownCache,
-        taskDurations = meta.taskDurations,
-        turnUsages = meta.turnUsages,
-        reasoningDurations = chatExpansion.reasoningDurations,
-        reasoningOverrides = reasoningOverrideSnapshot,
-        toolOverrides = toolGroupOverrideSnapshot,
-        autoExpandReasoning = state.session.autoExpandReasoning,
-        runningTool = state.run.runningTool,
-        runningToolIds = runningToolIds,
-        actionableMessageIds = meta.actionableMessageIds,
-        entryDelays = meta.entryDelays,
-        chatDisplayActive = state.display.active,
-        displayExternalSession = state.run.activeExternalSession,
-        chatDisplays = state.display.displays,
-        currentSessionId = state.session.sessionId,
-        chatDisplayRevision = state.display.revision,
-        chatDisplayViewModel = state.display.viewModel,
-        onToolItemToggled = scrollFollow::onToolItemToggled,
-        onMessageMenu = { overlayState.messageForMenu = it },
-    )
+    // 各列表项共享的宿主：低频字段按稳定键记住，实例在流式期间保持不变，未变化的消息项才能跳过重组；
+    // 运行中工具的实时输出以流下传，只在需要它的列表项里收集。
+    val chatItemHost = remember(
+        viewModel,
+        chatExpansion,
+        markdownCache,
+        meta.taskDurations,
+        meta.turnUsages,
+        reasoningOverrideSnapshot,
+        toolGroupOverrideSnapshot,
+        meta.actionableMessageIds,
+        meta.entryDelays,
+        state.session.autoExpandReasoning,
+        state.display.active,
+        state.run.activeExternalSession,
+        state.display.displays,
+        state.session.sessionId,
+        state.display.revision,
+        scrollFollow,
+        overlayState
+    ) {
+        ChatItemHost(
+            viewModel = viewModel,
+            expansion = chatExpansion,
+            markdownCache = markdownCache,
+            taskDurations = meta.taskDurations,
+            turnUsages = meta.turnUsages,
+            reasoningDurations = chatExpansion.reasoningDurations,
+            reasoningOverrides = reasoningOverrideSnapshot,
+            toolOverrides = toolGroupOverrideSnapshot,
+            autoExpandReasoning = state.session.autoExpandReasoning,
+            runningTool = state.run.runningTool,
+            actionableMessageIds = meta.actionableMessageIds,
+            entryDelays = meta.entryDelays,
+            chatDisplayActive = state.display.active,
+            displayExternalSession = state.run.activeExternalSession,
+            chatDisplays = state.display.displays,
+            currentSessionId = state.session.sessionId,
+            chatDisplayRevision = state.display.revision,
+            chatDisplayViewModel = state.display.viewModel,
+            onToolItemToggled = scrollFollow::onToolItemToggled,
+            onMessageMenu = { overlayState.messageForMenu = it },
+        )
+    }
 
     val navigation = rememberChatNavigation(
         anchors = state.session.navigationAnchors,

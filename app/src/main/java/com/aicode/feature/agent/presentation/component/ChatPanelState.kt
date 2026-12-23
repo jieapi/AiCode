@@ -62,6 +62,7 @@ import com.aicode.feature.settings.presentation.SettingsViewModel
 import com.aicode.feature.workspace.presentation.WorkspaceViewModel
 import java.io.File
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** 消息未就绪时延迟多久才显示加载提示（ms）：本地读库很快，立即显示反而闪。 */
 private const val MESSAGES_LOADING_HINT_DELAY_MS = 220L
@@ -99,13 +100,20 @@ internal data class ChatPanelSessionState(
 internal data class ChatPanelRunState(
     val agentState: AgentUIState,
     val isBusy: Boolean,
-    val runningTool: List<RunningToolOutput>,
+    /**
+     * 运行中工具的实时输出。每个进度事件都会发射，所以不在面板作用域里取值，
+     * 由使用它的列表项与悬浮层各自收集，避免整屏每帧重组。
+     */
+    val runningTool: StateFlow<List<RunningToolOutput>>,
     val preparingTool: String?,
     val isCompacting: Boolean,
     val retryState: RetryState?,
     val requestQueueState: RequestQueueState?,
     val keySwitchState: KeySwitchState?,
-    val streamingAssistant: StreamingAssistantMessage?,
+    /**
+     * 当前流式回复。每个 delta 都会发射，所以不在面板作用域里取值，由渲染它的尾部列表项收集。
+     */
+    val streamingAssistant: StateFlow<StreamingAssistantMessage?>,
     val pluginThinkingLabel: String?,
     val isCancelling: Boolean,
     val queuedRequests: List<QueuedRequest>,
@@ -265,12 +273,12 @@ internal fun rememberChatPanelState(
     val sessionProviderModel by viewModel.currentSessionProviderModel.collectAsStateWithLifecycle()
     val contextUsages by viewModel.contextUsages.collectAsStateWithLifecycle()
     val rewindContextUsages by viewModel.rewindContextUsages.collectAsStateWithLifecycle()
-    val runningTool by viewModel.runningTool.collectAsStateWithLifecycle()
+    val runningTool = viewModel.runningTool
     val isCompacting by viewModel.isCompacting.collectAsStateWithLifecycle()
     val retryState by viewModel.retryState.collectAsStateWithLifecycle()
     val requestQueueState by viewModel.requestQueueState.collectAsStateWithLifecycle()
     val keySwitchState by viewModel.keySwitchState.collectAsStateWithLifecycle()
-    val streamingAssistant by viewModel.streamingAssistant.collectAsStateWithLifecycle()
+    val streamingAssistant = viewModel.streamingAssistant
     val pluginThinkingLabel by viewModel.pluginThinkingLabel.collectAsStateWithLifecycle()
     val preparingTool by viewModel.preparingTool.collectAsStateWithLifecycle()
     val pendingPermission by viewModel.pendingToolPermission.collectAsStateWithLifecycle()

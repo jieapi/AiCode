@@ -1,6 +1,9 @@
 package com.aicode.feature.agent.presentation.component.chatitem
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aicode.feature.agent.domain.model.AgentUIMessage
 import com.aicode.feature.agent.presentation.component.ToolCallGroupHeader
 import com.aicode.feature.agent.presentation.component.isToolRunning
@@ -15,9 +18,12 @@ internal class ToolGroupItemState(
 
 @Composable
 internal fun ToolGroupItem(state: ToolGroupItemState) {
+    // 只有分组头订阅工具进度流：分组里的成员是否在运行，决定头部的「执行中」样式。
+    val runningTool by state.host.runningTool.collectAsStateWithLifecycle()
+    val runningIds = remember(runningTool) { runningTool.mapTo(HashSet()) { it.messageId } }
     ToolCallGroupHeader(
         count = state.group.size,
-        running = state.group.any { it.id in state.host.runningToolIds || it.isToolRunning(null) },
+        running = state.group.any { it.id in runningIds || it.isToolRunning(null) },
         expanded = state.expanded,
         onToggle = {
             state.host.expansion.setToolExpanded(state.itemKey, !state.expanded)

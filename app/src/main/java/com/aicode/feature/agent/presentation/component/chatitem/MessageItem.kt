@@ -3,10 +3,13 @@ package com.aicode.feature.agent.presentation.component.chatitem
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
+import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.presentation.component.AgentMessageItem
 import com.aicode.feature.agent.presentation.component.ChatRenderItem
 import com.aicode.feature.agent.presentation.component.isChatDisplayCandidate
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * 分组展开时成员行的左缩进：分组头与成员行行首元素原本左右完全对齐（同一格 16dp 图标 + 同一间距），
@@ -26,7 +29,13 @@ internal fun MessageItem(state: MessageItemState) {
     val item = state.item
     val host = state.host
     val message = item.message
-    val live = host.runningTool.firstOrNull { it.messageId == message.id }?.text
+    // 只有用到实时输出的工具行才订阅工具进度流；普通消息项不读取它，流式期间可跳过重组。
+    val live = if (message.role == MessageRole.TOOL) {
+        val runningTool by host.runningTool.collectAsStateWithLifecycle()
+        runningTool.firstOrNull { it.messageId == message.id }?.text
+    } else {
+        null
+    }
     val displayText = if (
         host.chatDisplayActive &&
         host.displayExternalSession == null &&

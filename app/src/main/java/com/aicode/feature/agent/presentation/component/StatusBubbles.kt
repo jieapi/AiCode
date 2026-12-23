@@ -39,12 +39,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +84,7 @@ import com.aicode.core.ui.ExpandableChevronIcon
 import compose.icons.feathericons.Clock
 import compose.icons.feathericons.Key
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /** 涟漪高光一个来回的周期（ms）。 */
 private const val RIPPLE_PERIOD_MS = 1600
@@ -462,8 +466,8 @@ internal fun typewriterRate(lag: Float, arrivalRate: Float, drainRate: Float? = 
 internal fun typewriterDrainRate(lag: Float): Float =
     (lag / TYPEWRITER_DRAIN_SECONDS).coerceIn(TYPEWRITER_MIN_RATE, TYPEWRITER_DRAIN_MAX_RATE)
 
-/** 打字机当前渲染结果：[text] 为应渲染文本（上游全文的前缀），[settled] 表示是否已追平全文。 */
-internal data class TypewriterText(val text: String, val settled: Boolean)
+/** 打字机当前渲染结果：[text] 为应渲染文本（上游全文的前缀），[settled] 表示是否已追平全文。二者都以 State 暴露。 */
+internal data class TypewriterText(val text: State<String>, val settled: State<Boolean>)
 
 /**
  * 速率自适应打字机：显示文本滞后于上游累积文本，打字速度跟随模型吐字速度。
@@ -484,10 +488,14 @@ internal data class TypewriterText(val text: String, val settled: Boolean)
  * 调用方应在 LazyColumn 之外持有本状态，避免尾巴 item 滚出视口被 dispose 后
  * 重新组合导致打字进度丢失。切页（chat 整棵子树离开 NavHost 组合）无法靠持有位置规避，
  * 由内部 saveable 进度承接。
+ *
+ * 上游全文与渲染进度都以 [State] 传入传出：模型每吐一段字只推进本函数内部的进度，
+ * 调用方作用域里不读取它们，整个聊天面板不会跟着每个 delta 或每一帧重组；
+ * 渲染进度的更新只重绘读取它的那个列表项。
  */
 @Composable
 internal fun rememberTypewriterStreamingText(
-    text: String,
+    text: State<String>,
     active: Boolean,
     /**
      * 文本所属会话。切到另一个正在输出的会话时，它已产出的部分是既成事实，必须直接补全显示——
@@ -501,26 +509,31 @@ internal fun rememberTypewriterStreamingText(
     // 挂载这一刻才第一次看到的文本对用户就是历史，重打一遍只会让人以为模型在重复输出。
     var shownChars by rememberSaveable { mutableStateOf(0) }
     var shownHead by rememberSaveable { mutableStateOf(0) }
-    val restored = remember {
-        if (isStreamContinuation(text, shownChars, shownHead)) text.substring(0, shownChars) else text
+    // 恢复文本在 derivedStateOf 里读上游全文：订阅落在读取渲染文本的列表项上，
+    // 调用方作用域里不出现对上游全文的读取。
+    val restoredState = remember {
+        derivedStateOf {
+            val upstream = text.value
+            if (isStreamContinuation(upstream, shownChars, shownHead)) upstream.substring(0, shownChars) else upstream
+        }
     }
-    var shownCodePoints by remember {
-        mutableStateOf(restored.codePointCount(0, restored.length).toFloat())
-    }
-    var renderText by remember { mutableStateOf(restored) }
+    var committedText by remember { mutableStateOf<String?>(null) }
+    val renderTextState = remember { derivedStateOf { committedText ?: restoredState.value } }
+    var shownCodePoints by remember { mutableStateOf(0f) }
     // 上游到达事件窗口：(帧时间戳, 累计码点数)，用于估算吐字速率
     val arrivals = remember { ArrayDeque<Pair<Long, Int>>() }
     var lastArrivalNanos by remember { mutableStateOf(0L) }
-    var lastText by remember { mutableStateOf(restored) }
+    var lastText by remember { mutableStateOf("") }
     var lastSessionKey by remember { mutableStateOf(sessionKey) }
     // 渲染文本与其 saveable 指纹必须同步更新，否则恢复时会拿指纹去校验另一段文本
     val commitRender: (String) -> Unit = { snapshot ->
-        renderText = snapshot
+        committedText = snapshot
         shownChars = snapshot.length
         shownHead = streamHeadFingerprint(snapshot)
     }
 
     LaunchedEffect(text, active, sessionKey) {
+        var currentText = text.value
         // 文本不是当前进度的延续（换会话 / 新一轮 / 重试）：补全到当前全文，再跟着后续 delta 打字。
         // 不能归零重打——切到另一个正在输出的会话时，它已产出的几百字会当着用户的面再来一遍。
         // 换会话必须单独判：currentSessionId 与 streamingText 未必同一帧到达，只靠前缀判定
@@ -528,45 +541,67 @@ internal fun rememberTypewriterStreamingText(
         // 新一轮开头也走这条路径，但那时 text 只有第一个 delta 的几个字，补全与重打视觉上无差别。
         val sessionChanged = sessionKey != lastSessionKey
         lastSessionKey = sessionKey
-        if (sessionChanged || (lastText.isNotEmpty() && !text.startsWith(lastText))) {
-            shownCodePoints = text.codePointCount(0, text.length).toFloat()
-            commitRender(text)
-            arrivals.clear()
-            lastArrivalNanos = 0L
+        if (sessionChanged || (lastText.isNotEmpty() && !currentText.startsWith(lastText))) {
+            commitRender(currentText)
         }
-        lastText = text
+        lastText = currentText
+        val rendered = renderTextState.value
+        shownCodePoints = rendered.codePointCount(0, rendered.length).toFloat()
 
         // 上游结束进入收尾阶段：不再一帧补全（那正是「结束瞬间抽搐一下」的来源），
-        // 剩余那点字按恒定速率匀速打完。此时 text 不会再变，收尾期间本协程不会被打断。
+        // 剩余那点字按恒定速率匀速打完。此时上游不再有新字，收尾期间本协程不会被打断。
         val draining = !active
-        val now = System.nanoTime()
-        val codePoints = text.codePointCount(0, text.length)
         // 收尾速率按「进入收尾时的剩余量」定，保证收尾时长恒定、且能精确打完（不残留小数）
         val drainRate = if (draining) {
-            typewriterDrainRate((codePoints - shownCodePoints).coerceAtLeast(0f))
+            typewriterDrainRate((currentText.codePointCount(0, currentText.length) - shownCodePoints).coerceAtLeast(0f))
         } else {
             null
         }
-        val drainDeadlineNanos = now + TYPEWRITER_DRAIN_HARD_MS * 1_000_000L
-        if (!draining) {
-            // 记录本次到达事件，裁剪速率窗口（保留最近 WINDOW 内至少 2 条）
-            if (lastArrivalNanos != 0L) {
-                arrivals.addLast(now to codePoints)
-                val windowNanos = TYPEWRITER_RATE_WINDOW_MS * 1_000_000L
-                while (arrivals.size > 2 && now - arrivals.first().first > windowNanos) {
-                    arrivals.removeFirst()
-                }
-            }
-            lastArrivalNanos = now
-        }
-
-        // 帧驱动推进显示进度，追平本次文本即退出（text 再变化时本协程被取消重启）
+        val drainDeadlineNanos = System.nanoTime() + TYPEWRITER_DRAIN_HARD_MS * 1_000_000L
         var lastRenderNanos = 0L
         var lastFrameNanos = 0L
-        while (shownCodePoints < codePoints) {
+        // 帧驱动推进显示进度，追平当前全文后继续监听上游；上游结束并打完时退出。
+        while (true) {
+            val codePoints = currentText.codePointCount(0, currentText.length)
+            if (shownCodePoints >= codePoints) {
+                if (renderTextState.value != currentText) commitRender(currentText)
+                // 上游已结束但还有没读到的尾字：先把它们读完再收尾。
+                if (!active && text.value != currentText) {
+                    currentText = text.value
+                    continue
+                }
+                if (draining) break
+                // 等上游的下一个字
+                snapshotFlow { text.value }.first { it != currentText }
+                currentText = text.value
+                if (lastText.isNotEmpty() && !currentText.startsWith(lastText)) {
+                    // 文本被整体替换（重试 / 新一轮）：补全到当前全文，速率窗口随之作废。
+                    commitRender(currentText)
+                    shownCodePoints = currentText.codePointCount(0, currentText.length).toFloat()
+                    arrivals.clear()
+                    lastArrivalNanos = 0L
+                }
+                lastText = currentText
+                val now = System.nanoTime()
+                // 记录本次到达事件，裁剪速率窗口（保留最近 WINDOW 内至少 2 条）
+                if (lastArrivalNanos != 0L) {
+                    arrivals.addLast(now to currentText.codePointCount(0, currentText.length))
+                    val windowNanos = TYPEWRITER_RATE_WINDOW_MS * 1_000_000L
+                    while (arrivals.size > 2 && now - arrivals.first().first > windowNanos) {
+                        arrivals.removeFirst()
+                    }
+                }
+                lastArrivalNanos = now
+                continue
+            }
             withFrameNanos { frameNanos ->
-                if (lastFrameNanos != 0L) {
-                    val dtSec = (frameNanos - lastFrameNanos) / 1_000_000_000f
+                val dtSec = if (lastFrameNanos == 0L) 0f else (frameNanos - lastFrameNanos) / 1_000_000_000f
+                lastFrameNanos = frameNanos
+                // 收尾硬上限：极端情况（文本被整体替换、渲染跟不上）也必须在这之内追平，
+                // 否则尾巴会一直挂在未追平状态，落库消息永远等不到交棒。
+                if (draining && frameNanos >= drainDeadlineNanos) {
+                    shownCodePoints = codePoints.toFloat()
+                } else if (dtSec > 0f) {
                     // 播出阶段才需要估算上游速率：收尾阶段上游已经不动了
                     var arrivalRate = 0f
                     if (!draining) {
@@ -586,30 +621,22 @@ internal fun rememberTypewriterStreamingText(
                     shownCodePoints = (shownCodePoints + rate * dtSec)
                         .coerceAtMost(codePoints.toFloat())
                 }
-                lastFrameNanos = frameNanos
-
-                // 收尾硬上限：极端情况（文本被整体替换、渲染跟不上）也必须在这之内追平，
-                // 否则尾巴会一直挂在未追平状态，落库消息永远等不到交棒。
-                if (draining && frameNanos >= drainDeadlineNanos) {
-                    shownCodePoints = codePoints.toFloat()
-                }
-
                 // 渲染节流：到间隔就快照当前显示进度；追平瞬间强制渲染完整文本
                 val intervalNanos = TYPEWRITER_RENDER_INTERVAL_MS * 1_000_000L
                 if (frameNanos - lastRenderNanos >= intervalNanos || shownCodePoints >= codePoints) {
-                    val snapshot = truncateToCodePoints(text, shownCodePoints.toInt())
-                    if (snapshot != renderText) {
+                    val snapshot = truncateToCodePoints(currentText, shownCodePoints.toInt())
+                    if (snapshot != renderTextState.value) {
                         lastRenderNanos = frameNanos
                         commitRender(snapshot)
                     }
                 }
             }
         }
-        // 追平后确保渲染完整文本（while 退出时 shownCodePoints 已到 available）
-        if (renderText != text) commitRender(text)
     }
-    // settled 直接由「渲染文本是否已等于上游全文」给出：收尾期间调用方据此决定渲染归属
-    return TypewriterText(text = renderText, settled = renderText == text)
+    val settledState = remember {
+        derivedStateOf { renderTextState.value == text.value }
+    }
+    return TypewriterText(text = renderTextState, settled = settledState)
 }
 
 /**

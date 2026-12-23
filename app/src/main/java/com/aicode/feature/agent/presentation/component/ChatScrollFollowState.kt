@@ -30,7 +30,11 @@ import com.aicode.feature.agent.presentation.ChatMessagesState
 import com.aicode.feature.agent.presentation.StreamingAssistantMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /** 内容底部驱动校准的容差（px）：最后内容底部超出安全区超过该值才向下校准，避免亚像素抖动。 */
@@ -218,7 +222,7 @@ internal fun ChatScrollFollowEffect(
     state: ChatScrollFollowState,
     latestIsAtBottom: State<Boolean>,
     messagesReady: Boolean,
-    streamingAssistant: StreamingAssistantMessage?,
+    streamingAssistant: StateFlow<StreamingAssistantMessage?>,
     currentSessionId: String?,
     pendingScroll: Pair<String, String>?,
     chatItems: List<ChatRenderItem>,
@@ -289,11 +293,15 @@ internal fun ChatScrollFollowEffect(
 
     // 内容变化信号旁路：文本/思考/消息条数变化时立即校准一次，不等下一帧——
     // 与常驻校准循环互为补充，覆盖「无动画帧」的间隙，杜绝跟丢窗口。
-    LaunchedEffect(listState, messagesReady) {
+    // 长度从流上直接读：这个效果只认「变长了没有」，不需要面板跟着每个 delta 重组。
+    LaunchedEffect(listState, messagesReady, streamingAssistant) {
         if (!messagesReady) return@LaunchedEffect
-        snapshotFlow {
-            Triple(streamingAssistant?.content?.length, streamingAssistant?.reasoning?.length, state.messageCount.value)
-        }.collect { state.calibrateToAnchor() }
+        merge(
+            streamingAssistant
+                .map { Triple(it?.content?.length, it?.reasoning?.length, 0) }
+                .distinctUntilChanged(),
+            snapshotFlow { Triple(0, 0, state.messageCount.value) }.distinctUntilChanged()
+        ).collect { state.calibrateToAnchor() }
     }
 
     // 切换会话 / 打开搜索命中：优先定位到目标消息，否则贴底并恢复跟随。
