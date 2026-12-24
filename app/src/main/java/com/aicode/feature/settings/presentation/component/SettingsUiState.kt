@@ -62,6 +62,7 @@ internal class SettingsUiState(
     var selectedStoreItem by mutableStateOf<PluginStoreItemRef?>(null)
     var selectedDevProject by mutableStateOf<PluginDevProjectRef?>(null)
     var showPluginSettingsSheet by mutableStateOf(false)
+    var showPluginAddSheet by mutableStateOf(false)
     var showPluginUninstallConfirm by mutableStateOf(false)
     var activePluginPage by mutableStateOf<PluginPage?>(null)
     var selectedSubAgent by mutableStateOf<SubAgentUiEntry?>(null)

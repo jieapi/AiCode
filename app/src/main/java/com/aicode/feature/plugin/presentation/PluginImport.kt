@@ -39,6 +39,7 @@ import com.aicode.feature.plugin.domain.PluginError
 import com.aicode.feature.plugin.domain.PluginErrorCode
 import com.aicode.core.ui.SettingsGroup
 import com.aicode.core.ui.SettingsGroupHeader
+import com.aicode.feature.plugin.domain.PluginInstallOrigin
 import java.net.URI
 
 /** 单次最多逐条列出的导入问题数，其余折叠成「还有 N 个问题」。 */
@@ -59,6 +60,13 @@ internal fun normalizeRepositoryInput(raw: String): String {
         val fragment = uri.rawFragment?.let { "#$it" }.orEmpty()
         "${scheme.lowercase()}://$userInfo${host.lowercase()}$port$path$query$fragment"
     }.getOrDefault(text)
+}
+
+/** GitHub 仓库地址只保留 `owner/repo` 用于展示；其他地址原样返回。 */
+internal fun repositoryDisplayName(repository: String): String {
+    val uri = runCatching { URI(repository) }.getOrNull() ?: return repository
+    if (!uri.host.equals("github.com", ignoreCase = true)) return repository
+    return uri.path.trim('/').removeSuffix(".git")
 }
 
 /** 导入流程的全部弹层：读取中、失败列表、预览与授权确认。放在设置页底部与其他对话框并列。 */
@@ -163,10 +171,17 @@ private fun PluginPreviewSheet(
             )
             state.sourceLabel?.let { source ->
                 Text(
-                    text = if (state.officialSource) {
-                        stringResource(R.string.plugins_install_source_official, source)
-                    } else {
-                        stringResource(R.string.plugins_install_source_community, source)
+                    text = when {
+                        state.origin.kind == PluginInstallOrigin.KIND_REPOSITORY -> stringResource(
+                            if (state.officialSource) {
+                                R.string.plugins_install_source_repository_official
+                            } else {
+                                R.string.plugins_install_source_repository_community
+                            },
+                            source
+                        )
+                        state.officialSource -> stringResource(R.string.plugins_install_source_official, source)
+                        else -> stringResource(R.string.plugins_install_source_community, source)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -287,5 +302,9 @@ internal fun pluginErrorMessage(error: PluginError): String {
         PluginErrorCode.THEME_DEV_UNSUPPORTED -> stringResource(R.string.plugin_theme_dev_unsupported)
         PluginErrorCode.STORAGE_FAILED -> stringResource(R.string.plugins_error_storage_failed)
         PluginErrorCode.PREVIEW_EXPIRED -> stringResource(R.string.plugins_error_preview_expired)
+        PluginErrorCode.REPOSITORY_INVALID -> stringResource(R.string.plugins_error_repository_invalid)
+        PluginErrorCode.REPOSITORY_UNREACHABLE -> stringResource(R.string.plugins_error_repository_unreachable)
+        PluginErrorCode.RELEASE_NOT_FOUND -> stringResource(R.string.plugins_error_release_not_found)
+        PluginErrorCode.DOWNLOAD_FAILED -> stringResource(R.string.plugins_error_download_failed)
     }
 }

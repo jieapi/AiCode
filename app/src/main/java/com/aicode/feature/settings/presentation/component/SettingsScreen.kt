@@ -340,6 +340,7 @@ fun SettingsScreen(
     // 离开插件列表 / 详情时收起对应弹层，避免返回时意外重新弹出。
     LaunchedEffect(ui.section) {
         if (ui.section != SettingsSection.Plugins) ui.showPluginSettingsSheet = false
+        if (ui.section != SettingsSection.Plugins) ui.showPluginAddSheet = false
         if (ui.section != SettingsSection.PluginDetail) ui.showPluginUninstallConfirm = false
     }
 
@@ -416,7 +417,6 @@ fun SettingsScreen(
         viewModel = viewModel,
         pluginController = pluginController,
         logViewer = logViewer,
-        pluginZipLauncher = pluginZipLauncher,
         onNavigateBack = onNavigateBack,
         pluginLanguageTag = pluginLanguageTag,
         onboardingStep = onboardingStep,
@@ -635,6 +635,7 @@ fun SettingsScreen(
             promptsAnnouncementText = promptsAnnouncementText,
             skillFileLauncher = skillFileLauncher,
             skillZipLauncher = skillZipLauncher,
+            pluginZipLauncher = pluginZipLauncher,
             logLevel = logLevel,
             selectedPlugin = selectedPlugin,
             pluginLanguageTag = pluginLanguageTag

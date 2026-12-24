@@ -28,7 +28,6 @@ import com.aicode.feature.settings.plugin.PluginDevProjectRef
 import com.aicode.feature.settings.plugin.PluginSettingsController
 import com.aicode.feature.settings.plugin.SessionManagementController
 import com.aicode.feature.onboarding.domain.OnboardingStep
-import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.execution.domain.DownloadedImageRecord
@@ -47,7 +46,6 @@ internal data class SettingsRouterState(
     val viewModel: SettingsViewModel,
     val pluginController: PluginSettingsController,
     val logViewer: SettingsLogViewer,
-    val pluginZipLauncher: ActivityResultLauncher<Array<String>>,
     val onNavigateBack: () -> Unit,
     val pluginLanguageTag: String,
     val onboardingStep: OnboardingStep?,
@@ -272,7 +270,6 @@ internal fun SettingsSectionContent(
                                         viewModel = viewModel,
                                         pluginController = pluginController,
                                         logViewer = logViewer,
-                                        pluginZipLauncher = pluginZipLauncher,
                                         onNavigateBack = onNavigateBack
                                     ),
                                     ui = ui

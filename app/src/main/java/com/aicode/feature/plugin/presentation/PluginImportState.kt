@@ -1,5 +1,6 @@
 package com.aicode.feature.plugin.presentation
 
+import com.aicode.feature.plugin.data.index.PluginReleaseAsset
 import com.aicode.feature.plugin.domain.PluginError
 import com.aicode.feature.plugin.domain.PluginInstallOrigin
 import com.aicode.feature.plugin.domain.PluginPreview
@@ -32,6 +33,21 @@ sealed interface PluginImportState {
     ) : PluginImportState
 
     data class Failed(val errors: List<PluginError>) : PluginImportState
+}
+
+/** 「添加插件」里按仓库地址查找可安装插件包的进度。 */
+sealed interface PluginRepositoryResolveState {
+    data object Idle : PluginRepositoryResolveState
+
+    data object Resolving : PluginRepositoryResolveState
+
+    /** 仓库里发布了多个插件包，等待使用者选择；选定后进入下载与预览。 */
+    data class Choose(
+        val repository: String,
+        val assets: List<PluginReleaseAsset>
+    ) : PluginRepositoryResolveState
+
+    data class Failed(val error: PluginError) : PluginRepositoryResolveState
 }
 
 /**

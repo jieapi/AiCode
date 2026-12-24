@@ -57,6 +57,10 @@ interface PluginSettingsController {
     @Composable
     fun ImportHost()
 
+    /** 「添加插件」弹层：本地导入经 [onImportFile] 拉起文件选择器，其余原因关闭时回调 [onDismiss]。 */
+    @Composable
+    fun AddSheet(onImportFile: () -> Unit, onDismiss: () -> Unit)
+
     /** 关闭时插件侧先把弹层里的输入落盘，再回调 [onDismiss]。 */
     @Composable
     fun SettingsSheet(onDismiss: () -> Unit)

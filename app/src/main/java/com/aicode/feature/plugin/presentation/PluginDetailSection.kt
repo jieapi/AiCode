@@ -709,6 +709,10 @@ private fun pluginOriginText(plugin: InstalledPlugin): String {
             }
         }
         record.sourceKind == SOURCE_DEVELOPMENT -> stringResource(R.string.plugins_origin_dev)
+        record.origin == PluginInstallOrigin.KIND_REPOSITORY -> stringResource(
+            R.string.plugins_origin_repository,
+            repositoryDisplayName(record.repository.orEmpty())
+        )
         else -> stringResource(R.string.plugins_origin_local)
     }
 }

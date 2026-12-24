@@ -165,7 +165,7 @@ internal fun PluginRow(
 
 @Composable
 internal fun InstalledPlugin.publisherBadgeColors(): Pair<Color, Color> = when {
-    record.origin != PluginInstallOrigin.KIND_INDEX ->
+    record.origin == PluginInstallOrigin.KIND_LOCAL ->
         MaterialTheme.semanticColors.capsuleSurface to MaterialTheme.colorScheme.onSurfaceVariant
     record.official ->
         MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer

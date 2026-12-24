@@ -86,6 +86,7 @@ class PluginIndexClientDownloadCancellationTest {
         val download = async(Dispatchers.IO) {
             client.download(
                 PluginReleaseAsset(
+                    pluginId = "plugin",
                     version = "1.0.0",
                     name = "plugin_1.0.0.zip",
                     url = "http://127.0.0.1:${server.localPort}/plugin.zip",

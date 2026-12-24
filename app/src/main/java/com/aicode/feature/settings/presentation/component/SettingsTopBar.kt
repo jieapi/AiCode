@@ -49,7 +49,6 @@ import compose.icons.feathericons.Share2
 import compose.icons.feathericons.Trash2
 import com.aicode.feature.onboarding.domain.OnboardingStep
 import com.aicode.feature.onboarding.presentation.onboardingTarget
-import androidx.activity.result.ActivityResultLauncher
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.execution.domain.DownloadedImageRecord
 import com.aicode.feature.settings.presentation.LogViewerUiState
@@ -62,7 +61,7 @@ import androidx.compose.runtime.getValue
 import com.aicode.core.ui.settingsPageBackground
 
 /** 插件包选择器接受的类型：部分文件管理器会把 .zip 报成 octet-stream。 */
-private val PluginPackageMimeTypes = arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
+internal val PluginPackageMimeTypes = arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
 
 /** 顶栏渲染所需的只读数据。 */
 internal data class SettingsTopBarState(
@@ -87,7 +86,6 @@ internal data class SettingsTopBarState(
     val viewModel: SettingsViewModel,
     val pluginController: PluginSettingsController,
     val logViewer: SettingsLogViewer,
-    val pluginZipLauncher: ActivityResultLauncher<Array<String>>,
     val onNavigateBack: () -> Unit
 )
 
@@ -301,7 +299,7 @@ internal fun SettingsTopBar(state: SettingsTopBarState, ui: SettingsUiState) {
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
-                            IconButton(onClick = { pluginZipLauncher.launch(PluginPackageMimeTypes) }) {
+                            IconButton(onClick = { showPluginAddSheet = true }) {
                                 Icon(
                                     FeatherIcons.Plus,
                                     contentDescription = stringResource(R.string.plugins_import),

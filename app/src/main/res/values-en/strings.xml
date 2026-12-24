@@ -2440,9 +2440,17 @@
     <string name="plugins_entry_action">Action</string>
     <string name="plugins_action_confirm_title">Run plugin action</string>
     <string name="plugins_action_confirm_message">Run “%1$s”?</string>
-    <string name="plugins_import">Import plugin</string>
+    <string name="plugins_import">Add plugin</string>
+    <string name="plugins_add_from_file">Import plugin package</string>
+    <string name="plugins_add_from_file_desc">Pick a .zip file from this device</string>
+    <string name="plugins_add_from_repository">Install from repository</string>
+    <string name="plugins_add_from_repository_desc">Enter a GitHub repository to install the plugin package from its latest release</string>
+    <string name="plugins_add_repository_label">GitHub repository</string>
+    <string name="plugins_add_repository_prompt">Enter the GitHub repository that publishes the plugin to install the package from its latest release.</string>
+    <string name="plugins_add_repository_risk">Plugins run third-party code on your device. Only install repositories you trust.</string>
+    <string name="plugins_add_repository_choose">This repository publishes several plugins. Choose one to install:</string>
     <string name="plugins_empty_title">No plugins installed</string>
-    <string name="plugins_empty_hint">Tap + to import a plugin package (.zip). Plugins can give the AI extra skills and sub-agents.</string>
+    <string name="plugins_empty_hint">Tap + in the top-right corner to import a plugin package (.zip) or install from a GitHub repository. Plugins can give the AI extra skills and sub-agents.</string>
     <string name="plugins_item_subtitle">v%1$s · %2$s</string>
     <string name="plugins_search_placeholder">Search plugins…</string>
     <string name="plugins_search_empty">No matching plugins found</string>
@@ -2546,6 +2554,8 @@
     <string name="plugins_store_sources_hint">One URL per line; the official index is always kept first.</string>
     <string name="plugins_install_source_official">Source: %1$s (official index)</string>
     <string name="plugins_install_source_community">Source: %1$s (community index)</string>
+    <string name="plugins_install_source_repository_official">Source: %1$s (GitHub repository · official)</string>
+    <string name="plugins_install_source_repository_community">Source: %1$s (GitHub repository · unofficial)</string>
     <string name="plugins_install_repository_header">Confirm plugin source</string>
     <string name="plugins_install_repository_reason">Community sources require typing the plugin\'s source repository. This is required for every install and update.</string>
     <string name="plugins_install_repository_label">Plugin source repository</string>
@@ -2708,6 +2718,7 @@
     <string name="plugins_info_repository">Source repository</string>
     <string name="plugins_info_origin">Source</string>
     <string name="plugins_origin_local">Imported from a local file</string>
+    <string name="plugins_origin_repository">%1$s (GitHub repository)</string>
     <string name="plugins_no_contents">Nothing to show</string>
     <string name="plugins_uninstall">Uninstall plugin</string>
     <string name="plugins_view_logs">View this plugin\'s logs</string>
@@ -2734,6 +2745,10 @@
     <string name="plugins_error_content_invalid">Invalid content: %1$s</string>
     <string name="plugins_error_storage_failed">Couldn\'t save. Please try again.</string>
     <string name="plugins_error_preview_expired">This import has expired. Please pick the file again.</string>
+    <string name="plugins_error_repository_invalid">Only GitHub repositories are supported, e.g. https://github.com/owner/repo.</string>
+    <string name="plugins_error_repository_unreachable">This GitHub repository couldn\'t be reached. Check the address and your connection, then try again.</string>
+    <string name="plugins_error_release_not_found">The repository\'s releases contain no installable plugin package (assets must be named {id}_{version}.zip).</string>
+    <string name="plugins_error_download_failed">The plugin package failed to download. Check your connection and try again.</string>
     <string name="skills_group_plugin">From Plugins</string>
     <string name="subagents_group_plugin">From Plugins</string>
     <string name="plugins_scope_badge">Plugin</string>

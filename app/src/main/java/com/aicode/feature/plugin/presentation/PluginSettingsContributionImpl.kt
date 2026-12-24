@@ -87,6 +87,18 @@ private class PluginSettingsControllerImpl(
     }
 
     @Composable
+    override fun AddSheet(onImportFile: () -> Unit, onDismiss: () -> Unit) {
+        PluginAddSheet(
+            viewModel = viewModel,
+            onImportFile = onImportFile,
+            onDismiss = {
+                viewModel.resetRepositoryResolve()
+                onDismiss()
+            }
+        )
+    }
+
+    @Composable
     override fun SettingsSheet(onDismiss: () -> Unit) {
         val devMode by viewModel.devMode.collectAsStateWithLifecycle()
         val indexSourceText by viewModel.indexSourceText.collectAsStateWithLifecycle()

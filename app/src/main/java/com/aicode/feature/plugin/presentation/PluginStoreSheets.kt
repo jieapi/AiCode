@@ -41,7 +41,6 @@ import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.AdaptiveModalBottomSheet
 import com.aicode.core.ui.AppTextField
 import com.aicode.core.ui.dialogTextFieldColors
-import java.net.URI
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.AlertCircle
 
@@ -56,7 +55,7 @@ internal fun UnofficialPluginInstallSheet(
 ) {
     var step by rememberSaveable(item.source.id, item.plugin.id) { mutableStateOf(0) }
     var repositoryInput by rememberSaveable(item.source.id, item.plugin.id) { mutableStateOf("") }
-    val repositoryValue = repositoryConfirmationValue(item.plugin.repository)
+    val repositoryValue = repositoryDisplayName(item.plugin.repository)
     val repositoryMatches = normalizeRepositoryInput(repositoryInput) ==
         normalizeRepositoryInput(item.plugin.repository)
     val languageTag = currentLanguageTag()
@@ -263,10 +262,4 @@ internal fun UnofficialPluginInstallSheet(
             }
         }
     }
-}
-
-private fun repositoryConfirmationValue(repository: String): String {
-    val uri = runCatching { URI(repository) }.getOrNull() ?: return repository
-    if (!uri.host.equals("github.com", ignoreCase = true)) return repository
-    return uri.path.trim('/').removeSuffix(".git")
 }

@@ -4,6 +4,11 @@ import android.content.Context
 import android.net.Uri
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.plugin.data.PluginDevPackageBuilder
+import com.aicode.feature.plugin.data.index.NoMatchingReleaseException
+import com.aicode.feature.plugin.data.index.PluginIndexClient
+import com.aicode.feature.plugin.data.index.PluginOfficialRepositories
+import com.aicode.feature.plugin.data.index.PluginReleaseAsset
+import com.aicode.feature.plugin.data.index.parseGitHubRepository
 import com.aicode.feature.plugin.domain.PluginError
 import com.aicode.feature.plugin.domain.PluginErrorCode
 import com.aicode.feature.plugin.domain.PluginInstallOrigin
@@ -38,6 +43,7 @@ import kotlinx.coroutines.launch
 class PluginInstallCoordinator @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val manager: PluginManager,
+    private val client: PluginIndexClient,
     private val pluginRuntimeManager: PluginRuntimeManager,
     private val pluginHookDispatcher: PluginHookDispatcher,
     private val overlayManager: PluginOverlayManager,
@@ -49,6 +55,9 @@ class PluginInstallCoordinator @Inject constructor(
 ) {
     private val _importState = MutableStateFlow<PluginImportState>(PluginImportState.Idle)
     val importState: StateFlow<PluginImportState> = _importState.asStateFlow()
+
+    private val _repositoryResolve = MutableStateFlow<PluginRepositoryResolveState>(PluginRepositoryResolveState.Idle)
+    val repositoryResolve: StateFlow<PluginRepositoryResolveState> = _repositoryResolve.asStateFlow()
 
     fun import(uri: Uri, scope: CoroutineScope) {
         if (!acceptsImport()) return
@@ -132,6 +141,76 @@ class PluginInstallCoordinator @Inject constructor(
             officialSource = officialSource,
             installImmediately = installImmediately
         )
+    }
+
+    /**
+     * 按仓库地址查找 Release 里可安装的插件包；只找到一个时直接下载并进入预览，
+     * 多个时交给使用者在弹层里选择。
+     */
+    fun resolveRepository(input: String, scope: CoroutineScope) {
+        if (!acceptsImport()) return
+        val repository = normalizeRepositoryInput(input)
+        if (parseGitHubRepository(repository) == null) {
+            _repositoryResolve.value = PluginRepositoryResolveState.Failed(
+                PluginError(PluginErrorCode.REPOSITORY_INVALID)
+            )
+            return
+        }
+        _repositoryResolve.value = PluginRepositoryResolveState.Resolving
+        scope.launch(Dispatchers.IO) {
+            val assets = try {
+                client.resolveRepositoryReleases(repository)
+            } catch (_: NoMatchingReleaseException) {
+                emptyList()
+            } catch (e: IOException) {
+                FileLogger.w(TAG, "读取插件仓库 Release 失败: $repository", e)
+                _repositoryResolve.value = PluginRepositoryResolveState.Failed(
+                    PluginError(PluginErrorCode.REPOSITORY_UNREACHABLE)
+                )
+                return@launch
+            }
+            when {
+                assets.isEmpty() -> _repositoryResolve.value = PluginRepositoryResolveState.Failed(
+                    PluginError(PluginErrorCode.RELEASE_NOT_FOUND)
+                )
+                assets.size == 1 -> installFromRepository(repository, assets.single(), scope)
+                else -> _repositoryResolve.value = PluginRepositoryResolveState.Choose(repository, assets)
+            }
+        }
+    }
+
+    /** 下载仓库里选定的插件包并进入统一预览；来源只记仓库地址，官方标记按仓库归属判定。 */
+    fun installFromRepository(repository: String, asset: PluginReleaseAsset, scope: CoroutineScope) {
+        if (!acceptsImport()) return
+        _repositoryResolve.value = PluginRepositoryResolveState.Idle
+        _importState.value = PluginImportState.Reading
+        val official = PluginOfficialRepositories.isOfficial(repository)
+        scope.launch(Dispatchers.IO) {
+            val result = try {
+                val packageFile = client.download(asset)
+                packageFile.file.inputStream().use { manager.preview(it) }
+            } catch (e: IOException) {
+                FileLogger.w(TAG, "下载插件包失败: ${asset.name}", e)
+                PluginPreviewResult.Failed(listOf(PluginError(PluginErrorCode.DOWNLOAD_FAILED)))
+            }
+            when (result) {
+                is PluginPreviewResult.Ready -> _importState.value = PluginImportState.Preview(
+                    preview = result.preview,
+                    origin = PluginInstallOrigin(
+                        kind = PluginInstallOrigin.KIND_REPOSITORY,
+                        repository = repository,
+                        official = official
+                    ),
+                    sourceLabel = repositoryDisplayName(repository),
+                    officialSource = official
+                )
+                is PluginPreviewResult.Failed -> _importState.value = PluginImportState.Failed(result.errors)
+            }
+        }
+    }
+
+    fun resetRepositoryResolve() {
+        _repositoryResolve.value = PluginRepositoryResolveState.Idle
     }
 
     /** 关闭预览 / 错误提示；预览中的暂存包同时丢弃。 */
