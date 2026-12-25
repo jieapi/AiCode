@@ -18,8 +18,6 @@ sealed interface PluginImportState {
         val preview: PluginPreview,
         val installing: Boolean = false,
         val error: PluginError? = null,
-        /** 开发者侧载来源目录名；普通 zip 导入为 null。 */
-        val sourceDirName: String? = null,
         /** 在线安装的来源；本地导入保持默认 local。 */
         val origin: PluginInstallOrigin = PluginInstallOrigin(),
         /** 非官方在线安装需要使用者手动输入该插件的源码仓库地址。 */
@@ -32,7 +30,10 @@ sealed interface PluginImportState {
         val installImmediately: Boolean = false
     ) : PluginImportState
 
-    data class Failed(val errors: List<PluginError>) : PluginImportState
+    /**
+     * 校验或登记失败；[devProject] 为 true 时表示是「开发中」里打开开关或重载失败，对话框标题相应不同。
+     */
+    data class Failed(val errors: List<PluginError>, val devProject: Boolean = false) : PluginImportState
 }
 
 /** 「添加插件」里按仓库地址查找可安装插件包的进度。 */

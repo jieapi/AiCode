@@ -44,7 +44,8 @@ internal fun PluginRow(
     languageTag: String,
     update: PluginStoreItem?,
     onToggleEnabled: (Boolean) -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    pendingToggle: Boolean? = null
 ) {
     val version = plugin.manifest?.version?.toString() ?: plugin.record.version
     val publisher = plugin.manifest?.publisher?.takeIf { it.isNotBlank() }
@@ -146,10 +147,11 @@ internal fun PluginRow(
 
         Spacer(modifier = Modifier.width(Spacing.sm))
 
+        val pending = pendingToggle != null
         AppSwitch(
-            checked = plugin.record.enabled && switchEnabled,
+            checked = (pendingToggle ?: plugin.record.enabled) && switchEnabled,
             onCheckedChange = onToggleEnabled,
-            enabled = switchEnabled
+            enabled = switchEnabled && !pending
         )
 
         Spacer(modifier = Modifier.width(Spacing.xs))

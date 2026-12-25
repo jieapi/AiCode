@@ -40,10 +40,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +71,7 @@ import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
+import com.aicode.core.ui.motionEnabled
 import com.aicode.feature.onboarding.domain.OnboardingStep
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
@@ -96,17 +99,22 @@ fun SpotlightOverlay(
     val cardMarginPx = with(density) { 16.dp.toPx() }
     val cardGapPx = with(density) { 12.dp.toPx() }
 
-    // 呼吸灯动画：在高亮描边周围产生柔和微光脉冲
-    val infiniteTransition = rememberInfiniteTransition(label = "SpotlightPulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.50f,
-        targetValue = 0.90f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "PulseAlpha"
-    )
+    // 呼吸灯动画：在高亮描边周围产生柔和微光脉冲。
+    // 系统关闭动画时停在中间亮度，不再逐帧请求绘制。
+    val pulseAlpha: State<Float> = if (motionEnabled()) {
+        val infiniteTransition = rememberInfiniteTransition(label = "SpotlightPulse")
+        infiniteTransition.animateFloat(
+            initialValue = 0.50f,
+            targetValue = 0.90f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "PulseAlpha"
+        )
+    } else {
+        rememberUpdatedState(0.70f)
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val screenWidthPx = constraints.maxWidth.toFloat()
@@ -217,7 +225,7 @@ fun SpotlightOverlay(
                     )
                     // 高亮聚焦外边框（实线微光）
                     drawRoundRect(
-                        color = primaryColor.copy(alpha = pulseAlpha * currentAlpha),
+                        color = primaryColor.copy(alpha = pulseAlpha.value * currentAlpha),
                         topLeft = Offset(activeHoleLeft, activeHoleTop),
                         size = Size(activeHoleWidth, activeHoleHeight),
                         cornerRadius = CornerRadius(holeRadiusPx, holeRadiusPx),
@@ -226,7 +234,7 @@ fun SpotlightOverlay(
                     // 外层微晕光泽（两倍发光半径）
                     val glowPadding = 2.dp.toPx()
                     drawRoundRect(
-                        color = primaryColor.copy(alpha = 0.20f * pulseAlpha * currentAlpha),
+                        color = primaryColor.copy(alpha = 0.20f * pulseAlpha.value * currentAlpha),
                         topLeft = Offset(activeHoleLeft - glowPadding, activeHoleTop - glowPadding),
                         size = Size(activeHoleWidth + glowPadding * 2, activeHoleHeight + glowPadding * 2),
                         cornerRadius = CornerRadius(holeRadiusPx + glowPadding, holeRadiusPx + glowPadding),

@@ -1,145 +1,209 @@
-<p align="center">
+<div align="center">
   <img src="docs/icon.webp" width="112" alt="AiCode" />
-  <h1 align="center">AiCode</h1>
-  <p align="center">
-    Android 上的通用 AI Coding Agent · Linux 开发环境 · 支持本地与远程 SSH
+  <h1>AiCode</h1>
+  <p>
+    <strong>Android 上的通用 AI Coding Agent</strong>
     <br />
-    <a href="README.md">中文</a> · <a href="README.en.md">English</a>
+    把 Linux 开发环境装进手机，支持本地运行与远程 SSH
   </p>
-</p>
+  <p>
+    <a href="README.md">简体中文</a> · <a href="README.en.md">English</a>
+  </p>
+  <p>
+    <a href="https://github.com/jieapi/aicode/releases/latest">下载最新版</a> ·
+    <a href="https://aicode.murk.top">使用文档</a> ·
+    <a href="#快速开始">快速开始</a> ·
+    <a href="#常见问题">常见问题</a> ·
+    <a href="https://github.com/jieapi/aicode/issues">问题反馈</a>
+  </p>
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License GPL-3.0" /></a>
+    <img src="https://img.shields.io/badge/Platform-Android-green.svg" alt="Android Platform" />
+    <a href="https://github.com/jieapi/aicode/releases"><img src="https://img.shields.io/github/v/release/jieapi/aicode?display_name=tag&include_prereleases" alt="Latest Release" /></a>
+    <a href="https://ifdian.net/a/jieapi"><img src="https://img.shields.io/badge/Sponsor-%E7%88%B1%E5%8F%91%E7%94%B5-946ce6.svg" alt="爱发电赞助" /></a>
+  </p>
+  <p>
+    <a href="https://trendshift.io/repositories/193355?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-193355" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/193355" alt="jieapi/AiCode | Trendshift" width="220" height="48" /></a>
+  </p>
+</div>
 
-<p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License GPL-3.0" /></a>
-  <img src="https://img.shields.io/badge/Platform-Android-green.svg" alt="Android Platform" />
-  <a href="https://github.com/jieapi/aicode/releases"><img src="https://img.shields.io/github/v/release/jieapi/aicode?display_name=tag&include_prereleases" alt="Latest Release" /></a>
-  <a href="https://ifdian.net/a/jieapi"><img src="https://img.shields.io/badge/Sponsor-%E7%88%B1%E5%8F%91%E7%94%B5-946ce6.svg" alt="爱发电赞助" /></a>
-</p>
+## 项目预览
 
----
-
-> 最近有点忙，回复可能不够及时。有问题请提交 [Issue](https://github.com/jieapi/aicode/issues)，过段时间我会统一处理，感谢理解与支持。
-
----
-
-<p align="center">
-  <a href="https://trendshift.io/repositories/193355?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-193355" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/193355" alt="jieapi%2FAiCode | Trendshift" width="250" height="55"/></a>
-</p>
-
-<p align="center">
+<div align="center">
   <table>
     <tr>
-      <td align="center"><img src="docs/screenshots/home.png" alt="AiCode 主页 - AI 对话界面，支持代码生成与 Markdown 渲染" width="270"/></td>
-      <td align="center"><img src="docs/screenshots/git.png" alt="AiCode Git 集成 - 可视化提交记录与分支管理" width="270"/></td>
+      <td align="center"><img src="docs/screenshots/home.png" alt="AiCode 主页 - AI 对话界面，支持代码生成与 Markdown 渲染" width="190" /></td>
+      <td align="center"><img src="docs/screenshots/git.png" alt="AiCode Git 集成 - 可视化提交记录与分支管理" width="190" /></td>
+      <td align="center"><img src="docs/screenshots/container.png" alt="AiCode 容器设置 - 容器镜像管理" width="190" /></td>
+      <td align="center"><img src="docs/screenshots/models.png" alt="AiCode 模型列表 - 多供应商模型管理" width="190" /></td>
     </tr>
     <tr>
-      <td align="center">主页 · AI 对话</td>
-      <td align="center">Git · 提交历史</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="docs/screenshots/container.png" alt="AiCode 容器设置 - 容器镜像管理" width="270"/></td>
-      <td align="center"><img src="docs/screenshots/models.png" alt="AiCode 模型列表 - 多供应商模型管理" width="270"/></td>
-    </tr>
-    <tr>
-      <td align="center">容器 · 镜像管理</td>
-      <td align="center">模型 · 列表配置</td>
+      <td align="center"><sub>主页 · AI 对话</sub></td>
+      <td align="center"><sub>Git · 提交历史</sub></td>
+      <td align="center"><sub>容器 · 镜像管理</sub></td>
+      <td align="center"><sub>模型 · 列表配置</sub></td>
     </tr>
   </table>
-</p>
-
----
-
-## 简介
-
-AiCode 是运行在 Android 上的通用 AI Coding Agent，把一套完整的 Linux 开发环境装进手机：内置 Alpine Linux 容器与终端，AI Agent 能读写文件、执行 Shell 命令、运行构建工具，写代码、调试到构建都在手机本地完成；也可改用远程 SSH 服务器作为执行后端，把手机变成远程项目的移动工作站。
-
-上手无需任何准备：装上 App、在「AI 供应商」配好模型即可直接开发，不用电脑，也不用自己搭建环境。AiCode 不内置模型、不绑定供应商，支持 OpenAI / Anthropic / Gemini 三类协议与自定义供应商，模型、密钥与端点都由你自行配置。
+</div>
 
 ## 赞助商
 
-| 图标 | 描述 |
-|------|------|
-| <img src="https://www.rainyun.com/favicon.ico" width="24" alt="RainYun" /> | **[雨云](https://www.rainyun.com/logins_)** — 本项目服务器赞助商，国产云服务商；旗下 AI 大模型网关统一兼容 OpenAI 协议接口，零改造接入主流大模型，专业版企业级稳定与零数据保留（ZDR）保障，按实际 Token 用量计费，注册送 5 元（需实名）；另主营云服务器、游戏云（Minecraft 等一键开服）、裸金属物理机与对象存储 |
-| <img src="https://net.arsn.cn/favicon.png" width="24" alt="FlowLoss" /> | **[FlowLoss](https://net.arsn.cn/)** — 网络面板，提供流量消耗、网速测试、多地 IP 查询和实时延迟检测，帮助掌握网络连接质量与访问状态 |
+感谢以下赞助商对 AiCode 持续维护的支持：
 
-## 广告
+| 图标 | 名称 | 简介 |
+| :--- | :--- | :--- |
+| <img src="https://www.rainyun.com/favicon.ico" width="24" alt="RainYun" /> | **[雨云](https://www.rainyun.com/logins_)** | 一站式 AI 大模型网关与云服务商 —— 单一 API Key 畅享 DeepSeek、GLM、Kimi 及生图/视频模型（兼容 OpenAI / Anthropic / Gemini 协议），新用户可免费领取体验金。 |
+| <img src="https://net.arsn.cn/favicon.png" width="24" alt="FlowLoss" /> | **[FlowLoss](https://net.arsn.cn/)** | 轻量化网络监控面板 —— 提供流量消耗统计、网速测试、多地 IP 查询与实时延迟检测，随时掌握网络连接质量。 |
 
-| 图标 | 描述 |
-|------|------|
-| <img src="https://www.qiniu.com/favicon.ico" width="24" alt="Qiniu" /> | **[七牛云 AI](https://s.qiniu.com/vUryau)** — 新用户注册赠 300 万 Token（2 年有效），支持 50+ 热门大模型 |
+## 推广推荐
 
-## 功能特性
+| 图标 | 名称 | 简介 |
+| :--- | :--- | :--- |
+| <img src="https://www.qiniu.com/favicon.ico" width="24" alt="Qiniu" /> | **[七牛云 AI](https://s.qiniu.com/vUryau)** | 大模型推理服务 —— 汇聚 50+ 热门主流模型，新用户注册即赠 300 万免费 Token（有效期 2 年），开箱即用。 |
 
-### AI Agent
+## AiCode 是什么
 
-- **AI Agent** — 内置文件读写与编辑、Shell 执行、后台终端、代码与网页搜索、图片识别、待办清单等工具；流式输出并实时渲染 Markdown，长对话自动压缩上下文
-- **内置浏览器** — 内置多标签 WebView 浏览器，AI 可导航、点击、填表与截图，直接在网页上完成操作；支持夜间模式与本地文件预览
-- **子代理并行** — 主会话可派生独立上下文的子代理在后台并行调研、审查或对比方案，不阻塞当前对话；内置只读的 Explore 子代理，也可自定义模型、工具集与提示词
-- **三种运行模式** — BUILD 正常开发、PLAN 只读规划（工具层拦截写操作）、AUTO 免授权全放行，按信任程度切换 AI 权限
-- **检查点与撤销** — Agent 改代码前自动记录文件快照，对话中可一键回滚代码、对话或两者
-- **技能与自动记忆** — 支持全局/项目级技能（Skills）与长期记忆，AI 可跨会话复用经验与项目约定
-- **MCP 协议** — 支持连接本地（stdio）与远程（HTTP）MCP 服务器，动态扩展 AI 工具能力
-- **插件系统（预览）** — 从本地 `.zip` 或内置插件商店安装插件，一次带来技能、子代理、AI 工具、MCP 服务器、OpenAI 兼容供应商、设置页与侧栏页面、运行 hooks 等能力，统一启停与卸载；插件逻辑在容器子进程中运行，不进入 App 主进程。提供 TypeScript SDK 与模板，可自行开发（详见[插件文档](https://aicode.murk.top/guide/plugins)）
-- **工具授权与自定义提示词** — 逐工具配置授权规则，系统提示词支持用户覆盖且 App 升级不丢失
+AiCode 是一款运行在 Android 上的通用 AI 编程助手。它内置开箱即用的 Linux 容器与终端，让你无需电脑也能在手机上完成读写代码、运行命令、调试和构建；同时支持连接远程 SSH 服务器，把手机变成随身开发工作站。
 
-### 模型与供应商
-
-- **模型无关** — 不内置模型、不绑定供应商，模型、密钥与端点自行配置
-- **协议兼容** — 兼容 OpenAI / Anthropic / Gemini 三类协议，内置多家官方预设，也支持自定义供应商，模型列表与单价可自定义
-- **多 Key 轮换** — 同一供应商可配多个 Key，按顺序或轮询自动轮换，思考强度可调
-
-### 开发环境
-
-- **内置终端与容器** — 基于 Termux 与 PRoot 的本地 Linux 容器，内置 Alpine 镜像，支持导入自定义 rootfs、挂载宿主目录；终端多标签、可后台常驻
-- **远程 SSH 模式** — 把远程服务器作为执行后端，命令、文件与终端都作用于远端项目
-- **Shizuku 执行后端** — 借助 Shizuku，AI 可在宿主 Android 系统上执行 shell 与 adb 命令，用于调试或操作其他设备（需逐次授权确认）
-- **文件树与代码编辑器** — 缩进式文件树点开即进全屏编辑器，支持主流语言语法高亮与 Markdown 预览；AI 回复里的 `文件:行号` 链接可直接跳转到对应行，本地与远程 SSH 工作区都支持
-- **Git 集成** — 可视化管理状态、分支、提交历史、差异与标签，支持暂存与回退改动、署名与凭据配置
-- **工作区同步** — 支持 SFTP / FTP 同步，内置 FTP 服务端方便电脑端管理文件
-
-### 使用体验
-
-- **平板与大屏适配** — 按窗口宽度自适应：宽屏常驻侧边栏，聊天旁并排显示代码或终端；变窄时退回单栏
-- **Token 统计** — 按渠道与模型统计用量、估算费用，可下钻查看调用明细
-- **外观与语言** — 主题明暗、预设配色、莫奈取色、自定义背景图，中英双语界面
-- **网络代理** — 支持全局代理与供应商级代理分别配置
-- **备份与还原** — 加密导出/导入供应商配置、凭据、聊天历史与工作区文件
+- **上手门槛低**：安装 App 并填入自己的模型 API Key 即可开始，不需要电脑或复杂环境配置。
+- **模型自选**：不内置模型、不绑定供应商，兼容 OpenAI / Anthropic / Gemini 协议与自定义端点。
+- **可扩展性强**：支持 MCP 协议、插件系统与自定义技能，按需打造你的移动 AI 工作流。
 
 ## 快速开始
 
-| 项目 | 说明 |
-|------|------|
-| 系统要求 | Android 8.0+（API 26），arm64-v8a / x86_64 |
-| 下载地址 | [GitHub Releases](https://github.com/jieapi/aicode/releases/latest)：真机选 `armsolo`、模拟器选 `x86solo`、通用选 `universal` 包 |
-| 快速上手 | 「设置 → AI 供应商」配模型 →「容器与镜像」选本地或 SSH → 新建会话开始对话 |
-| 更新记录 | [Releases](https://github.com/jieapi/aicode/releases)（历史版本与更新说明） |
-| 使用指南 | [在线文档](https://aicode.murk.top)：快速上手、使用手册与进阶教程（与 App 内置文档同源） |
+> 系统要求：Android 8.0+（API 26），支持 `arm64-v8a` / `x86_64`。
 
-## 支持与赞助
+1. **下载安装**：前往 [最新正式版](https://github.com/jieapi/aicode/releases/latest) 或 [国内镜像下载](https://aicode.murk.top/download) 安装 APK（不确定设备架构请选 `universal`）。
+2. **配置模型**：打开「设置 → AI 供应商」，添加预设或自定义供应商并填入 API Key。
+3. **初始化环境**：回到主页，点击右上角「⋮」→「终端」，首次进入会自动初始化本地容器；也可在「容器与镜像」中切换为远程 SSH 后端。
 
-如果 AiCode 对你有帮助，欢迎 [Star](https://github.com/jieapi/aicode) 支持，让更多开发者看到这个项目；也可以通过 **[爱发电](https://ifdian.net/a/jieapi)** 赞助项目持续维护。
+完成后新建会话，即可开始与 AI Agent 协作。更多教程见 [在线文档](https://aicode.murk.top)（与 App 内置文档同源）。
 
-## Star History
+## 核心功能
+
+### AI Agent 与自动化
+
+- **编码 Agent** — 读写编辑文件、执行 Shell / 后台终端、搜索代码与网页、图片识别与待办清单；支持流式输出、Markdown 渲染与长对话自动压缩。
+- **内置浏览器** — 多标签 WebView，AI 可直接导航、点击、填表与截图；支持夜间模式与本地文件预览。
+- **子代理并行** — 派生独立上下文的子代理在后台调研、审查或对比方案，支持自定义模型、工具与提示词。
+- **三种运行模式** — `BUILD` 正常开发、`PLAN` 只读规划（工具层拦截写操作）、`AUTO` 免授权全放行。
+- **检查点与撤销** — 修改前自动保存快照，支持一键回滚代码、对话或两者。
+- **技能、记忆与 MCP** — 支持全局/项目级 Skills、跨会话长期记忆，以及本地（`stdio`）与远程（`HTTP`）MCP 服务器。
+- **细粒度控制** — 可逐工具配置授权规则；系统提示词支持用户覆盖且升级不丢失。
+
+### 插件与扩展
+
+- **插件系统（预览）** — 可从本地 `.zip` 或内置商店安装，扩展技能、子代理、工具、MCP 服务器、OpenAI 兼容供应商、设置页、侧栏页面与 hooks，支持统一启停与卸载。
+- **独立隔离运行** — 插件运行在容器子进程中，不进入 App 主进程，降低对主程序的影响。
+- **开发者支持** — 提供 TypeScript SDK 与项目模板，详见 [插件开发文档](https://aicode.murk.top/guide/plugins)。
+
+### 开发环境与工作流
+
+- **本地 Linux 容器** — 内置 Alpine 镜像（基于 Termux / PRoot），支持导入自定义 rootfs、挂载宿主目录；终端支持多标签与后台常驻。
+- **远程 SSH 与 Shizuku** — 支持以远程服务器作为执行后端；也可通过 Shizuku 在宿主 Android 上执行 Shell 与 ADB 命令（需逐次授权）。
+- **文件树与编辑器** — 支持主流语言高亮与 Markdown 预览；AI 回复中的 `文件:行号` 可直接跳转（本地与远程 SSH 均支持）。
+- **Git 与工作区同步** — 可视化管理状态、分支、提交历史、差异与标签；支持 SFTP / FTP 同步及内置 FTP 服务端。
+
+### 模型管理与体验
+
+- **多供应商与多 Key** — 兼容 OpenAI、Anthropic、Gemini 协议，支持自定义模型与单价、多 Key 顺序/轮询切换与思考强度调节。
+- **平板与大屏适配** — 宽屏常驻侧边栏并支持聊天与代码/终端并排，窄屏自动切为单栏。
+- **实用工具** — Token 用量与费用统计、明暗主题/莫奈取色/自定义背景图、中英双语、全局/供应商级代理，以及加密备份与还原。
+
+## 下载与版本
+
+### 正式版
+
+| 适用设备 | 文件名 | 说明 |
+| :--- | :--- | :--- |
+| **ARM64 手机（推荐）** | `aicode-arm64-<版本>.apk` | `armsolo`，体积最小 |
+| **模拟器 / Chromebook** | `aicode-x86_64-<版本>.apk` | `x86solo`，适用于 x86_64 设备 |
+| **通用包（拿不准选它）** | `aicode-universal-<版本>.apk` | 同时包含两种架构与两套容器镜像 |
+
+- **GitHub Releases**：[下载最新正式版](https://github.com/jieapi/aicode/releases/latest) · [查看历史版本](https://github.com/jieapi/aicode/releases)
+- **国内镜像直链**：GitHub 较慢时可通过 [镜像链接](https://aicode.murk.top/download) 直接下载最新正式版 `universal` 包；App 内检查更新会自动先走镜像、失败再回退 GitHub
+- **App 内更新**：在「设置 → 关于」点击版本行检查更新，自动匹配设备架构
+
+> 架构选错可能导致内置容器无法运行，不确定设备类型时请选择 `universal`。
+
+<details>
+<summary><b>RC 预览版（提前体验候选版本）</b></summary>
+<br />
+
+正式版发布前可能推出带 `-rc` 后缀的候选版本，并在 [Releases](https://github.com/jieapi/aicode/releases) 页面标记为 Pre-release。RC 已打 Tag 并经过正式构建，但仍可能继续修复问题。
+
+体验方式：在 Releases 页面手动下载，或将「设置 → 关于 → 更新通道」切换为「预览版」即可一并接收 RC（默认的「稳定版」通道会过滤 RC）。
+
+</details>
+
+<details>
+<summary><b>Beta 开发版（每条 main 提交自动构建，仅供测试）</b></summary>
+<br />
+
+Beta 包含尚未正式发布的功能，可能存在不稳定之处，不建议作为日常主力版本。遇到问题欢迎到 [Issues](https://github.com/jieapi/aicode/issues) 反馈，并附上版本号与构建哈希。
+
+- **与正式版共存**：包名为 `com.aicode.beta`，不覆盖正式版，但应用数据互不相通（配置、记录和容器需重新准备）。
+- **仅提供 `universal` 包**：版本号形如 `x.y.z-dev.N+g<哈希>`，文件名带 7 位短哈希。
+- **通过 Actions 分发**：保留 90 天，下载需登录 GitHub；App 内更新不会推送 Beta，需手动覆盖安装。
+
+下载步骤：
+1. 打开 [Actions → Beta Build](https://github.com/jieapi/aicode/actions/workflows/beta.yml)。
+2. 进入最新一次运行成功的记录（绿色对勾）。
+3. 在页面底部 Artifacts 区域下载 `aicode-beta-<提交哈希>`。
+4. 解压得到 `aicode-universal-beta-<短哈希>.apk` 后安装即可。
+
+</details>
+
+## 常见问题
+
+<details>
+<summary><b>需要电脑或复杂的环境配置吗？</b></summary>
+<br />
+
+不需要。安装 App 后在「设置 → AI 供应商」配置好模型，再初始化一次本地终端即可开始使用。
+
+</details>
+
+<details>
+<summary><b>AiCode 内置模型或绑定特定供应商吗？</b></summary>
+<br />
+
+不内置，也不绑定。你需要自行配置支持 OpenAI、Anthropic 或 Gemini 协议的模型供应商、密钥与服务端点；App 内已内置多家常用预设，也可以自定义。
+
+</details>
+
+<details>
+<summary><b>不确定该下载哪个 APK？</b></summary>
+<br />
+
+绝大多数 ARM64 真机选择 `aicode-arm64-<版本>.apk`（体积最小）；如果拿不准设备架构，直接选 `aicode-universal-<版本>.apk` 最稳妥。
+
+</details>
+
+## 支持与反馈
+
+> 最近有点忙，回复可能不够及时。有问题请提交 [Issue](https://github.com/jieapi/aicode/issues)，过段时间我会统一处理，感谢理解与支持。
+
+- **支持项目**：如果 AiCode 对你有帮助，欢迎点一个 [Star](https://github.com/jieapi/aicode)，也可以通过 **[爱发电](https://ifdian.net/a/jieapi)** 赞助持续维护与开发。
+- **QQ 交流群**：加入 [AiCode QQ 交流群](https://qm.qq.com/q/ByvqODJdIs)（群号：`1107110698`）。
+- **Bug 反馈 / 建议**：前往 [Issues](https://github.com/jieapi/aicode/issues)，反馈问题时建议附上复现步骤、设备型号与系统版本。
+- **贡献代码**：欢迎提交 [Pull Request](https://github.com/jieapi/aicode/pulls)。
+
+## 项目动态
 
 <a href="https://www.star-history.com/?repos=jieapi%2Faicode&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=jieapi/aicode&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=jieapi/aicode&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=jieapi/aicode&type=date&legend=top-left" />
- </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=jieapi/aicode&type=date&theme=dark&legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=jieapi/aicode&type=date&legend=top-left" />
+    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=jieapi/aicode&type=date&legend=top-left" />
+  </picture>
 </a>
-
-## 反馈与贡献
-
-- **交流群**：加入 [AiCode QQ 交流群](https://qm.qq.com/q/ByvqODJdIs)（群号：1107110698），交流使用心得、反馈问题
-- **Bug 反馈**：到 [Issues](https://github.com/jieapi/aicode/issues) 提交，附上复现步骤、设备型号与系统版本，便于定位
-- **功能建议**：想加新功能或改进，欢迎先在 [Issues](https://github.com/jieapi/aicode/issues) 讨论
-- **贡献代码**：欢迎提交 [Pull Request](https://github.com/jieapi/aicode/pulls)
 
 ## 致谢
 
-- [OpenCode](https://github.com/anomalyco/opencode) — 终端 AI 编码工具，本项目的核心灵感来源
-- [Termux](https://github.com/termux/termux-app) — Android 终端模拟器，提供了终端组件与 PRoot 方案
-- [Kelivo](https://github.com/Chevey339/kelivo) — 跨平台 LLM 聊天客户端，AI 对话界面设计参考
+- [OpenCode](https://github.com/anomalyco/opencode) — 终端 AI 编码工具，本项目的核心灵感来源。
+- [Termux](https://github.com/termux/termux-app) — Android 终端模拟器，提供终端组件与 PRoot 方案。
+- [Kelivo](https://github.com/Chevey339/kelivo) — 跨平台 LLM 聊天客户端，AI 对话界面设计参考。
 
 ## 免责声明
 

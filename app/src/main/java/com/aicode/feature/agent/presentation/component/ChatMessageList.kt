@@ -8,14 +8,17 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.aicode.R
 import com.aicode.core.ui.MarkdownRenderCache
@@ -84,16 +87,28 @@ internal fun canAcknowledgeStreamingAssistant(
         (!current.content.hasVisibleContent() && !current.reasoning.hasVisibleContent())
 }
 
-/** 连续新消息的入场错开间隔（ms）与总上限：一次插入很多卡片时不能让最后一张等好几秒。 */
-private const val MESSAGE_ENTRY_STAGGER_MS = 90L
-private const val MESSAGE_ENTRY_MAX_STAGGER_MS = 360L
-
 /** 消息条数超过此值后，渲染项列表改在后台线程重建。 */
 private const val ASYNC_CHAT_ITEMS_THRESHOLD = 120
 
-private class AsyncChatItems(
-    val sessionId: String?,
+/** 渲染列表结构依赖的输入快照：只有 messages 变化属于流式增量，可暂用后台快照。 */
+internal data class ChatItemsInputs(
     val messages: List<AgentUIMessage>,
+    val toolOverrides: Map<String, Boolean>,
+    val turnOverrides: Map<String, Boolean>,
+    val activeTurnKey: String?,
+    val currentSessionId: String?,
+    val stableTurnKeys: Map<String, String>,
+)
+
+/** 展开/收起覆盖、运行轮次或会话与后台快照不一致时必须当帧同步重建，不能等后台。 */
+internal fun hasStructuralOverrideChange(current: ChatItemsInputs, snapshot: ChatItemsInputs): Boolean =
+    current.toolOverrides != snapshot.toolOverrides ||
+        current.turnOverrides != snapshot.turnOverrides ||
+        current.activeTurnKey != snapshot.activeTurnKey ||
+        current.currentSessionId != snapshot.currentSessionId
+
+private class AsyncChatItems(
+    val inputs: ChatItemsInputs,
     val items: List<ChatRenderItem>,
 )
 
@@ -103,29 +118,61 @@ internal class ChatRenderItemsState(
     val renderedMessages: List<AgentUIMessage>
 )
 
-/** 消息级派生数据：任务耗时、轮次用量、可操作消息与工具卡片入场延迟。 */
+/** 消息级派生数据：任务耗时、轮次用量与可操作消息。 */
 internal class ChatMessageMetaState(
     val taskDurations: Map<String, Long>,
     val turnUsages: Map<String, TurnUsage>,
-    val actionableMessageIds: Set<String>,
-    val entryDelays: Map<String, Long>
+    val actionableMessageIds: Set<String>
 )
 
 /** 流式尾部（思考/正文气泡）的当次组合快照。 */
 internal class StreamingTailState(
-    val assistants: List<StreamingAssistantMessage>,
-    val last: StreamingAssistantMessage?,
-    val typewriterRenderText: String,
-    val typewriterReasoningText: String,
+    val slots: List<StreamingAssistantSlot>,
+    val last: StreamingAssistantSlot?,
+    /** 最后一条流式回复的打字进度，只在渲染它的列表项里读取。 */
+    val typewriterRenderText: State<String>,
+    val typewriterReasoningText: State<String>,
     val showStreaming: Boolean,
     val showReasoning: Boolean,
     val renderedItemCount: Int
 )
 
+/**
+ * 尾部流式条目的结构信息：条目增减、可见性或收尾状态变化时才更新，不含逐字增长的文字。
+ * 仍在流式的最后一条条目里正文与思考为空串，其文字由打字机在列表项里提供。
+ */
+internal data class StreamingAssistantSlot(
+    val messageId: String,
+    val contentVisible: Boolean,
+    val reasoningVisible: Boolean,
+    val contentEmpty: Boolean,
+    val settled: Boolean,
+    val reasoningStartMs: Long?,
+    val reasoningEndMs: Long?,
+    val content: String,
+    val reasoning: String
+)
+
+private fun StreamingAssistantMessage.toSlot(): StreamingAssistantSlot {
+    val live = !settled
+    return StreamingAssistantSlot(
+        messageId = messageId,
+        contentVisible = content.hasVisibleContent(),
+        reasoningVisible = reasoning.hasVisibleContent(),
+        contentEmpty = content.isEmpty(),
+        settled = settled,
+        reasoningStartMs = reasoningStartMs,
+        reasoningEndMs = reasoningEndMs,
+        content = if (live) "" else content,
+        reasoning = if (live && reasoningEndMs == null) "" else reasoning,
+    )
+}
+
 /** 忙碌状态提示的当次组合快照。 */
 internal class ChatTailState(
     val kind: TailKind,
-    val thinkingLabel: String,
+    /** 当前忙碌场景的文案；工具实时输出期间可能变化，只在状态提示项里读取。 */
+    val thinkingLabel: State<String>,
     val requestsAhead: Int,
     val retry: RetryState?,
     val keySwitch: KeySwitchState?,
@@ -166,44 +213,55 @@ internal fun rememberChatRenderItems(
     SideEffect { turnKeyHistory.putAll(stableTurnKeys) }
     val activeTurnKey = if (isBusy) messages.lastOrNull()?.let { stableTurnKeys[it.id] } else null
     // 长会话里重建整张列表要遍历全部消息（拆轮、分组、拆块），在主线程上做会卡住每次落库与补载历史。
-    // 超过阈值后改在后台算，算完前继续显示上一版（LazyColumn 与它的条数一直自洽）；
-    // 切换会话后的首版仍同步算，避免短暂显示上一个会话的内容。
-    val chatItemsKey = remember(messages, toolOverrides, turnOverrides, activeTurnKey, currentSessionId, stableTurnKeys) { Any() }
-    val buildItems = {
+    // 超过阈值后流式增量改在后台算、算完前继续显示上一版；但用户手动展开/收起覆盖或运行轮切换
+    // 必须当帧同步呈现，避免先播局部高度变化、后台算完后再突然插入/移除整批过程项。
+    val chatItemsInputs = ChatItemsInputs(
+        messages = messages,
+        toolOverrides = toolOverrides,
+        turnOverrides = turnOverrides,
+        activeTurnKey = activeTurnKey,
+        currentSessionId = currentSessionId,
+        stableTurnKeys = stableTurnKeys,
+    )
+    val chatItemsKey = remember(chatItemsInputs) { Any() }
+    val buildItemsFor: (ChatItemsInputs) -> List<ChatRenderItem> = { input ->
         flattenChatProcesses(buildChatItems(
-            messages = messages,
-            groupOverrides = toolOverrides,
-            turnOverrides = turnOverrides,
-            activeTurnKey = activeTurnKey,
-            sessionId = currentSessionId,
-            turnKeys = stableTurnKeys,
+            messages = input.messages,
+            groupOverrides = input.toolOverrides,
+            turnOverrides = input.turnOverrides,
+            activeTurnKey = input.activeTurnKey,
+            sessionId = input.currentSessionId,
+            turnKeys = input.stableTurnKeys,
         ))
     }
     val useAsyncItems = messages.size > ASYNC_CHAT_ITEMS_THRESHOLD
     var asyncItems by remember { mutableStateOf<AsyncChatItems?>(null) }
-    LaunchedEffect(chatItemsKey, useAsyncItems) {
+    LaunchedEffect(chatItemsInputs, useAsyncItems) {
         if (!useAsyncItems) return@LaunchedEffect
-        val sessionId = currentSessionId
-        val built = withContext(Dispatchers.Default) { buildItems() }
-        asyncItems = AsyncChatItems(sessionId, messages, built)
+        val built = withContext(Dispatchers.Default) { buildItemsFor(chatItemsInputs) }
+        asyncItems = AsyncChatItems(chatItemsInputs, built)
     }
-    val readyAsyncItems = asyncItems?.takeIf { useAsyncItems && it.sessionId == currentSessionId }
-    val chatItems = readyAsyncItems?.items ?: remember(chatItemsKey) { buildItems() }
-    val renderedMessages = readyAsyncItems?.messages ?: messages
+    val readyAsyncItems = asyncItems?.takeIf {
+        canUseAsyncItemsSnapshot(chatItemsInputs, it.inputs, useAsyncItems, currentSessionId)
+    }
+    val chatItems = readyAsyncItems?.items ?: remember(chatItemsKey) { buildItemsFor(chatItemsInputs) }
+    val renderedMessages = if (readyAsyncItems != null) readyAsyncItems.inputs.messages else messages
     return ChatRenderItemsState(chatItems = chatItems, renderedMessages = renderedMessages)
 }
 
-/** 从消息列表派生耗时、用量、可操作消息与工具卡片入场延迟。 */
+internal fun canUseAsyncItemsSnapshot(
+    current: ChatItemsInputs,
+    snapshot: ChatItemsInputs,
+    useAsyncItems: Boolean,
+    currentSessionId: String?,
+): Boolean = useAsyncItems && snapshot.currentSessionId == currentSessionId && !hasStructuralOverrideChange(current, snapshot)
+
+/** 从消息列表派生耗时、用量与可操作消息。 */
 @Composable
 internal fun rememberChatMessageMeta(
     messages: List<AgentUIMessage>,
-    isBusy: Boolean,
-    currentSessionId: String?
+    isBusy: Boolean
 ): ChatMessageMetaState {
-    // 工具卡片入场调度：只排本次浏览期间新追加到尾部的 TOOL 消息，逐个错开淡入。
-    // 换会话时调度器重建，新会话的存量消息不入场。
-    val entryScheduler = remember(currentSessionId) { MessageEntryScheduler() }
-    val entryDelays = remember(messages, entryScheduler) { entryScheduler.schedule(messages) }
     // 每轮任务的总耗时（用户发送 → 本轮 AI 收工）与 token 合计，都只挂在轮末助手气泡下方
     val taskDurations = remember(messages, isBusy) {
         computeTaskDurations(messages, lastTurnFinished = !isBusy)
@@ -235,8 +293,7 @@ internal fun rememberChatMessageMeta(
     return ChatMessageMetaState(
         taskDurations = taskDurations,
         turnUsages = turnUsages,
-        actionableMessageIds = actionableMessageIds,
-        entryDelays = entryDelays
+        actionableMessageIds = actionableMessageIds
     )
 }
 
@@ -248,72 +305,70 @@ internal fun rememberStreamingTail(
     renderedMessages: List<AgentUIMessage>,
     chatItemCount: Int
 ): StreamingTailState {
-    var retainedAssistants by remember(state.session.sessionId) {
-        mutableStateOf<List<StreamingAssistantMessage>>(emptyList())
-    }
-    // 后台列表尚未提交时继续承载原响应，不能拿更新更早到达的数据库快照撤走流式内容。
-    val streamingAssistants = remember(
-        retainedAssistants,
-        state.run.streamingAssistant,
-        renderedMessages,
-        state.session.sessionId
-    ) {
-        reconcileStreamingAssistants(
-            retainedAssistants,
-            state.run.streamingAssistant,
-            renderedMessages,
-            state.session.sessionId
-        )
-    }
-    SideEffect { retainedAssistants = streamingAssistants }
-    LaunchedEffect(
-        state.run.streamingAssistant,
-        renderedMessages,
-        state.session.sessionId,
-        state.session.messagesReady,
-        streamingAssistants
-    ) {
-        val assistant = state.run.streamingAssistant
-        if (assistant != null && canAcknowledgeStreamingAssistant(
-                assistant, streamingAssistants, renderedMessages, state.session.sessionId, state.session.messagesReady
-            )
-        ) {
-            viewModel.acknowledgeRenderedAssistant(assistant.sessionId, assistant.messageId)
+    val sessionId = state.session.sessionId
+    val messagesReady = state.session.messagesReady
+    // 流式尾部拆成「结构」与「文字」两部分：条目的增减、可见性与收尾状态进入组合，
+    // 只在这些状态翻转时变化；逐字增长的正文 / 思考与打字进度只在下方协程和列表项里读取。
+    // 模型每个 delta 都会发射一次，若在面板作用域里取值，整个聊天面板会跟着每秒重组几十次，
+    // 所有可见消息项都跟着重跑。
+    var slotsState by remember(sessionId) { mutableStateOf<List<StreamingAssistantSlot>>(emptyList()) }
+    // 交棒判定需要上一轮各条目的全文，完整列表只在协程里维护，不进入组合。
+    val retained = remember(sessionId) { mutableListOf<StreamingAssistantMessage>() }
+    val liveReasoning = remember(sessionId) { mutableStateOf("") }
+    val liveContent = remember(sessionId) { mutableStateOf("") }
+    LaunchedEffect(state.run.streamingAssistant, sessionId, renderedMessages, messagesReady) {
+        state.run.streamingAssistant.collect { current ->
+            val reconciled = reconcileStreamingAssistants(retained, current, renderedMessages, sessionId)
+            retained.clear()
+            retained.addAll(reconciled)
+            // 保留多条未落库回复时，尾部打字机只跟最后一条。
+            val last = reconciled.lastOrNull()
+            liveReasoning.value = last?.reasoning.orEmpty()
+            liveContent.value = last?.content.orEmpty()
+            val next = reconciled.map { it.toSlot() }
+            if (next != slotsState) slotsState = next
+            if (current != null && canAcknowledgeStreamingAssistant(
+                    current, reconciled, renderedMessages, sessionId, messagesReady
+                )
+            ) {
+                viewModel.acknowledgeRenderedAssistant(current.sessionId, current.messageId)
+            }
         }
     }
-    val lastStreamingAssistant = streamingAssistants.lastOrNull()
-    val displayStreamingText = lastStreamingAssistant?.content
-    val displayStreamingReasoning = lastStreamingAssistant?.reasoning
-    val showStreaming = streamingAssistants.any { it.content.hasVisibleContent() }
-    val showReasoning = streamingAssistants.any { it.reasoning.hasVisibleContent() }
-    val renderedItemCount = chatItemCount + 1 + streamingAssistants.sumOf {
-        (if (it.content.hasVisibleContent()) 1 else 0) +
-            (if (it.reasoning.hasVisibleContent()) 1 else 0)
+    val current = slotsState
+    // 占位条目与落库消息共用同一个列表键，二者必须在同一帧互斥：协程里的结构更新晚于本帧组合，
+    // 落库消息已经进入列表而占位还没撤走的那一帧会撞键。这里按当前已落库的消息同步过滤，
+    // 保证任何一帧都不会同时出现。
+    val renderedIds = remember(renderedMessages) { renderedMessages.mapTo(HashSet()) { it.id } }
+    val slots = remember(current, renderedIds) {
+        current.filter { it.messageId !in renderedIds }
     }
+    val last = slots.lastOrNull()
 
     // 打字机渲染进度：持有在 LazyColumn 之外，尾巴 item 滚出视口被 dispose 后进度不丢。
     val typewriter = rememberTypewriterStreamingText(
-        text = displayStreamingText ?: "",
-        active = lastStreamingAssistant?.settled == false,
-        sessionKey = lastStreamingAssistant?.messageId,
+        text = liveContent,
+        active = last != null && !last.settled,
+        sessionKey = last?.messageId,
     )
     // 思考过程同样走打字机：与回复文本共用同一速率自适应逻辑。
     // 正文开始输出或思考计时结束时，思考打字机立即收尾，
     // 避免思考还没打完、正文已开始导致两者叠着慢慢打。
-    val typewriterReasoningText = rememberTypewriterStreamingText(
-        text = displayStreamingReasoning ?: "",
-        active = lastStreamingAssistant?.settled == false &&
-            lastStreamingAssistant.reasoningEndMs == null && displayStreamingText.isNullOrEmpty(),
-        sessionKey = lastStreamingAssistant?.messageId,
-    ).text
+    val typewriterReasoning = rememberTypewriterStreamingText(
+        text = liveReasoning,
+        active = last != null && !last.settled && last.reasoningEndMs == null && last.contentEmpty,
+        sessionKey = last?.messageId,
+    )
     return StreamingTailState(
-        assistants = streamingAssistants,
-        last = lastStreamingAssistant,
+        slots = slots,
+        last = last,
         typewriterRenderText = typewriter.text,
-        typewriterReasoningText = typewriterReasoningText,
-        showStreaming = showStreaming,
-        showReasoning = showReasoning,
-        renderedItemCount = renderedItemCount
+        typewriterReasoningText = typewriterReasoning.text,
+        showStreaming = slots.any { it.contentVisible },
+        showReasoning = slots.any { it.reasoningVisible },
+        renderedItemCount = chatItemCount + 1 + slots.sumOf {
+            (if (it.contentVisible) 1 else 0) + (if (it.reasoningVisible) 1 else 0)
+        }
     )
 }
 
@@ -321,9 +376,27 @@ internal fun rememberStreamingTail(
 @Composable
 internal fun rememberChatTailState(
     state: ChatPanelState,
-    streaming: StreamingTailState,
-    thinkingLabel: String
+    streaming: StreamingTailState
 ): ChatTailState {
+    val context = LocalContext.current
+    // 文案跟随运行中的工具（含流式参数）变化：在协程里从流取值并只在字符串变化时写入 State，
+    // 面板作用域不订阅工具的每次进度；读取发生在状态提示项里。
+    val thinkingLabel = produceState(
+        initialValue = context.getString(R.string.chat_status_thinking),
+        state.run.runningTool,
+        state.run.pluginThinkingLabel,
+        state.run.preparingTool
+    ) {
+        val pluginLabel = state.run.pluginThinkingLabel
+        val preparing = state.run.preparingTool
+        state.run.runningTool.collect { tools ->
+            val activeTool = tools.lastOrNull()?.takeIf { it.toolName.isNotBlank() }
+            value = pluginLabel
+                ?: activeTool?.let { context.getString(toolRunningLabelRes(it.toolName, it.toolArgs)) }
+                ?: preparing?.let { context.getString(toolRunningLabelRes(it)) }
+                ?: context.getString(R.string.chat_status_thinking)
+        }
+    }
     // 忙碌状态指示器：在没有正文/思考流式输出、未在压缩、未被权限弹窗或询问挂起时展示。
     // 工具正在执行或模型正在准备工具时，文案会由 thinkingLabel 动态呈现为对应场景（如「正在读取文件」）；
     // 既无流式又无具体工具时兜底显示「正在思考」。
@@ -438,39 +511,39 @@ internal fun LazyListScope.chatMessageItems(
     itemsIndexed(chatItems, key = { _, item -> item.key }, contentType = { _, item -> item.contentType }) { _, item ->
         RenderChatItem(item, chatItemHost)
     }
-    for (assistant in streaming.assistants) {
-        if (assistant.reasoning.hasVisibleContent()) {
-            item(key = "${assistant.messageId}#reasoning", contentType = REASONING_CONTENT_TYPE) {
-                val reasoningLive = !assistant.settled && assistant.reasoningEndMs == null &&
-                    assistant.content.isEmpty() && preparingTool == null
+    for (slot in streaming.slots) {
+        if (slot.reasoningVisible) {
+            item(key = "${slot.messageId}#reasoning", contentType = REASONING_CONTENT_TYPE) {
+                val reasoningLive = !slot.settled && slot.reasoningEndMs == null &&
+                    slot.contentEmpty && preparingTool == null
                 ReasoningBubble(
-                    text = if (assistant == streaming.last) streaming.typewriterReasoningText else assistant.reasoning,
+                    text = if (slot == streaming.last) streaming.typewriterReasoningText.value else slot.reasoning,
                     cache = markdownCache,
                     showTimer = reasoningLive,
-                    durationMs = assistant.reasoningEndMs?.let { end ->
-                        assistant.reasoningStartMs?.let { end - it }
+                    durationMs = slot.reasoningEndMs?.let { end ->
+                        slot.reasoningStartMs?.let { end - it }
                     },
-                    timerStartMs = assistant.reasoningStartMs,
+                    timerStartMs = slot.reasoningStartMs,
                     preRendered = true,
-                    streamingCacheKey = "${assistant.messageId}:reasoning",
-                    sessionKey = assistant.messageId,
+                    streamingCacheKey = "${slot.messageId}:reasoning",
+                    sessionKey = slot.messageId,
                     live = reasoningLive,
-                    expandedOverride = expansion.reasoningExpansionOverrides[assistant.messageId],
+                    expandedOverride = expansion.reasoningExpansionOverrides[slot.messageId],
                     defaultExpanded = autoExpandReasoning,
                     onExpandedChange = { expanded ->
-                        expansion.setReasoningExpanded(assistant.messageId, expanded)
+                        expansion.setReasoningExpanded(slot.messageId, expanded)
                         scrollFollow.onToolItemToggled()
                     },
-                    scrollState = expansion.reasoningScrollStates.getOrPut(assistant.messageId) { newReasoningScrollState() },
+                    scrollState = expansion.reasoningScrollStates.getOrPut(slot.messageId) { newReasoningScrollState() },
                 )
             }
         }
-        if (assistant.content.hasVisibleContent()) {
-            item(key = assistant.messageId, contentType = MessageRole.ASSISTANT.name) {
+        if (slot.contentVisible) {
+            item(key = slot.messageId, contentType = MessageRole.ASSISTANT.name) {
                 StreamingBubble(
-                    text = if (assistant == streaming.last) streaming.typewriterRenderText else assistant.content,
+                    text = if (slot == streaming.last) streaming.typewriterRenderText.value else slot.content,
                     cache = markdownCache,
-                    streamingCacheKey = "${assistant.messageId}:content",
+                    streamingCacheKey = "${slot.messageId}:content",
                 )
             }
         }
@@ -485,7 +558,7 @@ internal fun LazyListScope.chatMessageItems(
     item(key = "__active__:${tail.kind}", contentType = "tail:${tail.kind}") {
         Column {
             when (tail.kind) {
-                TailKind.THINKING -> ThinkingBubble(label = tail.thinkingLabel)
+                TailKind.THINKING -> ThinkingBubble(label = tail.thinkingLabel.value)
                 TailKind.QUEUED -> ThinkingBubble(
                     label = stringResource(R.string.chat_status_request_queued, tail.requestsAhead)
                 )
@@ -502,51 +575,8 @@ internal fun LazyListScope.chatMessageItems(
             }
             // 工具参数仍在生成时，保留的思考或正文不能遮掉进度反馈。
             if (tail.showToolPreparation && tail.kind == TailKind.NONE) {
-                ThinkingBubble(label = tail.thinkingLabel)
+                ThinkingBubble(label = tail.thinkingLabel.value)
             }
         }
-    }
-}
-
-/**
- * 工具卡片入场动画的调度器：决定哪些消息该播入场、以及各自错开多久。
- *
- * 判据是「本调度器存续期间新追加到尾部」，而不是「timestamp 距今 N 秒内」——
- * 后者在切页返回时会把仍在时间窗内的那批消息再判成新消息，动画重播一遍。
- * 首次调用时列表里已有的消息一律记为存量；向上翻页加载进来的历史比已见最大时间戳更旧，
- * 同样不入场。会话切换时整个调度器重建，新会话的存量消息也不入场。
- */
-private class MessageEntryScheduler {
-    private val seen = mutableSetOf<String>()
-    private val delays = mutableMapOf<String, Long>()
-    private var initialized = false
-    private var maxSeenTimestamp = Long.MIN_VALUE
-
-    /** 返回「消息 id → 入场延迟（ms）」；不在表内的消息直接显示。 */
-    fun schedule(messages: List<AgentUIMessage>): Map<String, Long> {
-        if (!initialized) {
-            initialized = true
-            messages.forEach { seen += it.id }
-            maxSeenTimestamp = messages.maxOfOrNull { it.timestamp } ?: Long.MIN_VALUE
-            return emptyMap()
-        }
-        var consecutive = 0
-        for (message in messages) {
-            if (message.id in seen) {
-                consecutive = 0
-                continue
-            }
-            seen += message.id
-            val appendedAtTail = message.timestamp >= maxSeenTimestamp
-            maxSeenTimestamp = maxOf(maxSeenTimestamp, message.timestamp)
-            if (appendedAtTail && message.role == MessageRole.TOOL) {
-                delays[message.id] = (consecutive * MESSAGE_ENTRY_STAGGER_MS)
-                    .coerceAtMost(MESSAGE_ENTRY_MAX_STAGGER_MS)
-                consecutive++
-            } else {
-                consecutive = 0
-            }
-        }
-        return delays.toMap()
     }
 }

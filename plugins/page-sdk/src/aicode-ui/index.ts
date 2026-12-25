@@ -1,16 +1,12 @@
 /**
- * AiCode Vue WebView 组件库入口。
+ * AiCode Vue 页面组件库（`@jieapi/plugin-sdk/ui`）。
  *
- * 依赖 vue.global.prod.js 暴露的全局 Vue；样式来自 /__aicode/ui.css 与 theme.css，
- * 与设置页 Compose 组件同一套尺寸和排版。用法：
- *
- *   <script src="/__aicode/vue.global.prod.js"></script>
- *   <script src="/__aicode/aicode-ui-vue.js"></script>
- *   const app = Vue.createApp({...});
- *   app.use(AicodeUI);
- *   app.mount('#app');
+ * 页面入口 `app.use(AicodeUI)` 后即可在模板中使用 `aicode-*` 组件，也可按需导入单个组件。
+ * `vue` 由宿主提供（`/__aicode/vue.global.prod.js`），构建时映射到 window.Vue；
+ * 样式在同目录 ui.css（`@jieapi/plugin-sdk/ui.css`），颜色取自 theme.css 注入的 CSS 变量，
+ * 与设置页 Compose 组件同一套尺寸和排版。
  */
-import type { AicodeUI } from './types';
+import type { AicodeUI as AicodeUIContract } from './types';
 import { renderMarkdown } from './markdown';
 import { ICONS } from './icons';
 import AicodeBadge from './components/AicodeBadge.vue';
@@ -55,7 +51,31 @@ const components: Record<string, unknown> = {
   AicodeDialog
 };
 
-const AicodeUI: AicodeUI = {
+export {
+  AicodeBadge,
+  AicodeCard,
+  AicodeGroup,
+  AicodeRow,
+  AicodeField,
+  AicodeSegmented,
+  AicodeButton,
+  AicodeEmpty,
+  AicodeMarkdown,
+  AicodeIconButton,
+  AicodeSwipeRow,
+  AicodeSwitch,
+  AicodeInput,
+  AicodeTextarea,
+  AicodeSelect,
+  AicodeDivider,
+  AicodeInfoRow,
+  AicodeBottomSheet,
+  AicodeDialog
+};
+
+export { renderMarkdown, ICONS };
+
+export const AicodeUI: AicodeUIContract = {
   install(app: unknown) {
     const target = app as { component(name: string, component: unknown): void };
     Object.keys(components).forEach((name) => {
@@ -66,5 +86,3 @@ const AicodeUI: AicodeUI = {
   icons: ICONS,
   components
 };
-
-window.AicodeUI = AicodeUI;

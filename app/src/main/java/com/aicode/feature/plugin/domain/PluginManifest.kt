@@ -379,7 +379,13 @@ enum class PluginErrorCode {
     REPOSITORY_INVALID,
     REPOSITORY_UNREACHABLE,
     RELEASE_NOT_FOUND,
-    DOWNLOAD_FAILED
+    DOWNLOAD_FAILED,
+
+    /** 开发项目声明的依赖尚未在项目目录安装；[PluginError.detail] 为安装命令。 */
+    DEV_DEPENDENCIES_MISSING,
+
+    /** 开发项目自动构建失败；[PluginError.detail] 为终端输出尾部。 */
+    DEV_BUILD_FAILED
 }
 
 data class PluginError(val code: PluginErrorCode, val detail: String = "")

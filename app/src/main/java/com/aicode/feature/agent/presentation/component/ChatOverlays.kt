@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.aicode.core.theme.Motion
 import com.aicode.R
 import com.aicode.core.theme.Spacing
 import com.aicode.feature.agent.domain.model.AgentUIMessage
@@ -237,12 +238,12 @@ internal fun BoxScope.ChatBottomOverlays(
             .onGloballyPositioned {
                 permissionPanelHeightPx = if (state.run.pendingPermission != null) it.size.height else 0
             },
-        enter = fadeIn(tween(220)) +
-            slideInVertically(tween(220)) { it / 3 } +
-            scaleIn(initialScale = 0.96f, animationSpec = tween(220)),
-        exit = fadeOut(tween(160)) +
-            slideOutVertically(tween(160)) { it / 3 } +
-            scaleOut(targetScale = 0.96f, animationSpec = tween(160))
+        enter = fadeIn(tween(Motion.DURATION_LONG_MS)) +
+            slideInVertically(tween(Motion.DURATION_LONG_MS)) { it / 3 } +
+            scaleIn(initialScale = 0.96f, animationSpec = tween(Motion.DURATION_LONG_MS)),
+        exit = fadeOut(tween(Motion.DURATION_EXIT_MS)) +
+            slideOutVertically(tween(Motion.DURATION_EXIT_MS)) { it / 3 } +
+            scaleOut(targetScale = 0.96f, animationSpec = tween(Motion.DURATION_EXIT_MS))
     ) {
         permissionForPanel?.let { request ->
             ToolPermissionPanel(

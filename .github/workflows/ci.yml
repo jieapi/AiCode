@@ -71,10 +71,20 @@ jobs:
       - name: Check plugin page bridge
         run: node scripts/check-page-bridge.mjs
 
+      # 插件页面主题变量对账：宿主 PluginThemeTokens 输出的 --aicode-* 必须覆盖组件库 ui.css
+      # 引用的全部契约变量，否则组件库随 npm 发布后在某些宿主版本上会丢色。
+      - name: Check plugin theme tokens
+        run: node scripts/check-theme-tokens.mjs
+
       # 插件清单校验：用 plugins/schema/plugin.schema.json 校验仓库内所有 plugin.json，
       # 字段写错在 CI 就暴露，不用等装到设备上被 PluginManifestParser 拒绝。
       - name: Check plugin manifests
         run: node scripts/check-plugin-manifests.mjs
+
+      # create-aicode-plugin 脚手架离线自测：从包内模板非交互生成项目，
+      # 断言标识替换、--no-pages 与失败路径；模板改版式或脚手架参数变动在这里暴露。
+      - name: Self-test plugin scaffold
+        run: node scripts/test-plugin-create.cjs
 
       # 插件 hook 事件对账：宿主 HookEventSpec 枚举 ↔ plugin.schema.json 的 hookEvent 枚举 ↔
       # docs hooks.md 事件表 ↔ host.d.ts 的 PluginObservationPayloads 键 ↔ prompts 是否提到全部事件。

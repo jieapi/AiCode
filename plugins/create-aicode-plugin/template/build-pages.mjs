@@ -2,36 +2,10 @@ import { access, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'vite';
 import vue from '@vitejs/plugin-vue';
-import * as VueRuntime from 'vue';
 
 const PAGE_SOURCE_DIR = 'src/pages';
 const PAGE_OUTPUT_DIR = 'dist/pages';
 const MAX_PAGE_BYTES = 512 * 1024;
-const VUE_GLOBAL_ID = '\0aicode-vue-global';
-const VUE_EXPORT_NAMES = Object.keys(VueRuntime).filter(
-  (name) => name !== 'default' && /^[A-Za-z_$][\w$]*$/.test(name)
-);
-
-// 页面运行时使用宿主注入的 /__aicode/vue.global.prod.js，不把 Vue 打进产物。
-function vueGlobalPlugin() {
-  return {
-    name: 'aicode-vue-global',
-    enforce: 'pre',
-    resolveId(source) {
-      if (source === 'vue') return VUE_GLOBAL_ID;
-      return null;
-    },
-    load(id) {
-      if (id !== VUE_GLOBAL_ID) return null;
-      return [
-        'const Vue = window.Vue;',
-        'if (!Vue) throw new Error("Aicode page requires /__aicode/vue.global.prod.js");',
-        'export default Vue;',
-        ...VUE_EXPORT_NAMES.map((name) => `export const ${name} = Vue.${name};`)
-      ].join('\n');
-    }
-  };
-}
 
 async function exists(file) {
   try {
@@ -72,7 +46,7 @@ export async function buildPluginPages(dir, options) {
     base: './',
     publicDir: false,
     logLevel: 'error',
-    plugins: [vueGlobalPlugin(), vue()],
+    plugins: [vue()],
     build: {
       outDir: outputDir,
       emptyOutDir: true,

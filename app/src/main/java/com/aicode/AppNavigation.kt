@@ -46,6 +46,7 @@ import com.aicode.core.ui.EndModalDrawer
 import com.aicode.core.ui.ImageViewerHost
 import com.aicode.core.ui.LocalImageViewer
 import com.aicode.core.ui.PAGE_MOTION_MS
+import com.aicode.core.ui.enterFade
 import com.aicode.core.ui.drawerWidth
 import com.aicode.core.ui.isExpandedWidth
 import com.aicode.core.ui.pageEnter
@@ -689,7 +690,7 @@ fun AppNavigation(
                 activeSlotPage = null
                 activeSlotContext = PluginEntryContext()
             },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().enterFade(page.key),
             context = {
                 if (activeSlotContext.sessionId == null) {
                     activeSlotContext.copy(sessionId = agentViewModel.currentSessionId.value)

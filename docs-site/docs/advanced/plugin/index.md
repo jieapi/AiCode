@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 插件逻辑 | TypeScript + 插件 SDK | esbuild 生成 JavaScript 运行时入口 |
 | 页面界面 | Vue 3 单文件组件 + TypeScript，优先使用宿主 `aicode-*` 组件 | Vite 生成 HTML、JavaScript 和 CSS |
-| 项目起点 | 仓库中的 `plugins/template/` 独立模板 | 清单、运行时与页面一起打包 |
+| 项目起点 | `npm create aicode-plugin@latest` 脚手架生成的 TypeScript + Vue 项目 | 清单、运行时与页面一起打包 |
 
 宿主运行构建后的 JavaScript 和 HTML，源码由开发者维护。仅提供技能、子代理或 MCP 配置时，可直接编写 Markdown / JSON，按需增加运行时和页面。
 

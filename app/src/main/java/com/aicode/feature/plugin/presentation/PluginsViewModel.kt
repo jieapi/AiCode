@@ -57,6 +57,8 @@ class PluginsViewModel @Inject constructor(
 
     val repositoryResolve: StateFlow<PluginRepositoryResolveState> = installCoordinator.repositoryResolve
 
+    val pendingToggles: StateFlow<Map<String, Boolean>> = installCoordinator.pendingToggles
+
     val dependencyStates: StateFlow<Map<String, PluginDependencyUiState>> = runtimeState.dependencyStates
 
     val languageServerInstallStates = runtimeState.languageServerInstallStates
@@ -162,9 +164,17 @@ class PluginsViewModel @Inject constructor(
         devProjectsCoordinator.refreshDevProjects(viewModelScope)
     }
 
-    /** 从开发目录打 zip 后走现有预览流程，安装仍需使用者在预览里确认。 */
-    fun installDevProject(project: PluginDevProject) {
-        installCoordinator.installDevProject(project, viewModelScope)
+    /** 打开尚未登记的开发项目的开关：直接从开发目录登记并启用。 */
+    fun enableDevProject(project: PluginDevProject) {
+        installCoordinator.enableDevProject(project, viewModelScope)
+    }
+
+    fun reloadDevProject(dirName: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            devProjectsCoordinator.reloadDevProject(dirName)?.let { error ->
+                installCoordinator.showDevFailure(listOf(error))
+            }
+        }
     }
 
     fun setEnabled(id: String, enabled: Boolean) {

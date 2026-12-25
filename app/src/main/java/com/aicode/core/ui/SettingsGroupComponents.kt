@@ -1,7 +1,9 @@
 package com.aicode.core.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -167,9 +169,18 @@ internal fun SettingsRow(
     modifier: Modifier = Modifier,
     iconKey: String? = null
 ) {
+    val interaction = remember { MutableInteractionSource() }
     val baseModifier = modifier
         .fillMaxWidth()
-        .let { if (onClick != null && enabled) it.clickable { onClick() } else it }
+        .let {
+            if (onClick != null && enabled) {
+                it
+                    .pressScale(interaction)
+                    .clickable(interactionSource = interaction, indication = LocalIndication.current) { onClick() }
+            } else {
+                it
+            }
+        }
         .padding(horizontal = Spacing.lg, vertical = 11.dp)
     Row(
         modifier = baseModifier.alpha(if (enabled) 1f else 0.5f),

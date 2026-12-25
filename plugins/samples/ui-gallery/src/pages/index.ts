@@ -1,4 +1,6 @@
 import { createApp } from 'vue';
+import { AicodeUI } from '@jieapi/plugin-sdk/ui';
+import '@jieapi/plugin-sdk/ui.css';
 import App from './index.vue';
 import GalleryView from './views/GalleryView.vue';
 import ConfigView from './views/ConfigView.vue';
@@ -16,7 +18,7 @@ const router = window.VueRouter.createRouter({
 });
 
 const app = createApp(App);
-if (window.AicodeUI) app.use(window.AicodeUI);
+app.use(AicodeUI);
 app.use(router);
 router.isReady().then(() => {
   app.mount('#app');

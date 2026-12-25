@@ -45,8 +45,8 @@ class PluginStoreRankingMergeTest {
         val entries = computeTrendingEntries(items, mapOf("a" to ranking), 0L)
 
         assertEquals(listOf(
-            PluginStoreTrendingEntry(old.storeItemKey(), PluginStoreRankSlot.TREND),
-            PluginStoreTrendingEntry(fresh.storeItemKey())
+            PluginStoreTrendingEntry(old.storeItemKey(), 1, PluginStoreRankSlot.TREND),
+            PluginStoreTrendingEntry(fresh.storeItemKey(), 2)
         ), entries)
         assertEquals(items, PluginStoreUiState(items = items, trendingEntries = entries).items)
     }
@@ -65,15 +65,16 @@ class PluginStoreRankingMergeTest {
         val snapshots = mapOf("official" to ranking)
 
         assertEquals(
-            PluginStoreTrendingEntry("official:demo.p12", PluginStoreRankSlot.RECOMMENDATION),
+            PluginStoreTrendingEntry("official:demo.p12", 3, PluginStoreRankSlot.RECOMMENDATION),
             computeTrendingEntries(items, snapshots, 21_599_999L)[2]
         )
         assertEquals(
-            PluginStoreTrendingEntry("official:demo.p07", PluginStoreRankSlot.RECOMMENDATION),
+            PluginStoreTrendingEntry("official:demo.p07", 3, PluginStoreRankSlot.RECOMMENDATION),
             computeTrendingEntries(items, snapshots, 21_600_000L)[2]
         )
+        // 跨天后找不到当前时段，沿用最近一个时段的推荐安排。
         assertEquals(
-            PluginStoreTrendingEntry("official:demo.p03", PluginStoreRankSlot.TREND),
+            PluginStoreTrendingEntry("official:demo.p07", 3, PluginStoreRankSlot.RECOMMENDATION),
             computeTrendingEntries(items, snapshots, 43_200_000L)[2]
         )
     }
@@ -94,7 +95,7 @@ class PluginStoreRankingMergeTest {
         )
         val order = computeTrendingEntries(first + second, rankings, 0L)
 
-        assertEquals(PluginStoreTrendingEntry("second:demo.p12", PluginStoreRankSlot.RECOMMENDATION), order[2])
+        assertEquals(PluginStoreTrendingEntry("second:demo.p12", 3, PluginStoreRankSlot.RECOMMENDATION), order[2])
         assertEquals(order, computeTrendingEntries(first + second, rankings.entries.reversed().associate { it.toPair() }, 0L))
         assertEquals(12, order.toSet().size)
     }
@@ -108,8 +109,8 @@ class PluginStoreRankingMergeTest {
         val state = PluginStoreUiState(
             items = catalog,
             trendingEntries = listOf(
-                PluginStoreTrendingEntry(other.storeItemKey(), PluginStoreRankSlot.TREND),
-                PluginStoreTrendingEntry(official.storeItemKey())
+                PluginStoreTrendingEntry(other.storeItemKey(), 1, PluginStoreRankSlot.TREND),
+                PluginStoreTrendingEntry(official.storeItemKey(), 2)
             )
         )
 
@@ -124,7 +125,7 @@ class PluginStoreRankingMergeTest {
         val custom = item("custom", "demo.same")
         val state = PluginStoreUiState(
             items = listOf(official, custom),
-            trendingEntries = listOf(PluginStoreTrendingEntry(official.storeItemKey(), PluginStoreRankSlot.RECOMMENDATION))
+            trendingEntries = listOf(PluginStoreTrendingEntry(official.storeItemKey(), 1, PluginStoreRankSlot.RECOMMENDATION))
         )
 
         assertEquals(listOf(official), state.trendingItems)

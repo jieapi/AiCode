@@ -1,5 +1,6 @@
 package com.aicode.core.ui
 
+import com.aicode.core.theme.Motion
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
@@ -46,7 +47,8 @@ import kotlinx.coroutines.launch
  * 左侧阅读/选中文本时不会触发；起点也不要求贴着最右边缘，避免被系统返回手势拦截。 */
 private const val END_DRAWER_OPEN_START_FRACTION = 0.5f
 
-private const val DRAWER_SETTLE_DURATION_MS = 256
+/** 与整页过渡同时长：侧栏宽度补间、页面切换与抽屉收尾在同一段时间里结束。 */
+private const val DRAWER_SETTLE_DURATION_MS = Motion.DURATION_EMPHASIS_MS
 
 /** 位置阈值取整段行程的一半，与 Material 左抽屉一致；速度阈值沿用 Material 的 400dp/s。 */
 private val DrawerVelocityThreshold = 400.dp

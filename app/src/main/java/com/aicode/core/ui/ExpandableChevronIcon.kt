@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aicode.core.theme.Brand
+import com.aicode.core.theme.Motion
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronRight
@@ -28,7 +29,7 @@ enum class ChevronRotationStyle {
     RIGHT_DOWN,
 }
 
-private const val CHEVRON_ANIM_DURATION_MS = 200
+private const val CHEVRON_ANIM_DURATION_MS = Motion.DURATION_MEDIUM_MS
 
 /**
  * 统一折叠小箭头组件：封装平滑的旋转动画与统一的时长/缓动曲线。

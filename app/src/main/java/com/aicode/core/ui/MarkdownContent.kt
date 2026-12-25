@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -235,15 +234,13 @@ internal fun MarkdownContent(
                             modifier = m,
                             state = lazyListState ?: rememberLazyListState(),
                         ) {
+                            // 不用 node.startOffset 做 key：流式文本增长或公式占位替换会平移后续节点偏移，
+                            // key 成片变化会让内层 LazyColumn 反复销毁重建可见项，引起滚动位置与高度抖动。
                             items(
                                 items = state.node.children,
-                                key = { node -> node.startOffset },
                                 contentType = { node -> node.type }
                             ) { node ->
-                                // 列表位置按偏移保留，节点内部状态与当前 AST 绑定。
-                                key(node) {
-                                    MarkdownElement(node, components, state.content)
-                                }
+                                MarkdownElement(node, components, state.content)
                             }
                         }
                     }

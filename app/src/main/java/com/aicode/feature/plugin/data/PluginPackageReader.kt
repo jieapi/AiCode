@@ -38,7 +38,7 @@ class PluginPackageReader(private val limits: Limits = Limits()) {
      * 安装包限额。默认值面向「随包携带编译好的二进制」场景：静态链接的 Go / Rust 工具链产物
      * 单个就常达 10~30 MiB，且本身已是打包格式、压缩比很低，因此压缩包与解压总量都要留出余量。
      *
-     * [maxEntries] 同时约束带前端构建产物的插件；侧载（[PluginDevPackageBuilder]）与打包脚本
+     * [maxEntries] 同时约束带前端构建产物的插件；打包脚本
      * （`scripts/package-plugins.py`）必须与这里的默认值保持一致，避免打包成功却装不上。
      */
     data class Limits(

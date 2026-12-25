@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,14 +17,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -45,6 +49,8 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
 import com.aicode.feature.plugin.data.index.PluginTags
 import com.aicode.feature.plugin.data.index.nextPluginStorePeriod
+import com.aicode.core.ui.PluginStoreSkeleton
+import com.aicode.core.ui.settingsPageBackground
 import com.aicode.core.ui.LazyGroupItem
 import com.aicode.core.ui.ModelSearchField
 import com.aicode.core.ui.SettingsEmptyState
@@ -56,6 +62,9 @@ import kotlinx.coroutines.isActive
 
 /** 商店列表在分类标签之外的快捷筛选。 */
 private enum class StoreQuickFilter { OFFICIAL, UPDATABLE, TRENDING }
+
+/** 列表没有可显示的行时替代列表的状态。 */
+private enum class StoreListState { Loading, IndexError, Empty, SearchEmpty }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,10 +122,12 @@ internal fun PluginStoreSection(
     val visibleItems = remember(state.items, state.trendingEntries, trendingSelected) {
         if (trendingSelected) state.trendingItems else state.items
     }
-    val trendingSlots = remember(trendingSelected, state.trendingEntries) {
-        if (trendingSelected) state.trendingEntries.mapNotNull { entry ->
-            entry.slot?.let { entry.itemKey to it }
-        }.toMap() else emptyMap()
+    val trendingRanks = remember(trendingSelected, state.trendingEntries) {
+        if (trendingSelected) {
+            state.trendingEntries.associateBy { it.itemKey }
+        } else {
+            emptyMap()
+        }
     }
     val filteredItems = remember(visibleItems, searchQuery, activeTag, selectedQuickFilter, languageTag) {
         val query = searchQuery.trim().lowercase()
@@ -138,6 +149,19 @@ internal fun PluginStoreSection(
     // 安装/下载错误归属具体插件，只在该插件详情页展示；整页错误只处理索引错误。
     val indexError = state.error?.takeIf { it.itemKey == null }
 
+    // 吸顶表头（搜索框 + 分类栏）的实际高度：没有可显示的行时，状态内容要在表头与底部悬浮栏
+    // 之间的空白区域里居中，需要把它们从可居中区域里扣掉。
+    var searchHeaderPx by remember { mutableIntStateOf(0) }
+    var filterHeaderPx by remember { mutableIntStateOf(0) }
+    val headerReserve = with(LocalDensity.current) { (searchHeaderPx + filterHeaderPx).toDp() }
+    val storeState = when {
+        state.loading && state.items.isEmpty() -> StoreListState.Loading
+        indexError != null && state.items.isEmpty() -> StoreListState.IndexError
+        state.items.isEmpty() -> StoreListState.Empty
+        filteredItems.isEmpty() -> StoreListState.SearchEmpty
+        else -> null
+    }
+
     PullToRefreshBox(
         isRefreshing = state.refreshing,
         onRefresh = viewModel::refresh,
@@ -146,107 +170,112 @@ internal fun PluginStoreSection(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = 112.dp),
+            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = PLUGIN_LIST_BOTTOM_RESERVE),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            when {
-                state.loading && state.items.isEmpty() -> item(key = "loading", contentType = "loading") {
-                    Box(
-                        modifier = Modifier.fillParentMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-                    }
-                }
-                indexError != null && state.items.isEmpty() -> item(key = "error", contentType = "empty") {
-                    StoreErrorState(
-                        error = indexError,
-                        onRetry = viewModel::refresh,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.xl, vertical = 48.dp)
-                    )
-                }
-                state.items.isEmpty() -> item(key = "empty", contentType = "empty") {
-                    SettingsEmptyState(
-                        icon = FeatherIcons.ShoppingBag,
-                        title = stringResource(R.string.plugins_store_empty_title),
-                        hint = stringResource(R.string.plugins_store_empty_hint),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.xl, vertical = 48.dp)
-                    )
-                }
-                else -> {
-                    item(key = "search", contentType = "search") {
-                        ModelSearchField(
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            placeholder = stringResource(R.string.plugins_search_placeholder),
-                            modifier = Modifier.padding(bottom = Spacing.xs)
+            // 搜索框与分类栏在首次加载期间就显示：用户可以提前输入关键词，页面结构也不会在加载
+            // 完成后突然多出一块。分类中的插件标签要等索引到了才知道有哪些，加载期间先只显示固定项。
+            stickyHeader(key = "search", contentType = "search") {
+                ModelSearchField(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = stringResource(R.string.plugins_search_placeholder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(settingsPageBackground())
+                        .onSizeChanged { searchHeaderPx = it.height }
+                        .padding(bottom = Spacing.xs)
+                )
+            }
+            stickyHeader(key = "tags", contentType = "tags") {
+                PluginFilterRow(
+                    tags = availableTags,
+                    selectedTag = selectedTag,
+                    selectedQuickFilter = selectedQuickFilter,
+                    onSelectAll = {
+                        selectedTag = null
+                        selectedQuickFilter = null
+                    },
+                    onSelectQuickFilter = { filter ->
+                        selectedQuickFilter =
+                            if (selectedQuickFilter == filter) null else filter
+                        selectedTag = null
+                    },
+                    onSelectTag = { tag ->
+                        selectedTag = tag
+                        selectedQuickFilter = null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(settingsPageBackground())
+                        .onSizeChanged { filterHeaderPx = it.height }
+                        .padding(bottom = Spacing.xs)
+                )
+            }
+            if (storeState == null) {
+                items(
+                    items = filteredItems,
+                    key = { it.storeItemKey() },
+                    contentType = { "store-row" }
+                ) { item ->
+                    LazyGroupItem {
+                        StorePluginRow(
+                            item = item,
+                            rankEntry = trendingRanks[item.storeItemKey()],
+                            languageTag = languageTag,
+                            viewModel = viewModel,
+                            refreshVersion = state.logoRefreshVersion,
+                            onClick = { onOpenDetail(item) }
                         )
-                    }
-                    if (state.items.isNotEmpty()) {
-                        item(key = "tags", contentType = "tags") {
-                            PluginFilterRow(
-                                tags = availableTags,
-                                selectedTag = selectedTag,
-                                selectedQuickFilter = selectedQuickFilter,
-                                onSelectAll = {
-                                    selectedTag = null
-                                    selectedQuickFilter = null
-                                },
-                                onSelectQuickFilter = { filter ->
-                                    selectedQuickFilter =
-                                        if (selectedQuickFilter == filter) null else filter
-                                    selectedTag = null
-                                },
-                                onSelectTag = { tag ->
-                                    selectedTag = tag
-                                    selectedQuickFilter = null
-                                },
-                                modifier = Modifier.padding(bottom = Spacing.xs)
-                            )
-                        }
-                    }
-                    if (filteredItems.isEmpty()) {
-                        item(key = "search-empty", contentType = "empty") {
-                            when {
-                                !trendingSelected || visibleItems.isNotEmpty() -> PluginSearchEmptyState()
-                                state.trendingLoading -> Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xl),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-                                }
-                                else -> SettingsEmptyState(
-                                    icon = FeatherIcons.ShoppingBag,
-                                    title = stringResource(R.string.plugins_store_trending_empty_title),
-                                    hint = stringResource(R.string.plugins_store_trending_empty_hint),
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xl, vertical = 48.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        items(
-                            items = filteredItems,
-                            key = { it.storeItemKey() },
-                            contentType = { "store-row" }
-                        ) { item ->
-                            LazyGroupItem {
-                                StorePluginRow(
-                                    item = item,
-                                    rankSlot = trendingSlots[item.storeItemKey()],
-                                    languageTag = languageTag,
-                                    viewModel = viewModel,
-                                    refreshVersion = state.logoRefreshVersion,
-                                    onClick = { onOpenDetail(item) }
-                                )
-                            }
-                        }
                     }
                 }
             }
+        }
+        // 没有可显示的行时，状态内容叠在列表之上、在表头与底部悬浮栏之间的空白区域居中，
+        // 不作为列表项排在表头正下方。
+        when (storeState) {
+            StoreListState.Loading -> PluginListStateContainer(top = headerReserve) {
+                // 首次加载用与真实行同构的骨架屏占位，比居中转圈更能预示即将出现的内容。
+                PluginStoreSkeleton(rows = 9, modifier = Modifier.fillMaxSize(), fillHeight = true)
+            }
+            StoreListState.IndexError -> indexError?.let { error ->
+                PluginListStateContainer(top = headerReserve) {
+                    // 索引加载失败不放单独的重试按钮，下拉刷新即可重试。
+                    SettingsEmptyState(
+                        icon = FeatherIcons.CloudOff,
+                        title = storeErrorTitle(error),
+                        hint = storeErrorHint(error),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.xl)
+                    )
+                }
+            }
+            StoreListState.Empty -> PluginListStateContainer(top = headerReserve) {
+                SettingsEmptyState(
+                    icon = FeatherIcons.ShoppingBag,
+                    title = stringResource(R.string.plugins_store_empty_title),
+                    hint = stringResource(R.string.plugins_store_empty_hint),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.xl)
+                )
+            }
+            StoreListState.SearchEmpty -> PluginListStateContainer(top = headerReserve) {
+                when {
+                    !trendingSelected || visibleItems.isNotEmpty() -> PluginSearchEmptyState()
+                    state.trendingLoading -> CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+                    else -> SettingsEmptyState(
+                        icon = FeatherIcons.ShoppingBag,
+                        title = stringResource(R.string.plugins_store_trending_empty_title),
+                        hint = stringResource(R.string.plugins_store_trending_empty_hint),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.xl)
+                    )
+                }
+            }
+            null -> Unit
         }
     }
 }
@@ -346,22 +375,18 @@ internal fun pluginTagText(tags: List<String>): String {
 }
 
 /** 索引读取失败时的整页占位，与商店空态用同一套版式。 */
+/** 列表页的索引错误标题：网络错误只说现象，原因放到 [storeErrorHint]。 */
 @Composable
-private fun StoreErrorState(
-    error: PluginStoreError,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    SettingsEmptyState(
-        icon = FeatherIcons.CloudOff,
-        title = storeErrorMessage(error),
-        actions = {
-            TextButton(onClick = onRetry) {
-                Text(stringResource(R.string.plugins_store_retry))
-            }
-        },
-        modifier = modifier
-    )
+internal fun storeErrorTitle(error: PluginStoreError): String = when (error.code) {
+    PluginStoreErrorCode.NETWORK -> stringResource(R.string.plugins_store_error_network_title)
+    else -> storeErrorMessage(error)
+}
+
+/** 列表页索引错误的补充提示；只有网络错误需要提示用户排查方向。 */
+@Composable
+internal fun storeErrorHint(error: PluginStoreError): String? = when (error.code) {
+    PluginStoreErrorCode.NETWORK -> stringResource(R.string.plugins_store_error_network_hint)
+    else -> null
 }
 
 @Composable

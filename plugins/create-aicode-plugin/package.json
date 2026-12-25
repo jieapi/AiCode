@@ -1,0 +1,38 @@
+{
+  "name": "create-aicode-plugin",
+  "version": "0.1.0",
+  "description": "Scaffold an AiCode plugin project (TypeScript + Vue) from the official template",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "create-aicode-plugin": "index.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "template"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "aicode",
+    "plugin",
+    "scaffold",
+    "create"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jieapi/AiCode.git",
+    "directory": "plugins/create-aicode-plugin"
+  },
+  "homepage": "https://github.com/jieapi/AiCode/tree/main/plugins/create-aicode-plugin",
+  "bugs": {
+    "url": "https://github.com/jieapi/AiCode/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "node ../../scripts/test-plugin-create.cjs"
+  }
+}

@@ -1,11 +1,12 @@
 /**
- * AiCode 插件页面组件库（`/__aicode/aicode-ui-vue.js`）的模板类型声明。
+ * AiCode 插件页面组件库的类型声明，同时是两个入口的类型来源：
  *
- * 组件库在运行时挂到全局 `window.AicodeUI`，页面通过 `app.use(AicodeUI)` 注册。
- * 本文件由 `@jieapi/plugin-sdk/page/vue` 导出，把同名组件并入 Vue 的 `GlobalComponents`，
- * 让 Volar / vue-tsc 在模板里补全 `<AicodeButton>`、`<aicode-button>` 等标签与它们的 props。
+ * - `@jieapi/plugin-sdk/ui`：`import { AicodeUI, AicodeButton } from '@jieapi/plugin-sdk/ui'`
+ *   的运行时类型，与 `plugins/sdk/dist/ui/index.mjs` 的导出一一对应。
+ * - `@jieapi/plugin-sdk/page/vue`：把同名组件并入 Vue 的 `GlobalComponents`，
+ *   让 Volar / vue-tsc 在模板里补全 `<AicodeButton>`、`<aicode-button>` 等标签与它们的 props。
  *
- * 需要项目安装 `vue`（仅用于类型，构建时仍使用 `/__aicode/vue.global.prod.js`）。
+ * `vue` 仅用于类型；页面构建时 `vue` 由宿主的 `/__aicode/vue.global.prod.js` 提供。
  */
 
 import type {
@@ -15,10 +16,11 @@ import type {
   EmitsOptions,
   MethodOptions,
 } from 'vue';
+import type { AicodeUI as AicodeUIContract } from './aicode/types';
 
 export type { PermissionRequest, PermissionDecision, PluginObservationPayloads } from './host';
 
-type AicodeOption = { label: string; value: string };
+export type AicodeOption = { label: string; value: string };
 
 type AicodeComponent<Props, Emits extends EmitsOptions> = DefineComponent<
   Props,
@@ -137,54 +139,81 @@ interface AicodeDialogProps {
   confirmDisabled?: boolean;
 }
 
+export const AicodeBadge: DefineComponent<AicodeBadgeProps>;
+export const AicodeCard: DefineComponent;
+export const AicodeGroup: AicodeComponent<AicodeGroupProps, {
+  'update:expanded': (expanded: boolean) => void;
+}>;
+export const AicodeRow: AicodeComponent<AicodeRowProps, {
+  click: (event: MouseEvent) => void;
+}>;
+export const AicodeField: DefineComponent<AicodeFieldProps>;
+export const AicodeSegmented: AicodeComponent<AicodeSegmentedProps, {
+  'update:modelValue': (value: string) => void;
+}>;
+export const AicodeButton: AicodeComponent<AicodeButtonProps, {
+  click: (event: MouseEvent) => void;
+}>;
+export const AicodeEmpty: DefineComponent<AicodeEmptyProps>;
+export const AicodeMarkdown: DefineComponent<AicodeMarkdownProps>;
+export const AicodeIconButton: AicodeComponent<AicodeIconButtonProps, {
+  click: (event: MouseEvent) => void;
+}>;
+export const AicodeSwipeRow: AicodeComponent<AicodeSwipeRowProps, {
+  delete: () => void;
+}>;
+export const AicodeSwitch: AicodeComponent<AicodeSwitchProps, {
+  'update:modelValue': (value: boolean) => void;
+}>;
+export const AicodeInput: AicodeComponent<AicodeInputProps, {
+  'update:modelValue': (value: string) => void;
+}>;
+export const AicodeTextarea: AicodeComponent<AicodeTextareaProps, {
+  'update:modelValue': (value: string) => void;
+}>;
+export const AicodeSelect: AicodeComponent<AicodeSelectProps, {
+  'update:modelValue': (value: string) => void;
+}>;
+export const AicodeDivider: DefineComponent<AicodeDividerProps>;
+export const AicodeInfoRow: DefineComponent<AicodeInfoRowProps>;
+export const AicodeBottomSheet: AicodeComponent<AicodeBottomSheetProps, {
+  'update:modelValue': (value: boolean) => void;
+}>;
+export const AicodeDialog: AicodeComponent<AicodeDialogProps, {
+  'update:modelValue': (value: boolean) => void;
+  confirm: () => void;
+  cancel: () => void;
+}>;
+
+/** `app.use(AicodeUI)` 注册全部组件；`components` / `icons` / `renderMarkdown` 可单独使用。 */
+export const AicodeUI: AicodeUIContract;
+
+/** 组件库内置的 SVG 图标集合，键为图标名，值为 `<svg>` 字符串。 */
+export const ICONS: Record<string, string>;
+
+/** 把 Markdown 渲染为 HTML 字符串，样式由 ui.css 中的 `.aicode-markdown` 规则提供。 */
+export const renderMarkdown: (text: string) => string;
+
 declare module 'vue' {
   export interface GlobalComponents {
-    AicodeBadge: DefineComponent<AicodeBadgeProps>;
-    AicodeCard: DefineComponent;
-    AicodeGroup: AicodeComponent<AicodeGroupProps, {
-      'update:expanded': (expanded: boolean) => void;
-    }>;
-    AicodeRow: AicodeComponent<AicodeRowProps, {
-      click: (event: MouseEvent) => void;
-    }>;
-    AicodeField: DefineComponent<AicodeFieldProps>;
-    AicodeSegmented: AicodeComponent<AicodeSegmentedProps, {
-      'update:modelValue': (value: string) => void;
-    }>;
-    AicodeButton: AicodeComponent<AicodeButtonProps, {
-      click: (event: MouseEvent) => void;
-    }>;
-    AicodeEmpty: DefineComponent<AicodeEmptyProps>;
-    AicodeMarkdown: DefineComponent<AicodeMarkdownProps>;
-    AicodeIconButton: AicodeComponent<AicodeIconButtonProps, {
-      click: (event: MouseEvent) => void;
-    }>;
-    AicodeSwipeRow: AicodeComponent<AicodeSwipeRowProps, {
-      delete: () => void;
-    }>;
-    AicodeSwitch: AicodeComponent<AicodeSwitchProps, {
-      'update:modelValue': (value: boolean) => void;
-    }>;
-    AicodeInput: AicodeComponent<AicodeInputProps, {
-      'update:modelValue': (value: string) => void;
-    }>;
-    AicodeTextarea: AicodeComponent<AicodeTextareaProps, {
-      'update:modelValue': (value: string) => void;
-    }>;
-    AicodeSelect: AicodeComponent<AicodeSelectProps, {
-      'update:modelValue': (value: string) => void;
-    }>;
-    AicodeDivider: DefineComponent<AicodeDividerProps>;
-    AicodeInfoRow: DefineComponent<AicodeInfoRowProps>;
-    AicodeBottomSheet: AicodeComponent<AicodeBottomSheetProps, {
-      'update:modelValue': (value: boolean) => void;
-    }>;
-    AicodeDialog: AicodeComponent<AicodeDialogProps, {
-      'update:modelValue': (value: boolean) => void;
-      confirm: () => void;
-      cancel: () => void;
-    }>;
+    AicodeBadge: typeof AicodeBadge;
+    AicodeCard: typeof AicodeCard;
+    AicodeGroup: typeof AicodeGroup;
+    AicodeRow: typeof AicodeRow;
+    AicodeField: typeof AicodeField;
+    AicodeSegmented: typeof AicodeSegmented;
+    AicodeButton: typeof AicodeButton;
+    AicodeEmpty: typeof AicodeEmpty;
+    AicodeMarkdown: typeof AicodeMarkdown;
+    AicodeIconButton: typeof AicodeIconButton;
+    AicodeSwipeRow: typeof AicodeSwipeRow;
+    AicodeSwitch: typeof AicodeSwitch;
+    AicodeInput: typeof AicodeInput;
+    AicodeTextarea: typeof AicodeTextarea;
+    AicodeSelect: typeof AicodeSelect;
+    AicodeDivider: typeof AicodeDivider;
+    AicodeInfoRow: typeof AicodeInfoRow;
+    AicodeBottomSheet: typeof AicodeBottomSheet;
+    AicodeDialog: typeof AicodeDialog;
   }
 }
-
-export {};

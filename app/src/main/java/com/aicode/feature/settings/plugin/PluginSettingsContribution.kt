@@ -46,6 +46,9 @@ interface PluginSettingsController {
 
     fun uninstall(id: String)
 
+    /** 重新读取已登记的开发插件并重启其运行时。 */
+    fun reloadDevelopment(dirName: String)
+
     fun displayName(plugin: InstalledPlugin, languageTag: String): String
 
     @Composable

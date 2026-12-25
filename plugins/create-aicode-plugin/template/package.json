@@ -9,12 +9,13 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@jieapi/plugin-sdk": "^0.2.0",
+    "@jieapi/plugin-sdk": "^0.3.0",
     "@types/node": "^18.19.130",
     "@vitejs/plugin-vue": "^5.2.4",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vite": "^5.4.21",
-    "vue": "^3.5.45"
+    "vue": "^3.5.45",
+    "vue-router": "^4.6.5"
   }
 }

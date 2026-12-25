@@ -1,6 +1,6 @@
 {
   "name": "@jieapi/plugin-sdk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "TypeScript SDK for building AiCode plugins",
   "license": "MIT",
   "type": "commonjs",
@@ -17,6 +17,14 @@
     },
     "./page/vue": {
       "types": "./types/aicode-vue.d.ts"
+    },
+    "./ui": {
+      "types": "./types/aicode-vue.d.ts",
+      "import": "./dist/ui/index.mjs"
+    },
+    "./ui.css": {
+      "types": "./types/ui.css.d.ts",
+      "default": "./dist/ui/ui.css"
     }
   },
   "files": [
@@ -46,6 +54,6 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build && node ../page-sdk/build.mjs"
   }
 }

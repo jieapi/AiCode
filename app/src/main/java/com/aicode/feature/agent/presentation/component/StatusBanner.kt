@@ -2,7 +2,8 @@ package com.aicode.feature.agent.presentation.component
 
 import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
+import com.aicode.core.ui.panelEnter
+import com.aicode.core.ui.panelExit
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -129,8 +130,8 @@ private fun ErrorBubble(message: String) {
             }
             AnimatedVisibility(
                 visible = expanded,
-                enter = fadeIn(tween(180)) + expandVertically(tween(220)),
-                exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
+                enter = panelEnter(),
+                exit = panelExit()
             ) {
                 Column {
                     Spacer(Modifier.height(Spacing.sm))

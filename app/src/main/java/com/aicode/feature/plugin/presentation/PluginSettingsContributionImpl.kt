@@ -18,6 +18,7 @@ import com.aicode.core.plugin.PluginPage
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.plugin.domain.InstalledPlugin
+import com.aicode.feature.plugin.domain.PluginManifestParser
 import com.aicode.feature.plugin.domain.PluginStatus
 import com.aicode.feature.settings.plugin.PluginDevProjectRef
 import com.aicode.feature.settings.plugin.PluginSettingsContribution
@@ -60,6 +61,8 @@ private class PluginSettingsControllerImpl(
     override fun import(uri: Uri) = viewModel.import(uri)
 
     override fun uninstall(id: String) = viewModel.uninstall(id)
+
+    override fun reloadDevelopment(dirName: String) = viewModel.reloadDevProject(dirName)
 
     override fun displayName(plugin: InstalledPlugin, languageTag: String): String =
         plugin.displayName(languageTag)
@@ -127,6 +130,7 @@ private class PluginSettingsControllerImpl(
         val devProjects by viewModel.devProjects.collectAsStateWithLifecycle()
         val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
         val devRefreshing by viewModel.devRefreshing.collectAsStateWithLifecycle()
+        val pendingToggles by viewModel.pendingToggles.collectAsStateWithLifecycle()
         PluginsSection(
             plugins = plugins,
             loaded = loaded,
@@ -142,20 +146,25 @@ private class PluginSettingsControllerImpl(
             onRefreshRuntimeStatus = viewModel::refreshRuntimeStatus,
             onRefreshDevProjects = viewModel::refreshDevProjects,
             onOpenDevDetail = { project ->
-                openedDevProject = project
-                onOpenDevDetail(project.toRef())
+                plugins.firstOrNull { it.id == PluginManifestParser.developmentPluginId(project.pluginId) }
+                    ?.let(onOpenDetail)
+                    ?: run {
+                        openedDevProject = project
+                        onOpenDevDetail(project.toRef())
+                    }
             },
             onSetDevEnabled = { project, enabled ->
-                val installed = plugins.firstOrNull { it.id == project.pluginId }
+                val installed = plugins.firstOrNull { it.id == PluginManifestParser.developmentPluginId(project.pluginId) }
                 when {
                     installed != null -> if (installed.status == PluginStatus.OK) {
                         viewModel.setEnabled(installed.id, enabled)
                     }
-                    enabled && project.error == null -> viewModel.installDevProject(project)
+                    enabled && project.error == null -> viewModel.enableDevProject(project)
                 }
             },
             onOpenDetail = onOpenDetail,
             onToggleEnabled = { plugin, enabled -> viewModel.setEnabled(plugin.id, enabled) },
+            pendingToggles = pendingToggles,
             onShowStorePreview = viewModel::showPreview,
             onOpenStoreDetail = { item ->
                 openedStoreItem = item
@@ -175,9 +184,11 @@ private class PluginSettingsControllerImpl(
         val backupGrantedPluginIds by viewModel.backupGrantedPluginIds.collectAsStateWithLifecycle()
         val chatDisplayGrants by viewModel.chatDisplayGrants.collectAsStateWithLifecycle()
         val shizukuState by viewModel.shizukuState.collectAsStateWithLifecycle()
+        val pendingToggles by viewModel.pendingToggles.collectAsStateWithLifecycle()
         PluginDetailSection(
             plugin = plugin,
             onToggleEnabled = { viewModel.setEnabled(plugin.id, it) },
+            pendingToggle = pendingToggles[plugin.id],
             bridgeFactory = { page, post, onClosePage ->
                 viewModel.createWebBridge(
                     page = page,
@@ -220,17 +231,11 @@ private class PluginSettingsControllerImpl(
 
     @Composable
     override fun DevDetailSection(project: PluginDevProjectRef) {
-        val plugins by viewModel.plugins.collectAsStateWithLifecycle()
         val devProjects by viewModel.devProjects.collectAsStateWithLifecycle()
         val current = devProjects.firstOrNull { it.dirName == project.dirName }
             ?: openedDevProject?.takeIf { it.dirName == project.dirName }
             ?: return
-        PluginDevDetailSection(
-            project = current,
-            plugins = plugins,
-            devRootPath = viewModel.devRootPath,
-            onInstall = { viewModel.installDevProject(current) }
-        )
+        PluginDevDetailSection(project = current)
     }
 
     @Composable

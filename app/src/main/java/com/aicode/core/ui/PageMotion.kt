@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.ui.unit.IntOffset
+import com.aicode.core.theme.Motion
 
 /**
  * 整页切换的过渡规范（Material「shared axis X」）：两个页面**同向**横移，前进时一起向左推、
@@ -22,9 +23,9 @@ import androidx.compose.ui.unit.IntOffset
  *
  * 淡出比淡入快且淡入延后一点，两页几乎不同时可见，避免重叠期两层内容混色发糊。
  */
-const val PAGE_MOTION_MS = 260
+const val PAGE_MOTION_MS = Motion.DURATION_EMPHASIS_MS
 
-private const val PAGE_FADE_IN_MS = 200
+private const val PAGE_FADE_IN_MS = Motion.DURATION_MEDIUM_MS
 private const val PAGE_FADE_IN_DELAY_MS = 60
 private const val PAGE_FADE_OUT_MS = 90
 

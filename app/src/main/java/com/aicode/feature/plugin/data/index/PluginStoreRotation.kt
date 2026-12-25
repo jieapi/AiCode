@@ -18,6 +18,13 @@ internal fun nextPluginStorePeriod(now: Long): Long = pluginStorePeriodStart(now
 internal fun PluginStoreRanking.periodIndexAt(now: Long): Int =
     periods.indexOfLast { now >= it.startsAt && now - it.startsAt < PERIOD_MS }
 
+/** 当前时段索引；数据未及时更新、跨天后找不到当前时段时，退回最近的一个时段。 */
+internal fun PluginStoreRanking.periodIndexAtOrFallback(now: Long): Int {
+    val index = periodIndexAt(now)
+    if (index >= 0 || periods.isEmpty()) return index
+    return if (now < periods.first().startsAt) 0 else periods.lastIndex
+}
+
 internal fun rankPluginStore(
     scores: Map<String, Double?>,
     priorities: Map<String, Long>,

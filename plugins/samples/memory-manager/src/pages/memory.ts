@@ -1,6 +1,8 @@
 import { createApp } from 'vue';
+import { AicodeUI } from '@jieapi/plugin-sdk/ui';
+import '@jieapi/plugin-sdk/ui.css';
 import App from './memory.vue';
 
 const app = createApp(App);
-if (window.AicodeUI) app.use(window.AicodeUI);
+app.use(AicodeUI);
 app.mount('#app');

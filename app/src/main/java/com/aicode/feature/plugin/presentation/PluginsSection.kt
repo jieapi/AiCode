@@ -2,12 +2,11 @@ package com.aicode.feature.plugin.presentation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -16,9 +15,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -34,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -44,6 +42,7 @@ import com.aicode.R
 import com.aicode.core.theme.Spacing
 import com.aicode.core.ui.FloatingTabBar
 import com.aicode.core.ui.FloatingTabItem
+import com.aicode.feature.plugin.data.SOURCE_DEVELOPMENT
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginMcpServer
 import com.aicode.core.ui.LazyGroupItem
@@ -84,6 +83,7 @@ internal fun mcpDescription(server: PluginMcpServer): String {
 /**
  * 设置 → 插件：底部 tab 切换「已安装」「开发中」（开启开发者侧载时）与「插件商店」。
  * 已安装列表保留搜索；条目显示名称、图标、版本/作者标签与启停开关，卸载入口在详情页右上角。
+ * 开发插件只在「开发中」里显示，不混入「已安装」。
  */
 @Composable
 internal fun PluginsSection(
@@ -101,6 +101,7 @@ internal fun PluginsSection(
     onSetDevEnabled: (PluginDevProject, Boolean) -> Unit,
     onOpenDetail: (InstalledPlugin) -> Unit,
     onToggleEnabled: (InstalledPlugin, Boolean) -> Unit,
+    pendingToggles: Map<String, Boolean>,
     onShowStorePreview: (PluginStorePreview) -> Unit,
     onOpenStoreDetail: (PluginStoreItem) -> Unit
 ) {
@@ -147,7 +148,7 @@ internal fun PluginsSection(
             ) { page ->
                 when {
                     page == 0 -> InstalledPluginsPage(
-                        plugins = plugins,
+                        plugins = plugins.filter { it.record.sourceKind != SOURCE_DEVELOPMENT },
                         languageTag = languageTag,
                         searchQuery = searchQuery,
                         onSearchQueryChange = { searchQuery = it },
@@ -159,17 +160,21 @@ internal fun PluginsSection(
                             storeViewModel.refresh()
                         },
                         onOpenDetail = onOpenDetail,
-                        onToggleEnabled = onToggleEnabled
+                        onToggleEnabled = onToggleEnabled,
+                        pendingToggles = pendingToggles
                     )
                     pageCount == 3 && page == 1 -> DevPluginsPage(
                         projects = devProjects,
-                        plugins = plugins,
+                        plugins = plugins.filter { it.record.sourceKind == SOURCE_DEVELOPMENT },
                         devRootPath = devRootPath,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
                         listState = devListState,
                         refreshing = devRefreshing,
                         onRefresh = onRefreshDevProjects,
                         onOpenDetail = onOpenDevDetail,
-                        onSetEnabled = onSetDevEnabled
+                        onSetEnabled = onSetDevEnabled,
+                        pendingToggles = pendingToggles
                     )
                     else -> PluginStorePage(
                         onShowPreview = onShowStorePreview,
@@ -209,7 +214,8 @@ private fun InstalledPluginsPage(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     onOpenDetail: (InstalledPlugin) -> Unit,
-    onToggleEnabled: (InstalledPlugin, Boolean) -> Unit
+    onToggleEnabled: (InstalledPlugin, Boolean) -> Unit,
+    pendingToggles: Map<String, Boolean>
 ) {
     var selectedFilter by rememberSaveable { mutableStateOf(InstalledPluginFilter.ALL) }
     val filteredPlugins = remember(plugins, searchQuery, selectedFilter, languageTag) {
@@ -237,21 +243,9 @@ private fun InstalledPluginsPage(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = 112.dp),
+            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = PLUGIN_LIST_BOTTOM_RESERVE),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            if (plugins.isEmpty()) {
-                item(key = "empty", contentType = "empty") {
-                    SettingsEmptyState(
-                        icon = FeatherIcons.Package,
-                        title = stringResource(R.string.plugins_empty_title),
-                        hint = stringResource(R.string.plugins_empty_hint),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.xl, vertical = 48.dp)
-                    )
-                }
-            }
             if (plugins.isNotEmpty()) {
                 item(key = "search", contentType = "search") {
                     ModelSearchField(
@@ -272,36 +266,69 @@ private fun InstalledPluginsPage(
                 }
             }
 
-            if (filteredPlugins.isEmpty() && plugins.isNotEmpty()) {
-                item(key = "search-empty", contentType = "empty") {
-                    PluginSearchEmptyState()
+            itemsIndexed(
+                items = filteredPlugins,
+                key = { _, plugin -> plugin.id },
+                contentType = { _, _ -> "plugin-row" }
+            ) { _, plugin ->
+                LazyGroupItem {
+                    PluginRow(
+                        plugin = plugin,
+                        languageTag = languageTag,
+                        update = updates[plugin.id],
+                        onToggleEnabled = { onToggleEnabled(plugin, it) },
+                        pendingToggle = pendingToggles[plugin.id],
+                        onClick = { onOpenDetail(plugin) }
+                    )
                 }
-            } else {
-                itemsIndexed(
-                    items = filteredPlugins,
-                    key = { _, plugin -> plugin.id },
-                    contentType = { _, _ -> "plugin-row" }
-                ) { _, plugin ->
-                    LazyGroupItem {
-                        PluginRow(
-                            plugin = plugin,
-                            languageTag = languageTag,
-                            update = updates[plugin.id],
-                            onToggleEnabled = { onToggleEnabled(plugin, it) },
-                            onClick = { onOpenDetail(plugin) }
-                        )
-                    }
-                }
+            }
+        }
+        // 没有可显示的行时，状态内容叠在列表之上、在底部悬浮栏上方的空白区域居中，
+        // 不作为列表项排在最顶部。
+        when {
+            plugins.isEmpty() -> PluginListStateContainer {
+                SettingsEmptyState(
+                    icon = FeatherIcons.Package,
+                    title = stringResource(R.string.plugins_empty_title),
+                    hint = stringResource(R.string.plugins_empty_hint),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.xl)
+                )
+            }
+            filteredPlugins.isEmpty() -> PluginListStateContainer {
+                PluginSearchEmptyState()
             }
         }
     }
 }
 
+/** 列表底部为悬浮的「已安装 / 插件商店」切换栏预留的高度。 */
+internal val PLUGIN_LIST_BOTTOM_RESERVE = 112.dp
+
+/**
+ * 没有可显示的行时承载状态内容的容器：占满列表区域，扣掉顶部表头与底部悬浮栏，
+ * 让内容落在空白区域正中，而不是贴着表头。
+ */
+@Composable
+internal fun PluginListStateContainer(
+    top: Dp = 0.dp,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = top, bottom = PLUGIN_LIST_BOTTOM_RESERVE),
+        contentAlignment = Alignment.Center,
+        content = content
+    )
+}
+
 /** 已安装列表的启停状态筛选。 */
-private enum class InstalledPluginFilter { ALL, ENABLED, DISABLED }
+internal enum class InstalledPluginFilter { ALL, ENABLED, DISABLED }
 
 @Composable
-private fun InstalledPluginFilterRow(
+internal fun InstalledPluginFilterRow(
     selected: InstalledPluginFilter,
     onSelect: (InstalledPluginFilter) -> Unit,
     modifier: Modifier = Modifier
@@ -347,30 +374,12 @@ private fun PluginStorePage(
     )
 }
 
-/** 列表搜索无结果时的共用占位。 */
+/** 列表搜索无结果时的共用占位，与其它空状态同一风格。 */
 @Composable
 internal fun PluginSearchEmptyState() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 48.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
-            Icon(
-                FeatherIcons.Search,
-                contentDescription = null,
-                modifier = Modifier.size(28.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-            )
-            Text(
-                text = stringResource(R.string.plugins_search_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
+    SettingsEmptyState(
+        icon = FeatherIcons.Search,
+        title = stringResource(R.string.plugins_search_empty),
+        modifier = Modifier.fillMaxWidth()
+    )
 }

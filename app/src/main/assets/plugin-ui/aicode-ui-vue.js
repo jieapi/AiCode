@@ -1679,5 +1679,7 @@
     icons: ICONS,
     components
   };
+
+  // src/aicode-ui/global.ts
   window.AicodeUI = AicodeUI;
 })();

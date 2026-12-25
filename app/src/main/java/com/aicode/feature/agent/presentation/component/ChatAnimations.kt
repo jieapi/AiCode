@@ -6,20 +6,15 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.currentStateAsState
+import com.aicode.core.ui.motionEnabled
 
+/** 聊天区被抽屉遮挡等「看不见」的场景下由宿主置为 false；与系统动画开关、生命周期叠加。 */
 internal val LocalChatAnimationsEnabled = compositionLocalOf { true }
 
+/** 聊天区当前是否应该播放动画：宿主声明可见、界面 RESUMED、系统未关闭动画。 */
 @Composable
-internal fun chatAnimationsEnabled(): Boolean {
-    if (!LocalChatAnimationsEnabled.current) return false
-    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    return lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-}
+internal fun chatAnimationsEnabled(): Boolean = LocalChatAnimationsEnabled.current && motionEnabled()
 
 @Composable
 internal fun rememberChatInfiniteFloat(

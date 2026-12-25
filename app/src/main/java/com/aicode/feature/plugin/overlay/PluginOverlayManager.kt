@@ -402,7 +402,9 @@ class PluginOverlayManager @Inject constructor(
             onPageMessage = { payload -> eventSink?.invoke(surface.pluginId, surface.key, payload) },
             onClose = { removeWindowById(surface.key) }
         )
-        PluginWebBridgeInstaller.install(webView, bridge) { message -> bridge.postMessage(message) }
+        PluginWebBridgeInstaller.install(webView, bridge) { message ->
+            bridge.postMessage(message)
+        }
         window.bindBridge(bridge)
         windowManager.addView(window, layoutParams)
         windows[surface.key] = window
