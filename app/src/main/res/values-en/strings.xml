@@ -2444,11 +2444,12 @@
     <string name="plugins_add_from_file">Import plugin package</string>
     <string name="plugins_add_from_file_desc">Pick a .zip file from this device</string>
     <string name="plugins_add_from_repository">Install from repository</string>
-    <string name="plugins_add_from_repository_desc">Enter a GitHub repository to install the plugin package from its latest release</string>
+    <string name="plugins_add_from_repository_desc">Enter a GitHub repository URL</string>
     <string name="plugins_add_repository_label">GitHub repository</string>
     <string name="plugins_add_repository_prompt">Enter the GitHub repository that publishes the plugin to install the package from its latest release.</string>
-    <string name="plugins_add_repository_risk">Plugins run third-party code on your device. Only install repositories you trust.</string>
-    <string name="plugins_add_repository_choose">This repository publishes several plugins. Choose one to install:</string>
+    <string name="plugins_add_repository_risk">This is not an official AiCode plugin repository. Plugins run third-party code on your device; continue only if you trust this source.</string>
+    <string name="plugins_add_repository_choose_title">Select a plugin to install</string>
+    <string name="plugins_add_repository_resolve">Resolve</string>
     <string name="plugins_empty_title">No plugins installed</string>
     <string name="plugins_empty_hint">Tap + in the top-right corner to import a plugin package (.zip) or install from a GitHub repository. Plugins can give the AI extra skills and sub-agents.</string>
     <string name="plugins_item_subtitle">v%1$s · %2$s</string>

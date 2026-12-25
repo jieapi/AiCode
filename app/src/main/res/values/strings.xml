@@ -2442,11 +2442,12 @@
     <string name="plugins_add_from_file">导入插件包</string>
     <string name="plugins_add_from_file_desc">从本地选择 .zip 文件</string>
     <string name="plugins_add_from_repository">从仓库安装</string>
-    <string name="plugins_add_from_repository_desc">输入 GitHub 仓库地址，安装最新 Release 里的插件包</string>
+    <string name="plugins_add_from_repository_desc">输入 GitHub 仓库地址</string>
     <string name="plugins_add_repository_label">GitHub 仓库</string>
     <string name="plugins_add_repository_prompt">输入插件所在的 GitHub 仓库地址，安装其最新 Release 里的插件包。</string>
-    <string name="plugins_add_repository_risk">插件会在你的设备上运行第三方代码，请只安装你信任的仓库。</string>
-    <string name="plugins_add_repository_choose">这个仓库发布了多个插件，选择要安装的一个：</string>
+    <string name="plugins_add_repository_risk">此仓库不是 AiCode 官方插件仓库。插件会在你的设备上运行第三方代码，请确认信任后再继续。</string>
+    <string name="plugins_add_repository_choose_title">选择要安装的插件</string>
+    <string name="plugins_add_repository_resolve">解析</string>
     <string name="plugins_empty_title">还没有安装插件</string>
     <string name="plugins_empty_hint">点右上角「＋」导入插件包（.zip）或从 GitHub 仓库安装。插件可以为 AI 提供额外的技能和子代理。</string>
     <string name="plugins_item_subtitle">v%1$s · %2$s</string>

@@ -42,7 +42,7 @@ sealed interface PluginRepositoryResolveState {
 
     data object Resolving : PluginRepositoryResolveState
 
-    /** 仓库里发布了多个插件包，等待使用者选择；选定后进入下载与预览。 */
+    /** 仓库发布的插件包列表，等待使用者选择并确认来源后下载与预览。 */
     data class Choose(
         val repository: String,
         val assets: List<PluginReleaseAsset>

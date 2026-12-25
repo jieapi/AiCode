@@ -159,10 +159,7 @@ class PluginInstallCoordinator @Inject constructor(
         )
     }
 
-    /**
-     * 按仓库地址查找 Release 里可安装的插件包；只找到一个时直接下载并进入预览，
-     * 多个时交给使用者在弹层里选择。
-     */
+    /** 按仓库地址查找 Release 里的插件包，交给安装弹层选择并确认后再下载。 */
     fun resolveRepository(input: String, scope: CoroutineScope) {
         if (!acceptsImport()) return
         val repository = normalizeRepositoryInput(input)
@@ -189,7 +186,6 @@ class PluginInstallCoordinator @Inject constructor(
                 assets.isEmpty() -> _repositoryResolve.value = PluginRepositoryResolveState.Failed(
                     PluginError(PluginErrorCode.RELEASE_NOT_FOUND)
                 )
-                assets.size == 1 -> installFromRepository(repository, assets.single(), scope)
                 else -> _repositoryResolve.value = PluginRepositoryResolveState.Choose(repository, assets)
             }
         }
