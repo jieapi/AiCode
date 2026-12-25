@@ -516,4 +516,33 @@ class ToolGroupExpansionTest {
         assertTrue("思考成为轮头过程项", items.header().turnProcess.any { it.key == "a1#reasoning" })
         assertFalse("结果正文块不重复渲染思考", items.first { it.key == "a1" }.reasoningVisible)
     }
+
+    private fun inputs(
+        messages: List<AgentUIMessage> = listOf(user("u0"), tool("t1")),
+        toolOverrides: Map<String, Boolean> = emptyMap(),
+        turnOverrides: Map<String, Boolean> = emptyMap(),
+        activeTurnKey: String? = "turn:u0",
+        sessionId: String? = "s1",
+    ) = ChatItemsInputs(messages, toolOverrides, turnOverrides, activeTurnKey, sessionId, emptyMap())
+
+    @Test
+    fun asyncSnapshot_usedWhenOnlyStreamingMessagesAdvance() {
+        val snapshot = inputs()
+        val current = inputs(messages = listOf(user("u0"), tool("t1"), tool("t2")))
+        assertTrue(canUseAsyncItemsSnapshot(current, snapshot, useAsyncItems = true, currentSessionId = "s1"))
+        assertFalse(canUseAsyncItemsSnapshot(current, snapshot, useAsyncItems = false, currentSessionId = "s1"))
+        assertFalse(canUseAsyncItemsSnapshot(current, snapshot, useAsyncItems = true, currentSessionId = "s2"))
+    }
+
+    @Test
+    fun asyncSnapshot_rejectedWhenManualExpansionOrActiveTurnChanged() {
+        val snapshot = inputs()
+        val expandedTool = inputs(toolOverrides = mapOf("toolgroup:t1" to true))
+        val expandedTurn = inputs(turnOverrides = mapOf("turn:u0" to true))
+        val switchedTurn = inputs(activeTurnKey = null)
+        assertFalse(hasStructuralOverrideChange(snapshot, snapshot))
+        assertFalse(canUseAsyncItemsSnapshot(expandedTool, snapshot, true, "s1"))
+        assertFalse(canUseAsyncItemsSnapshot(expandedTurn, snapshot, true, "s1"))
+        assertFalse(canUseAsyncItemsSnapshot(switchedTurn, snapshot, true, "s1"))
+    }
 }

@@ -6,11 +6,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
-import com.aicode.core.theme.Motion
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -92,22 +87,28 @@ internal fun canAcknowledgeStreamingAssistant(
         (!current.content.hasVisibleContent() && !current.reasoning.hasVisibleContent())
 }
 
-/** 连续新消息的入场错开间隔（ms）与总上限：一次插入很多卡片时不能让最后一张等好几秒。 */
-private const val MESSAGE_ENTRY_STAGGER_MS = 90L
-private const val MESSAGE_ENTRY_MAX_STAGGER_MS = 360L
-
-/** 尾部状态切换时的上浮幅度：比消息入场小，只提示「换了一种状态」。 */
-private val TailEntryRise = 4.dp
-
-/** 播放入场的消息类型：用户发送与助手落库的新消息，以及工具卡片。 */
-private val MESSAGE_ENTRY_ROLES = setOf(MessageRole.USER, MessageRole.ASSISTANT, MessageRole.TOOL)
-
 /** 消息条数超过此值后，渲染项列表改在后台线程重建。 */
 private const val ASYNC_CHAT_ITEMS_THRESHOLD = 120
 
-private class AsyncChatItems(
-    val sessionId: String?,
+/** 渲染列表结构依赖的输入快照：只有 messages 变化属于流式增量，可暂用后台快照。 */
+internal data class ChatItemsInputs(
     val messages: List<AgentUIMessage>,
+    val toolOverrides: Map<String, Boolean>,
+    val turnOverrides: Map<String, Boolean>,
+    val activeTurnKey: String?,
+    val currentSessionId: String?,
+    val stableTurnKeys: Map<String, String>,
+)
+
+/** 展开/收起覆盖、运行轮次或会话与后台快照不一致时必须当帧同步重建，不能等后台。 */
+internal fun hasStructuralOverrideChange(current: ChatItemsInputs, snapshot: ChatItemsInputs): Boolean =
+    current.toolOverrides != snapshot.toolOverrides ||
+        current.turnOverrides != snapshot.turnOverrides ||
+        current.activeTurnKey != snapshot.activeTurnKey ||
+        current.currentSessionId != snapshot.currentSessionId
+
+private class AsyncChatItems(
+    val inputs: ChatItemsInputs,
     val items: List<ChatRenderItem>,
 )
 
@@ -117,12 +118,11 @@ internal class ChatRenderItemsState(
     val renderedMessages: List<AgentUIMessage>
 )
 
-/** 消息级派生数据：任务耗时、轮次用量、可操作消息与工具卡片入场延迟。 */
+/** 消息级派生数据：任务耗时、轮次用量与可操作消息。 */
 internal class ChatMessageMetaState(
     val taskDurations: Map<String, Long>,
     val turnUsages: Map<String, TurnUsage>,
-    val actionableMessageIds: Set<String>,
-    val entryDelays: Map<String, Long>
+    val actionableMessageIds: Set<String>
 )
 
 /** 流式尾部（思考/正文气泡）的当次组合快照。 */
@@ -213,44 +213,55 @@ internal fun rememberChatRenderItems(
     SideEffect { turnKeyHistory.putAll(stableTurnKeys) }
     val activeTurnKey = if (isBusy) messages.lastOrNull()?.let { stableTurnKeys[it.id] } else null
     // 长会话里重建整张列表要遍历全部消息（拆轮、分组、拆块），在主线程上做会卡住每次落库与补载历史。
-    // 超过阈值后改在后台算，算完前继续显示上一版（LazyColumn 与它的条数一直自洽）；
-    // 切换会话后的首版仍同步算，避免短暂显示上一个会话的内容。
-    val chatItemsKey = remember(messages, toolOverrides, turnOverrides, activeTurnKey, currentSessionId, stableTurnKeys) { Any() }
-    val buildItems = {
+    // 超过阈值后流式增量改在后台算、算完前继续显示上一版；但用户手动展开/收起覆盖或运行轮切换
+    // 必须当帧同步呈现，避免先播局部高度变化、后台算完后再突然插入/移除整批过程项。
+    val chatItemsInputs = ChatItemsInputs(
+        messages = messages,
+        toolOverrides = toolOverrides,
+        turnOverrides = turnOverrides,
+        activeTurnKey = activeTurnKey,
+        currentSessionId = currentSessionId,
+        stableTurnKeys = stableTurnKeys,
+    )
+    val chatItemsKey = remember(chatItemsInputs) { Any() }
+    val buildItemsFor: (ChatItemsInputs) -> List<ChatRenderItem> = { input ->
         flattenChatProcesses(buildChatItems(
-            messages = messages,
-            groupOverrides = toolOverrides,
-            turnOverrides = turnOverrides,
-            activeTurnKey = activeTurnKey,
-            sessionId = currentSessionId,
-            turnKeys = stableTurnKeys,
+            messages = input.messages,
+            groupOverrides = input.toolOverrides,
+            turnOverrides = input.turnOverrides,
+            activeTurnKey = input.activeTurnKey,
+            sessionId = input.currentSessionId,
+            turnKeys = input.stableTurnKeys,
         ))
     }
     val useAsyncItems = messages.size > ASYNC_CHAT_ITEMS_THRESHOLD
     var asyncItems by remember { mutableStateOf<AsyncChatItems?>(null) }
-    LaunchedEffect(chatItemsKey, useAsyncItems) {
+    LaunchedEffect(chatItemsInputs, useAsyncItems) {
         if (!useAsyncItems) return@LaunchedEffect
-        val sessionId = currentSessionId
-        val built = withContext(Dispatchers.Default) { buildItems() }
-        asyncItems = AsyncChatItems(sessionId, messages, built)
+        val built = withContext(Dispatchers.Default) { buildItemsFor(chatItemsInputs) }
+        asyncItems = AsyncChatItems(chatItemsInputs, built)
     }
-    val readyAsyncItems = asyncItems?.takeIf { useAsyncItems && it.sessionId == currentSessionId }
-    val chatItems = readyAsyncItems?.items ?: remember(chatItemsKey) { buildItems() }
-    val renderedMessages = readyAsyncItems?.messages ?: messages
+    val readyAsyncItems = asyncItems?.takeIf {
+        canUseAsyncItemsSnapshot(chatItemsInputs, it.inputs, useAsyncItems, currentSessionId)
+    }
+    val chatItems = readyAsyncItems?.items ?: remember(chatItemsKey) { buildItemsFor(chatItemsInputs) }
+    val renderedMessages = if (readyAsyncItems != null) readyAsyncItems.inputs.messages else messages
     return ChatRenderItemsState(chatItems = chatItems, renderedMessages = renderedMessages)
 }
 
-/** 从消息列表派生耗时、用量、可操作消息与工具卡片入场延迟。 */
+internal fun canUseAsyncItemsSnapshot(
+    current: ChatItemsInputs,
+    snapshot: ChatItemsInputs,
+    useAsyncItems: Boolean,
+    currentSessionId: String?,
+): Boolean = useAsyncItems && snapshot.currentSessionId == currentSessionId && !hasStructuralOverrideChange(current, snapshot)
+
+/** 从消息列表派生耗时、用量与可操作消息。 */
 @Composable
 internal fun rememberChatMessageMeta(
     messages: List<AgentUIMessage>,
-    isBusy: Boolean,
-    currentSessionId: String?
+    isBusy: Boolean
 ): ChatMessageMetaState {
-    // 工具卡片入场调度：只排本次浏览期间新追加到尾部的 TOOL 消息，逐个错开淡入。
-    // 换会话时调度器重建，新会话的存量消息不入场。
-    val entryScheduler = remember(currentSessionId) { MessageEntryScheduler() }
-    val entryDelays = remember(messages, entryScheduler) { entryScheduler.schedule(messages) }
     // 每轮任务的总耗时（用户发送 → 本轮 AI 收工）与 token 合计，都只挂在轮末助手气泡下方
     val taskDurations = remember(messages, isBusy) {
         computeTaskDurations(messages, lastTurnFinished = !isBusy)
@@ -282,8 +293,7 @@ internal fun rememberChatMessageMeta(
     return ChatMessageMetaState(
         taskDurations = taskDurations,
         turnUsages = turnUsages,
-        actionableMessageIds = actionableMessageIds,
-        entryDelays = entryDelays
+        actionableMessageIds = actionableMessageIds
     )
 }
 
@@ -546,18 +556,7 @@ internal fun LazyListScope.chatMessageItems(
     // 列表底部，后续工具调用与思考都跑到它上方，直到页面重建才恢复。
     // 把 tailKind 编进 key/contentType，状态一变就重建该节点，避免错误复用。
     item(key = "__active__:${tail.kind}", contentType = "tail:${tail.kind}") {
-        // 状态切换会重建本节点，这里给新状态一个短淡入；进度只在 graphicsLayer 里读取。
-        val entry = remember { Animatable(0f) }
-        val animate = chatAnimationsEnabled()
-        LaunchedEffect(entry) {
-            if (animate) entry.animateTo(1f, tween(Motion.DURATION_SHORT_MS)) else entry.snapTo(1f)
-        }
-        Column(
-            modifier = Modifier.graphicsLayer {
-                alpha = entry.value
-                translationY = (1f - entry.value) * TailEntryRise.toPx()
-            }
-        ) {
+        Column {
             when (tail.kind) {
                 TailKind.THINKING -> ThinkingBubble(label = tail.thinkingLabel.value)
                 TailKind.QUEUED -> ThinkingBubble(
@@ -579,48 +578,5 @@ internal fun LazyListScope.chatMessageItems(
                 ThinkingBubble(label = tail.thinkingLabel.value)
             }
         }
-    }
-}
-
-/**
- * 工具卡片入场动画的调度器：决定哪些消息该播入场、以及各自错开多久。
- *
- * 判据是「本调度器存续期间新追加到尾部」，而不是「timestamp 距今 N 秒内」——
- * 后者在切页返回时会把仍在时间窗内的那批消息再判成新消息，动画重播一遍。
- * 首次调用时列表里已有的消息一律记为存量；向上翻页加载进来的历史比已见最大时间戳更旧，
- * 同样不入场。会话切换时整个调度器重建，新会话的存量消息也不入场。
- */
-private class MessageEntryScheduler {
-    private val seen = mutableSetOf<String>()
-    private val delays = mutableMapOf<String, Long>()
-    private var initialized = false
-    private var maxSeenTimestamp = Long.MIN_VALUE
-
-    /** 返回「消息 id → 入场延迟（ms）」；不在表内的消息直接显示。 */
-    fun schedule(messages: List<AgentUIMessage>): Map<String, Long> {
-        if (!initialized) {
-            initialized = true
-            messages.forEach { seen += it.id }
-            maxSeenTimestamp = messages.maxOfOrNull { it.timestamp } ?: Long.MIN_VALUE
-            return emptyMap()
-        }
-        var consecutive = 0
-        for (message in messages) {
-            if (message.id in seen) {
-                consecutive = 0
-                continue
-            }
-            seen += message.id
-            val appendedAtTail = message.timestamp >= maxSeenTimestamp
-            maxSeenTimestamp = maxOf(maxSeenTimestamp, message.timestamp)
-            if (appendedAtTail && message.role in MESSAGE_ENTRY_ROLES) {
-                delays[message.id] = (consecutive * MESSAGE_ENTRY_STAGGER_MS)
-                    .coerceAtMost(MESSAGE_ENTRY_MAX_STAGGER_MS)
-                consecutive++
-            } else {
-                consecutive = 0
-            }
-        }
-        return delays.toMap()
     }
 }

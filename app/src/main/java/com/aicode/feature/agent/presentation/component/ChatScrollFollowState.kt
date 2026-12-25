@@ -27,15 +27,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import com.aicode.feature.agent.presentation.AIAgentViewModel
 import com.aicode.feature.agent.presentation.ChatMessagesState
-import com.aicode.feature.agent.presentation.StreamingAssistantMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 
 /** 内容底部驱动校准的容差（px）：最后内容底部超出安全区超过该值才向下校准，避免亚像素抖动。 */
 private const val AUTO_SCROLL_TOLERANCE_PX = 2
@@ -172,12 +169,11 @@ internal class ChatScrollFollowState(
     }
 
     /**
-     * 展开/收起一条 item（工具卡片、工具分组头）之后**不做任何主动滚动**：就地展开、就地收起，
-     * 视口一动不动；只暂停贴底跟随（用户滚回底部时由 [isAtBottom] 监测自动恢复）。
+     * 展开/收起一条 item（工具卡片、思考块、轮次头）之后**不做任何主动滚动**：就地展开、就地收起，
+     * 只暂停贴底跟随；不伪装成滚动手势，避免 150ms 手势收尾在展开动画/异步排版半途把跟随重新打开。
      */
     fun onToolItemToggled() {
         followBottom = false
-        userScrollGesture = true
     }
 }
 
@@ -214,15 +210,13 @@ internal fun rememberChatScrollFollowState(
 }
 
 /**
- * [ChatScrollFollowState] 的副作用入口：手势收尾、拖拽跟随、到底监测、锚点校准与会话切换定位。
+ * [ChatScrollFollowState] 的副作用入口：手势收尾、拖拽暂停跟随、锚点校准与会话切换定位。
  * 与状态一起在聊天页组合体内调用一次。
  */
 @Composable
 internal fun ChatScrollFollowEffect(
     state: ChatScrollFollowState,
-    latestIsAtBottom: State<Boolean>,
     messagesReady: Boolean,
-    streamingAssistant: StateFlow<StreamingAssistantMessage?>,
     currentSessionId: String?,
     pendingScroll: Pair<String, String>?,
     chatItems: List<ChatRenderItem>,
@@ -231,104 +225,92 @@ internal fun ChatScrollFollowEffect(
 ) {
     val listState = state.listState
 
+    // 恢复跟随的唯一被动入口：真实滚动手势（userScrollGesture）结束、手指与惯性都停下后防抖判定一次。
+    // 内容自动收缩、markdown 重排版或展开动画造成的 isAtBottom 瞬时不触发这里。
     LaunchedEffect(state.pointerDown, state.userScrollGesture, state.nestedFling, listState.isScrollInProgress) {
         if (!state.pointerDown && state.userScrollGesture && !state.nestedFling && !listState.isScrollInProgress) {
             delay(150)
-            state.userScrollGesture = false
-            state.followBottom = state.isAtBottom.value
-        }
-    }
-
-    // 用户开始拖拽：停止跟随。松手时若已到底则恢复跟随。
-    // 额外：流式输出时内容持续增长，用户可能松手后又被「顶」离底部——
-    // 用 snapshotFlow { isAtBottom } 持续监测，只要滑到底部就恢复跟随，
-    // 满足「流式中滚到底部自动继续跟随」。
-    LaunchedEffect(listState) {
-        listState.interactionSource.interactions.collect { interaction ->
-            when (interaction) {
-                is DragInteraction.Start -> state.followBottom = false
-                is DragInteraction.Stop, is DragInteraction.Cancel -> {
-                    // 松手后延迟判定是否恢复跟随：等惯性滚动稳定，
-                    // 避免「松手在底部但惯性上滑」被立即拉回。
-                    state.scope.launch {
-                        delay(150)
-                        if (!state.pointerDown && !state.userScrollGesture && !state.nestedFling && !listState.isScrollInProgress) {
-                            state.followBottom = latestIsAtBottom.value
-                        }
-                    }
-                }
+            if (!state.pointerDown && state.userScrollGesture && !state.nestedFling && !listState.isScrollInProgress) {
+                state.followBottom = state.isAtBottom.value
+                state.userScrollGesture = false
             }
         }
     }
+
     LaunchedEffect(listState) {
-        snapshotFlow {
-            latestIsAtBottom.value && !state.pointerDown && !state.userScrollGesture && !state.nestedFling &&
-                !listState.isScrollInProgress
-        }.collect { atBottom ->
-            if (atBottom) state.followBottom = true
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                state.userScrollGesture = true
+                state.followBottom = false
+            }
         }
     }
 
-    // 只在「跟随中且内容可能还在动」时逐帧校准。原来是无条件 while(true)，followBottom
-    // 为 false 也只 continue、帧回调照旧注册，等于让主线程全程每帧醒一次（空闲也在耗电）。
+    // 全列表只由这一个协程执行 scrollToItem 校准：此前另有流式长度旁路协程并发调用，
+    // MutateMutex 会让后到的 scrollToItem 取消正在执行的对方，抛出的 CancellationException
+    // 又会把没有区分手动取消与协程取消的收集循环直接打死，导致跟随状态飘忽不定。
     LaunchedEffect(listState, messagesReady) {
         if (!messagesReady) return@LaunchedEffect
+        suspend fun calibrateSafely() {
+            try {
+                state.calibrateToAnchor()
+            } catch (e: CancellationException) {
+                if (!currentCoroutineContext().isActive) throw e
+            }
+        }
         snapshotFlow { state.followBottom && (state.isBusy.value || listState.isScrollInProgress) }
             .collectLatest { active ->
                 if (active) {
                     while (true) {
                         withFrameNanos { }
-                        state.calibrateToAnchor()
+                        calibrateSafely()
                     }
-                } else {
+                } else if (state.followBottom) {
                     // 收工那一刻内容未必已稳定（md 异步解析往往落在后面），再兜一小段再收手。
                     val deadline = System.nanoTime() + CALIBRATE_TAIL_MS * 1_000_000L
-                    while (System.nanoTime() < deadline) {
+                    while (System.nanoTime() < deadline && state.followBottom) {
                         withFrameNanos { }
-                        state.calibrateToAnchor()
+                        calibrateSafely()
                     }
                 }
             }
     }
 
-    // 内容变化信号旁路：文本/思考/消息条数变化时立即校准一次，不等下一帧——
-    // 与常驻校准循环互为补充，覆盖「无动画帧」的间隙，杜绝跟丢窗口。
-    // 长度从流上直接读：这个效果只认「变长了没有」，不需要面板跟着每个 delta 重组。
-    LaunchedEffect(listState, messagesReady, streamingAssistant) {
-        if (!messagesReady) return@LaunchedEffect
-        merge(
-            streamingAssistant
-                .map { Triple(it?.content?.length, it?.reasoning?.length, 0) }
-                .distinctUntilChanged(),
-            snapshotFlow { Triple(0, 0, state.messageCount.value) }.distinctUntilChanged()
-        ).collect { state.calibrateToAnchor() }
-    }
-
-    // 切换会话 / 打开搜索命中：优先定位到目标消息，否则贴底并恢复跟随。
-    LaunchedEffect(currentSessionId, messagesReady, pendingScroll, chatItems) {
+    // 不把整个 chatItems 列表放进 key：流式期间列表结构每次刷新都会重启 effect，
+    // 反复取消尚未执行的 scrollToItem，造成跳转目标后连续抽动。定位期间读最新快照即可。
+    val latestChatItems by rememberUpdatedState(chatItems)
+    val latestHasMore by rememberUpdatedState(messagesState.hasMore)
+    LaunchedEffect(currentSessionId, messagesReady, pendingScroll, messagesState.limit) {
         if (!messagesReady) return@LaunchedEffect
         val pending = pendingScroll
         if (pending != null && pending.first == currentSessionId) {
-            val index = findChatMessageIndex(chatItems, pending.second)
+            val index = findChatMessageIndex(latestChatItems, pending.second)
             if (index >= 0) {
-                // 等一帧让 LazyColumn 按新会话完成重组，再瞬移到目标消息。
                 withFrameNanos { }
                 state.followBottom = false
-                listState.scrollToItem(index)
-                state.positionedSession = currentSessionId
+                try {
+                    listState.scrollToItem(index)
+                    state.positionedSession = currentSessionId
+                } catch (e: CancellationException) {
+                    if (!currentCoroutineContext().isActive) throw e
+                }
+                // 定位被用户手势接管时也清掉 pendingScroll，避免后续重组又把人拽回目标消息。
                 viewModel.consumePendingScroll()
-            } else if (!messagesState.hasMore) {
+            } else if (!latestHasMore) {
                 // 全部消息已加载仍找不到（消息可能已被删除）：放弃，避免卡在待定位态。
                 viewModel.consumePendingScroll()
             }
             return@LaunchedEffect
         }
         if (state.positionedSession != currentSessionId) {
-            // 等一帧让 LazyColumn 按新会话完成重组，再滚到锚点（maxScroll）。
             withFrameNanos { }
-            state.snapToBottom()
-            state.positionedSession = currentSessionId
-            state.followBottom = true
+            try {
+                state.snapToBottom()
+                state.positionedSession = currentSessionId
+                state.followBottom = true
+            } catch (e: CancellationException) {
+                if (!currentCoroutineContext().isActive) throw e
+            }
         }
     }
 }

@@ -28,7 +28,6 @@ internal class ChatItemHost(
     val autoExpandReasoning: Boolean,
     val runningTool: StateFlow<List<RunningToolOutput>>,
     val actionableMessageIds: Set<String>,
-    val entryDelays: Map<String, Long>,
     val chatDisplayActive: Boolean,
     val displayExternalSession: ExternalSessionSummary?,
     val chatDisplays: Map<String, ChatDisplayText>,

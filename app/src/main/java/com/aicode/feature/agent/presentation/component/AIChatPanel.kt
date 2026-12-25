@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -108,8 +107,7 @@ fun AIChatPanel(
     )
     val meta = rememberChatMessageMeta(
         messages = state.session.messages.messages,
-        isBusy = state.run.isBusy,
-        currentSessionId = state.session.sessionId
+        isBusy = state.run.isBusy
     )
     val streaming = rememberStreamingTail(
         viewModel = viewModel,
@@ -139,12 +137,9 @@ fun AIChatPanel(
         messageCount = state.session.messages.messages.size,
         renderedItemCount = streaming.renderedItemCount,
     )
-    val latestIsAtBottom = rememberUpdatedState(scrollFollow.isAtBottom.value)
     ChatScrollFollowEffect(
         state = scrollFollow,
-        latestIsAtBottom = latestIsAtBottom,
         messagesReady = state.session.messagesReady,
-        streamingAssistant = viewModel.streamingAssistant,
         currentSessionId = state.session.sessionId,
         pendingScroll = state.run.pendingScroll,
         chatItems = items.chatItems,
@@ -181,7 +176,6 @@ fun AIChatPanel(
         reasoningOverrideSnapshot,
         toolGroupOverrideSnapshot,
         meta.actionableMessageIds,
-        meta.entryDelays,
         state.session.autoExpandReasoning,
         state.display.active,
         state.run.activeExternalSession,
@@ -203,7 +197,6 @@ fun AIChatPanel(
             autoExpandReasoning = state.session.autoExpandReasoning,
             runningTool = state.run.runningTool,
             actionableMessageIds = meta.actionableMessageIds,
-            entryDelays = meta.entryDelays,
             chatDisplayActive = state.display.active,
             displayExternalSession = state.run.activeExternalSession,
             chatDisplays = state.display.displays,

@@ -1,9 +1,6 @@
 package com.aicode.feature.agent.presentation.component
 
 import android.content.ClipData
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,13 +34,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -80,10 +75,6 @@ import compose.icons.feathericons.RotateCcw
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-
-/** 工具卡片入场时长（ms）与上浮起点：略微下移再淡入到位，只走 draw 层不影响布局。 */
-private const val MESSAGE_ENTRY_ANIM_MS = 260
-private val MESSAGE_ENTRY_RISE = 10.dp
 
 /** 一轮任务的划分结果：轮起点 + 轮内所有助手消息（1 轮 n 步）+ 轮末那条。 */
 private data class AgentTurn(
@@ -238,8 +229,6 @@ internal fun AgentMessageItem(
     taskDurationMs: Long? = null,
     /** 本轮任务的 token 合计（1 轮 n 步求和）：仅轮末助手消息非空，见 [computeTurnUsage]。 */
     turnUsage: TurnUsage? = null,
-    /** 新消息入场动画延迟（ms）：null 表示历史消息直接显示；非 null 时首次组合延迟后淡入展开。 */
-    entryDelayMs: Long? = null,
     /** 长消息分块渲染：非 null 时正文 MarkdownContent 只渲染该片段。
      *  分块之间气泡无缝衔接（首块带思考、末块带操作行与底部圆角），复制按钮仍复制整条 message.content。 */
     contentSlice: String? = null,
@@ -296,35 +285,11 @@ internal fun AgentMessageItem(
     val clipboard = LocalClipboard.current
     val copyScope = rememberCoroutineScope()
 
-    // 消息入场：只对本次浏览期间新追加进来的消息播（entryDelayMs 非空），
-    // 历史、切页返回、item 回收重挂载都直接显示（谁该入场由 MessageEntryScheduler 定）。
-    // 入场只改 alpha 与 translationY（draw 阶段生效），卡片高度从插入那一帧就到位：
-    // 用 AnimatedVisibility 的话未入场的卡片完全不占位，每张卡片入场都让列表高度跳一次，
-    // 与贴底跟随的 scrollToItem 叠加就是一连串抖动——而那正是这个动画本来要消除的。
-    // 现在列表高度只在消息插入时变一次，之后动画全程不碰布局。
-    var entered by rememberSaveable(message.id) { mutableStateOf(entryDelayMs == null) }
-    LaunchedEffect(message.id) {
-        if (entered) return@LaunchedEffect
-        val delayMs = entryDelayMs ?: return@LaunchedEffect
-        if (delayMs > 0) delay(delayMs)
-        entered = true
-    }
-    val entryProgress by animateFloatAsState(
-        targetValue = if (entered) 1f else 0f,
-        animationSpec = tween(durationMillis = MESSAGE_ENTRY_ANIM_MS, easing = LinearOutSlowInEasing),
-        label = "tool-entry"
-    )
-
     // 超长助手消息由 AIChatPanel 拆成多条有界 item（拆块）渲染，这里不再做任何限高内滚；
     // 每条分块都视为普通消息的一段：正文按块渲染、思考只在首块、操作行只在末块。
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            // 入场只改绘制层：透明度与上浮在 graphicsLayer 里读取，不触发布局，也不影响分块间距。
-            .graphicsLayer {
-                alpha = entryProgress
-                translationY = (1f - entryProgress) * MESSAGE_ENTRY_RISE.toPx()
-            }
             // 分组成员的层级缩进（见 contentPadding 注释）：加在最外层，卡片自带的分隔细线与
             // 「指令 / 结果」面板都跟着内缩，不会出现分组头与成员行起始位置齐平的观感。
             .padding(contentPadding)
@@ -356,7 +321,7 @@ internal fun AgentMessageItem(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (message.role == MessageRole.TOOL) {
-                            // 工具行自带 1px 细线与状态图标；入场由外层 Column 统一处理。
+                            // 工具行自带 1px 细线与状态图标。
                             ToolMessageBody(
                                 message = message,
                                 liveOutput = liveOutput,

@@ -89,7 +89,6 @@ internal fun MessageItem(state: MessageItemState) {
         },
         reasoningDurationMs = host.reasoningDurations[message.id],
         taskDurationMs = host.taskDurations[message.id],
-        turnUsage = host.turnUsages[message.id],
-        entryDelayMs = host.entryDelays[message.id]
+        turnUsage = host.turnUsages[message.id]
     )
 }
