@@ -25,7 +25,6 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.charset.Charset
 import java.nio.file.FileSystemLoopException
-import java.nio.file.Paths
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.NoSuchFileException
 import java.util.ArrayDeque
@@ -460,14 +459,14 @@ class RemoteSftpFileAccess @Inject constructor(
     }
 
     override fun move(path: String, newPath: String, overwrite: Boolean) {
-        val from = Paths.get(toRemotePath(path)).normalize().toString()
-        val to = Paths.get(toRemotePath(newPath)).normalize().toString()
         withSftp { sftp ->
-            val source = sftp.statExistence(from) ?: throw NoSuchFileException(File(from))
-            if (to == from || (source.type == FileMode.Type.DIRECTORY && Paths.get(to).startsWith(Paths.get(from)))) {
+            val from = resolveRemotePath(sftp, toRemotePath(path), followFinalLink = false)
+            val to = resolveRemotePath(sftp, toRemotePath(newPath), followFinalLink = false)
+            val source = lstatOrNull(sftp, from) ?: throw NoSuchFileException(File(from))
+            if (to == from || (source.type == FileMode.Type.DIRECTORY && to.startsWith("${from.trimEnd('/')}/"))) {
                 throw IOException("destination is the source or its descendant: $newPath")
             }
-            if (sftp.statExistence(to) != null) {
+            if (lstatOrNull(sftp, to) != null) {
                 if (!overwrite) throw FileAlreadyExistsException(File(to))
                 deleteRecursive(sftp, to)
             }

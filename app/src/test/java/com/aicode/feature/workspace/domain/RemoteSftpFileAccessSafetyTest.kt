@@ -159,6 +159,50 @@ class RemoteSftpFileAccessSafetyTest {
     }
 
     @Test
+    fun move_resolvesSymlinkParentsBeforeDotDotForBothPaths() {
+        every { sftp.lstat("/root/workspace/source-link") } returns symlink
+        every { sftp.readlink("/root/workspace/source-link") } returns "/data/source-parent/deep"
+        every { sftp.lstat("/root/workspace/destination-link") } returns symlink
+        every { sftp.readlink("/root/workspace/destination-link") } returns "/data/destination-parent/deep"
+        every { sftp.lstat("/data/source-parent/source") } returns
+            FileAttributes.Builder().withType(FileMode.Type.REGULAR).build()
+        every { sftp.lstat("/data/destination-parent/moved") } throws
+            SFTPException(StatusCode.NO_SUCH_FILE, "missing")
+
+        access.move("source-link/../source", "destination-link/../moved", overwrite = false)
+
+        verify { sftp.readlink("/root/workspace/source-link") }
+        verify { sftp.readlink("/root/workspace/destination-link") }
+        verify { sftp.rename("/data/source-parent/source", "/data/destination-parent/moved") }
+    }
+
+    @Test
+    fun move_rejectsDestinationInsideSourceAfterResolvingSymlinkParent() {
+        every { sftp.lstat("/root/workspace/alias") } returns symlink
+        every { sftp.readlink("/root/workspace/alias") } returns "/root/workspace/source/deep"
+        every { sftp.lstat("/root/workspace/source") } returns directory
+
+        assertThrows(IOException::class.java) {
+            access.move("source", "alias/../child", overwrite = true)
+        }
+
+        verify(exactly = 0) { sftp.rename(any(), any()) }
+    }
+
+    @Test
+    fun move_movesFinalSymlinkItselfAndOverwritesFinalSymlinkItself() {
+        every { sftp.lstat("/root/workspace/link") } returns symlink
+        every { sftp.lstat("/root/workspace/destination-link") } returns symlink
+
+        access.move("link/", "destination-link/", overwrite = true)
+
+        verify { sftp.rm("/root/workspace/destination-link") }
+        verify { sftp.rename("/root/workspace/link", "/root/workspace/destination-link") }
+        verify(exactly = 0) { sftp.readlink(any()) }
+        verify(exactly = 0) { sftp.statExistence(any()) }
+    }
+
+    @Test
     fun copyToLocal_preservesRemoteFileNameInIsolatedCacheDirectory() {
         every { sftp.statExistence("/root/workspace/images/photo.png") } returns
             FileAttributes.Builder().withType(FileMode.Type.REGULAR).withSize(4).build()

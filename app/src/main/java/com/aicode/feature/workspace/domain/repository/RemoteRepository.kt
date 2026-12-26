@@ -339,7 +339,7 @@ class RemoteRepository @Inject constructor(
                 fallbackPoll = false
             ).collect { batch ->
                 FileLogger.d(TAG, "同步监听收到变更: mount=$mountId count=${batch.changes.size} truncated=${batch.truncated}")
-                for (change in batch.changes) engine.enqueueLocalChange(change.hostPath)
+                engine.enqueueLocalChanges(batch.changes.map { it.hostPath }, batch.truncated)
             }
         }
     }

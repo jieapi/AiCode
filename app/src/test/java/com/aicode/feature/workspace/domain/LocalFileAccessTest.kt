@@ -471,6 +471,33 @@ class LocalFileAccessTest {
     }
 
     @Test
+    fun writeStream_failedAfterPartialData_preservesTargetAndCleansTempFile() {
+        val access = newAccess()
+        val target = tmp.newFile("stream.txt").apply { writeText("original") }
+        var deliveredPartialData = false
+        val input = object : InputStream() {
+            override fun read(): Int = error("expected buffered read")
+
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                if (deliveredPartialData) throw java.io.IOException("stream failed")
+                deliveredPartialData = true
+                val partial = "partial".toByteArray()
+                partial.copyInto(bytes, offset)
+                return partial.size
+            }
+        }
+
+        assertThrows(java.io.IOException::class.java) {
+            access.writeStream("stream.txt", input, overwrite = true)
+        }
+
+        assertEquals("original", target.readText())
+        val leftovers = tmp.root.listFiles().orEmpty().map { it.name }
+            .filter { it.startsWith(".aicode-tmp-") }
+        assertEquals("失败的流写入不应留下暂存文件，实际=$leftovers", emptyList<String>(), leftovers)
+    }
+
+    @Test
     fun moveReplacing_movesWhenTargetIsClear() {
         val tmpFile = tmp.newFile("tmp.part")
         val target = File(tmp.root, "target.txt")

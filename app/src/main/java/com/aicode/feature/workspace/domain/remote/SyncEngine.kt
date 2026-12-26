@@ -13,7 +13,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +22,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import com.aicode.feature.execution.domain.RemoteAuth
 
 class SyncEngine(
@@ -43,7 +44,7 @@ class SyncEngine(
         private const val RECONNECT_MAX_MS = 60_000L
         private const val FILE_SYNC_DELAY_MS = 50L
 
-        /** 待同步路径队列上限；超出时丢弃最旧项，防止大量改动时内存无界增长。 */
+        /** 待同步路径队列上限；溢出时触发整棵挂载对账。 */
         private const val MAX_PENDING_SYNC = 4096
 
         private val HEX = "0123456789abcdef".toCharArray()
@@ -117,7 +118,7 @@ class SyncEngine(
     }
 
     private fun saveIndex() {
-        if (fingerprints.isNotEmpty()) indexStore.save(mount.id, HashMap(fingerprints))
+        indexStore.save(mount.id, HashMap(fingerprints))
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -130,11 +131,13 @@ class SyncEngine(
     /** 连接健康度：探活失败进 RECONNECTING，重连成功回 CONNECTED，供 UI 展示。 */
     val connectionState: StateFlow<SyncConnectionState> = _connectionState.asStateFlow()
     
-    // 使用 Channel 做缓冲和防抖（上限内堆积，满则丢弃最旧项）
-    private val syncChannel = Channel<String>(
-        capacity = MAX_PENDING_SYNC,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
-    )
+    private sealed interface SyncRequest {
+        data class LocalChange(val path: String) : SyncRequest
+        data object Reconcile : SyncRequest
+    }
+
+    private val reconciliationRequested = AtomicBoolean(false)
+    private val syncChannel = Channel<SyncRequest>(capacity = MAX_PENDING_SYNC)
 
     init {
         fingerprints.putAll(indexStore.load(mount.id))
@@ -149,26 +152,27 @@ class SyncEngine(
 
         scope.launch {
             while (isActive) {
-                // 等待队列中的第一个事件
-                val firstItem = syncChannel.receive()
-                val batch = mutableSetOf(firstItem) // 使用 Set 去重，避免极短时间内同一文件多次触发上传
+                if (reconciliationRequested.getAndSet(false)) {
+                    reconcileWorkspaceSafely()
+                    continue
+                }
 
-                // 尝试收集更多就绪的事件，但不超过最大批处理数量
+                val first = syncChannel.receive()
+                if (first == SyncRequest.Reconcile) continue
+                val batch = linkedSetOf((first as SyncRequest.LocalChange).path)
+
                 while (batch.size < maxSyncBatchSize) {
-                    val next = syncChannel.tryReceive().getOrNull() ?: break
-                    batch.add(next)
+                    when (val next = syncChannel.tryReceive().getOrNull() ?: break) {
+                        is SyncRequest.LocalChange -> batch.add(next.path)
+                        SyncRequest.Reconcile -> Unit
+                    }
                 }
 
-                // 按顺序处理批次
-                for (localPath in batch) {
-                    handleLocalChange(localPath)
-                }
+                for (localPath in batch) handleLocalChange(localPath)
                 saveIndex()
+                if (reconciliationRequested.getAndSet(false)) reconcileWorkspaceSafely()
 
-                // 如果达到批次上限，说明可能正处于大量修改阶段，短暂延迟让服务器缓冲一下
-                if (batch.size >= maxSyncBatchSize) {
-                    delay(300)
-                }
+                if (batch.size >= maxSyncBatchSize) delay(300)
             }
         }
 
@@ -249,7 +253,10 @@ class SyncEngine(
         val localRoot = File(mount.localMountPath)
         if (!localRoot.exists()) return@runFullSync
 
-        suspend fun push(localDir: File, remoteDir: String) {
+        suspend fun push(localDir: File, remoteDir: String, ancestors: Set<String>) {
+            val realPath = localDir.canonicalPath
+            if (realPath in ancestors) return
+            val nextAncestors = ancestors + realPath
             val files = localDir.listFiles() ?: return
             for (file in files) {
                 currentCoroutineContext().ensureActive()
@@ -261,7 +268,7 @@ class SyncEngine(
                         if (e is CancellationException) throw e
                         FileLogger.w(TAG, "Sync: 远程目录创建失败 $rPath: ${e.message}")
                     }
-                    push(file, rPath)
+                    push(file, rPath, nextAncestors)
                 } else {
                     val rel = relativeKey(file.absolutePath)
                     if (!force && !shouldUpload(rel, file)) {
@@ -280,13 +287,13 @@ class SyncEngine(
                         // 全量同步失败的也放入增量队列兜底重传
                         scope.launch {
                             delay(1000)
-                            syncChannel.send(file.absolutePath)
+                            enqueueLocalChange(file.absolutePath)
                         }
                     }
                 }
             }
         }
-        push(localRoot, mount.remotePath)
+        push(localRoot, mount.remotePath, emptySet())
         saveIndex()
     }
 
@@ -296,7 +303,136 @@ class SyncEngine(
      */
     fun enqueueLocalChange(localPath: String) {
         FileLogger.d(TAG, "[diag] enqueueLocalChange localPath=$localPath ignored=${isIgnored(localPath)}")
-        syncChannel.trySend(localPath)
+        val result = syncChannel.trySend(SyncRequest.LocalChange(localPath))
+        if (result.isFailure && !result.isClosed) requestFullReconciliation()
+    }
+
+    fun enqueueLocalChanges(localPaths: Iterable<String>, truncated: Boolean) {
+        if (truncated) requestFullReconciliation()
+        localPaths.forEach(::enqueueLocalChange)
+    }
+
+    /** 批次明细被截断或同步队列满时，要求以目录对账恢复全部文件与删除状态。 */
+    fun requestFullReconciliation() {
+        reconciliationRequested.set(true)
+        syncChannel.trySend(SyncRequest.Reconcile)
+    }
+
+    private suspend fun reconcileWorkspaceSafely() {
+        try {
+            reconcileWorkspace()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FileLogger.e(TAG, "Sync: 工作区对账失败，将稍后重试: ${e.message}", e)
+            forceReconnect()
+            scope.launch {
+                delay(1000)
+                requestFullReconciliation()
+            }
+        }
+    }
+
+    /** 对比远端与本地目录树，补传缺失/变化文件，并删除丢失事件对应的远端残项。 */
+    private suspend fun reconcileWorkspace() {
+        if (!syncClient.isConnected()) throw IllegalStateException("Client not connected")
+        val localRoot = File(mount.localMountPath)
+        if (!localRoot.isDirectory) throw IOException("本地挂载路径不可读取: ${localRoot.absolutePath}")
+
+        val localKinds = HashMap<String, Boolean>()
+        val protectedPaths = HashSet<String>()
+
+        fun collectLocal(dir: File, relativeDir: String, ancestors: Set<String>) {
+            val realPath = dir.canonicalPath
+            if (realPath in ancestors) {
+                if (relativeDir.isNotEmpty()) protectedPaths += relativeDir
+                return
+            }
+            val nextAncestors = ancestors + realPath
+            val children = dir.listFiles() ?: throw IOException("无法读取本地目录: ${dir.absolutePath}")
+            for (child in children) {
+                val relative = if (relativeDir.isEmpty()) child.name else "$relativeDir/${child.name}"
+                if (isIgnored(child.absolutePath)) {
+                    protectedPaths += relative
+                    continue
+                }
+                val isDirectory = child.isDirectory
+                localKinds[relative] = isDirectory
+                if (isDirectory) {
+                    val childRealPath = child.canonicalPath
+                    if (childRealPath in nextAncestors) {
+                        protectedPaths += relative
+                    } else {
+                        collectLocal(child, relative, nextAncestors)
+                    }
+                }
+            }
+        }
+        collectLocal(localRoot, "", emptySet())
+
+        val remoteEntries = ArrayList<Pair<String, RemoteFileInfo>>()
+        suspend fun collectRemote(remoteDir: String, relativeDir: String) {
+            for (entry in syncClient.listFiles(remoteDir)) {
+                if (entry.name == "." || entry.name == "..") continue
+                val relative = if (relativeDir.isEmpty()) entry.name else "$relativeDir/${entry.name}"
+                val remotePath = "$remoteDir/${entry.name}"
+                if (isIgnored(remotePath)) {
+                    protectedPaths += relative
+                    continue
+                }
+                remoteEntries += relative to entry
+                if (entry.isDirectory) collectRemote(remotePath, relative)
+            }
+        }
+        collectRemote(mount.remotePath, "")
+
+        fun isProtected(relative: String): Boolean = protectedPaths.any { protected ->
+            relative == protected || relative.startsWith("$protected/")
+        }
+
+        fun hasProtectedDescendant(relative: String): Boolean =
+            protectedPaths.any { it.startsWith("$relative/") }
+
+        val trackedPaths = fingerprints.keys.toSet()
+        val trackedDirectoryPaths = HashSet<String>()
+        trackedPaths.forEach { path ->
+            val parts = path.split('/').filter { it.isNotEmpty() }
+            for (size in 1 until parts.size) trackedDirectoryPaths += parts.take(size).joinToString("/")
+        }
+
+        val deletable = HashSet<String>()
+        remoteEntries.forEach { (relative, remote) ->
+            val localKind = localKinds[relative]
+            if (!remote.isDirectory && relative in trackedPaths &&
+                (localKind == null || localKind) && !isProtected(relative)
+            ) {
+                deletable += relative
+            }
+        }
+        remoteEntries
+            .asSequence()
+            .filter { it.second.isDirectory }
+            .sortedByDescending { (relative, _) -> relative.count { it == '/' } }
+            .forEach { (relative, _) ->
+                val tracked = relative in trackedPaths || relative in trackedDirectoryPaths
+                val localDirectory = localKinds[relative] == true
+                if (tracked && !localDirectory && !isProtected(relative) && !hasProtectedDescendant(relative)) {
+                    val children = remoteEntries.filter { it.first.startsWith("$relative/") }
+                    if (children.all { it.first in deletable }) deletable += relative
+                }
+            }
+
+        remoteEntries
+            .asSequence()
+            .filter { it.first in deletable }
+            .sortedByDescending { (relative, _) -> relative.count { it == '/' } }
+            .forEach { (relative, _) ->
+                currentCoroutineContext().ensureActive()
+                syncClient.delete("${mount.remotePath}/$relative")
+                fingerprints.remove(relative)
+            }
+
+        uploadWorkspace(force = true)
     }
 
     private suspend fun handleLocalChange(localPath: String) {
@@ -342,7 +478,7 @@ class SyncEngine(
                 // 将失败的文件重新放入队列
                 scope.launch {
                     delay(1000)
-                    syncChannel.send(localPath)
+                    enqueueLocalChange(localPath)
                 }
             } else {
                 FileLogger.e(TAG, "Sync: Max retries reached for $localPath. Giving up.")

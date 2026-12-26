@@ -13,6 +13,7 @@ import com.aicode.feature.execution.domain.WorkspacePathMapper
 import com.aicode.core.workspace.model.Workspace
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -24,7 +25,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.channels.ClosedSendChannelException
@@ -111,10 +111,10 @@ class FileChangeHub internal constructor(
         /** 单订阅可持有 inotify 句柄的目录数上限，防止大仓库把 inotify watch 用尽。 */
         private const val MAX_WATCHED_DIRS = 512
 
-        /** 待处理原始事件队列上限；超出时丢弃最旧事件（有快照轮询兜底），防止文件暴增时内存无界增长。 */
+        /** 待处理原始事件队列上限；满时通过截断信号要求消费方做完整对账。 */
         private const val MAX_PENDING_EVENTS = 4096
 
-        /** 待广播批次队列上限；超出时丢弃最旧批次。 */
+        /** 待广播批次队列上限；满时挂起合并循环，不丢批次。 */
         private const val MAX_PENDING_BATCHES = 256
 
         /** AI 看到的工作区根路径。 */
@@ -428,14 +428,9 @@ class FileChangeHub internal constructor(
         private val windowMs: Int,
         parentJob: Job?
     ) {
-        private val events = Channel<RawEvent>(
-            capacity = MAX_PENDING_EVENTS,
-            onBufferOverflow = BufferOverflow.DROP_OLDEST
-        )
-        private val batchesChannel = Channel<FileChangeBatch>(
-            capacity = MAX_PENDING_BATCHES,
-            onBufferOverflow = BufferOverflow.DROP_OLDEST
-        )
+        private val events = Channel<RawEvent>(capacity = MAX_PENDING_EVENTS)
+        private val batchesChannel = Channel<FileChangeBatch>(capacity = MAX_PENDING_BATCHES)
+        private val rawEventsDropped = AtomicBoolean(false)
         val batches: Flow<FileChangeBatch> = batchesChannel.receiveAsFlow()
 
         private val lifecycleLock = Any()
@@ -506,7 +501,7 @@ class FileChangeHub internal constructor(
                 scope.launch(start = CoroutineStart.LAZY) {
                     while (isActive && !rootDir.isDirectory) delay(ROOT_WAIT_INTERVAL_MS)
                     subscriptionJob.ensureActive()
-                    events.trySend(RawEvent(rootDir.absolutePath, ChangeKind.CREATED))
+                    offerRawEvent(RawEvent(rootDir.absolutePath, ChangeKind.CREATED))
                     attachTree()
                 }
             }
@@ -514,20 +509,48 @@ class FileChangeHub internal constructor(
         }
 
         /** 递归注册目录；剪枝只针对父路径段，故先判后注册。[reportNew] 为真时对新挂上的目录补报其存量直接子项。 */
-        private fun registerTree(dir: File, reportNew: Boolean) {
+        private fun registerTree(dir: File, reportNew: Boolean, ancestors: Set<String> = emptySet()) {
             subscriptionJob.ensureActive()
             val parts = relativePartsOf(rootDir, dir)
             if (parts.isNotEmpty() && rules.isIgnoredDir(parts)) return
-            register(dir, reportNew)
+            val realPath = canonicalPathOf(dir)
+            if (realPath in ancestors) return
+            val nextAncestors = ancestors + realPath
+            register(dir, reportNew, nextAncestors)
             if (!recursive) return
+            val registered = synchronized(lifecycleLock) { dir.absolutePath in myDirs }
+            if (!registered && !hasSharedDescendant(dir)) return
             subscriptionJob.ensureActive()
             dir.listFiles()?.forEach { child ->
                 subscriptionJob.ensureActive()
-                if (child.isDirectory) registerTree(child, reportNew)
+                if (child.isDirectory) registerTree(child, reportNew, nextAncestors)
             }
         }
 
-        private fun register(dir: File, reportNew: Boolean) {
+        private fun canonicalPathOf(file: File): String = runCatching {
+            file.canonicalPath
+        }.getOrElse {
+            File(file.absolutePath).toPath().normalize().toString()
+        }
+
+        private fun ancestorsOf(dir: File): Set<String> {
+            val parts = relativePartsOf(rootDir, dir)
+            val ancestors = LinkedHashSet<String>()
+            var current = rootDir
+            if (parts.isNotEmpty()) ancestors += canonicalPathOf(current)
+            for (part in parts.dropLast(1)) {
+                current = File(current, part)
+                ancestors += canonicalPathOf(current)
+            }
+            return ancestors
+        }
+
+        private fun hasSharedDescendant(dir: File): Boolean = synchronized(dirLock) {
+            val prefix = "${dir.absolutePath}/"
+            dirWatches.keys.any { it.startsWith(prefix) }
+        }
+
+        private fun register(dir: File, reportNew: Boolean, ancestors: Set<String>) {
             val start = synchronized(lifecycleLock) {
                 if (stopped || !subscriptionJob.isActive) return
                 val path = dir.absolutePath
@@ -542,7 +565,7 @@ class FileChangeHub internal constructor(
                     }
                     // 新出现目录的存量子项只能在 startWatching 后补报，初始注册不补报。
                     val onReady: (() -> Unit)? = if (reportNew) {
-                        { scope.launch { reportExistingChildren(dir) } }
+                        { scope.launch { reportExistingChildren(dir, ancestors) } }
                     } else null
                     diag("注册目录监听: $path reportNew=$reportNew")
                     val watch = dirWatches.computeIfAbsent(path) { DirWatch(dir) }
@@ -554,14 +577,14 @@ class FileChangeHub internal constructor(
         }
 
         /** 挂载监听后补扫子项，覆盖首次扫描与 startWatching 之间新建的目录。 */
-        private fun reportExistingChildren(dir: File) {
+        private fun reportExistingChildren(dir: File, ancestors: Set<String>) {
             subscriptionJob.ensureActive()
             val children = dir.listFiles() ?: return
             diag("补报新目录子项: ${dir.absolutePath} 数量=${children.size}")
             for (child in children) {
                 subscriptionJob.ensureActive()
-                events.trySend(RawEvent(child.absolutePath, ChangeKind.CREATED))
-                if (recursive && child.isDirectory) registerTree(child, reportNew = true)
+                offerRawEvent(RawEvent(child.absolutePath, ChangeKind.CREATED))
+                if (recursive && child.isDirectory) registerTree(child, reportNew = true, ancestors = ancestors)
             }
         }
 
@@ -575,7 +598,7 @@ class FileChangeHub internal constructor(
                 FileLogger.w(TAG, "目录监听失效，准备重新挂载: $path")
                 val dir = File(path)
                 if (dir.isDirectory) {
-                    registerTree(dir, reportNew = true)
+                    registerTree(dir, reportNew = true, ancestors = ancestorsOf(dir))
                 } else if (path == rootDir.absolutePath) {
                     awaitRoot()
                 }
@@ -585,13 +608,13 @@ class FileChangeHub internal constructor(
         fun onEvent(watch: DirWatch, hostPath: String, kind: ChangeKind) {
             synchronized(lifecycleLock) {
                 if (stopped || !subscriptionJob.isActive || myDirs[watch.path] !== watch) return
-                events.trySend(RawEvent(hostPath, kind))
+                offerRawEvent(RawEvent(hostPath, kind))
             }
             // 递归订阅：新出现的目录要补挂（回调在主线程，文件系统检查切到 IO）。
             if (recursive && kind == ChangeKind.CREATED) {
                 scope.launch {
                     val child = File(hostPath)
-                    if (child.isDirectory) registerTree(child, reportNew = true)
+                    if (child.isDirectory) registerTree(child, reportNew = true, ancestors = ancestorsOf(child))
                 }
             }
         }
@@ -614,10 +637,10 @@ class FileChangeHub internal constructor(
                             subscriptionJob.ensureActive()
                             val hostPath =
                                 if (rel.isEmpty()) rootDir.absolutePath else File(rootDir, rel).absolutePath
-                            events.trySend(RawEvent(hostPath, kind))
+                            offerRawEvent(RawEvent(hostPath, kind))
                             if (recursive && kind == ChangeKind.CREATED) {
                                 val child = File(hostPath)
-                                if (child.isDirectory) registerTree(child, reportNew = true)
+                                if (child.isDirectory) registerTree(child, reportNew = true, ancestors = ancestorsOf(child))
                             }
                         }
                     }
@@ -633,8 +656,11 @@ class FileChangeHub internal constructor(
             if (!rootDir.isDirectory) return out
             var count = 0
 
-            fun walk(dir: File, rel: String) {
+            fun walk(dir: File, rel: String, ancestors: Set<String>) {
                 subscriptionJob.ensureActive()
+                val realPath = canonicalPathOf(dir)
+                if (realPath in ancestors) return
+                val nextAncestors = ancestors + realPath
                 val children = dir.listFiles() ?: return
                 for (child in children) {
                     subscriptionJob.ensureActive()
@@ -644,7 +670,7 @@ class FileChangeHub internal constructor(
                     if (child.isDirectory) {
                         out[childRel] = "d"
                         if (recursive && !rules.isIgnoredDir(relativePartsOf(rootDir, child))) {
-                            walk(child, childRel)
+                            walk(child, childRel, nextAncestors)
                         }
                     } else {
                         out[childRel] = "f:${child.lastModified()}:${child.length()}"
@@ -652,8 +678,12 @@ class FileChangeHub internal constructor(
                 }
             }
 
-            walk(rootDir, "")
+            walk(rootDir, "", emptySet())
             return out
+        }
+
+        private fun offerRawEvent(event: RawEvent) {
+            if (events.trySend(event).isFailure && !stopped) rawEventsDropped.set(true)
         }
 
         private fun containerPathOf(hostPath: String): String {
@@ -702,18 +732,15 @@ class FileChangeHub internal constructor(
 
                 accept(first)
                 // 固定窗口：到期必发。静默 debounce 会在编译这类持续变更期间一直不发出，把刷新吞掉。
-                val deadline = System.currentTimeMillis() + windowMs
-                while (true) {
-                    val remain = deadline - System.currentTimeMillis()
-                    if (remain <= 0) break
-                    val next = withTimeoutOrNull(remain) { events.receive() } ?: break
-                    accept(next)
+                if (windowMs > 0) {
+                    withTimeoutOrNull(windowMs.toLong()) {
+                        while (true) accept(events.receive())
+                    }
                 }
-
                 val changes = merged.map { (path, kind) ->
                     FileChange(rootKind, path, containerPathOf(path), kind)
                 }
-                batchesChannel.send(FileChangeBatch(changes, truncated))
+                batchesChannel.send(FileChangeBatch(changes, truncated || rawEventsDropped.getAndSet(false)))
             }
         }
     }

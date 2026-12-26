@@ -12,6 +12,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import com.aicode.feature.execution.domain.RemoteAuth
 
 /**
@@ -32,11 +36,17 @@ class SyncEngineIgnoreTest {
         syncEngines.clear()
     }
 
+    private fun remoteOrphanTree() = mapOf(
+        remoteRoot to listOf(RemoteFileInfo("deleted-dir", true, 0, 0)),
+        "$remoteRoot/deleted-dir" to listOf(RemoteFileInfo("child.txt", false, 3, 0))
+    )
+
     private fun newEngine(
         localRoot: File,
         ignoredPatternsStr: String = "",
         useGitIgnore: Boolean = false,
-        client: FakeSyncClient
+        client: FakeSyncClient,
+        previouslySynced: Map<String, FileFingerprint> = emptyMap()
     ): SyncEngine {
         val connection = RemoteConnection(
             id = "c1", name = "test", protocol = RemoteProtocol.SFTP,
@@ -47,6 +57,7 @@ class SyncEngineIgnoreTest {
             remotePath = remoteRoot, localMountPath = localRoot.absolutePath
         )
         val indexStore = SyncIndexStore(File(tempFolder.root, "sync-index"))
+        if (previouslySynced.isNotEmpty()) indexStore.save("m1", previouslySynced)
         return SyncEngine(mount, connection, client, RemoteAuth.Password("p"), ignoredPatternsStr, useGitIgnore, 50, indexStore)
             .also { syncEngines.add(it) }
     }
@@ -140,6 +151,107 @@ class SyncEngineIgnoreTest {
     }
 
     @Test
+    fun truncatedBatch_reconcilesFilesAndDeletesRemoteOrphans() = runTest {
+        val current = tempFolder.newFile("current.txt").apply { writeText("current") }
+        val client = FakeSyncClient(
+            remoteFiles = remoteOrphanTree(),
+            expectedUploadPath = "$remoteRoot/current.txt",
+            expectedDeletePath = "$remoteRoot/deleted-dir"
+        )
+        val engine = newEngine(
+            tempFolder.root,
+            client = client,
+            previouslySynced = mapOf("deleted-dir/child.txt" to FileFingerprint(3, 0))
+        )
+
+        engine.enqueueLocalChanges(
+            (0..512).map { File(tempFolder.root, "change-$it.txt").absolutePath },
+            truncated = true
+        )
+
+        assertTrue("remote orphan was not deleted", client.deletedSignal.await(5, TimeUnit.SECONDS))
+        assertEquals(
+            listOf("$remoteRoot/deleted-dir/child.txt", "$remoteRoot/deleted-dir"),
+            client.deleted.filter { it == "$remoteRoot/deleted-dir/child.txt" || it == "$remoteRoot/deleted-dir" }
+        )
+        assertTrue("existing local file was not uploaded", client.uploadSignal.await(5, TimeUnit.SECONDS))
+        assertTrue("$remoteRoot/current.txt" in client.uploaded)
+        assertTrue(current.isFile)
+    }
+
+    @Test
+    fun reconciliation_preservesRemoteOnlyFilesAndDirectories() = runTest {
+        tempFolder.newFile("local.txt").writeText("local")
+        val client = FakeSyncClient(
+            remoteFiles = mapOf(
+                remoteRoot to listOf(
+                    RemoteFileInfo("remote-only.txt", false, 6, 0),
+                    RemoteFileInfo("untracked-dir", true, 0, 0)
+                ),
+                "$remoteRoot/untracked-dir" to listOf(RemoteFileInfo("child.txt", false, 3, 0))
+            ),
+            expectedUploadPath = "$remoteRoot/local.txt"
+        )
+        val engine = newEngine(tempFolder.root, client = client)
+
+        engine.requestFullReconciliation()
+
+        assertTrue("local file was not synced", client.uploadSignal.await(5, TimeUnit.SECONDS))
+        assertTrue(client.deleted.isEmpty())
+    }
+
+    @Test
+    fun missingLocalRoot_retriesWithoutDeletingRemoteFiles() = runTest {
+        val client = FakeSyncClient(
+            remoteFiles = remoteOrphanTree(),
+            expectedDeletePath = "$remoteRoot/deleted-dir"
+        )
+        val engine = newEngine(
+            File(tempFolder.root, "missing-local-root"),
+            client = client,
+            previouslySynced = mapOf("deleted-dir/child.txt" to FileFingerprint(3, 0))
+        )
+
+        engine.requestFullReconciliation()
+
+        assertTrue("reconciliation did not start", client.connectionChecked.await(5, TimeUnit.SECONDS))
+        assertFalse("remote files were deleted without a readable local root", client.deletedSignal.await(250, TimeUnit.MILLISECONDS))
+        assertTrue(client.deleted.isEmpty())
+    }
+
+    @Test
+    fun queueOverflow_reconcilesFilesAndDeletesRemoteOrphans() = runTest {
+        val busy = tempFolder.newFile("busy.txt").apply { writeText("busy") }
+        val client = FakeSyncClient(
+            remoteFiles = remoteOrphanTree(),
+            blockedUploadPath = busy.absolutePath,
+            expectedUploadPath = "$remoteRoot/busy.txt",
+            expectedDeletePath = "$remoteRoot/deleted-dir"
+        )
+        val engine = newEngine(
+            tempFolder.root,
+            client = client,
+            previouslySynced = mapOf("deleted-dir/child.txt" to FileFingerprint(3, 0))
+        )
+
+        engine.enqueueLocalChange(busy.absolutePath)
+        assertTrue("sync worker did not start the blocking upload", client.uploadStarted.await(5, TimeUnit.SECONDS))
+        try {
+            repeat(4097) { engine.enqueueLocalChange(File(tempFolder.root, "missing-$it.txt").absolutePath) }
+        } finally {
+            client.allowBlockedUpload.countDown()
+        }
+
+        assertTrue("remote orphan was not deleted", client.deletedSignal.await(5, TimeUnit.SECONDS))
+        assertEquals(
+            listOf("$remoteRoot/deleted-dir/child.txt", "$remoteRoot/deleted-dir"),
+            client.deleted.filter { it == "$remoteRoot/deleted-dir/child.txt" || it == "$remoteRoot/deleted-dir" }
+        )
+        assertTrue("existing local file was not uploaded", client.uploadSignal.await(5, TimeUnit.SECONDS))
+        assertTrue("$remoteRoot/busy.txt" in client.uploaded)
+    }
+
+    @Test
     fun upload_rejected_file_does_not_reconnect_or_block_other_files() = runTest {
         tempFolder.newFile("rejected.txt").writeText("bad")
         tempFolder.newFile("normal.txt").writeText("ok")
@@ -154,12 +266,22 @@ class SyncEngineIgnoreTest {
     /** 记录调用轨迹的假客户端，不触网。 */
     private class FakeSyncClient(
         private val remoteFiles: Map<String, List<RemoteFileInfo>> = emptyMap(),
-        private val rejectedUpload: String? = null
+        private val rejectedUpload: String? = null,
+        private val blockedUploadPath: String? = null,
+        private val expectedUploadPath: String? = null,
+        private val expectedDeletePath: String? = null
     ) : RemoteSyncClient {
         var reconnects = 0
-        val downloaded = mutableListOf<String>()
-        val uploaded = mutableListOf<String>()
-        val createdDirs = mutableListOf<String>()
+        val downloaded = CopyOnWriteArrayList<String>()
+        val uploaded = CopyOnWriteArrayList<String>()
+        val createdDirs = CopyOnWriteArrayList<String>()
+        val deleted = CopyOnWriteArrayList<String>()
+        val deletedSignal = CountDownLatch(1)
+        val uploadSignal = CountDownLatch(1)
+        val uploadStarted = CountDownLatch(1)
+        val allowBlockedUpload = CountDownLatch(1)
+        val connectionChecked = CountDownLatch(1)
+        private val blockUsed = AtomicBoolean(false)
 
         override suspend fun connect(host: String, port: Int, username: String, auth: RemoteAuth) = Unit
         override suspend fun disconnect() = Unit
@@ -170,13 +292,24 @@ class SyncEngineIgnoreTest {
         }
         override suspend fun uploadFile(localPath: String, remotePath: String) {
             if (remotePath == rejectedUpload) throw RemoteFileRejectedException("rejected")
+            if (localPath == blockedUploadPath && blockUsed.compareAndSet(false, true)) {
+                uploadStarted.countDown()
+                allowBlockedUpload.await(5, TimeUnit.SECONDS)
+            }
             uploaded += remotePath
+            if (remotePath == expectedUploadPath) uploadSignal.countDown()
         }
         override suspend fun createDirectory(remotePath: String) {
             createdDirs += remotePath
         }
-        override suspend fun delete(remotePath: String) = Unit
-        override suspend fun isConnected(): Boolean = true
+        override suspend fun delete(remotePath: String) {
+            deleted += remotePath
+            if (remotePath == expectedDeletePath) deletedSignal.countDown()
+        }
+        override suspend fun isConnected(): Boolean {
+            connectionChecked.countDown()
+            return true
+        }
         override suspend fun reconnect(host: String, port: Int, username: String, auth: RemoteAuth) {
             reconnects++
         }

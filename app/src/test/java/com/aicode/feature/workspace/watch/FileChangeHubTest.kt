@@ -19,6 +19,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import java.io.File
+import java.nio.file.Files
 import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -697,6 +698,93 @@ class FileChangeHubTest {
         observerScheduler.runCurrent()
 
         assertEquals(listOf(root.absolutePath, root.absolutePath), RecordingFileObserver.started)
+        assertTrue(RecordingFileObserver.active.isEmpty())
+    }
+
+    @Test
+    fun largeBatch_keepsTruncatedSignalAfterCappingDetails() = runTest {
+        val root = temporaryFolder.newFolder("large-batch")
+        val fileChangeHub = hub()
+        val received = mutableListOf<FileChangeBatch>()
+        val collector = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            fileChangeHub.watchHostDir(
+                root,
+                containerRootPath = "/container",
+                filter = LOCAL_FILTER,
+                fallbackPoll = false,
+                batchWindowMs = 100
+            ).collect { received += it }
+        }
+        runCurrent()
+        val observer = RecordingFileObserver.active.getValue(root.absolutePath)
+
+        repeat(513) { observer.onEvent(FileObserver.CLOSE_WRITE, "file-$it.txt") }
+        mainDispatcher.scheduler.runCurrent()
+        mainDispatcher.scheduler.advanceTimeBy(101)
+        mainDispatcher.scheduler.runCurrent()
+        runCurrent()
+
+        assertEquals(1, received.size)
+        assertEquals(512, received.single().changes.size)
+        assertTrue(received.single().truncated)
+        collector.cancelAndJoin()
+        runCurrent()
+    }
+
+    @Test
+    fun rawEventQueueOverflow_keepsTruncatedSignalForCoalescedPath() = runTest {
+        val root = temporaryFolder.newFolder("raw-event-overflow")
+        val fileChangeHub = hub()
+        val received = mutableListOf<FileChangeBatch>()
+        val collector = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            fileChangeHub.watchHostDir(
+                root,
+                containerRootPath = "/container",
+                filter = LOCAL_FILTER,
+                fallbackPoll = false,
+                batchWindowMs = 100
+            ).collect { received += it }
+        }
+        runCurrent()
+        val observer = RecordingFileObserver.active.getValue(root.absolutePath)
+
+        repeat(4098) { observer.onEvent(FileObserver.CLOSE_WRITE, "same.txt") }
+        mainDispatcher.scheduler.runCurrent()
+        mainDispatcher.scheduler.advanceTimeBy(101)
+        mainDispatcher.scheduler.runCurrent()
+        runCurrent()
+
+        assertEquals(1, received.size)
+        assertEquals(1, received.single().changes.size)
+        assertTrue(received.single().truncated)
+        collector.cancelAndJoin()
+        runCurrent()
+    }
+
+    @Test
+    fun recursiveWatch_skipsAncestorSymlinkCyclesButKeepsValidDirectorySymlinks() = runTest {
+        val root = temporaryFolder.newFolder("symlink-root")
+        val child = File(root, "child").apply { assertTrue(mkdir()) }
+        val external = temporaryFolder.newFolder("symlink-target")
+        Files.createSymbolicLink(File(child, "back-to-root").toPath(), root.toPath())
+        Files.createSymbolicLink(File(child, "allowed-link").toPath(), external.toPath())
+        val fileChangeHub = hub()
+        val collector = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            fileChangeHub.watchHostDir(
+                root,
+                recursive = true,
+                filter = LOCAL_FILTER,
+                fallbackPoll = false
+            ).collect()
+        }
+        runCurrent()
+
+        assertEquals(
+            setOf(root.absolutePath, child.absolutePath, File(child, "allowed-link").absolutePath),
+            RecordingFileObserver.started.toSet()
+        )
+        collector.cancelAndJoin()
+        runCurrent()
         assertTrue(RecordingFileObserver.active.isEmpty())
     }
 

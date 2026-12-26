@@ -24,7 +24,7 @@ data class FileChange(
 
 /**
  * 一个批量窗口内收集到的变更。[changes] 已按路径去重（同路径只出现一次，kind 已合并）；
- * [truncated] 为 true 表示明细超过窗口上限被截断，仅保证「该范围内有变更」这一信号。
+ * [truncated] 为 true 表示明细超限或原始事件队列溢出；消费方应对账完整范围，不能依赖 [changes] 覆盖所有变更。
  */
 data class FileChangeBatch(
     val changes: List<FileChange>,

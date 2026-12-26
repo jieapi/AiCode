@@ -238,13 +238,27 @@ class LocalFileAccess @Inject constructor(
     override fun writeStream(path: String, input: InputStream, overwrite: Boolean): Long {
         val file = resolve(path)
         if (file.exists() && !overwrite) throw FileAlreadyExistsException(file)
-        file.parentFile?.mkdirs()
-        return try {
-            FileOutputStream(file).use { out -> input.copyTo(out) }
-        } catch (e: Exception) {
-            // 写入中途失败（如源流读取出错、空间不足）会留下半截文件，清掉再抛出
-            file.delete()
-            throw e
+        val parent = file.parentFile
+        parent?.mkdirs()
+
+        val tmp = File.createTempFile(TMP_FILE_PREFIX, TMP_FILE_SUFFIX, parent)
+        tmp.deleteOnExit()
+        try {
+            val written = FileOutputStream(tmp).use { out ->
+                val count = input.copyTo(out)
+                out.flush()
+                out.fd.sync()
+                count
+            }
+            val actual = tmp.length()
+            if (actual != written) {
+                throw IOException("write verification failed: ${file.absolutePath} expected $written bytes, found $actual")
+            }
+            replaceTarget(tmp, file)
+            FileLogger.i(TAG, "写入流: '${path}' -> ${file.absolutePath} ($written 字节)")
+            return written
+        } finally {
+            if (tmp.exists()) tmp.delete()
         }
     }
 
