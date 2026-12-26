@@ -250,9 +250,9 @@ class MainActivity : ComponentActivity() {
                             settings = settings,
                             dark = dark,
                             widthDp = widthDp,
-                            icons = if (sameIcons && previous != null) previous.icons
+                            icons = if (sameIcons) previous.icons
                             else themePacks.startupIconSet(settings.selection, dark, widthDp),
-                            background = if (sameBackground && previous != null) previous.background
+                            background = if (sameBackground) previous.background
                             else themePacks.startupBackground(settings)
                         )
                     }
