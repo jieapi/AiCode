@@ -544,9 +544,9 @@
     <string name="log_plugin_prefix">Plugin Log: %1$s</string>
     <string name="log_no_match">No logs match the current filter</string>
     <string name="log_search_hint">Search logs</string>
-    <string name="log_search_results">%1$s matches</string>
-    <string name="log_show_last_lines">Showing last %1$s/%2$s lines</string>
-    <string name="log_show_lines">Showing %1$s lines</string>
+    <string name="log_search_results">%1$d matches</string>
+    <string name="log_show_last_lines">Showing last %1$d/%2$d lines</string>
+    <string name="log_show_lines">Showing %1$d lines</string>
     <string name="log_copy">Copy</string>
     <string name="log_copied">Copied</string>
     <string name="log_clear_filter">Clear filter</string>
@@ -607,9 +607,9 @@
 
     <!-- AI Chat Panel -->
     <string name="chat_attachment_prefix">Attachments:</string>
-    <string name="chat_attachment_max">Up to %1$s attachments at once</string>
-    <string name="chat_attachment_uploaded">%1$s attachments uploaded</string>
-    <string name="chat_attachment_uploaded_partial">%1$s attachments uploaded, some were not added</string>
+    <string name="chat_attachment_max">Up to %1$d attachments at once</string>
+    <string name="chat_attachment_uploaded">%1$d attachments uploaded</string>
+    <string name="chat_attachment_uploaded_partial">%1$d attachments uploaded, some were not added</string>
     <string name="chat_image_too_large">Image exceeds %1$s, please compress and retry</string>
     <string name="chat_attachment_uploading">Uploading %1$d files…</string>
     <string name="chat_uploaded_to">Uploaded to %1$s</string>
@@ -793,15 +793,15 @@
     <string name="backup_processing">Processing</string>
     <string name="backup_processing_data">Processing data…</string>
     <string name="backup_restored_data">Restored data:</string>
-    <string name="backup_stat_providers">· AI Vendors: %1$s</string>
-    <string name="backup_stat_remote_connections">· Remote Connections: %1$s</string>
-    <string name="backup_stat_remote_mounts">· Remote Mounts: %1$s</string>
-    <string name="backup_stat_chat_sessions">· Chat Sessions: %1$s</string>
-    <string name="backup_stat_chat_messages">· Chat Messages: %1$s</string>
-    <string name="backup_stat_todo_items">· Todo Items: %1$s</string>
-    <string name="backup_stat_mcp_servers">· MCP Servers: %1$s</string>
-    <string name="backup_stat_permission_rules">· Global Permission Rules: %1$s</string>
-    <string name="backup_stat_workspace_files">· Workspace Files: %1$s</string>
+    <string name="backup_stat_providers">· AI Vendors: %1$d</string>
+    <string name="backup_stat_remote_connections">· Remote Connections: %1$d</string>
+    <string name="backup_stat_remote_mounts">· Remote Mounts: %1$d</string>
+    <string name="backup_stat_chat_sessions">· Chat Sessions: %1$d</string>
+    <string name="backup_stat_chat_messages">· Chat Messages: %1$d</string>
+    <string name="backup_stat_todo_items">· Todo Items: %1$d</string>
+    <string name="backup_stat_mcp_servers">· MCP Servers: %1$d</string>
+    <string name="backup_stat_permission_rules">· Global Permission Rules: %1$d</string>
+    <string name="backup_stat_workspace_files">· Workspace Files: %1$d</string>
     <string name="backup_settings_covered">Theme, keepalive, logging, vision, and sync preferences covered</string>
     <string name="backup_restore_workspaces_title">Restore workspaces</string>
     <string name="backup_restore_workspaces_warning">Files in local workspaces with the same name will be overwritten and cannot be undone. Select carefully.</string>
@@ -2122,8 +2122,8 @@
     <string name="terminal_retry">Retry</string>
     <string name="terminal_no_open_tabs">No open terminal tabs</string>
     <string name="terminal_close_tab">Close Tab</string>
-    <string name="terminal_cleaning_old_container">Cleaning up old container data…\n%1$s items removed</string>
-    <string name="terminal_extracting_env">Extracting environment…\n%1$s files processed</string>
+    <string name="terminal_cleaning_old_container">Cleaning up old container data…\n%1$d items removed</string>
+    <string name="terminal_extracting_env">Extracting environment…\n%1$d files processed</string>
     <string name="terminal_installing_packages">Installing python3 / git / pip / node / npm…\n%1$s</string>
     <string name="terminal_preparing_env_failed">Preparing container environment…\n%1$s</string>
     <string name="terminal_preparing_env_first_run">Preparing container environment…\nFirst run will extract the container, please wait</string>
