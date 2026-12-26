@@ -97,6 +97,36 @@ class ToolPermissionPolicyEngineTest {
     }
 
     @Test
+    fun planMode_deniesTaskMutations() = runTest {
+        val e = engine()
+
+        listOf("create", "send", "stop", "del").forEach { action ->
+            val result = e.evaluate(
+                tool(ToolCapability.MODIFY_SESSION_STATE),
+                "task",
+                mapOf("action" to JsonPrimitive(action)),
+                AgentMode.PLAN
+            )
+            assertEquals("PLAN must deny task action $action", ToolPermissionPolicyEngine.Verdict.DENY, result.verdict)
+        }
+    }
+
+    @Test
+    fun planMode_allowsTaskReadOnlyActions() = runTest {
+        val e = engine()
+
+        listOf("read", "list").forEach { action ->
+            val result = e.evaluate(
+                tool(ToolCapability.MODIFY_SESSION_STATE),
+                "task",
+                mapOf("action" to JsonPrimitive(action)),
+                AgentMode.PLAN
+            )
+            assertEquals("PLAN should allow task action $action", ToolPermissionPolicyEngine.Verdict.ALLOW, result.verdict)
+        }
+    }
+
+    @Test
     fun planMode_allowsTerminalRead() = runTest {
         val e = engine()
         val r = e.evaluate(tool(ToolCapability.READ_WORKSPACE), "terminal", terminal("read"), AgentMode.PLAN)

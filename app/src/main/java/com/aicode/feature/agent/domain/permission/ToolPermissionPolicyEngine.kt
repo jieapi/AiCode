@@ -60,6 +60,7 @@ class ToolPermissionPolicyEngine @Inject constructor(
          */
         const val TASK_TOOL = "task"
         private val TASK_AUTO_ACTIONS = setOf("read", "list", "send")
+        private val TASK_PLAN_READ_ONLY_ACTIONS = setOf("read", "list")
         private const val TASK_DELETE_ACTION = "del"
 
         /**
@@ -230,6 +231,10 @@ class ToolPermissionPolicyEngine @Inject constructor(
         // 只读探索工具在 PLAN 模式下永远安全
         val safePlanModeTools = setOf("list", "search")
         if (toolName in safePlanModeTools) return false
+        if (toolName == TASK_TOOL) {
+            val action = (args["action"] as? JsonPrimitive)?.content?.trim()?.lowercase() ?: "create"
+            return action !in TASK_PLAN_READ_ONLY_ACTIONS
+        }
 
         val dangerousTools = setOf(
             "writeFile",
