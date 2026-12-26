@@ -14,4 +14,18 @@ class PluginIndexCachePolicyTest {
         assertFalse(isPluginIndexCacheFresh(now - PLUGIN_INDEX_CACHE_TTL_MS, now))
         assertFalse(isPluginIndexCacheFresh(0, now))
     }
+
+    @Test
+    fun futureTimestampsAreNotFresh() {
+        val now = maxOf(
+            PLUGIN_INDEX_CACHE_TTL_MS,
+            PLUGIN_LOGO_CACHE_TTL_MS,
+            PLUGIN_REPO_STATS_CACHE_TTL_MS
+        ) * 3
+        val future = now + 1
+
+        assertFalse(isPluginIndexCacheFresh(future, now))
+        assertFalse(isPluginLogoCacheFresh(future, now))
+        assertFalse(isPluginRepoStatsCacheFresh(future, now))
+    }
 }

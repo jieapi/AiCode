@@ -7,6 +7,7 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.plugin.PluginJavaScriptBridge
 import com.aicode.feature.plugin.runtime.PluginDevPageServerState
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
@@ -37,19 +38,19 @@ internal object PluginWebBridgeInstaller {
     private const val TAG = "PluginWebBridge"
 
     private class Registration(
-        bridge: Any,
+        bridge: PluginJavaScriptBridge,
         val usesWebMessageListener: Boolean
     ) {
         // 只弱引用桥：桥的回调持有 WebView，若值强引用桥，WeakHashMap 的键就永远不会被回收。
         private val bridgeRef = WeakReference(bridge)
 
-        fun isSameBridge(candidate: Any): Boolean = bridgeRef.get() === candidate
+        fun isSameBridge(candidate: PluginJavaScriptBridge): Boolean = bridgeRef.get() === candidate
     }
 
     // WebView 会持有 Activity Context，用弱键避免缓存淘汰后的实例被安装表拖住。
     private val registrations = WeakHashMap<WebView, Registration>()
 
-    fun install(webView: WebView, bridge: Any, onMessage: (String) -> Unit) {
+    fun install(webView: WebView, bridge: PluginJavaScriptBridge, onMessage: (String) -> Unit) {
         synchronized(registrations) {
             val current = registrations[webView]
             if (current != null) {

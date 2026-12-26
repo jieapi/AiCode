@@ -173,9 +173,22 @@ class PluginIndexParserTest {
     }
 
     @Test
+    fun parsesOnlyCanonicalGitHubRepositoryUrls() {
+        assertEquals("jieapi" to "aicode", parseGitHubRepository("https://github.com/jieapi/aicode"))
+        assertEquals("jieapi" to "aicode", parseGitHubRepository("HTTPS://GITHUB.COM:443/JieApi/AiCode.git"))
+        assertNull(parseGitHubRepository("https://github.com"))
+        assertNull(parseGitHubRepository("https://user@github.com/jieapi/aicode"))
+        assertNull(parseGitHubRepository("https://github.com/jieapi/aicode?tab=readme"))
+        assertNull(parseGitHubRepository("https://github.com/jieapi/aicode#readme"))
+        assertNull(parseGitHubRepository("https://github.com/jieapi/a%00code"))
+        assertNull(parseGitHubRepository("https://github.com/jieapi/.."))
+    }
+
+    @Test
     fun officialPluginIsDeterminedByRepositoryOwner() {
         assertTrue(PluginOfficialRepositories.isOfficial("https://github.com/jieapi/aicode"))
         assertTrue(PluginOfficialRepositories.isOfficial("https://github.com/jieapi/aicode-plugin"))
         assertFalse(PluginOfficialRepositories.isOfficial("https://github.com/other/aicode-plugin"))
+        assertFalse(PluginOfficialRepositories.isOfficial("https://github.com/jieapi/aicode?redirect=other"))
     }
 }

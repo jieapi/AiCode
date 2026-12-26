@@ -4,6 +4,7 @@ import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
+import com.aicode.feature.plugin.PluginJavaScriptBridge
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.core.plugin.PluginPage
 import com.aicode.feature.plugin.runtime.PluginLog
@@ -41,7 +42,7 @@ internal class PluginOverlayBridge(
     private val hostApiDispatcher: com.aicode.feature.plugin.runtime.PluginHostApiDispatcher,
     private val onPageMessage: (JsonElement) -> Unit,
     private val onClose: () -> Unit
-) {
+) : PluginJavaScriptBridge {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -49,7 +50,7 @@ internal class PluginOverlayBridge(
     private var closed = false
 
     @JavascriptInterface
-    fun postMessage(payload: String) {
+    override fun postMessage(payload: String) {
         val parsed = runCatching { Json.parseToJsonElement(payload) as? JsonObject }
         val root = parsed.getOrNull()
         if (root == null) {

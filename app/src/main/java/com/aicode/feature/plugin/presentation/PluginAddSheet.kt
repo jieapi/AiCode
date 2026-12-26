@@ -91,7 +91,10 @@ internal fun PluginAddSheet(
         )
     } else {
         AdaptiveModalBottomSheet(
-            onDismissRequest = onDismiss,
+            onDismissRequest = {
+                viewModel.resetRepositoryResolve()
+                onDismiss()
+            },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surface
         ) {

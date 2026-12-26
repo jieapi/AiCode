@@ -8,6 +8,7 @@ import android.widget.Toast
 import com.aicode.feature.execution.domain.CommandEngine
 import com.aicode.feature.agent.domain.session.AgentRunEvent
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
+import com.aicode.feature.plugin.PluginJavaScriptBridge
 import com.aicode.feature.plugin.domain.HookEventSpec
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
@@ -89,7 +90,7 @@ class PluginWebBridge(
     /** 页面绑定的入口上下文；缓存复用时由页面宿主刷新。 */
     @Volatile private var pageContext: () -> PluginEntryContext = { PluginEntryContext() },
     @Volatile private var lastPageContext: PluginEntryContext? = null
-) {
+) : PluginJavaScriptBridge {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val installation = pluginManager.plugins.value.firstOrNull { it.id == page.pluginId }?.record
@@ -176,7 +177,7 @@ class PluginWebBridge(
     }
 
     @JavascriptInterface
-    fun postMessage(payload: String) {
+    override fun postMessage(payload: String) {
         val requestContext = environment.contextKey()
         scope.launch {
             val parsed = runCatching { Json.parseToJsonElement(payload) as? JsonObject }

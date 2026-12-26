@@ -203,7 +203,7 @@ class PluginManagerStorageTest : PluginManagerTestBase() {
     }
 
     @Test
-    fun failedStagingCleanup_reportsFailureAndKeepsPreviewForRetry() = runTest {
+    fun failedStagingCleanup_doesNotInvalidateOtherPreviewTokens() = runTest {
         val preview = previewOf()
         val staging = File(root, "staging")
         val external = File(tmp.root, "external-staging-root")
@@ -211,13 +211,15 @@ class PluginManagerStorageTest : PluginManagerTestBase() {
         link(staging, external)
 
         assertFalse(manager.discard(preview.token))
-        val next = manager.preview(ByteArrayInputStream(PluginFixtures.validPackage()))
-        assertTrue(PluginErrorCode.STORAGE_FAILED in errorCodes(next))
+        val nextResult = manager.preview(ByteArrayInputStream(PluginFixtures.validPackage()))
+        check(nextResult is PluginPreviewResult.Ready)
         assertTrue(File(external, "${preview.token}/plugin.json").isFile)
+        assertTrue(File(external, "${nextResult.preview.token}/plugin.json").isFile)
 
         Files.delete(staging.toPath())
         Files.move(external.toPath(), staging.toPath())
         assertTrue(manager.install(preview.token) is PluginInstallResult.Installed)
+        assertTrue(manager.discard(nextResult.preview.token))
     }
 
     @Test

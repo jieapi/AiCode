@@ -183,10 +183,21 @@ class PluginManagerTest : PluginManagerTestBase() {
     }
 
     @Test
-    fun newPreview_discardsPreviousStagedPackage() = runTest {
+    fun newPreview_keepsTokensIndependentlyUntilConsumed() = runTest {
         val first = previewOf()
-        previewOf()
-        val result = manager.install(first.token)
+        val second = previewOf()
+        val firstDir = File(root, "staging/${first.token}")
+        val secondDir = File(root, "staging/${second.token}")
+        assertTrue(firstDir.isDirectory)
+        assertTrue(secondDir.isDirectory)
+
+        assertTrue(manager.install(first.token) is PluginInstallResult.Installed)
+        assertFalse(firstDir.exists())
+        assertTrue(secondDir.isDirectory)
+
+        assertTrue(manager.discard(second.token))
+        assertFalse(secondDir.exists())
+        val result = manager.install(second.token)
         check(result is PluginInstallResult.Failed)
         assertEquals(PluginErrorCode.PREVIEW_EXPIRED, result.error.code)
     }

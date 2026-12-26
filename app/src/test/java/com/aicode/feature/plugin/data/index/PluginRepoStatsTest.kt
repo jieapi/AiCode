@@ -75,6 +75,18 @@ class PluginRepoStatsTest {
     }
 
     @Test
+    fun repositoryAssetsPreferStableGitHubReleases() {
+        val assets = PluginIndexClient.pickRepositoryPluginAssets(
+            listOf(
+                release("v2.0.0", prerelease = true, assets = listOf(asset("community.demo_2.0.0.zip"))),
+                release("v1.9.0", assets = listOf(asset("community.demo_1.9.0.zip")))
+            )
+        )
+
+        assertEquals("1.9.0", assets.single().version)
+    }
+
+    @Test
     fun assetVersionRequiresExactPluginPrefix() {
         assertEquals("1.2.0", PluginIndexClient.pluginAssetVersion("demo", "demo_1.2.0.zip"))
         assertNull(PluginIndexClient.pluginAssetVersion("demo", "demo-other_1.2.0.zip"))

@@ -244,7 +244,7 @@ class PluginManager internal constructor(
      */
     suspend fun prepareDependencies(id: String): PluginDependencyResult = preparePluginDependencies(id)
 
-    /** 读取并校验 [input] 中的插件包，通过后暂存等待 [install]。同一时刻只保留一个待确认的暂存包。 */
+    /** 读取并校验 [input] 中的插件包，通过后按独立 token 暂存等待 [install] 或 [discard]。 */
     suspend fun preview(input: InputStream): PluginPreviewResult = stagePreview(input)
 
     /** 放弃一个待确认的暂存包。 */
