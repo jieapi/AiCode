@@ -43,7 +43,10 @@ internal data class PluginExecutionChannelContext(
     val channel: PluginExecutionChannel,
     val backend: ExecutionBackend,
     val workspace: Workspace?,
-    val workspaceRoot: String
+    /** 插件可见空间里的工作区根：本地为容器内 `~/workspace`，远程为远端绝对路径。 */
+    val workspaceRoot: String,
+    /** 命令引擎使用的工作区原生路径：本地为宿主真实路径（供 PRoot 绑定），远程为远端路径。 */
+    val nativeWorkspacePath: String?
 )
 
 /**
@@ -105,7 +108,8 @@ class PluginExecutionChannelResolver @Inject constructor(
             channel = requested,
             backend = backend,
             workspace = workspace,
-            workspaceRoot = workspaceRoot(backend, workspace)
+            workspaceRoot = workspaceRoot(backend, workspace),
+            nativeWorkspacePath = workspace?.path?.takeIf { it.isNotBlank() }
         )
     }
 

@@ -76,7 +76,8 @@ class PluginHostApiDispatcher @Inject constructor(
                         params = params,
                         origin = origin,
                         workspaceRoot = { channel.workspaceRoot },
-                        modelOrigin = modelOrigin
+                        modelOrigin = modelOrigin,
+                        commandWorkspacePath = { channel.nativeWorkspacePath }
                     )
                 }
             } else {
@@ -105,7 +106,8 @@ class PluginHostApiDispatcher @Inject constructor(
         params: JsonObject,
         origin: PluginHostApiOrigin,
         workspaceRoot: () -> String,
-        modelOrigin: String
+        modelOrigin: String,
+        commandWorkspacePath: () -> String? = { workspaceRoot() }
     ): JsonElement {
         val name = method.removePrefix("host.")
         if (origin == PluginHostApiOrigin.OVERLAY &&
@@ -145,7 +147,7 @@ class PluginHostApiDispatcher @Inject constructor(
 
             "app.isForeground" -> JsonPrimitive(overlayManager.isAppForeground())
             "app.info" -> systemService.appInfo(pluginId)
-            "bash" -> bash(params, workspaceRoot)
+            "bash" -> bash(params, commandWorkspacePath)
             "shizuku.exec" -> shizukuRunner.exec(
                 pluginId,
                 PluginHostPaths.requireString(params, "command"),
@@ -286,7 +288,7 @@ class PluginHostApiDispatcher @Inject constructor(
         }
     }
 
-    private suspend fun bash(params: JsonObject, workspaceRoot: () -> String): JsonObject {
+    private suspend fun bash(params: JsonObject, projectPath: () -> String?): JsonObject {
         val command = PluginHostPaths.requireString(params, "command")
         if (command.isBlank()) throw PluginHostException("PARAM_INVALID", "empty command")
         if (command.length > PluginHostPaths.MAX_COMMAND_CHARS) {
@@ -296,7 +298,7 @@ class PluginHostApiDispatcher @Inject constructor(
             ?: PluginHostPaths.DEFAULT_BASH_TIMEOUT_SECONDS
         val timeoutMs = timeoutSeconds.coerceIn(1L, PluginHostPaths.MAX_BASH_TIMEOUT_SECONDS) * 1000L
         // 插件路径不走 AI 工具链的限幅：输出原样返回，只在硬上限处截断。
-        val result = commandEngine.runCommandSyncUnbounded(command, workspaceRoot(), timeoutMs)
+        val result = commandEngine.runCommandSyncUnbounded(command, projectPath(), timeoutMs)
         return buildJsonObject {
             put("output", result.output)
             put("exitCode", result.exitCode)
