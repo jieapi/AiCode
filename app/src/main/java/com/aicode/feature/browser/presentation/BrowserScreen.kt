@@ -94,6 +94,21 @@ fun BrowserScreen(
         )
     }
 
+    // SSL 证书警告：参考浏览器警告弹窗，确认后仅本次加载或本次浏览会话放行
+    state.sslWarning?.let { warning ->
+        BrowserSslWarningDialog(
+            warning = warning,
+            onCancel = {
+                scope.launchBrowserOp(browserManager, workspaceToken) { browserManager.cancelSslError(activeTabId) }
+            },
+            onConfirm = { rememberHost ->
+                scope.launchBrowserOp(browserManager, workspaceToken) {
+                    browserManager.proceedSslError(activeTabId, rememberHost)
+                }
+            }
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),

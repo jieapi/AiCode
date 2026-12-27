@@ -54,6 +54,7 @@ data class BrowserTabState(
     val title: String = "",
     val loading: Boolean = false,
     val error: String? = null,
+    val errorIsSsl: Boolean = false,
     val devToolsOpen: Boolean = false
 )
 
@@ -67,6 +68,8 @@ data class BrowserState(
     val currentUserAgent: String = "",
     /** 面板可见时等待用户处理的网页对话框（alert/confirm/prompt）。 */
     val pendingDialog: BrowserDialog? = null,
+    /** 面板可见时等待用户确认的 SSL 证书警告。 */
+    val sslWarning: BrowserSslWarning? = null,
     val workspaceToken: BrowserWorkspaceToken? = null
 ) {
     val activeTab: BrowserTabState? get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
@@ -81,6 +84,16 @@ class BrowserDialog(
     val type: String,
     val message: String,
     val defaultValue: String?
+)
+
+/** 等待用户确认的 SSL 证书警告。 */
+data class BrowserSslWarning(
+    val host: String,
+    val reason: String,
+    val issuedTo: String = "",
+    val issuedBy: String = "",
+    val validFrom: String = "",
+    val validTo: String = ""
 )
 
 data class BrowserConsoleEntry(
@@ -122,6 +135,8 @@ class BrowserManager @Inject constructor(
 
     internal val mainHandler = Handler(Looper.getMainLooper())
     internal val tabs = mutableListOf<TabHolder>()
+    /** 本次浏览会话中用户勾选「不再询问」而直接放行的 SSL 主机。 */
+    internal val sessionAllowedSslHosts = mutableSetOf<String>()
     internal var needsBlankTab = false
     internal var renderedToken = workspace.token.value
     internal var activeTabId: String = ""
@@ -209,6 +224,7 @@ class BrowserManager @Inject constructor(
         val active = findTab(activeTabId)
         // 只有面板可见且确实存在未处理的对话框时才交给界面展示；离屏时由 AI 的 dialog action 兜底
         val uiDialog = if (containerView != null && active?.pendingDialogResult != null) active.pendingDialog else null
+        val uiSslWarning = if (containerView != null) active?.pendingSslWarning else null
         _state.update {
             it.copy(
                 tabs = tabs.map { t -> t.toState() },
@@ -219,6 +235,7 @@ class BrowserManager @Inject constructor(
                 customUserAgent = currentCustomUa,
                 currentUserAgent = resolveCurrentUserAgent(),
                 pendingDialog = uiDialog,
+                sslWarning = uiSslWarning,
                 workspaceToken = renderedToken
             )
         }
@@ -262,6 +279,13 @@ class BrowserManager @Inject constructor(
 
     suspend fun getActiveTabId(): String = currentActiveTabId()
 
+    /** 用户确认忽略当前标签页的 SSL 证书错误并继续加载；rememberHost 为 true 时本次会话内不再询问该主机。 */
+    suspend fun proceedSslError(tabId: String? = null, rememberHost: Boolean = false): Boolean =
+        proceedSslErrorInternal(tabId, rememberHost)
+
+    /** 用户取消 SSL 证书警告，阻止本次加载。 */
+    suspend fun cancelSslError(tabId: String? = null): Boolean = cancelSslErrorInternal(tabId)
+
     // ================= 浏览器操作 API =================
 
     suspend fun navigate(url: String, tabId: String? = null): String {
@@ -283,10 +307,13 @@ class BrowserManager @Inject constructor(
             if (resolved != null) {
                 loadInto(tab, resolved)
             } else {
-                // 无协议头：优先 https，SSL/连接失败再回退 http（部分站点未配置 SSL）
+                // 无协议头：优先 https，连接失败再回退 http（部分站点未配置 SSL）；
+                // 证书错误不降级到明文 http，由证书警告弹窗处理。
                 try {
                     loadInto(tab, "https://$target")
                 } catch (e: CancellationException) {
+                    throw e
+                } catch (e: BrowserSslException) {
                     throw e
                 } catch (e: Exception) {
                     loadInto(tab, "http://$target")
@@ -348,6 +375,7 @@ class BrowserManager @Inject constructor(
     }
 
     private suspend fun loadInto(tab: TabHolder, finalUrl: String): String {
+        beginNavigation(tab, finalUrl)
         val deferred = CompletableDeferred<Result<String>>()
         tab.loadDeferred = deferred
         tab.webView.loadUrl(finalUrl)
@@ -753,20 +781,23 @@ class BrowserManager @Inject constructor(
     }
 
     suspend fun goBack(tabId: String? = null): Boolean =
-        navigateHistory(tabId, { it.canGoBack() }) { it.goBack() }
+        navigateHistory(tabId, { it.canGoBack() }, { it.goBack() }, step = -1)
 
     suspend fun goForward(tabId: String? = null): Boolean =
-        navigateHistory(tabId, { it.canGoForward() }) { it.goForward() }
+        navigateHistory(tabId, { it.canGoForward() }, { it.goForward() }, step = 1)
 
     private suspend fun navigateHistory(
         tabId: String?,
         canGo: (WebView) -> Boolean,
-        action: (WebView) -> Unit
+        action: (WebView) -> Unit,
+        step: Int
     ): Boolean = withContext(Dispatchers.Main) {
         val tab = resolveTab(tabId)
         val wv = tab.webView
         if (!canGo(wv)) return@withContext false
         val before = wv.url.orEmpty()
+        val targetUrl = historyTargetUrl(wv, step).orEmpty().ifEmpty { tab.url.ifEmpty { before } }
+        beginNavigation(tab, targetUrl)
         val deferred = CompletableDeferred<Result<String>>()
         tab.loadDeferred = deferred
         action(wv)
@@ -797,6 +828,13 @@ class BrowserManager @Inject constructor(
         true
     }
 
+    private fun historyTargetUrl(wv: WebView, step: Int): String? {
+        val list = wv.copyBackForwardList() ?: return null
+        val index = list.currentIndex + step
+        if (index < 0 || index >= list.size) return null
+        return list.getItemAtIndex(index)?.url?.takeIf { it.isNotBlank() }
+    }
+
     private suspend fun currentHref(tab: TabHolder): String {
         return unescapeJsString(tab.webView.evaluateJavascriptSync(CURRENT_HREF_SCRIPT))
     }
@@ -816,6 +854,7 @@ class BrowserManager @Inject constructor(
         }
         val deferred = CompletableDeferred<Result<String>>()
         tab.loadDeferred = deferred
+        beginNavigation(tab, tab.url)
         tab.webView.reload()
         withTimeout(NAVIGATE_TIMEOUT_MS) { deferred.await() }.getOrThrow()
     }

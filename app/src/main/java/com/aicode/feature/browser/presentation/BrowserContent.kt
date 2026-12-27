@@ -11,11 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -30,7 +27,6 @@ import com.aicode.core.theme.Spacing
 import com.aicode.feature.agent.domain.tool.browser.BrowserTabState
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Globe
-import compose.icons.feathericons.RefreshCw
 
 /**
  * 网页内容宿主：WebView 容器、地址栏编辑遮罩、错误提示与空白页引导。
@@ -65,34 +61,14 @@ internal fun BrowserContent(
             )
         }
 
-        // 错误提示
+        // 错误提示：整页覆盖展示，避免白屏或仅一个悬浮卡片
         if (tab?.error != null) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(Spacing.lg)
-            ) {
-                Column(
-                    modifier = Modifier.padding(Spacing.md),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = tab.error.orEmpty(),
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(Modifier.height(Spacing.sm))
-                    IconButton(onClick = onReload) {
-                        Icon(
-                            FeatherIcons.RefreshCw,
-                            contentDescription = stringResource(R.string.browser_reload),
-                            tint = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    }
-                }
-            }
+            BrowserErrorPage(
+                message = tab.error.orEmpty(),
+                url = tab.url,
+                sslError = tab.errorIsSsl,
+                onReload = onReload
+            )
         }
 
         // 空白标签页状态：引导输入网址
