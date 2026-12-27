@@ -22,10 +22,32 @@ const HOST_BRIDGES = [
 ];
 const PAGE_SDK_SOURCE_DIR = 'plugins/page-sdk/src/aicode';
 
+function findFunctionBodyStart(source, fromIndex) {
+  const parenStart = source.indexOf('(', fromIndex);
+  if (parenStart < 0) return -1;
+  let depth = 0;
+  let afterParams = -1;
+  for (let i = parenStart; i < source.length; i += 1) {
+    if (source[i] === '(') depth += 1;
+    else if (source[i] === ')') {
+      depth -= 1;
+      if (depth === 0) {
+        afterParams = i + 1;
+        break;
+      }
+    }
+  }
+  if (afterParams < 0) return -1;
+  return source.indexOf('{', afterParams);
+}
+
 function collectDispatchBodies(source) {
   const bodies = [];
   for (const match of source.matchAll(/fun (dispatchInternal|dispatch)\s*\(/g)) {
-    const bodyStart = source.indexOf('{', match.index);
+    // 参数默认值可能是 lambda（如 commandWorkspacePath = { workspaceRoot() }），
+    // 必须先跳过参数列表再取函数体 `{`。
+    const bodyStart = findFunctionBodyStart(source, match.index);
+    if (bodyStart < 0) continue;
     let depth = 0;
     for (let i = bodyStart; i < source.length; i += 1) {
       if (source[i] === '{') depth += 1;
