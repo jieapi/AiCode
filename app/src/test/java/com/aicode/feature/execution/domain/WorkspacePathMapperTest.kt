@@ -3,6 +3,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.flow.emptyFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Rule
@@ -40,6 +41,19 @@ class WorkspacePathMapperTest {
     private val aicodeDir = "/data/aicode"
     private val rootfsDir = "/data/rootfs"
     private val home = "/root"
+
+    private val registeredHosts = mutableListOf<String>()
+
+    @After
+    fun cleanupLocalFolderMounts() {
+        registeredHosts.forEach(WorkspacePathMapper::unregisterLocalFolder)
+        registeredHosts.clear()
+    }
+
+    private fun registerLocalFolderMount(hostPath: String, containerPath: String) {
+        WorkspacePathMapper.registerLocalFolder(hostPath, containerPath)
+        registeredHosts += hostPath
+    }
 
     private fun newMapper(): WorkspacePathMapper {
         every { workspaceRepository.currentPath() } returns wsRoot
@@ -212,5 +226,50 @@ class WorkspacePathMapperTest {
         Files.createSymbolicLink(mapper.toHostFile("b").toPath(), File("a").toPath())
         assertThrows(FileSystemLoopException::class.java) { mapper.resolveFile("a/file") }
         assertEquals(mapper.toHostFile("a"), mapper.resolveFile("a", followFinalLink = false))
+    }
+
+    // ---------- 本机文件夹挂载到容器 /mnt ----------
+
+    @Test
+    fun localFolderMount_mapsContainerPathToHostAndBack() {
+        val host = tmp.newFolder("Download")
+        registerLocalFolderMount(host.absolutePath, "/mnt/Download")
+        val mapper = newMapper()
+
+        assertEquals(host, mapper.toHostFile("/mnt/Download"))
+        assertEquals(File(host, "a.txt"), mapper.toHostFile("/mnt/Download/a.txt"))
+        assertEquals("/mnt/Download/a.txt", mapper.toContainerPath(File(host, "a.txt").absolutePath))
+        assertEquals("/mnt/Download", mapper.toContainerPath(host.absolutePath))
+        assertEquals(true, WorkspacePathMapper.isLocalFolderContainerPath("/mnt/Download"))
+        assertEquals(true, WorkspacePathMapper.isLocalFolderContainerPath("/mnt/Download/a.txt"))
+        assertEquals(false, WorkspacePathMapper.isLocalFolderContainerPath("/mnt/Other/a.txt"))
+    }
+
+    @Test
+    fun localFolderMount_longestHostPrefixWins() {
+        val outer = tmp.newFolder("outer")
+        val inner = File(outer, "inner").apply { mkdirs() }
+        registerLocalFolderMount(outer.absolutePath, "/mnt/outer")
+        registerLocalFolderMount(inner.absolutePath, "/mnt/inner")
+        val mapper = newMapper()
+
+        assertEquals(File(inner, "x.txt"), mapper.toHostFile("/mnt/inner/x.txt"))
+        assertEquals("/mnt/inner/x.txt", mapper.toContainerPath(File(inner, "x.txt").absolutePath))
+        assertEquals("/mnt/outer/x.txt", mapper.toContainerPath(File(outer, "x.txt").absolutePath))
+    }
+
+    @Test
+    fun localFolderMount_rejectsPathOutsideMntAndUnregisterRemovesMapping() {
+        val host = tmp.newFolder("Docs")
+        WorkspacePathMapper.registerLocalFolder(host.absolutePath, "/etc/Docs")
+        assertEquals(null, WorkspacePathMapper.localFolderContainerPath(host.absolutePath))
+        registerLocalFolderMount(host.absolutePath, "/mnt/Docs")
+        assertEquals("/mnt/Docs", WorkspacePathMapper.localFolderContainerPath(host.absolutePath))
+        assertEquals(listOf(host.absolutePath to "/mnt/Docs"), WorkspacePathMapper.localFolderMounts())
+
+        WorkspacePathMapper.unregisterLocalFolder(host.absolutePath)
+        registeredHosts.remove(host.absolutePath)
+        assertEquals(null, WorkspacePathMapper.localFolderHostPath("/mnt/Docs"))
+        assertEquals(false, WorkspacePathMapper.isLocalFolderContainerPath("/mnt/Docs"))
     }
 }
