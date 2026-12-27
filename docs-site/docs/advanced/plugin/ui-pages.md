@@ -134,7 +134,7 @@ TypeScript 页面可直接使用 SDK 的 `@jieapi/plugin-sdk/page` 入口：它�
 
 单次读取上限 512 KiB，写入上限 1 MiB，目录最多返回 500 条。本地模式下宿主只映射容器 rootfs、工作区与 `~/.aicode`，App 自身的其它私有目录没有对应的容器路径，因此不可达。
 
-文件方法可在最后一个 `options` 参数中传入 `{contextKey, channel}`。`channel` 可取 `follow`、`local`、`remote`，省略时跟随当前执行后端；远程模式下可用 `local` 让单次文件操作走本地 PRoot。上下文已经变化时请求返回 `STALE_CONTEXT`，用于拦截仍在排队的旧项目操作：
+文件方法可在最后一个 `options` 参数中传入 `{contextKey, channel}`。`channel` 可取 `follow`、`local`、`remote`，省略时跟随当前执行后端；远程模式下可用 `local` 让单次文件操作走本地 PRoot（此时不绑定当前工作区，相对路径以本地容器的主目录为根）。上下文已经变化时请求返回 `STALE_CONTEXT`，用于拦截仍在排队的旧项目操作：
 
 ```js
 const ctx = await aicode.context();

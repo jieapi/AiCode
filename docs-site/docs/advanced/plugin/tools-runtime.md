@@ -127,7 +127,7 @@ TypeScript SDK 负责消息收发；使用其他语言或自行接入协议时�
 | `host.fs.readBinary` | `{path, channel?}` | `{base64, size}`；单次最多 512 KiB |
 | `host.fs.writeBinary` | `{path, base64, channel?}` | Base64 写入；解码后最多 1 MiB |
 
-宿主文件接口的路径规则与[页面文件接口](/advanced/plugin/ui-pages#文件)相同，支持真实路径、`~` 和 `data://`。进程另有 `AICODE_DATA_DIR` 与 `AICODE_WORKSPACE` 环境变量；偏好设置里配置了 GitHub 加速镜像时还会下发 `AICODE_GITHUB_MIRROR`（用法见[系统、密钥与网络](#系统、密钥与网络)）；`channel` 可取 `follow`、`local` 或 `remote`，省略时为 `follow`。默认跟随当前执行后端；远程模式下可让单次操作使用本地 PRoot，或显式固定到远程 SSH。SSH 模式下，进程自身的文件操作仍发生在手机容器。
+宿主文件接口的路径规则与[页面文件接口](/advanced/plugin/ui-pages#文件)相同，支持真实路径、`~` 和 `data://`。进程另有 `AICODE_DATA_DIR` 与 `AICODE_WORKSPACE` 环境变量；偏好设置里配置了 GitHub 加速镜像时还会下发 `AICODE_GITHUB_MIRROR`（用法见[系统、密钥与网络](#系统、密钥与网络)）；`channel` 可取 `follow`、`local` 或 `remote`，省略时为 `follow`。默认跟随当前执行后端；远程模式下可让单次操作使用本地 PRoot，或显式固定到远程 SSH（远程模式下 `local` 通道不绑定当前工作区）。SSH 模式下，进程自身的文件操作仍发生在手机容器。
 
 ### 命令与终端
 
