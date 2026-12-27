@@ -1,6 +1,7 @@
 package com.aicode.feature.execution.domain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.io.File
 import java.nio.file.FileSystemLoopException
@@ -120,16 +121,18 @@ class WorkspacePathMapper @Inject constructor(
 
     /**
      * 当前选中的 profile（缓存，避免同步读 DataStore）。启动首帧为内置 Alpine，等同改动前。
-     * profile 切换后由 flow collector 更新；切换瞬间与引擎缓存可能短暂不一致，但 ensureInstalled 与文件工具
-     * 调用之间有自然顺序，实际不影响。
+     * 远程模式下回退到默认本地容器，因为路径映射只服务本地容器文件系统，远程 profile 无本地 rootfs。
      */
     @Volatile
     private var currentProfile: ContainerProfile = ContainerProfile.BUILTIN_ALPINE
 
     init {
         CoroutineScope(Dispatchers.IO).launch {
-            containerSettingsRepository.activeProfileFlow.collect { profile ->
-                currentProfile = profile
+            combine(
+                containerSettingsRepository.activeProfileFlow,
+                containerSettingsRepository.defaultContainerIdFlow
+            ) { active, _ -> active }.collect { active ->
+                currentProfile = containerSettingsRepository.resolveLocalRuntimeProfile(active)
             }
         }
     }

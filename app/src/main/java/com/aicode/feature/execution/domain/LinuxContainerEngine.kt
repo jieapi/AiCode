@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -115,17 +116,20 @@ class LinuxContainerEngine @Inject constructor(
     private var initJobProfileId: String? = null
 
     /**
-     * 当前选中的 profile（缓存自 [containerSettingsRepository.activeProfileFlow]，避免同步读 DataStore）。
-     * 启动首帧为内置 Alpine（等同改动前）；切换 profile 或编辑当前 profile 后由 flow collector 更新。
-     * fallback 到内置保证安全。
+     * 本地容器执行的当前 profile：当前选中本地 profile 时跟随它；处于远程模式（选中远程 SSH profile）时
+     * 回退到默认本地容器，避免本地命令误用远程 profile 的占位 rootfs。
+     * 启动首帧为内置 Alpine（等同改动前）；profile/默认容器变化后由 flow collector 更新。
      */
     @Volatile
     private var currentProfile: ContainerProfile = ContainerProfile.BUILTIN_ALPINE
 
     init {
         CoroutineScope(Dispatchers.IO).launch {
-            containerSettingsRepository.activeProfileFlow.collect { profile ->
-                currentProfile = profile
+            combine(
+                containerSettingsRepository.activeProfileFlow,
+                containerSettingsRepository.defaultContainerIdFlow
+            ) { active, _ -> active }.collect { active ->
+                currentProfile = containerSettingsRepository.resolveLocalRuntimeProfile(active)
             }
         }
     }
@@ -617,6 +621,7 @@ class LinuxContainerEngine @Inject constructor(
                     "标记=${if (marker.isFile) marker.readText().trim() else "无"} " +
                     "proot=${desc(containerInstaller.prootBin)} loader=${desc(containerInstaller.prootLoader)} " +
                     "loader32=${desc(containerInstaller.prootLoader32)} tawcroot=${desc(containerInstaller.tawcrootBin)} " +
+                    "usableShell=${rootfsHasUsableShell(rootfs, profile.shellPath)} " +
                     "provision.sh=${desc(provision)} " +
                     "nativeLibDir=${containerInstaller.prootBin.parentFile?.absolutePath} 可用空间=${space}MB " +
                     "/dev/ptmx(可读=${ptmx.canRead()},可写=${ptmx.canWrite()})"

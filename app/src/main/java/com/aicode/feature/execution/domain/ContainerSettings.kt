@@ -22,3 +22,11 @@ interface ContainerSettings {
     suspend fun upsertCustomProfile(profile: ContainerProfile)
     suspend fun deleteCustomProfile(id: String)
 }
+
+/**
+ * 本地容器执行应使用的 profile：当前选中的是本地 PRoot 容器时直接用它；
+ * 选中的是远程 SSH profile（例如当前处于远程模式）时回退到默认本地容器，
+ * 避免本地执行、路径映射误用远程 profile 的占位 rootfs 目录。
+ */
+internal suspend fun ContainerSettings.resolveLocalRuntimeProfile(active: ContainerProfile): ContainerProfile =
+    if (active.mode == ExecutionMode.LOCAL_PROOT) active else resolveRuntimeProfile(true)

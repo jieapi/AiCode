@@ -16,6 +16,7 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.ArrayDeque
 import java.util.zip.GZIPInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -410,9 +411,12 @@ class ContainerInstaller @Inject constructor(
     /** 按 [profile] 判断是否已安装就绪：内置走现有版本校验，自定义本地看目录与标记，远程 SSH 恒就绪。 */
     fun isInstalledFor(profile: ContainerProfile): Boolean =
         when {
-            profile.isBuiltin -> isInstalled()
+            profile.isBuiltin -> isInstalled() && rootfsHasUsableShell(rootfsDir, profile.shellPath)
             profile.rootfsSource is RootfsSource.RemoteSsh -> true
-            else -> rootfsDirFor(profile).isDirectory && customInstalledMarker(profile).exists()
+            else -> rootfsDirFor(profile).let { dir ->
+                dir.isDirectory && customInstalledMarker(profile).exists() &&
+                    rootfsHasUsableShell(dir, profile.shellPath)
+            }
         }
 
     /**
@@ -451,15 +455,19 @@ class ContainerInstaller @Inject constructor(
                 val uri = android.net.Uri.parse(src.uri)
                 val format = if (src.uri.endsWith(".xz") || src.uri.endsWith(".txz"))
                     CompressedFormat.XZ else CompressedFormat.GZIP
-                context.contentResolver.openInputStream(uri)?.use {
-                    extractRootfsTo(dest, it, format, onProgress)
-                } ?: FileLogger.w(TAG, "打开导入的 rootfs uri 失败: ${src.uri}")
+                val input = context.contentResolver.openInputStream(uri)
+                    ?: throw IOException("无法打开导入的 rootfs 文件：${src.uri}")
+                input.use { extractRootfsTo(dest, it, format, onProgress) }
             }
             is RootfsSource.RemoteSsh -> { /* 无本地 rootfs，上面已提前 return */ }
         }
         configureResolvConf(dest)
         prootTmpDirFor(profile).mkdirs()
         repairRootfsCompatibility(dest)
+        if (!rootfsHasUsableShell(dest, profile.shellPath)) {
+            val shell = profile.shellPath?.takeIf { it.isNotBlank() } ?: "/bin/sh"
+            throw IOException("rootfs 缺少可用 shell（$shell）：${dest.absolutePath}")
+        }
         customInstalledMarker(profile).writeText("custom")
         FileLogger.i(TAG, "自定义容器 rootfs 安装完成：${profile.id}")
     }
@@ -747,4 +755,36 @@ class ContainerInstaller @Inject constructor(
         conf.writeText("nameserver 223.5.5.5\nnameserver 223.6.6.6\n")
         FileLogger.i(TAG, "已写入容器 DNS 配置：${conf.absolutePath}")
     }
+}
+
+/**
+ * rootfs 内是否存在可用的 shell（按 `profile.shellPath`，未指定则 `/bin/sh`）。
+ * 逐段在 rootfs 内解析路径并跟随符号链接，绝对目标按 rootfs 根解析，
+ * 避免把容器内的绝对软链拿到宿主上判成不存在。
+ */
+internal fun rootfsHasUsableShell(rootfsDir: File, shellPath: String?): Boolean =
+    containerPathIsFile(rootfsDir, shellPath?.takeIf { it.isNotBlank() } ?: "/bin/sh")
+
+private fun containerPathIsFile(rootfsDir: File, containerPath: String): Boolean {
+    var current = rootfsDir
+    val pending = ArrayDeque(containerPath.trim('/').split('/').filter { it.isNotEmpty() })
+    var links = 0
+    while (pending.isNotEmpty()) {
+        val segment = pending.removeFirst()
+        if (segment == ".") continue
+        if (segment == "..") {
+            current = current.parentFile ?: return false
+            continue
+        }
+        val candidate = File(current, segment)
+        if (Files.isSymbolicLink(candidate.toPath())) {
+            if (++links > 40) return false
+            val target = Files.readSymbolicLink(candidate.toPath()).toString()
+            if (target.startsWith("/")) current = rootfsDir
+            target.split('/').filter { it.isNotEmpty() }.asReversed().forEach(pending::addFirst)
+        } else {
+            current = candidate
+        }
+    }
+    return current.isFile
 }
