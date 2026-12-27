@@ -115,6 +115,10 @@ class LinuxContainerEngine @Inject constructor(
     private var initJob: Job? = null
     private var initJobProfileId: String? = null
 
+    /** 后台初始化任务失败时的原因（后台 job 写入、join 后读取），作为失败文案展示。 */
+    @Volatile
+    private var initFailureReason: String? = null
+
     /**
      * 本地容器执行的当前 profile：当前选中本地 profile 时跟随它；处于远程模式（选中远程 SSH profile）时
      * 回退到默认本地容器，避免本地命令误用远程 profile 的占位 rootfs。
@@ -559,7 +563,18 @@ class LinuxContainerEngine @Inject constructor(
             val existing = initJob
             if (existing == null || !existing.isActive || initJobProfileId != profile.id) {
                 FileLogger.i(TAG, "创建后台初始化任务：profile=${profile.id}")
-                initJob = initScope.launch { doInit(profile) }
+                initFailureReason = null
+                initJob = initScope.launch {
+                    try {
+                        doInit(profile)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // initScope 没人消费这个异常，逃出去会走到线程默认处理器直接导致进程崩溃（如镜像文件已被删除时）。
+                        initFailureReason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+                        FileLogger.e(TAG, "后台初始化任务失败：profile=${profile.id}", e)
+                    }
+                }
                 initJobProfileId = profile.id
             } else {
                 FileLogger.i(TAG, "复用进行中的后台初始化任务：profile=${profile.id}")
@@ -579,7 +594,7 @@ class LinuxContainerEngine @Inject constructor(
             FileLogger.i(TAG, "ensureInstalled 完成（耗时 ${System.currentTimeMillis() - startedAt}ms）")
             logContainerDiagnostics("ensureInstalled 完成后", profile)
         } else {
-            val reason = "容器未安装（缺少 rootfs/proot）"
+            val reason = initFailureReason?.takeIf { it.isNotBlank() } ?: "容器未安装（缺少 rootfs/proot）"
             FileLogger.e(TAG, "ensureInstalled 失败：$reason（profile=${profile.id}）")
             logContainerDiagnostics("ensureInstalled 失败", profile)
             _initProgress.value = ContainerInitState.Failed(reason)

@@ -501,15 +501,17 @@ class ContainerSettingsStateHolder @Inject constructor(
 
     /**
      * 删除 profile 时清理其私有目录镜像副本（仅清理 rootfs_images/ 下的 file uri 副本）。
-     * 跳过 `download_` 前缀的副本——那是「下载镜像」页下载的镜像文件，删除容器不应连带清掉，
-     * 否则下载页记录还在但文件没了；手动导入的副本（import_*）照旧清理。
+     * 下载页记录仍在时保留文件（记录仍指向它，删了会变成「记录在、文件没」）；
+     * 记录已删（如下载记录早被删除）则一并清掉，避免遗留孤儿文件。
      */
     private fun deleteImageCopy(profile: ContainerProfile) {
         val src = profile.rootfsSource as? RootfsSource.LocalFile ?: return
         if (!src.uri.startsWith("file://")) return
         runCatching {
             val file = java.io.File(Uri.parse(src.uri).path ?: return)
-            if (file.parentFile?.name == "rootfs_images" && !file.name.startsWith("download_")) file.delete()
+            if (file.parentFile?.name != "rootfs_images") return
+            val stillDownloaded = _downloadedImages.value.values.any { it.fileUri == src.uri }
+            if (!stillDownloaded) file.delete()
         }
     }
 
@@ -631,7 +633,12 @@ class ContainerSettingsStateHolder @Inject constructor(
                     val record = _downloadedImages.value[entryId] ?: return@forEach
                     runCatching {
                         val file = java.io.File(Uri.parse(record.fileUri).path ?: return@runCatching)
-                        if (file.parentFile?.name == "rootfs_images") file.delete()
+                        // 已导入的容器 profile 直接引用这份下载文件（不是拷贝），删了它下次初始化该容器
+                        // 会因镜像文件缺失而失败；仍被引用时只清记录、保留文件。
+                        val referenced = _customProfiles.value.any {
+                            (it.rootfsSource as? RootfsSource.LocalFile)?.uri == record.fileUri
+                        }
+                        if (!referenced && file.parentFile?.name == "rootfs_images") file.delete()
                     }
                     containerSettingsRepository.removeDownloadedImage(entryId)
                 }

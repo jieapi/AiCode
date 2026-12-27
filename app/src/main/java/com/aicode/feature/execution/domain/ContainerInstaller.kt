@@ -459,8 +459,19 @@ class ContainerInstaller @Inject constructor(
                 val uri = android.net.Uri.parse(src.uri)
                 val format = if (src.uri.endsWith(".xz") || src.uri.endsWith(".txz"))
                     CompressedFormat.XZ else CompressedFormat.GZIP
-                val input = context.contentResolver.openInputStream(uri)
-                    ?: throw IOException("无法打开导入的 rootfs 文件：${src.uri}")
+                // file:// 是私有目录副本（下载页/手动导入）；文件被删（如删了已导入的下载镜像）时
+                // 在打开前拦住，给出可读原因而不是裸的 ENOENT。
+                if (src.uri.startsWith("file://")) {
+                    val path = runCatching { java.net.URI(src.uri).path }.getOrNull()
+                    if (path == null || !java.io.File(path).isFile) {
+                        throw IOException("导入的镜像文件已不存在（可能已被删除）：${src.uri}")
+                    }
+                }
+                val input = try {
+                    context.contentResolver.openInputStream(uri)
+                } catch (e: IOException) {
+                    throw IOException("无法打开导入的镜像文件：${src.uri}", e)
+                } ?: throw IOException("无法打开导入的镜像文件：${src.uri}")
                 input.use { extractRootfsTo(dest, it, format, onProgress) }
             }
             is RootfsSource.RemoteSsh -> { /* 无本地 rootfs，上面已提前 return */ }
