@@ -27,24 +27,28 @@ class DelegatingFileAccess private constructor(
     private val executionBackendRegistry: ExecutionBackendRegistry?,
     private val modeHolder: ExecutionModeHolder?,
     private val localFileAccess: LocalFileAccess,
-    private val remoteSftpFileAccess: RemoteSftpFileAccess
+    private val remoteSftpFileAccess: RemoteSftpFileAccess,
+    private val safFileAccess: SafFileAccess?
 ) : FileAccessProvider {
 
     @Inject
     constructor(
         executionBackendRegistry: ExecutionBackendRegistry,
         localFileAccess: LocalFileAccess,
-        remoteSftpFileAccess: RemoteSftpFileAccess
-    ) : this(executionBackendRegistry, null, localFileAccess, remoteSftpFileAccess)
+        remoteSftpFileAccess: RemoteSftpFileAccess,
+        safFileAccess: SafFileAccess
+    ) : this(executionBackendRegistry, null, localFileAccess, remoteSftpFileAccess, safFileAccess)
 
     /** 兼容旧单测构造。 */
     constructor(
         modeHolder: ExecutionModeHolder,
         localFileAccess: LocalFileAccess,
         remoteSftpFileAccess: RemoteSftpFileAccess
-    ) : this(null, modeHolder, localFileAccess, remoteSftpFileAccess)
+    ) : this(null, modeHolder, localFileAccess, remoteSftpFileAccess, null)
 
     private fun delegate(path: String): FileAccessProvider {
+        // SAF 挂载目录（/.aicode-saf/...）是系统授权的文档树，不依赖当前执行后端
+        if (SafMounts.isSafPath(path)) return safFileAccess ?: localFileAccess
         val binding = BackendExecutionContext.binding()
         if (binding != null && executionBackendRegistry != null) {
             binding.checkActive(executionBackendRegistry)
