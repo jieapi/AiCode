@@ -246,6 +246,7 @@ class PluginInstallCoordinator @Inject constructor(
         val official = PluginOfficialRepositories.isOfficial(normalizedRepository)
         scope.launch(Dispatchers.IO) {
             var stagedToken: String? = null
+            var terminalState: PluginImportState? = null
             try {
                 val operationContext = currentCoroutineContext()
                 val packageFile = client.download(asset)
@@ -269,11 +270,11 @@ class PluginInstallCoordinator @Inject constructor(
                 when (result) {
                     is PluginPreviewResult.Ready -> {
                         if (!repositoryAssetIdentityMatches(result.preview.manifest, asset, normalizedRepository)) {
-                            _importState.value = PluginImportState.Failed(
+                            terminalState = PluginImportState.Failed(
                                 listOf(PluginError(PluginErrorCode.CONTENT_INVALID, asset.name))
                             )
                         } else {
-                            _importState.value = PluginImportState.Preview(
+                            terminalState = PluginImportState.Preview(
                                 preview = result.preview,
                                 origin = PluginInstallOrigin(
                                     kind = PluginInstallOrigin.KIND_REPOSITORY,
@@ -286,7 +287,7 @@ class PluginInstallCoordinator @Inject constructor(
                             stagedToken = null
                         }
                     }
-                    is PluginPreviewResult.Failed -> _importState.value = PluginImportState.Failed(result.errors)
+                    is PluginPreviewResult.Failed -> terminalState = PluginImportState.Failed(result.errors)
                 }
             } catch (e: CancellationException) {
                 if (_importState.value is PluginImportState.Reading) {
@@ -296,7 +297,7 @@ class PluginInstallCoordinator @Inject constructor(
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
                 FileLogger.w(TAG, "下载或预览插件包失败: ${asset.name}", e)
-                _importState.value = PluginImportState.Failed(
+                terminalState = PluginImportState.Failed(
                     listOf(PluginError(PluginErrorCode.DOWNLOAD_FAILED))
                 )
             } finally {
@@ -312,6 +313,8 @@ class PluginInstallCoordinator @Inject constructor(
                     }
                 }
             }
+            // 终态在清理完成后再发布：调用方看到 Failed/Preview 时安装包与暂存预览已处理完。
+            terminalState?.let { _importState.value = it }
         }
     }
 
