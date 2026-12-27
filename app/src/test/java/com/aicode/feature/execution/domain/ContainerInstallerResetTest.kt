@@ -151,6 +151,43 @@ class ContainerInstallerResetTest {
         assertTrue("改了 INSTALL_VERSION 会让所有老用户被静默清空重装", installer.isInstalled())
     }
 
+    @Test
+    fun rootfsHasUsableShell_识别容器内绝对软链与缺失场景() {
+        val absoluteLinkRootfs = File(root, "absolute-link").apply {
+            File(this, "bin").mkdirs()
+            File(this, "bin/busybox").writeText("bin")
+            Files.createSymbolicLink(File(this, "bin/sh").toPath(), File("/bin/busybox").toPath())
+        }
+        assertTrue(rootfsHasUsableShell(absoluteLinkRootfs, null))
+
+        val relativeLinkRootfs = File(root, "relative-link").apply {
+            File(this, "usr/bin").mkdirs()
+            File(this, "usr/bin/dash").writeText("bin")
+            File(this, "bin").mkdirs()
+            Files.createSymbolicLink(File(this, "bin/sh").toPath(), File("../usr/bin/dash").toPath())
+        }
+        assertTrue(rootfsHasUsableShell(relativeLinkRootfs, null))
+
+        val emptyRootfs = File(root, "empty").apply { mkdirs() }
+        assertFalse(rootfsHasUsableShell(emptyRootfs, null))
+        assertFalse(rootfsHasUsableShell(emptyRootfs, "/bin/bash"))
+    }
+
+    @Test
+    fun isInstalledFor_自定义镜像缺少shell时视为未安装() {
+        val profile = localProfile("custom-missing-shell")
+        val rootfs = File(filesDir, "rootfs_custom-missing-shell").apply { mkdirs() }
+        File(rootfs, ".installed_custom").writeText("custom")
+        File(rootfs, "usr/bin").mkdirs()
+        File(rootfs, "usr/bin/busybox").writeText("bin")
+
+        assertFalse(installer.isInstalledFor(profile))
+
+        File(rootfs, "bin").mkdirs()
+        File(rootfs, "bin/sh").writeText("shell")
+        assertTrue(installer.isInstalledFor(profile))
+    }
+
     private class FakeContext(private val files: File, private val cache: File) : ContextWrapper(null) {
         override fun getFilesDir(): File = files
         override fun getCacheDir(): File = cache

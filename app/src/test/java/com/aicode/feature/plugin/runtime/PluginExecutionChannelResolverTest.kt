@@ -15,7 +15,6 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class PluginExecutionChannelResolverTest {
@@ -81,8 +80,8 @@ class PluginExecutionChannelResolverTest {
     }
 
     @Test
-    fun localChannelUsesHostWorkspacePathForProotBinding() = runTest {
-        val context = resolver().resolve(JsonPrimitive("local"))
+    fun localChannelInLocalModeUsesHostWorkspacePathForProotBinding() = runTest {
+        val context = resolver(active = localBackend).resolve(JsonPrimitive("local"))
 
         assertEquals(localBackend, context.backend)
         assertEquals("/root/workspace", context.workspaceRoot)
@@ -117,10 +116,12 @@ class PluginExecutionChannelResolverTest {
     }
 
     @Test
-    fun localChannelWorksWithoutLocalWorkspaceBindingWhenActiveIsRemote() = runTest {
-        val context = resolver().resolve(JsonPrimitive("local"))
+    fun localChannelInRemoteModeDoesNotBindWorkspace() = runTest {
+        val context = resolver(active = remoteBackend).resolve(JsonPrimitive("local"))
 
-        assertFalse(context.backend.capabilities.isRemoteEnvironment)
-        assertEquals(localWorkspace.path, context.nativeWorkspacePath)
+        assertEquals(localBackend, context.backend)
+        assertEquals(null, context.workspace)
+        assertEquals(null, context.nativeWorkspacePath)
+        assertEquals("/root", context.workspaceRoot)
     }
 }
