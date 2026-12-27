@@ -27,6 +27,7 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.InputStreamReader
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -848,6 +849,7 @@ class LinuxContainerEngine @Inject constructor(
             argv.add("-b")
             argv.add(if (':' in b) b else "$b:$b")
         }
+        appendLocalFolderMounts(argv, File(rootfs))
         argv.add("--")
         return argv
     }
@@ -905,9 +907,32 @@ class LinuxContainerEngine @Inject constructor(
             argv.add("-b")
             argv.add(b)
         }
+        appendLocalFolderMounts(argv, File(rootfs))
         argv.addAll(profile.extraArgs)
 
         return argv
+    }
+
+    /**
+     * 文件树挂载的本机文件夹逐个 bind 到容器内 /mnt/<名称>，与文件工具的路径映射保持一致。
+     * 只在本地 PRoot/tawcroot 生效；远程 SSH 没有本地宿主目录可绑。
+     */
+    private fun appendLocalFolderMounts(argv: MutableList<String>, rootfs: File) {
+        for ((hostPath, containerPath) in WorkspacePathMapper.localFolderMounts()) {
+            // proot/tawcroot 的 -b 参数以冒号分隔源与目标，宿主路径含冒号时无法安全表达
+            if (hostPath.contains(':')) {
+                FileLogger.w(TAG, "本地目录挂载跳过（宿主路径含冒号）: $hostPath")
+                continue
+            }
+            if (!File(hostPath).isDirectory) {
+                FileLogger.w(TAG, "本地目录挂载跳过（宿主目录不存在）: $hostPath")
+                continue
+            }
+            File(rootfs, containerPath.removePrefix("/")).mkdirs()
+            argv.add("-b")
+            argv.add("$hostPath:$containerPath")
+            FileLogger.i(TAG, "本地目录绑定: $containerPath <- $hostPath")
+        }
     }
 
     /** 容器内进程的标准环境变量（proot loader / 动态库 / 共享容器环境）。 */

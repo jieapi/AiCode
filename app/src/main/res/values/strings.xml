@@ -932,7 +932,14 @@
     <string name="file_browser_up">上一级</string>
     <string name="file_browser_title">文件树</string>
     <string name="file_browser_add_folder">添加本机文件夹</string>
-    <string name="file_browser_add_folder_failed">无法添加该文件夹，请选择设备存储中的目录并授予存储权限</string>
+    <string name="file_browser_add_folder_failed">无法挂载该文件夹，请确认目录可访问并授予权限</string>
+    <string name="file_browser_mount_title">挂载文件夹</string>
+    <string name="file_browser_mount_device">挂载设备文件夹</string>
+    <string name="file_browser_mount_container">挂载容器文件夹</string>
+    <string name="file_browser_mount_container_title">选择容器内的文件夹</string>
+    <string name="file_browser_mount_confirm">挂载此文件夹</string>
+    <string name="file_browser_mount_container_failed">无法挂载该文件夹，请确认目录存在</string>
+    <string name="file_browser_storage_permission_denied">未授予存储权限，目录将以 SAF 方式挂载（不会挂载到容器 /mnt）</string>
     <string name="file_browser_upload_file">上传文件</string>
     <string name="file_browser_upload_folder">上传文件夹</string>
     <string name="file_browser_upload_failed">上传失败，请检查存储权限与目标目录写入权限</string>

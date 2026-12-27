@@ -6,7 +6,7 @@ import java.io.File
 import java.nio.file.FileSystemLoopException
 import java.nio.file.Files
 import java.util.ArrayDeque
-import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -41,52 +41,80 @@ class WorkspacePathMapper @Inject constructor(
         const val AICODE_ROOT = "/root/.aicode"
 
         /**
-         * 文件树「+」添加的本机文件夹在路径空间中的虚拟根。
+         * 文件树「+」挂载的本机文件夹在容器内的统一挂载根。
          *
-         * 宿主 `/storage/emulated/0/Download` 对应虚拟路径
-         * `/mnt/.aicode-local-fs/storage/emulated/0/Download`。用容器内不存在的专用前缀，
-         * 避免与容器自身的 `/storage/...` 混淆；虚拟路径唯一对应宿主路径，
-         * 因此读写不依赖注册表（注册表只用于反向还原显示路径）。
+         * 每个宿主目录挂到 `/mnt/<名称>`（重名自动加 `-2` 后缀），由 [registerLocalFolder]
+         * 登记宿主路径与挂载路径的对应关系；容器 argv 也按同一张表追加 `-b` 绑定，
+         * 让文件工具与容器 shell 看到同一个路径。
          */
-        const val LOCAL_FS_ROOT = "/mnt/.aicode-local-fs"
+        const val LOCAL_MOUNT_ROOT = "/mnt"
 
-        /** 宿主目录 → 虚拟容器路径。 */
-        fun toLocalFolderContainerPath(hostPath: String): String =
-            LOCAL_FS_ROOT + normalizeLocalFolderHostPath(hostPath)
+        /** 已登记的本机文件夹挂载：宿主绝对路径 → 容器挂载路径。 */
+        private val localFolderMountTable = ConcurrentHashMap<String, String>()
 
         /** 去尾斜杠的宿主绝对路径；根目录归一为 `/`。 */
         fun normalizeLocalFolderHostPath(hostPath: String): String =
             File(hostPath).absolutePath.replace('\\', '/').trimEnd('/').ifEmpty { "/" }
 
-        /** [path] 是否落在本机文件夹的虚拟前缀下。 */
-        fun isLocalFolderContainerPath(path: String): Boolean =
-            path == LOCAL_FS_ROOT || path.startsWith("$LOCAL_FS_ROOT/")
-
-        /** 虚拟路径 → 宿主绝对路径；不是虚拟路径（或虚拟根本身）时返回 null。 */
-        fun localFolderHostPath(path: String): String? {
-            if (!path.startsWith("$LOCAL_FS_ROOT/")) return null
-            return path.removePrefix(LOCAL_FS_ROOT).takeIf { it.length > 1 && it.startsWith("/") }
-        }
-
-        /** 已注册为文件树根的本机目录（宿主绝对路径），仅供 [toContainerPath] 反向还原虚拟路径。 */
-        private val localFolderRoots = CopyOnWriteArraySet<String>()
-
-        /** 注册一个本机文件夹根；只影响宿主路径 → 显示路径的反向映射。 */
-        fun registerLocalFolder(hostPath: String) {
-            localFolderRoots += normalizeLocalFolderHostPath(hostPath)
+        /** 登记一个本机文件夹挂载；同一宿主路径重复登记会替换其挂载路径。 */
+        fun registerLocalFolder(hostPath: String, containerPath: String) {
+            val host = normalizeLocalFolderHostPath(hostPath)
+            val container = normalizeContainerMountPath(containerPath) ?: return
+            localFolderMountTable[host] = container
         }
 
         fun unregisterLocalFolder(hostPath: String) {
-            localFolderRoots -= normalizeLocalFolderHostPath(hostPath)
+            val host = normalizeLocalFolderHostPath(hostPath)
+            localFolderMountTable.remove(host)
         }
 
-        /** 宿主 [abs] 落在已注册的本机文件夹根下时还原为虚拟路径；未注册时返回 null。 */
-        internal fun localFolderContainerPathFor(abs: String): String? {
+        /** 当前已登记的本机文件夹挂载（宿主路径, 容器挂载路径），按挂载路径由短到长排列（父挂载在前）。 */
+        fun localFolderMounts(): List<Pair<String, String>> =
+            localFolderMountTable.entries
+                .sortedBy { it.value.length }
+                .map { it.key to it.value }
+
+        /** 宿主路径对应的容器挂载路径；未登记返回 null。 */
+        fun localFolderContainerPath(hostPath: String): String? {
+            val host = normalizeLocalFolderHostPath(hostPath)
+            return localFolderMountTable[host]
+        }
+
+        /** [path] 是否落在本机文件夹挂载路径下（含挂载根自身）。 */
+        fun isLocalFolderContainerPath(path: String): Boolean = findLocalFolderMount(path) != null
+
+        /** 容器挂载路径 → 宿主绝对路径；不是已登记挂载路径时返回 null。 */
+        fun localFolderHostPath(path: String): String? {
+            val (host, rest) = findLocalFolderMount(path) ?: return null
+            if (rest.isEmpty()) return host
+            return host.trimEnd('/') + "/" + rest
+        }
+
+        /** 返回 (宿主路径, 挂载路径内的相对部分)；取最长匹配的挂载路径。 */
+        private fun findLocalFolderMount(path: String): Pair<String, String>? {
+            val normalized = path.trimEnd('/').ifEmpty { "/" }
+            val entry = localFolderMountTable.entries
+                .filter { normalized == it.value || normalized.startsWith("${it.value}/") }
+                .maxByOrNull { it.value.length } ?: return null
+            val rest = normalized.removePrefix(entry.value).trimStart('/')
+            return entry.key to rest
+        }
+
+        /** 宿主路径落在已登记挂载下时还原为容器挂载路径；未登记返回 null。 */
+        internal fun localFolderContainerPathForHost(abs: String): String? {
             val normalized = abs.trimEnd('/').ifEmpty { "/" }
-            val matched = localFolderRoots
-                .filter { normalized == it || normalized.startsWith("$it/") }
-                .maxByOrNull { it.length } ?: return null
-            return LOCAL_FS_ROOT + normalized
+            val matched = localFolderMountTable.entries
+                .filter { normalized == it.key || normalized.startsWith("${it.key.trimEnd('/')}/") }
+                .maxByOrNull { it.key.length } ?: return null
+            val rest = normalized.removePrefix(matched.key).trimStart('/')
+            return if (rest.isEmpty()) matched.value else "${matched.value}/$rest"
+        }
+
+        private fun normalizeContainerMountPath(path: String): String? {
+            val normalized = path.trim().replace('\\', '/').trimEnd('/')
+            return normalized.takeIf {
+                it.startsWith("$LOCAL_MOUNT_ROOT/") && it.length > LOCAL_MOUNT_ROOT.length + 1
+            }
         }
     }
 
@@ -216,7 +244,7 @@ class WorkspacePathMapper @Inject constructor(
             abs.startsWith("$aicodePath/") -> AICODE_ROOT + "/" + abs.removePrefix("$aicodePath/")
             abs == rootfsPath -> "/"
             abs.startsWith("$rootfsPath/") -> "/" + abs.removePrefix("$rootfsPath/")
-            else -> WorkspacePathMapper.localFolderContainerPathFor(abs) ?: mountedContainerPath(abs) ?: hostPath
+            else -> WorkspacePathMapper.localFolderContainerPathForHost(abs) ?: mountedContainerPath(abs) ?: hostPath
         }
     }
 

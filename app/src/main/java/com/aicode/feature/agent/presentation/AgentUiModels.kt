@@ -21,18 +21,38 @@ sealed interface FileTreeRoot {
     /** 根节点显示名。 */
     val label: String
 
+    /** 拖拽排序与节点 key 用的稳定标识。 */
+    val key: String
+
     /** 工作区根：显示名固定为 `workspace`，对应容器路径 `~/workspace`。 */
     data object Workspace : FileTreeRoot {
         override val label: String = "workspace"
+        override val key: String = "workspace"
     }
 
     /**
-     * 用户通过文件树「+」添加的本机文件夹（宿主真实目录）。
+     * 用户通过文件树「+」挂载的本机文件夹（宿主真实目录），自动挂到容器内 [mountPath]（`/mnt/<名称>`）。
      * 与工作区/容器不同，它不随执行模式变化：远程模式下仍读写当前设备上的目录。
      */
-    data class LocalFolder(val hostPath: String) : FileTreeRoot {
+    data class LocalFolder(val hostPath: String, val mountPath: String) : FileTreeRoot {
         override val label: String =
-            hostPath.trimEnd('/').substringAfterLast('/').ifBlank { hostPath }
+            mountPath.trimEnd('/').substringAfterLast('/').ifBlank { mountPath }
+        override val key: String = "local:$hostPath"
+    }
+
+    /** 用户从容器内挑选目录挂成的根快捷入口；按执行后端实例隔离。 */
+    data class ContainerFolder(val path: String, val scope: String? = null) : FileTreeRoot {
+        override val label: String =
+            path.trimEnd('/').substringAfterLast('/').ifBlank { path }
+        override val key: String = if (scope.isNullOrEmpty()) "containerFolder:$path"
+        else "containerFolder:$scope:$path"
+    }
+
+    /** 通过系统目录选择器挂载的 SAF 目录；无宿主路径，不绑定容器，经 ContentResolver 读写。 */
+    data class SafFolder(val path: String, val uri: String) : FileTreeRoot {
+        override val label: String =
+            path.trimEnd('/').substringAfterLast('/').ifBlank { path }
+        override val key: String = "saf:$path"
     }
 
     /**
@@ -44,7 +64,9 @@ sealed interface FileTreeRoot {
         override val label: String,
         val osId: String?,
         val remote: Boolean
-    ) : FileTreeRoot
+    ) : FileTreeRoot {
+        override val key: String = "container"
+    }
 }
 
 /**
@@ -56,6 +78,8 @@ data class FileTreeNode(
     val entry: FileEntry,
     /** 容器绝对路径（如 `~/workspace/app/src`、`/etc/apk`）；根节点为其根路径（`~/workspace`、`/`）。 */
     val path: String,
+    /** 列表项的稳定 key：根节点用 [FileTreeRoot.key]，子节点按「所在根 + 路径」区分，避免路径重复时 key 冲突。 */
+    val key: String,
     /** 缩进层级：根为 0，其直接子项为 1，依此类推。 */
     val depth: Int,
     /** 根节点信息；非根节点为 null。 */

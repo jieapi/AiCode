@@ -1,6 +1,7 @@
 package com.aicode.feature.agent.presentation.browse
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.aicode.core.util.FileLogger
@@ -20,6 +21,7 @@ import com.aicode.feature.execution.domain.ExecutionModeHolder
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.core.workspace.FileEntry
 import com.aicode.feature.workspace.domain.UriPathResolver
+import com.aicode.feature.workspace.domain.SafMounts
 import com.aicode.feature.execution.domain.WorkspacePathMapper
 import com.aicode.core.workspace.isValidFileEntryName
 import com.aicode.core.workspace.model.Workspace
@@ -59,22 +61,48 @@ class FileBrowseController(
     private val scope: CoroutineScope
 ) {
 
-    /** 文件树「+」添加的本机文件夹记录：宿主真实路径 + 目录选择器 URI。 */
+    /** 旧版文件树本机文件夹记录；迁移后不再写回。 */
     @Serializable
     private data class LocalFolderPref(val hostPath: String, val uri: String)
 
-    /** 本机文件夹根的持久化（重启保留）。 */
+    /**
+     * 用户挂载到文件树的根：本机文件夹（附带容器挂载路径）或容器内目录。
+     * 列表顺序即默认显示顺序（拖拽排序后的顺序另存 [ROOT_ORDER_KEY]）。
+     */
+    @Serializable
+    private data class MountPref(
+        val kind: String,
+        val path: String,
+        val uri: String? = null,
+        val mountPath: String? = null,
+        /** 容器目录挂载所属执行后端实例（backend.instanceId）；旧数据为 null，视为全局共享。 */
+        val scope: String? = null
+    ) {
+        val key: String get() = when (kind) {
+            KIND_LOCAL -> "local:$path"
+            KIND_SAF -> "saf:$path"
+            else -> if (scope.isNullOrEmpty()) "$CONTAINER_FOLDER_PREFIX$path"
+            else "$CONTAINER_FOLDER_PREFIX$scope:$path"
+        }
+    }
+
+    /** 挂载根的持久化（重启保留）。 */
     private val localFolderPrefs =
         context.getSharedPreferences("file_tree_local_folders", Context.MODE_PRIVATE)
 
-    /** 构造时读到的本机文件夹记录；解析失败为 null，[_localFolders] 先按空列表展示，[addLocalFolder] 不写回。 */
-    private val initialLocalFolders: List<LocalFolderPref>? = readLocalFolders()
+    /** 构造时读到的挂载记录；解析失败为 null，[_mounts] 先按空列表展示，写操作不写回。 */
+    private val initialMounts: List<MountPref>? = readMounts()
 
-    /** [initialLocalFolders] 是否读取成功；为 false 时 [addLocalFolder] 中止，不把空列表写回覆盖旧记录。 */
-    private val localFoldersReadable = initialLocalFolders != null
+    /** [initialMounts] 是否读取成功；为 false 时新增/移除中止，不把空列表写回覆盖旧记录。 */
+    private val mountsReadable = initialMounts != null
 
-    /** 文件树「+」添加的本机文件夹根，按添加顺序排在容器根之后。 */
-    private val _localFolders = MutableStateFlow(initialLocalFolders ?: emptyList())
+    /** 用户挂载的根（本机文件夹 + 容器内目录）。 */
+    private val _mounts = MutableStateFlow(initialMounts ?: emptyList())
+
+    /** 根节点的显示顺序（含工作区根、容器根与用户挂载根）；缺项自动补到末尾。 */
+    private val _rootOrder = MutableStateFlow(
+        readRootOrder().ifEmpty { defaultRootOrder(initialMounts ?: emptyList()) }
+    )
 
     /** 侧边栏「文件」Tab 已展开的目录集合（容器路径）。含工作区根：根也可折叠，默认展开；按工作区持久化。 */
     private val _expandedPaths = MutableStateFlow(setOf(WorkspacePathMapper.CONTAINER_ROOT))
@@ -90,7 +118,23 @@ class FileBrowseController(
         val key = expansionKey(scope) ?: return setOf(WorkspacePathMapper.CONTAINER_ROOT)
         val saved = expansionPrefs.getStringSet(key, null)
             ?: scope.ref?.let { expansionPrefs.getStringSet(scope.workspace, null) }
-        return saved?.toSet() ?: setOf(WorkspacePathMapper.CONTAINER_ROOT)
+        return saved?.map { migrateLegacyExpansionPath(it) }?.toSet()
+            ?: setOf(WorkspacePathMapper.CONTAINER_ROOT)
+    }
+
+    /** 旧版本机文件夹虚拟路径（/mnt/.aicode-local-fs/<宿主路径>）迁移为新挂载路径。 */
+    private fun migrateLegacyExpansionPath(path: String): String {
+        if (!path.startsWith(LEGACY_LOCAL_FS_ROOT)) return path
+        val hostPart = path.removePrefix(LEGACY_LOCAL_FS_ROOT).trimStart('/')
+        val mount = _mounts.value
+            .filter { it.kind == KIND_LOCAL && it.mountPath != null }
+            .firstOrNull {
+                val hostInMount = it.path.trimStart('/')
+                hostPart == hostInMount || hostPart.startsWith("$hostInMount/")
+            } ?: return path
+        val mountPath = mount.mountPath ?: return path
+        val rest = hostPart.removePrefix(mount.path.trimStart('/')).trimStart('/')
+        return if (rest.isEmpty()) mountPath else "$mountPath/$rest"
     }
 
     /** 持久化当前工作区作用域的展开集（传新集合副本，SharedPreferences 禁止复用已存实例）。 */
@@ -252,7 +296,9 @@ class FileBrowseController(
                 publishBrowseNodes()
             }
             val expanding = _expandingPath.value
-            if (expanding != null && (full || expanding in paths)) _expandingPath.value = null
+            if (expanding != null && (full || expanding in paths || expanding in _expandedPaths.value)) {
+                _expandingPath.value = null
+            }
         }
     }
 
@@ -274,42 +320,74 @@ class FileBrowseController(
      */
     private fun buildBrowseNodes(): List<FileTreeNode>? {
         val expanded = _expandedPaths.value
-        val workspaceRoot = WorkspacePathMapper.CONTAINER_ROOT
-        val rootExpanded = workspaceRoot in expanded
-        // 折叠着的工作区根不读目录：只有一行没有内容要显示，展开时才读
-        val workspaceEntries = if (rootExpanded) ensureDir(workspaceRoot) else browseListings[workspaceRoot]
-        if (rootExpanded && workspaceEntries == null) {
-            _browseState.value = FileBrowseState.Error(browseDirErrors[workspaceRoot])
-            return null
-        }
         val nodes = mutableListOf<FileTreeNode>()
-        nodes += rootNode(FileTreeRoot.Workspace, workspaceRoot, expanded, hasError = workspaceRoot in browseDirErrors)
-        if (rootExpanded && workspaceEntries != null) {
-            appendBrowseChildren(workspaceRoot, workspaceEntries, depth = 1, expanded = expanded, ignorePatterns = browseIgnorePatterns, relParts = emptyList(), out = nodes)
-        }
-        // 当前容器根：读不到（容器未安装、远程未连接）时只把该行标红，不影响工作区那棵。
-        val containerExpanded = CONTAINER_FS_ROOT in expanded
-        val containerEntries = if (containerExpanded) ensureDir(CONTAINER_FS_ROOT) else browseListings[CONTAINER_FS_ROOT]
-        nodes += rootNode(browseContainerRoot, CONTAINER_FS_ROOT, expanded, hasError = CONTAINER_FS_ROOT in browseDirErrors)
-        if (containerExpanded && containerEntries != null) {
-            appendBrowseChildren(CONTAINER_FS_ROOT, containerEntries, depth = 1, expanded = expanded, ignorePatterns = emptyList(), relParts = emptyList(), out = nodes)
-        }
-        // 用户添加的本机文件夹：读不到（目录被删除/未授权）时只把该行标红，不影响其它根。
-        for (folder in _localFolders.value) {
-            val path = WorkspacePathMapper.toLocalFolderContainerPath(folder.hostPath)
+        for (root in orderedRootList()) {
+            val path = rootPathOf(root)
             val open = path in expanded
             val entries = if (open) ensureDir(path) else browseListings[path]
-            nodes += rootNode(
-                FileTreeRoot.LocalFolder(folder.hostPath), path, expanded,
-                hasError = path in browseDirErrors
-            )
+            // 工作区根 rc 读不到且没有旧列表时整 tab 报错；其他根只把该行标红。
+            if (root is FileTreeRoot.Workspace && open && entries == null) {
+                _browseState.value = FileBrowseState.Error(browseDirErrors[path])
+                return null
+            }
+            nodes += rootNode(root, path, expanded, hasError = path in browseDirErrors)
             if (open && entries != null) {
-                appendBrowseChildren(path, entries, depth = 1, expanded = expanded, ignorePatterns = emptyList(), relParts = emptyList(), out = nodes)
+                appendBrowseChildren(
+                    parent = path,
+                    entries = entries,
+                    depth = 1,
+                    expanded = expanded,
+                    ignorePatterns = if (root is FileTreeRoot.Workspace) browseIgnorePatterns else emptyList(),
+                    relParts = emptyList(),
+                    sectionKey = root.key,
+                    out = nodes
+                )
             }
         }
         browseDirtyAll = false
         browseDirtyDirs.clear()
         return nodes
+    }
+
+    private fun rootPathOf(root: FileTreeRoot): String = when (root) {
+        FileTreeRoot.Workspace -> WorkspacePathMapper.CONTAINER_ROOT
+        is FileTreeRoot.Container -> CONTAINER_FS_ROOT
+        is FileTreeRoot.LocalFolder -> root.mountPath
+        is FileTreeRoot.ContainerFolder -> root.path
+        is FileTreeRoot.SafFolder -> root.path
+    }
+
+    /** 当前执行后端实例键，用于隔离容器目录挂载。 */
+    private fun currentBackendScope(): String? =
+        browseScope?.backend?.instanceId
+            ?: runCatching { executionModeHolder.currentBackend().instanceId }.getOrNull()
+
+    /** 当前可用根（内置根 + 用户挂载），按 [_rootOrder] 排序，未记录的根补在末尾。 */
+    private fun orderedRootList(): List<FileTreeRoot> {
+        val scopeKey = currentBackendScope()
+        val available = buildList {
+            add(FileTreeRoot.Workspace)
+            add(browseContainerRoot)
+            for (mount in _mounts.value) {
+                when (mount.kind) {
+                    KIND_LOCAL -> mount.mountPath?.let { add(FileTreeRoot.LocalFolder(mount.path, it)) }
+                    KIND_SAF -> add(FileTreeRoot.SafFolder(mount.path, mount.uri.orEmpty()))
+                    KIND_CONTAINER -> {
+                        // 容器目录挂载按执行后端实例隔离；旧数据 scope 为空视为全局共享
+                        if (mount.scope == null || mount.scope == scopeKey) {
+                            add(FileTreeRoot.ContainerFolder(mount.path, mount.scope))
+                        }
+                    }
+                }
+            }
+        }
+        val remaining = available.associateByTo(LinkedHashMap()) { it.key }
+        val ordered = mutableListOf<FileTreeRoot>()
+        for (key in _rootOrder.value) {
+            remaining.remove(key)?.let(ordered::add)
+        }
+        ordered += remaining.values
+        return ordered
     }
 
     /**
@@ -325,7 +403,9 @@ class FileBrowseController(
             .onSuccess { entries ->
                 // 按名字去重：文件系统的 readdir 在 FUSE 存储（外部工作区/模拟存储）上可能重复返回同一条目，
                 // AOSP 的 ReaddirHelper 亦做同样处理。同名条目会产生重复的节点 path，撞坏 LazyColumn 的 key。
-                browseListings[path] = entries.distinctBy { it.name }.sortedWith(BROWSE_ORDER)
+                browseListings[path] = withSyntheticMountEntries(path, entries)
+                    .distinctBy { it.name }
+                    .sortedWith(BROWSE_ORDER)
                 browseDirErrors -= path
                 if (path == WorkspacePathMapper.CONTAINER_ROOT) {
                     browseIgnorePatterns = loadRootGitignore(path)
@@ -338,10 +418,28 @@ class FileBrowseController(
         return browseListings[path]
     }
 
+    /**
+     * 容器根 `/mnt` 下的本机文件夹挂载在 rootfs 里可能还没建目录（proot 尚未启动过），
+     * 列表里补上这些挂载目录，让文件树的容器 `/mnt` 能直接看到。
+     */
+    private fun withSyntheticMountEntries(path: String, entries: List<FileEntry>): List<FileEntry> {
+        if (path != WorkspacePathMapper.LOCAL_MOUNT_ROOT) return entries
+        val prefix = WorkspacePathMapper.LOCAL_MOUNT_ROOT + "/"
+        val existing = entries.mapTo(HashSet()) { it.name }
+        val extra = WorkspacePathMapper.localFolderMounts().mapNotNull { (_, containerPath) ->
+            if (!containerPath.startsWith(prefix)) return@mapNotNull null
+            val name = containerPath.removePrefix(prefix)
+            if (name.isEmpty() || name.contains('/') || name in existing) null
+            else FileEntry(name = name, isDirectory = true, size = 0, lastModified = 0)
+        }
+        return if (extra.isEmpty()) entries else entries + extra
+    }
+
     /** 文件树的一个根节点行；[FileTreeNode.entry] 的 name 同时用作显示名（见 [FileTreeRoot.label]）。 */
     private fun rootNode(root: FileTreeRoot, path: String, expanded: Set<String>, hasError: Boolean = false) = FileTreeNode(
         entry = FileEntry(name = root.label, isDirectory = true, size = 0, lastModified = 0),
         path = path,
+        key = root.key,
         depth = 0,
         root = root,
         isExpanded = path in expanded,
@@ -359,7 +457,9 @@ class FileBrowseController(
             .toList()
     }.getOrDefault(emptyList())
 
-    /** 按展开集递归展开缓存里的目录条目；不在这里读盘，缺失/失效的目录交给 [ensureDir]。 */
+    /** 按展开集递归展开缓存里的目录条目；不在这里读盘，缺失/失效的目录交给 [ensureDir]。
+     *  [sectionKey] 为所属根节点的 key，节点 key 按「所在根 + 路径」区分，
+     *  避免同一目录同时出现在容器根与挂载根下时 LazyColumn key 重复。 */
     private fun appendBrowseChildren(
         parent: String,
         entries: List<FileEntry>,
@@ -367,6 +467,7 @@ class FileBrowseController(
         expanded: Set<String>,
         ignorePatterns: List<String>,
         relParts: List<String>,
+        sectionKey: String,
         out: MutableList<FileTreeNode>
     ) {
         for (entry in entries) {
@@ -376,12 +477,12 @@ class FileBrowseController(
                 GitIgnoreMatcher.isIgnored(ignorePatterns, parts)
             val open = entry.isDirectory && path in expanded
             if (!open) {
-                out += FileTreeNode(entry, path, depth, isExpanded = false, ignored = ignored)
+                out += FileTreeNode(entry = entry, path = path, key = "$sectionKey|$path", depth = depth, isExpanded = false, ignored = ignored)
                 continue
             }
             val children = ensureDir(path)
-            out += FileTreeNode(entry, path, depth, isExpanded = true, hasError = path in browseDirErrors, ignored = ignored)
-            if (children != null) appendBrowseChildren(path, children, depth + 1, expanded, ignorePatterns, parts, out)
+            out += FileTreeNode(entry = entry, path = path, key = "$sectionKey|$path", depth = depth, isExpanded = true, hasError = path in browseDirErrors, ignored = ignored)
+            if (children != null) appendBrowseChildren(path, children, depth + 1, expanded, ignorePatterns, parts, sectionKey, out)
         }
     }
 
@@ -394,10 +495,18 @@ class FileBrowseController(
         }
     }
 
-    /** [path] 是否是文件树的根节点（工作区 / 容器 / 本机文件夹）。 */
-    private fun isBrowseRoot(path: String): Boolean =
-        path == WorkspacePathMapper.CONTAINER_ROOT || path == CONTAINER_FS_ROOT ||
-            _localFolders.value.any { WorkspacePathMapper.toLocalFolderContainerPath(it.hostPath) == path }
+    /** [path] 是否是文件树的根节点（工作区 / 容器 / 本机文件夹 / 容器目录）。 */
+    private fun isBrowseRoot(path: String): Boolean {
+        if (path == WorkspacePathMapper.CONTAINER_ROOT || path == CONTAINER_FS_ROOT) return true
+        return _mounts.value.any { mount ->
+            when (mount.kind) {
+                KIND_LOCAL -> mount.mountPath == path
+                KIND_SAF -> mount.path == path
+                KIND_CONTAINER -> mount.path == path
+                else -> false
+            }
+        }
+    }
 
     /**
      * 清掉已不在树上的展开路径（目录被删除/改名），否则会一直给不存在的目录挂监听协程。
@@ -428,12 +537,21 @@ class FileBrowseController(
         return true
     }
 
-    /** 缓存只保留当前展开集与全部根，其余（已折叠/已删除目录）丢弃，避免长期占用内存。 */
+    /** 缓存保留展开集、全部根，以及已折叠目录的列表（在容量上限内）——重新展开可直接命中，不必再读盘/走网络。 */
     private fun pruneBrowseCache() {
-        val keep = _expandedPaths.value + WorkspacePathMapper.CONTAINER_ROOT + CONTAINER_FS_ROOT +
-            _localFolders.value.map { WorkspacePathMapper.toLocalFolderContainerPath(it.hostPath) }
-        browseListings.keys.retainAll(keep)
-        browseDirErrors.keys.retainAll(keep)
+        val pinned = _expandedPaths.value + WorkspacePathMapper.CONTAINER_ROOT + CONTAINER_FS_ROOT +
+            _mounts.value.flatMap { mount ->
+                when (mount.kind) {
+                    KIND_LOCAL -> listOfNotNull(mount.mountPath)
+                    KIND_SAF -> listOf(mount.path)
+                    KIND_CONTAINER -> listOf(mount.path)
+                    else -> emptyList()
+                }
+            }
+        if (browseListings.size > MAX_BROWSE_CACHE_ENTRIES) {
+            browseListings.keys.retainAll(pinned)
+        }
+        browseDirErrors.keys.retainAll(pinned)
     }
 
     /** 按展开集增删目录监听：只新开/关闭变化的那几个，不重挂全部（否则每次点开都重建所有 inotify）。 */
@@ -443,7 +561,9 @@ class FileBrowseController(
         val wanted = if (!browseSubscribed || !scope.fileWatch) {
             emptySet()
         } else {
-            _expandedPaths.value + WorkspacePathMapper.CONTAINER_ROOT
+            (_expandedPaths.value + WorkspacePathMapper.CONTAINER_ROOT)
+                .filterNot { SafMounts.isSafPath(it) }
+                .toSet()
         }
         for ((path, job) in browseWatchJobs.toList()) {
             if (path !in wanted || !job.isActive) {
@@ -468,20 +588,29 @@ class FileBrowseController(
         sendBrowse(BrowseReload(full = true))
     }
 
-    /** 文件树「+」选择本机文件夹：登记为根并整树重读；重复添加同一目录视为成功。 */
+    /** 文件树「+」选择本机文件夹：登记为根（挂载到容器 `/mnt/<名称>`）并整树重读；重复添加视为成功。 */
     fun addLocalFolder(uri: Uri, onResult: (Boolean) -> Unit) = scope.launch {
         val added = withContext(Dispatchers.IO) {
-            if (!localFoldersReadable) return@withContext false
-            val hostPath = UriPathResolver.toFilePath(context, uri) ?: return@withContext false
-            val normalized = WorkspacePathMapper.normalizeLocalFolderHostPath(hostPath)
-            if (_localFolders.value.any { it.hostPath == normalized }) return@withContext true
-            val dir = File(normalized)
-            if (!dir.isDirectory || !dir.canRead()) return@withContext false
-            val entry = LocalFolderPref(normalized, uri.toString())
-            WorkspacePathMapper.registerLocalFolder(normalized)
-            saveLocalFolders(_localFolders.value + entry)
-            _localFolders.value = _localFolders.value + entry
-            true
+            if (!mountsReadable) return@withContext false
+            if (_mounts.value.any { it.kind == KIND_SAF && it.uri == uri.toString() }) return@withContext true
+            val hostPath = UriPathResolver.toFilePath(context, uri)
+            if (hostPath != null) {
+                val normalized = WorkspacePathMapper.normalizeLocalFolderHostPath(hostPath)
+                if (_mounts.value.any { it.kind == KIND_LOCAL && it.path == normalized }) return@withContext true
+                val dir = File(normalized)
+                if (dir.isDirectory && dir.canRead()) {
+                    val mountPath = allocateLocalMountPath(normalized)
+                    val entry = MountPref(kind = KIND_LOCAL, path = normalized, uri = uri.toString(), mountPath = mountPath)
+                    WorkspacePathMapper.registerLocalFolder(normalized, mountPath)
+                    val updated = _mounts.value + entry
+                    saveMounts(updated)
+                    _mounts.value = updated
+                    appendRootOrder(entry.key)
+                    return@withContext true
+                }
+            }
+            // 无法落到可读宿主路径（非外部存储 provider、受限目录等）：作为 SAF 根挂载，不绑定进容器
+            addSafMount(uri)
         }
         if (added) sendBrowse(BrowseReload(full = true))
         onResult(added)
@@ -490,18 +619,188 @@ class FileBrowseController(
     /** 从文件树移除本机文件夹根：只解除关联，不删除目录内容。 */
     fun removeLocalFolder(hostPath: String) = scope.launch {
         val normalized = WorkspacePathMapper.normalizeLocalFolderHostPath(hostPath)
-        val removed = _localFolders.value.firstOrNull { it.hostPath == normalized } ?: return@launch
-        val updated = _localFolders.value - removed
-        WorkspacePathMapper.unregisterLocalFolder(normalized)
-        saveLocalFolders(updated)
-        _localFolders.value = updated
-        val rootPath = WorkspacePathMapper.toLocalFolderContainerPath(normalized)
-        val expanded = _expandedPaths.value
-            .filterNot { it == rootPath || it.startsWith("$rootPath/") }
-            .toSet()
-        _expandedPaths.value = expanded
-        saveExpansion(browseScope, expanded)
+        val removed = _mounts.value.firstOrNull { it.kind == KIND_LOCAL && it.path == normalized } ?: return@launch
+        removeMountEntry(removed)
+    }
+
+    /** 移除 SAF 目录根。 */
+    fun removeSafFolder(path: String) = scope.launch {
+        val normalized = path.trimEnd('/').ifEmpty { "/" }
+        val removed = _mounts.value.firstOrNull { it.kind == KIND_SAF && it.path == normalized } ?: return@launch
+        removeMountEntry(removed)
+    }
+
+    /** 把系统目录选择器的 tree URI 登记为 SAF 根（不绑定容器，经 ContentResolver 读写）。 */
+    private fun addSafMount(uri: Uri): Boolean {
+        val treeUri = uri.toString()
+        if (_mounts.value.any { it.kind == KIND_SAF && it.uri == treeUri }) return true
+        val displayName = SafMounts.queryTreeDisplayName(context, uri) ?: return false
+        val rootPath = SafMounts.allocateRootPath(displayName)
+        SafMounts.register(rootPath, treeUri)
+        val entry = MountPref(kind = KIND_SAF, path = rootPath, uri = treeUri)
+        val updated = _mounts.value + entry
+        saveMounts(updated)
+        _mounts.value = updated
+        appendRootOrder(entry.key)
+        return true
+    }
+
+    /** 把当前容器（或远程服务器）内的一个目录挂为根快捷入口；容器根 `/` 不做重复挂载。 */
+    fun addContainerFolder(path: String, onResult: (Boolean) -> Unit) = scope.launch {
+        val normalized = normalizeContainerFolderPath(path)
+        val scopeKey = currentBackendScope()
+        val added = withContext(Dispatchers.IO) {
+            if (!mountsReadable || normalized == "/" || scopeKey == null) return@withContext false
+            if (WorkspacePathMapper.isLocalFolderContainerPath(normalized)) return@withContext false
+            if (SafMounts.isSafPath(normalized)) return@withContext false
+            if (_mounts.value.any {
+                    it.kind == KIND_CONTAINER && it.path == normalized &&
+                        (it.scope == null || it.scope == scopeKey)
+                }
+            ) return@withContext true
+            val scope = browseScope
+            val isDir = runCatching {
+                val check: suspend () -> Boolean = { fileAccess.isDirectory(normalized) }
+                if (scope != null) {
+                    withContext(BackendExecutionContext.bind(scope.backend, scope.workspaceModel)) { check() }
+                } else {
+                    check()
+                }
+            }.getOrDefault(false)
+            if (!isDir) return@withContext false
+            val entry = MountPref(kind = KIND_CONTAINER, path = normalized, scope = scopeKey)
+            val updated = _mounts.value + entry
+            saveMounts(updated)
+            _mounts.value = updated
+            appendRootOrder(entry.key)
+            true
+        }
+        if (added) sendBrowse(BrowseReload(full = true))
+        onResult(added)
+    }
+
+    /** 移除容器目录挂载根（只移除当前执行后端作用域内的挂载）。 */
+    fun removeContainerFolder(path: String) = scope.launch {
+        val normalized = normalizeContainerFolderPath(path)
+        val scopeKey = currentBackendScope()
+        val removed = _mounts.value.firstOrNull {
+            it.kind == KIND_CONTAINER && it.path == normalized &&
+                (it.scope == null || it.scope == scopeKey)
+        } ?: return@launch
+        removeMountEntry(removed)
+    }
+
+    /** 根节点拖拽排序：按 [order]（当前可见根节点 key 列表）更新并持久化显示顺序，保留其它作用域的根位置。 */
+    fun setRootOrder(order: List<String>) {
+        val visible = orderedRootList().map { it.key }
+        if (visible.isEmpty()) return
+        val normalized = order.filter { it in visible } + visible.filterNot { it in order }
+        if (normalized == visible) return
+        val visibleSet = visible.toSet()
+        val reordered = mutableListOf<String>()
+        var index = 0
+        for (key in _rootOrder.value) {
+            if (key in visibleSet) {
+                if (index < normalized.size) reordered += normalized[index++]
+            } else {
+                reordered += key
+            }
+        }
+        while (index < normalized.size) reordered += normalized[index++]
+        _rootOrder.value = reordered
+        saveRootOrder(reordered)
+        sendBrowse(BrowseReload())
+    }
+
+    /** 列出容器（或远程）目录下的子目录，供「挂载容器文件夹」选择弹窗使用；失败返回 null。 */
+    fun listContainerDirs(path: String, onResult: (List<FileEntry>?) -> Unit) = scope.launch {
+        val scope = browseScope
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val list: suspend () -> List<FileEntry> = {
+                    fileAccess.listFiles(path)
+                        .filter { it.isDirectory }
+                        .sortedWith(BROWSE_ORDER)
+                }
+                if (scope != null) {
+                    withContext(BackendExecutionContext.bind(scope.backend, scope.workspaceModel)) { list() }
+                } else {
+                    list()
+                }
+            }.getOrNull()
+        }
+        onResult(result)
+    }
+
+    private suspend fun removeMountEntry(removed: MountPref) {
+        val updated = _mounts.value - removed
+        val rootPath = when (removed.kind) {
+            KIND_LOCAL -> {
+                WorkspacePathMapper.unregisterLocalFolder(removed.path)
+                removed.mountPath
+            }
+            KIND_SAF -> {
+                SafMounts.unregister(removed.path)
+                removed.uri?.let { uriStr ->
+                    runCatching {
+                        context.contentResolver.releasePersistableUriPermission(
+                            Uri.parse(uriStr),
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        )
+                    }
+                }
+                removed.path
+            }
+            else -> removed.path
+        }
+        saveMounts(updated)
+        _mounts.value = updated
+        removeRootOrderKey(removed.key)
+        if (rootPath != null) {
+            val expanded = _expandedPaths.value
+                .filterNot { it == rootPath || it.startsWith("$rootPath/") }
+                .toSet()
+            _expandedPaths.value = expanded
+            saveExpansion(browseScope, expanded)
+        }
         sendBrowse(BrowseReload(full = true))
+    }
+
+    private fun normalizeContainerFolderPath(path: String): String {
+        val trimmed = path.trim().replace('\\', '/')
+        val prefixed = if (trimmed.startsWith("/")) trimmed else "/$trimmed"
+        return prefixed.trimEnd('/').ifEmpty { "/" }
+    }
+
+    /** 给本机文件夹分配容器内唯一的 `/mnt/<名称>` 挂载路径（重名加 -2、-3 后缀）。 */
+    private fun allocateLocalMountPath(hostPath: String): String {
+        val rawName = hostPath.trimEnd('/').substringAfterLast('/').ifBlank { "folder" }
+        val base = rawName.replace(':', '_')
+        val used = _mounts.value.mapNotNull { it.mountPath }.toSet()
+        var candidate = "${WorkspacePathMapper.LOCAL_MOUNT_ROOT}/$base"
+        var suffix = 2
+        while (candidate in used) {
+            candidate = "${WorkspacePathMapper.LOCAL_MOUNT_ROOT}/$base-$suffix"
+            suffix++
+        }
+        return candidate
+    }
+
+    private fun defaultRootOrder(mounts: List<MountPref>): List<String> =
+        listOf(WORKSPACE_ROOT_KEY, CONTAINER_ROOT_KEY) + mounts.map { it.key }
+
+    private fun appendRootOrder(key: String) {
+        if (key in _rootOrder.value) return
+        val updated = _rootOrder.value + key
+        _rootOrder.value = updated
+        saveRootOrder(updated)
+    }
+
+    private fun removeRootOrderKey(key: String) {
+        val updated = _rootOrder.value - key
+        if (updated == _rootOrder.value) return
+        _rootOrder.value = updated
+        saveRootOrder(updated)
     }
 
     /** 让指定目录失效并在下一轮重读（写操作后只刷新受影响的父目录）。 */
@@ -519,16 +818,22 @@ class FileBrowseController(
         if (path == _expandingPath.value) return
         val current = _expandedPaths.value
         val updated: Set<String>
+        val expandingNow: Boolean
         if (path in current) {
             updated = current.filterNot { it == path || it.startsWith(childPathPrefix(path)) }.toSet()
+            expandingNow = false
         } else {
             _expandingPath.value = path
             updated = current + path
+            expandingNow = true
         }
         // 先落展开集再投命令：命令协程按展开集决定要读哪些目录
         _expandedPaths.value = updated
         saveExpansion(browseScope, updated)
-        sendBrowse(BrowseReload(paths = setOf(path)))
+        // 折叠只按缓存重排，不标脏；展开时本地后端需重读以赶上折叠期间的变更，
+        // 远程后端（无文件监听）直接复用已缓存列表，只有缺失目录或手动刷新才发网络请求。
+        val paths = if (expandingNow && browseScope?.fileWatch == true) setOf(path) else emptySet()
+        sendBrowse(BrowseReload(paths = paths))
     }
 
     /** 重命名/移动目录后把展开状态跟到新路径上，避免已展开的子树莫名收起、旧路径继续挂着监听。 */
@@ -921,33 +1226,90 @@ class FileBrowseController(
         /** 写文件会连珠触发多个 inotify 事件，合并后再重读目录。 */
         const val BROWSE_DEBOUNCE_MS = 300L
 
+        /** 折叠目录后仍缓存的目录列表数量上限；超过时只保留展开集与全部根。 */
+        const val MAX_BROWSE_CACHE_ENTRIES = 512
+
         /** 当前容器在容器内的根路径，对应宿主上的 rootfs 目录（随当前 profile 变化）。 */
         const val CONTAINER_FS_ROOT = "/"
 
-        /** 文件树本机文件夹根的持久化 key 与编解码器。 */
+        /** 挂载项类型与根节点 key 前缀；与 [FileTreeRoot.key] 保持一致。 */
+        const val KIND_LOCAL = "local"
+        const val KIND_SAF = "saf"
+        const val KIND_CONTAINER = "container"
+        const val WORKSPACE_ROOT_KEY = "workspace"
+        const val CONTAINER_ROOT_KEY = "container"
+        const val CONTAINER_FOLDER_PREFIX = "containerFolder:"
+
+        /** 文件树挂载记录与根顺序的持久化 key。 */
+        const val ROOTS_KEY = "roots"
+        const val ROOT_ORDER_KEY = "root_order"
         const val LOCAL_FOLDERS_KEY = "folders"
+        /** 旧版本机文件夹虚拟根前缀，只用于展开记录迁移。 */
+        const val LEGACY_LOCAL_FS_ROOT = "/mnt/.aicode-local-fs"
         val localFolderJson = Json { ignoreUnknownKeys = true }
     }
 
-    /** 键不存在视为空列表；解析失败返回 null，调用方不得据此写回。 */
-    private fun readLocalFolders(): List<LocalFolderPref>? {
-        val raw = localFolderPrefs.getString(LOCAL_FOLDERS_KEY, null) ?: return emptyList()
-        return runCatching { localFolderJson.decodeFromString<List<LocalFolderPref>>(raw) }
+    /** 挂载记录读取：优先新格式，无新记录时迁移旧的 `folders` 列表并分配挂载路径。
+     *  解析失败返回 null，调用方不得据此写回。 */
+    private fun readMounts(): List<MountPref>? {
+        val raw = localFolderPrefs.getString(ROOTS_KEY, null)
+        if (raw != null) {
+            return runCatching { localFolderJson.decodeFromString<List<MountPref>>(raw) }
+                .getOrElse {
+                    FileLogger.w(TAG, "挂载记录解析失败", it)
+                    null
+                }
+        }
+        val legacyRaw = localFolderPrefs.getString(LOCAL_FOLDERS_KEY, null) ?: return emptyList()
+        val legacy = runCatching { localFolderJson.decodeFromString<List<LocalFolderPref>>(legacyRaw) }
             .getOrElse {
                 FileLogger.w(TAG, "本机文件夹记录解析失败", it)
-                null
+                return null
             }
+        val used = mutableSetOf<String>()
+        val migrated = legacy.map { pref ->
+            val host = WorkspacePathMapper.normalizeLocalFolderHostPath(pref.hostPath)
+            val rawName = host.trimEnd('/').substringAfterLast('/').ifBlank { "folder" }
+            val base = rawName.replace(':', '_')
+            var candidate = "${WorkspacePathMapper.LOCAL_MOUNT_ROOT}/$base"
+            var suffix = 2
+            while (!used.add(candidate)) {
+                candidate = "${WorkspacePathMapper.LOCAL_MOUNT_ROOT}/$base-$suffix"
+                suffix++
+            }
+            MountPref(kind = KIND_LOCAL, path = host, uri = pref.uri, mountPath = candidate)
+        }
+        localFolderPrefs.edit().putString(ROOTS_KEY, localFolderJson.encodeToString(migrated)).apply()
+        return migrated
     }
 
-    private fun saveLocalFolders(folders: List<LocalFolderPref>) {
+    private fun saveMounts(mounts: List<MountPref>) {
         localFolderPrefs.edit()
-            .putString(LOCAL_FOLDERS_KEY, localFolderJson.encodeToString(folders))
+            .putString(ROOTS_KEY, localFolderJson.encodeToString(mounts))
+            .apply()
+    }
+
+    private fun readRootOrder(): List<String> {
+        val raw = localFolderPrefs.getString(ROOT_ORDER_KEY, null) ?: return emptyList()
+        return runCatching { localFolderJson.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+    }
+
+    private fun saveRootOrder(order: List<String>) {
+        localFolderPrefs.edit()
+            .putString(ROOT_ORDER_KEY, localFolderJson.encodeToString(order))
             .apply()
     }
 
     init {
-        // 恢复文件树添加的本机文件夹映射（宿主路径 → 显示路径的反向还原用）
-        _localFolders.value.forEach { WorkspacePathMapper.registerLocalFolder(it.hostPath) }
+        // 恢复本机文件夹挂载映射与 SAF 目录登记，供文件工具与容器绑定使用
+        _mounts.value.forEach { mount ->
+            when (mount.kind) {
+                KIND_LOCAL -> if (mount.mountPath != null) {
+                    WorkspacePathMapper.registerLocalFolder(mount.path, mount.mountPath)
+                }
+                KIND_SAF -> mount.uri?.let { SafMounts.register(mount.path, it) }
+            }
+        }
 
         // 文件树：命令串行执行（读目录 + 拼节点）；作用域变化时整树重读，只变容器名/图标时仅重排行。
         scope.launch(Dispatchers.IO) { browseCommandLoop() }

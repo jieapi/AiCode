@@ -8,6 +8,7 @@ import com.aicode.feature.agent.presentation.BrowseClipboard
 import com.aicode.feature.agent.presentation.FileBrowseState
 import com.aicode.feature.agent.presentation.FileTreeNode
 import com.aicode.core.plugin.PluginUiEntry
+import com.aicode.core.workspace.FileEntry
 
 /** Tab1 文件页的渲染参数：文件树状态、剪贴板、插件入口与回调；列表/横向滚动状态由侧栏持有。 */
 internal class FileTreeTabState(
@@ -32,6 +33,11 @@ internal class FileTreeTabState(
     val onClearClipboard: () -> Unit,
     val onAddLocalFolder: (Uri) -> Unit,
     val onRemoveLocalFolder: (String) -> Unit,
+    val onAddContainerFolder: (String, (Boolean) -> Unit) -> Unit,
+    val onRemoveContainerFolder: (String) -> Unit,
+    val onRemoveSafFolder: (String) -> Unit,
+    val onRootOrderChange: (List<String>) -> Unit,
+    val onListContainerDirs: (String, (List<FileEntry>?) -> Unit) -> Unit,
     val onUploadFiles: (String, List<Uri>) -> Unit,
     val onUploadFolder: (String, Uri) -> Unit,
     val filePluginEntries: List<PluginUiEntry>,
@@ -63,6 +69,11 @@ internal fun FileTreeTab(state: FileTreeTabState) {
         onClearClipboard = state.onClearClipboard,
         onAddLocalFolder = state.onAddLocalFolder,
         onRemoveLocalFolder = state.onRemoveLocalFolder,
+        onAddContainerFolder = state.onAddContainerFolder,
+        onRemoveContainerFolder = state.onRemoveContainerFolder,
+        onRemoveSafFolder = state.onRemoveSafFolder,
+        onRootOrderChange = state.onRootOrderChange,
+        onListContainerDirs = state.onListContainerDirs,
         onUploadFiles = state.onUploadFiles,
         onUploadFolder = state.onUploadFolder,
         filePluginEntries = state.filePluginEntries,

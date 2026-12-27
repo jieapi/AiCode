@@ -3,12 +3,17 @@ package com.aicode.feature.agent.presentation.component
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.Manifest
 import android.net.Uri
+import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,6 +57,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,21 +70,25 @@ import com.aicode.feature.agent.presentation.BrowseClipboard
 import com.aicode.feature.agent.presentation.FileBrowseState
 import com.aicode.feature.agent.presentation.FileTreeNode
 import com.aicode.feature.agent.presentation.FileTreeRoot
+import com.aicode.feature.workspace.domain.UriPathResolver
 import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.core.ui.pluginPageIcon
 import com.aicode.feature.execution.domain.WorkspacePathMapper
+import com.aicode.core.workspace.FileEntry
 import com.aicode.core.workspace.isValidFileEntryName
 import com.aicode.core.ui.ChevronRotationStyle
 import com.aicode.core.ui.ExpandableChevronIcon
 import com.aicode.core.ui.containerOsLogo
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Clipboard
+import compose.icons.feathericons.Box
 import compose.icons.feathericons.Copy
 import compose.icons.feathericons.Edit2
 import compose.icons.feathericons.FilePlus
 import compose.icons.feathericons.Folder
 import compose.icons.feathericons.FolderPlus
 import compose.icons.feathericons.HardDrive
+import compose.icons.feathericons.MoreHorizontal
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.RefreshCw
 import compose.icons.feathericons.Server
@@ -88,6 +99,8 @@ import compose.icons.feathericons.X
 import androidx.compose.ui.res.stringResource
 import com.aicode.R
 import kotlinx.coroutines.delay
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
  * Tab1：当前工作区的文件树。从工作区根就地展开，缩进表示层级；
@@ -95,6 +108,7 @@ import kotlinx.coroutines.delay
  * 顶部标题为当前工作区名，右侧「+」添加设备上的文件夹、「⟳」重读全部目录。
  * 新建文件/文件夹、上传与移除本机文件夹均通过长按目录（含根）行的菜单发起。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FileBrowserTab(
     workspaceName: String,
@@ -118,6 +132,11 @@ internal fun FileBrowserTab(
     onClearClipboard: () -> Unit,
     onAddLocalFolder: (Uri) -> Unit,
     onRemoveLocalFolder: (String) -> Unit,
+    onAddContainerFolder: (String, (Boolean) -> Unit) -> Unit,
+    onRemoveContainerFolder: (String) -> Unit,
+    onRemoveSafFolder: (String) -> Unit,
+    onRootOrderChange: (List<String>) -> Unit,
+    onListContainerDirs: (String, (List<FileEntry>?) -> Unit) -> Unit,
     onUploadFiles: (String, List<Uri>) -> Unit,
     onUploadFolder: (String, Uri) -> Unit,
     filePluginEntries: List<PluginUiEntry> = emptyList(),
@@ -130,8 +149,41 @@ internal fun FileBrowserTab(
     var pendingDelete by remember { mutableStateOf<FileTreeNode?>(null) }
     // 上传时记住长按的目标目录；系统选择器回调时目标目录行可能已被刷新，不能用菜单节点。
     var uploadTarget by remember { mutableStateOf<String?>(null) }
+    var pendingLocalFolderUri by remember { mutableStateOf<Uri?>(null) }
+    var showMountChooser by remember { mutableStateOf(false) }
+    var showContainerPicker by remember { mutableStateOf(false) }
+    var dragRootOrder by remember { mutableStateOf<List<String>?>(null) }
+    var pendingRootOrder by remember { mutableStateOf<List<String>?>(null) }
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val draggingState = rememberReorderableLazyListState(listState) { from, to ->
+        val order = dragRootOrder ?: return@rememberReorderableLazyListState
+        val fromKey = from.key as? String ?: return@rememberReorderableLazyListState
+        val toKey = to.key as? String ?: return@rememberReorderableLazyListState
+        val fromIndex = order.indexOf(fromKey)
+        val toIndex = order.indexOf(toKey)
+        if (fromIndex >= 0 && toIndex >= 0 && fromIndex != toIndex) {
+            dragRootOrder = order.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+        }
+    }
 
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val uri = pendingLocalFolderUri
+        pendingLocalFolderUri = null
+        if (uri != null) {
+            val readGranted = result[Manifest.permission.READ_EXTERNAL_STORAGE] == true
+            if (!readGranted) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.file_browser_storage_permission_denied),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            onAddLocalFolder(uri)
+        }
+    }
     val localFolderLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -142,7 +194,19 @@ internal fun FileBrowserTab(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
             }
-            onAddLocalFolder(uri)
+            // 外部存储目录需要存储权限才能按宿主路径访问并挂载到容器 /mnt；
+            // 非外部存储 provider（如 app 私有目录）直接走 SAF。
+            if (UriPathResolver.toFilePath(context, uri) != null && !hasStoragePermission(context)) {
+                pendingLocalFolderUri = uri
+                storagePermissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.READ_EXTERNAL_STORAGE,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE
+                    )
+                )
+            } else {
+                onAddLocalFolder(uri)
+            }
         }
     }
     val uploadFileLauncher = rememberLauncherForActivityResult(
@@ -192,13 +256,13 @@ internal fun FileBrowserTab(
                 )
             }
             IconButton(
-                onClick = { localFolderLauncher.launch(null) },
+                onClick = { showMountChooser = true },
                 modifier = Modifier.size(32.dp)
             ) {
                 ThemeIcon(
                     key = "drawer.addFolder",
                     imageVector = FeatherIcons.Plus,
-                    contentDescription = stringResource(R.string.file_browser_add_folder),
+                    contentDescription = stringResource(R.string.file_browser_mount_title),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -243,6 +307,28 @@ internal fun FileBrowserTab(
                     val textMeasurer = rememberTextMeasurer()
                     val textStyle = MaterialTheme.typography.bodyMedium
                     val density = LocalDensity.current
+                    val rootKeys = remember(state.nodes) { state.nodes.mapNotNull { it.root?.key } }
+                    val baseRootKeys = pendingRootOrder
+                        ?.takeIf { it.size == rootKeys.size && it.toSet() == rootKeys.toSet() }
+                        ?: rootKeys
+                    LaunchedEffect(rootKeys, pendingRootOrder) {
+                        if (pendingRootOrder == rootKeys) pendingRootOrder = null
+                    }
+                    val shownRootKeys = dragRootOrder ?: baseRootKeys
+                    val displayNodes = remember(state.nodes, shownRootKeys) {
+                        if (shownRootKeys == rootKeys) {
+                            state.nodes
+                        } else {
+                            val blocks = LinkedHashMap<String, MutableList<FileTreeNode>>()
+                            var currentRootKey: String? = null
+                            for (node in state.nodes) {
+                                node.root?.key?.let { currentRootKey = it }
+                                val key = currentRootKey ?: continue
+                                blocks.getOrPut(key) { mutableListOf() } += node
+                            }
+                            shownRootKeys.flatMap { blocks[it].orEmpty() }
+                        }
+                    }
                     // 预算最宽一行的内容宽度（固定开销 + 缩进 + 文本），供所有行取统一宽度，
                     // 以实现整棵树统一横向平移（而非每行各自滚动）。
                     // 逐个 measure 在大目录下会在组合期同步跑上千次文本测量；先按「缩进 + 字符宽度权重」
@@ -259,29 +345,70 @@ internal fun FileBrowserTab(
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                         val rowWidthPx = maxOf(constraints.maxWidth, maxContentPx)
                         val rowWidth = with(density) { rowWidthPx.toDp() }
+                        val viewportWidth = with(density) { constraints.maxWidth.toDp() }
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .horizontalScroll(hScroll)
                         ) {
-                            items(state.nodes, key = { it.path }) { node ->
-                                FileTreeRow(
-                                    node = node,
-                                    rowWidth = rowWidth,
-                                    expanding = node.entry.isDirectory && node.path == expandingPath,
-                                    busy = node.path in fileOpPaths,
-                                    onClick = {
-                                        if (node.entry.isDirectory) onToggleExpand(node.path)
-                                        else onOpenFile(node.path)
-                                    },
-                                    onLongClick = { menuNode = node },
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-                                        fadeOutSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                                        placementSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
-                                    )
+                            items(displayNodes, key = { it.key }) { node ->
+                                val animateModifier = Modifier.animateItem(
+                                    fadeInSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                                    fadeOutSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                                    placementSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
                                 )
+                                if (node.root != null) {
+                                    ReorderableItem(
+                                        state = draggingState,
+                                        key = node.key,
+                                        animateItemModifier = animateModifier
+                                    ) {
+                                        FileTreeRow(
+                                            node = node,
+                                            rowWidth = viewportWidth,
+                                            expanding = node.entry.isDirectory && node.path == expandingPath,
+                                            busy = node.path in fileOpPaths,
+                                            onClick = {
+                                                if (node.entry.isDirectory) onToggleExpand(node.path)
+                                                else onOpenFile(node.path)
+                                            },
+                                            onLongClick = null,
+                                            onMore = { menuNode = node },
+                                            dragModifier = Modifier.longPressDraggableHandle(
+                                                onDragStarted = {
+                                                    dragRootOrder = rootKeys
+                                                    haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                                                },
+                                                onDragStopped = {
+                                                    val dropped = dragRootOrder
+                                                    if (dropped != null && dropped != rootKeys) {
+                                                        pendingRootOrder = dropped
+                                                        onRootOrderChange(dropped)
+                                                    }
+                                                    dragRootOrder = null
+                                                    haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                                                }
+                                            ),
+                                            modifier = Modifier
+                                        )
+                                    }
+                                } else {
+                                    FileTreeRow(
+                                        node = node,
+                                        rowWidth = rowWidth,
+                                        expanding = node.entry.isDirectory && node.path == expandingPath,
+                                        busy = node.path in fileOpPaths,
+                                        onClick = {
+                                            if (node.entry.isDirectory) onToggleExpand(node.path)
+                                            else onOpenFile(node.path)
+                                        },
+                                        onLongClick = { menuNode = node },
+                                        onMore = null,
+                                        dragModifier = Modifier,
+                                        modifier = animateModifier
+                                    )
+                                }
                             }
                         }
                     }
@@ -326,12 +453,27 @@ internal fun FileBrowserTab(
                 uploadFolderLauncher.launch(null)
             }
         } else null
-        val removeFolderAction: (() -> Unit)? = if (root is FileTreeRoot.LocalFolder) {
-            {
-                menuNode = null
-                onRemoveLocalFolder(root.hostPath)
+        val removeFolderAction: (() -> Unit)? = when (root) {
+            is FileTreeRoot.LocalFolder -> {
+                {
+                    menuNode = null
+                    onRemoveLocalFolder(root.hostPath)
+                }
             }
-        } else null
+            is FileTreeRoot.ContainerFolder -> {
+                {
+                    menuNode = null
+                    onRemoveContainerFolder(root.path)
+                }
+            }
+            is FileTreeRoot.SafFolder -> {
+                {
+                    menuNode = null
+                    onRemoveSafFolder(root.path)
+                }
+            }
+            else -> null
+        }
         FileTreeActionSheet(
             node = node,
             clipboard = clipboard,
@@ -414,6 +556,58 @@ internal fun FileBrowserTab(
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.common_cancel)) }
             }
+        )
+    }
+
+    if (showMountChooser) {
+        AdaptiveModalBottomSheet(
+            onDismissRequest = { showMountChooser = false },
+            sheetState = rememberModalBottomSheetState(),
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = Spacing.xl)
+            ) {
+                Text(
+                    text = stringResource(R.string.file_browser_mount_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(horizontal = Spacing.lg)
+                        .padding(bottom = Spacing.md)
+                )
+                SheetActionRow(
+                    icon = FeatherIcons.HardDrive,
+                    label = stringResource(R.string.file_browser_mount_device),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    onClick = {
+                        showMountChooser = false
+                        localFolderLauncher.launch(null)
+                    }
+                )
+                SheetActionRow(
+                    icon = FeatherIcons.Server,
+                    label = stringResource(R.string.file_browser_mount_container),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    onClick = {
+                        showMountChooser = false
+                        showContainerPicker = true
+                    }
+                )
+            }
+        }
+    }
+
+    if (showContainerPicker) {
+        ContainerFolderPickerDialog(
+            onListDirs = onListContainerDirs,
+            onConfirm = { path ->
+                showContainerPicker = false
+                onAddContainerFolder(path) { /* 失败提示由调用方 toast */ }
+            },
+            onDismiss = { showContainerPicker = false }
         )
     }
 }
@@ -633,7 +827,9 @@ private fun FileTreeRow(
     expanding: Boolean,
     busy: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    onMore: (() -> Unit)?,
+    dragModifier: Modifier,
     modifier: Modifier = Modifier
 ) {
     // 展开加载态加最小延迟：本地模式列目录极快，避免每次展开都闪一下转圈。
@@ -657,7 +853,14 @@ private fun FileTreeRow(
         modifier = modifier
             .width(rowWidth)
             .clip(RoundedCornerShape(10.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                } else {
+                    Modifier.clickable(onClick = onClick)
+                }
+            )
+            .then(dragModifier)
             .padding(vertical = Spacing.xs + 2.dp)
             .padding(start = Spacing.sm, end = Spacing.md),
         verticalAlignment = Alignment.CenterVertically
@@ -700,8 +903,20 @@ private fun FileTreeRow(
             style = MaterialTheme.typography.bodyMedium,
             color = decorationColor ?: MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
-            softWrap = false
+            softWrap = false,
+            overflow = if (onMore != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+            modifier = if (onMore != null) Modifier.weight(1f) else Modifier
         )
+        if (onMore != null) {
+            IconButton(onClick = onMore, modifier = Modifier.size(28.dp)) {
+                Icon(
+                    imageVector = FeatherIcons.MoreHorizontal,
+                    contentDescription = stringResource(R.string.common_more),
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
@@ -740,6 +955,15 @@ private fun FileTreeIcon(node: FileTreeNode, decorationColor: Color?) {
         )
         return
     }
+    if (node.root is FileTreeRoot.SafFolder) {
+        Icon(
+            imageVector = FeatherIcons.Box,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = decorationColor ?: MaterialTheme.colorScheme.primary
+        )
+        return
+    }
     val vector = if (node.entry.isDirectory) {
         FeatherIcons.Folder
     } else {
@@ -754,6 +978,11 @@ private fun FileTreeIcon(node: FileTreeNode, decorationColor: Color?) {
             else MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
+
+/** 外部存储目录按宿主路径挂载到容器所需读权限（targetSdk 28 legacy storage）。 */
+private fun hasStoragePermission(context: android.content.Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) ==
+        PackageManager.PERMISSION_GRANTED
 
 /** .gitignore 命中条目的弱化色（橙，类 VSCode）。 */
 private val FileTreeIgnoredColor = Color(0xFFCC8844)

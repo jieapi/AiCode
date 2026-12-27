@@ -218,6 +218,18 @@ internal fun ChatDrawerBody(
                 }
             },
             onRemoveLocalFolder = { hostPath -> agentViewModel.fileBrowse.removeLocalFolder(hostPath) },
+            onAddContainerFolder = { path, onResult ->
+                agentViewModel.fileBrowse.addContainerFolder(path) { ok ->
+                    if (!ok) toastFileOpFailed(context, R.string.file_browser_mount_container_failed)
+                    onResult(ok)
+                }
+            },
+            onRemoveContainerFolder = { path -> agentViewModel.fileBrowse.removeContainerFolder(path) },
+            onRemoveSafFolder = { path -> agentViewModel.fileBrowse.removeSafFolder(path) },
+            onRootOrderChange = { order -> agentViewModel.fileBrowse.setRootOrder(order) },
+            onListContainerDirs = { path, onResult ->
+                agentViewModel.fileBrowse.listContainerDirs(path, onResult)
+            },
             onUploadFiles = { dir, uris ->
                 agentViewModel.fileBrowse.uploadBrowseFiles(dir, uris) { ok ->
                     if (!ok) toastFileOpFailed(context, R.string.file_browser_upload_failed)
