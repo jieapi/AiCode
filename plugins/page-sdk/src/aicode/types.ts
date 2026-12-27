@@ -106,8 +106,8 @@ export type ApprovalChoice = 'once' | 'always' | 'reject';
 /** 计划审批选择。 */
 export type PlanApprovalChoice = 'approve' | 'refine';
 
-/** 新建会话可用的模式；`auto` 只能由使用者手动选择。 */
-export type ChatMode = 'build' | 'plan';
+/** 新建会话可用的模式。 */
+export type ChatMode = 'build' | 'plan' | 'auto';
 
 /** 终端标签状态。 */
 export type TerminalState = 'running' | 'finished' | 'cancelled';

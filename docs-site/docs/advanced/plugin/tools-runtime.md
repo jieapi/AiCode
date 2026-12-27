@@ -148,7 +148,7 @@ TypeScript SDK 负责消息收发；使用其他语言或自行接入协议时�
 | 方法 | 参数 | 返回 / 限制 |
 | --- | --- | --- |
 | `host.chat.listSessions` | `{includeSubagents?, limit?}` | `{sessions}`；仅当前工作区，`limit` 默认 50、上限 200 |
-| `host.chat.createSession` | `{title?, mode?}` | `{session}`；`mode` 仅 `build` / `plan` |
+| `host.chat.createSession` | `{title?, mode?}` | `{session}`；`mode` 支持 `build` / `plan` / `auto` |
 | `host.chat.listMessages` | `{sessionId, limit?, before?, after?}` | `{sessionId, messages, hasMore}`；`before` / `after` 互斥 |
 | `host.chat.sendMessage` | `{sessionId, text}` | `{sessionId, accepted}`；启动普通 AI 轮次，需要聊天页存活 |
 | `host.chat.setDraft` | `{text, sessionId?, append?}` | `{sessionId?, accepted}`；写入输入框，`append` 为 true 时追加，需要聊天页存活 |

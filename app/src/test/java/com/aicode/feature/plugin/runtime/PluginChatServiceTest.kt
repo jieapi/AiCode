@@ -187,16 +187,18 @@ class PluginChatServiceTest {
     }
 
     @Test
-    fun createSession_rejectsAutoMode() = runTest {
+    fun createSession_acceptsAutoMode() = runTest {
         val sessionUseCase = mockk<SessionUseCase>(relaxed = true)
+        val ref = Workspace("project", workspacePath).ref
+        every {
+            sessionUseCase.newSession(ref, workspacePath, "provider", "model", "high")
+        } returns session()
         val service = service(sessionUseCase = sessionUseCase)
 
-        val error = runCatching {
-            service.createSession(pluginId, buildJsonObject { put("mode", "auto") })
-        }.exceptionOrNull()
+        val result = service.createSession(pluginId, buildJsonObject { put("mode", "auto") })
 
-        assertEquals("MODE_UNSUPPORTED", (error as PluginHostException).code)
-        coVerify(exactly = 0) { sessionUseCase.upsertSession(any()) }
+        assertEquals("auto", result.jsonObject["session"]!!.jsonObject["mode"]!!.jsonPrimitive.content)
+        coVerify(exactly = 1) { sessionUseCase.upsertSession(match { it.mode == AgentMode.AUTO }) }
     }
 
     @Test

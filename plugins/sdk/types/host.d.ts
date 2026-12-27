@@ -156,7 +156,7 @@ export type ApprovalChoice = 'once' | 'always' | 'reject';
 export type PlanApprovalChoice = 'approve' | 'refine';
 
 /** 新建会话可用的模式。 */
-export type ChatMode = 'build' | 'plan';
+export type ChatMode = 'build' | 'plan' | 'auto';
 
 export type ObservedChatMode = 'BUILD' | 'PLAN' | 'AUTO';
 
