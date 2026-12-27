@@ -1,10 +1,12 @@
 # plugin.json 清单参考
 
-`plugin.json` 是插件的唯一入口声明。宿主仅加载清单中列出的内容；无法识别的字段和贡献类型将直接拒绝安装，不会静默忽略。
+`plugin.json` 是插件的唯一入口声明。宿主只加载清单中列出的内容：已知字段严格校验，未知字段与未知贡献类型会被忽略（前向兼容）。需要限制可安装的宿主版本时，使用 `engines.pluginApi`。
 
-清单有配套的 JSON Schema（`plugins/schema/plugin.schema.json`）：在编辑器里给 `plugin.json` 加上 `"$schema": "…/plugin.schema.json"`（相对路径指向该文件）后，字段名写错或类型不对会直接红线，还有字段补全与枚举提示。`$schema` 只给编辑器用，宿主会忽略它的内容。
+清单配套 JSON Schema（`plugins/schema/plugin.schema.json`）：
 
-插件项目不在本仓库里，相对路径指不到仓库内的 schema，脚手架生成的项目已把 `$schema` 指向仓库的 raw 地址（`https://raw.githubusercontent.com/jieapi/AiCode/main/plugins/schema/plugin.schema.json`），编辑器联网即可获得补全与校验；也可以把 schema 复制进自己的仓库后改成相对路径。
+- 在 `plugin.json` 中添加 `"$schema"` 可获得编辑器补全、枚举提示与拼写警告。
+- Schema 标红不代表宿主会拒绝；`$schema` 字段本身由宿主忽略。
+- 独立项目可使用脚手架写入的 raw 地址（`https://raw.githubusercontent.com/jieapi/AiCode/main/plugins/schema/plugin.schema.json`），编辑器联网即可获得补全与校验；或把 schema 复制到自己的仓库后改成相对路径。
 
 ## 顶层字段
 
@@ -21,7 +23,7 @@
 | `license` | 是 | 许可证名称，最多 100 字符 |
 | `icon` | 否 | 插件列表与详情图标：内置图标名，或包内 `.png` / `.webp` 相对路径 |
 | `engines` | 是 | 目前仅接受 `{"pluginApi": "版本范围"}` |
-| `runtime` | 有工具、Hook 或动作型入口时必填 | 业务进程的入口与启动方式 |
+| `runtime` | 有工具、Hook、动作型入口、面板或执行后端/工作流/外部会话时必填 | 业务进程的入口与启动方式 |
 | `contributes` | 是 | 提供的内容，至少一项 |
 | `configPage` | 否 | 插件配置页，包内 HTML 相对路径；也可声明在 `contributes.configPage` 中 |
 
@@ -32,7 +34,11 @@
 - 内置图标名：小写字母开头，仅含小写字母、数字和连字符，最多 32 个字符，如 `terminal`、`book`、`settings`、`cloud`、`tool`、`monitor`、`package`；未知名称回退 `package`。
 - 包内图片：以 `.png` 或 `.webp` 结尾的相对路径，如 `icons/logo.png`。图片必须位于包内，单文件不超过 256 KiB；宿主按最大边 160px 采样解码，无需提供多套尺寸。
 
-不支持 SVG、JPEG 等其它格式，清单里写这些后缀会直接拒绝安装。图片解码失败或未声明 `icon` 时显示宿主默认的 `package` 图标。插件 HTML 页面内部仍可自行使用包内 SVG 图片，那与清单图标无关。
+补充说明：
+
+- 格式限制：不支持 SVG、JPEG 等其它格式，写这些后缀会直接拒绝安装。
+- 回退图标：图片解码失败或未声明 `icon` 时显示宿主默认的 `package` 图标。
+- 页面内图片：插件 HTML 页面仍可使用包内 SVG，与清单图标无关。
 
 ### id 与 publisher
 
@@ -56,9 +62,15 @@
 
 ### 版本范围
 
-`engines.pluginApi` 支持 `^1.1.0`、`~1.1.0`、`>=1.1.0 <2.0.0`、精确版本 `1.1.0`。不支持 `1.x`、`*`、`||` 和区间简写。宿主插件 API 为 `1.1.0`，范围必须包含该版本；旧的 `^1.0.0` 范围仍然有效，使用 `contributes.languages`、`contributes.completions`、`contributes.languageServers` 或 `uiEntries[].when` 的插件应要求 `^1.1.0`。
+`engines.pluginApi` 使用 SemVer 范围，宿主插件 API 为 `1.1.0`，范围必须包含该版本。
 
-开发期 API 版本尚未提升：`contributes.languageServers` 只在包含本地 LSP 支持的宿主上可用。旧版 App 即使声明范围包含 `1.1.0`，也会把该字段当作未支持的贡献类型拒绝安装，不能据此认为旧版已兼容。
+| 写法 | 示例 |
+| --- | --- |
+| 支持 | `^1.1.0`、`~1.1.0`、`>=1.1.0 <2.0.0`、精确版本 `1.1.0` |
+| 不支持 | `1.x`、`*`、逻辑或运算符、连字符区间等简写 |
+
+- 旧范围 `^1.0.0` 仍然有效；使用 `contributes.languages`、`completions`、`languageServers` 或 `uiEntries[].when` 时应要求 `^1.1.0`。
+- 开发期 API 版本尚未提升：旧版 App 即使范围包含 `1.1.0`，也可能把 `contributes.languageServers` 等新贡献当作未知类型拒绝，不能仅凭版本号认定兼容。
 
 ## runtime
 
@@ -76,41 +88,62 @@
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
 | `type` | 是 | `javascript`（用 `node` 启动）或 `python`（用 `python3` 启动） |
-| `entry` | 是 | 包内入口文件；JavaScript 用 `.js`/`.mjs`/`.cjs`，Python 用 `.py`，最大 512 KiB |
+| `entry` | 是 | 包内入口文件；JavaScript 用 `.js`/`.mjs`/`.cjs`，Python 用 `.py`，最大 2 MiB |
 | `command` | 否 | 覆盖默认启动命令的字符串数组，直接交给 `execve`，不经 shell；最多 16 段，每段最多 200 字符，不得为绝对路径或包含 `..` |
 | `dependencies` | 否 | 依赖输入：`tool` 为 `npm` 或 `pip`，`file` 分别为 `.json`（如 `package.json`）或 `.txt`（如 `requirements.txt`） |
 | `resident` | 否 | 为 `true` 时进程不参与 10 分钟空闲回收，首次启动后常驻；停用、卸载、版本替换或 App 进程结束仍会关闭 |
 
-存在 `contributes.tools`、`contributes.hooks`、`contributes.executionBackends`、`contributes.workflows`、`contributes.sessions` 或使用 `handler` 的 `uiEntries` 时必须提供 `runtime`。TypeScript 源码构建见[运行时与 SDK](/advanced/plugin/source-build#运行时与-sdk)。
+存在以下任一贡献时必须提供 `runtime`：
+
+- `tools`、`hooks`、`dashboards`
+- `executionBackends`、`workflows`、`sessions`
+- 使用 `handler` 的 `uiEntries`
+
+TypeScript 源码构建见[运行时与 SDK](/advanced/plugin/source-build#运行时与-sdk)。
 
 ## contributes
 
-`contributes` 是一个对象，可用键如下。每类最多 64 项（`languages`、`completions`、`languageServers` 最多 16 项，`themes` 最多 8 项），至少要有其中一项：
+`contributes` 必须是对象，且至少包含一项贡献；只包含未知贡献键时仍可安装，但宿主不加载任何能力。数量限制：
+
+| 类型 | 上限 |
+| --- | --- |
+| `languages`、`completions`、`languageServers` | 16 |
+| `executionBackends`、`workflows`、`sessions` | 32 |
+| `themes` | 1–8 |
+| `dashboards` | 2 |
+| 其他数组类型 | 64 |
+
+可用键：
 
 | 键 | 类型 | 作用 |
 | --- | --- | --- |
 | `skills` | 数组 | 技能 Markdown |
 | `agents` | 数组 | 子代理定义 |
-| `languages` | 数组 | 编辑器 TextMate 语法，最多 16 项 |
-| `completions` | 数组 | 编辑器补全词表，最多 16 项，不需要 runtime |
-| `languageServers` | 数组 | 本地 LSP server，最多 16 项，不需要 runtime |
+| `languages` | 数组 | 编辑器 TextMate 语法 |
+| `completions` | 数组 | 编辑器补全词表，不需要 runtime |
+| `languageServers` | 数组 | 本地 LSP server，不需要 runtime |
 | `tools` | 数组 | AI 可调用工具 |
 | `hooks` | 数组 | 生命周期 hook |
-| `modelAccess` | 对象 | 声明调用使用者已配置的 AI 供应商 |
+| `modelAccess` | 对象 | 声明调用用户已配置的 AI 供应商 |
 | `mcp` | 数组 | MCP 服务器配置 |
-| `executionBackends` | 数组 | 自定义执行后端（文件、命令、终端与工作区），最多 32 项 |
-| `workflows` | 数组 | 自定义 Agent 工作流，最多 32 项 |
-| `sessions` | 数组 | 外部会话源（增量同步与历史分页），最多 32 项 |
+| `executionBackends` | 数组 | 自定义执行后端（文件、命令、终端与工作区） |
+| `workflows` | 数组 | 自定义 Agent 工作流 |
+| `sessions` | 数组 | 外部会话源（增量同步与历史分页） |
 | `workspaceTools` | 数组 | 右侧项目工具抽屉中的页面 |
 | `uiEntries` | 数组 | 挂载到宿主槽位的页面入口 |
-| `dashboards` | 数组 | 聊天输入框上方的自定义面板，最多 2 项，需要 `runtime` |
+| `dashboards` | 数组 | 聊天输入框上方的自定义面板，需要 `runtime` |
 | `shizuku` | 对象 | 声明使用 Shizuku |
 | `overlay` | 对象 | 声明系统浮层 |
 | `backup` | 对象 | 声明接收备份与还原事件 |
 | `configPage` | 字符串 | 插件详情中的配置页 |
-| `themes` | 数组 | 独立的静态主题包，1 至 8 项，不可与其他贡献组合 |
+| `themes` | 数组 | 独立的静态主题包，不可与其他贡献组合 |
 
-宿主对未知字段与未知 `contributes` 键采取前向兼容：忽略并继续安装，便于插件提前支持新版本。已知字段仍严格校验类型与必填项。如果插件必须依赖某个新版本 API，用 `engines.pluginApi` 声明范围，让不满足的旧版宿主明确拒绝安装，而不是只加载一部分能力。删除旧版宿主依赖的必填字段仍会导致旧版安装失败，过渡期应保留废弃字段。
+**未知字段与版本兼容**
+
+- 未知字段与未知 `contributes` 键：忽略并继续安装，便于插件提前适配新版本。
+- 已知字段：仍严格校验类型与必填项；JSON Schema 的 `additionalProperties: false` 只用于编辑器发现拼写错误。
+- 依赖新版本 API 时，用 `engines.pluginApi` 声明范围，让不满足的旧版宿主直接拒绝安装。
+- 删除旧版宿主依赖的必填字段会导致旧版安装失败，过渡期应保留废弃字段。
 
 ### completions
 
@@ -139,11 +172,16 @@
 {"words": ["coroutineScope", "launch", "withContext"]}
 ```
 
-`words` 中每项最长 64 字符，不能含空白或控制字符；宿主会去重，并限制单文件 2000 项、多份词表合计 3000 项。候选会与当前文件里的标识符、内置语言关键字合并，点击候选或按回车插入。词表读取失败只影响这一份补全，不影响文件打开。
+`words` 中每项最长 64 字符，不能含空白或控制字符。宿主会去重，并限制：
+
+- 单份词表最多 2000 项
+- 同一插件多份词表合计最多 3000 项
+
+候选会与当前文件里的标识符、内置语言关键字合并，点击候选或按回车插入。词表读取失败只影响这一份补全，不影响文件打开。
 
 ### themes
 
-主题包仅提供外观资源。`contributes` 只能包含 `themes`，即使是空的其他贡献也不能出现；顶层不能声明 `runtime` 或 `configPage`。每项使用现有的 `{id, file}` 结构：`id` 在同包内唯一，`file` 为 ZIP 根目录下的 `.json` 相对路径。
+主题包仅提供外观资源。`contributes` 只能包含 `themes`，其他贡献键即使是空数组也不允许；顶层不能声明 `runtime` 或 `configPage`。每项为 `{id, file}`，`id` 同包内唯一，`file` 是 ZIP 根目录下的 `.json` 相对路径。
 
 ```json
 {
@@ -166,20 +204,33 @@
 }
 ```
 
-主题 JSON 上限为 128 KiB。`schemaVersion` 必须为整数 `1`；`name` 是非空单行名称，最多 80 字符。以下外观项至少提供一项，所有颜色均为不透明的 `#RRGGBB`，不接受简写、透明通道或颜色名称。
+主题 JSON 上限 128 KiB。`schemaVersion` 必须为整数 `1`；`name` 为非空单行名称，最多 80 字符。以下外观项至少提供一项：
 
-| 字段 | 格式 |
+| 字段 | 要求 |
 | --- | --- |
-| `app` | 必须同时提供 `light` 和 `dark`。两套配色各需 10 个颜色字段：`primary`、`secondary`、`tertiary`、`background`、`surface`、`surfaceVariant`、`onSurface`、`onSurfaceVariant`、`outline`、`outlineVariant`。`background` 要与模式匹配（浅色相对亮度不低于 0.5，深色低于 0.5）。 |
-| `icons` | 至多 256 项。键是点分隔的 ASCII 标识，例如 `chat.menu`；每段以小写字母开头，后接 ASCII 字母或数字，完整键最多 80 字符。每项至少包含 `file`、`lightColor`、`darkColor` 之一。只覆盖宿主已接入的图标，未知键不会显示。 |
-| `iconColors` | 用 `light`、`dark` 分别提供图标角色颜色。角色为 `normal`、`muted`、`selected`，可按需填写，但至少填写一个色值。 |
-| `terminal` | 提供 `background`、`foreground`、`cursor` 和 `ansi`。`ansi` 必须是 16 个颜色字符串，前 8 个是标准色，后 8 个是对应亮色。 |
-| `editor` | `light` / `dark` 至少提供一个；每个提供 `background`、`foreground`、`comment`、`string`、`keyword`、`number`、`function`、`type`、`variable`、`constant`、`operator`，可选 `selection`。`light` 背景相对亮度不低于 0.5，`dark` 低于 0.5；缺少的一侧回落到编辑器内置预设。 |
-| `background` | `file` 指向包内背景图片；`opacity` 可省略，默认 `0.15`，范围 `0` 至 `0.2`。 |
+| `app` | 同时提供 `light` 和 `dark`；`background` 要与模式匹配（浅色相对亮度 ≥ 0.5，深色 < 0.5） |
+| `icons` | 最多 256 项；键为点分隔的小写 ASCII 标识（如 `chat.menu`），每段以小写字母开头、后接 ASCII 字母或数字，完整键最多 80 字符；每项至少含 `file`、`lightColor`、`darkColor` 之一；未知键不显示 |
+| `iconColors` | `light` / `dark` 下分别填写 `normal`、`muted`、`selected`；至少填一个色值 |
+| `terminal` | `background`、`foreground`、`cursor`、`ansi`；`ansi` 为 16 个颜色（前 8 标准色，后 8 亮色） |
+| `editor` | `light` / `dark` 至少一个；`light` 背景亮度 ≥ 0.5，`dark` < 0.5；缺少的一侧回落内置预设 |
+| `background` | `file` 指向包内背景图；`opacity` 默认 `0.15`，范围 `0`–`0.2` |
 
-图片 `file` 也相对于 ZIP 根目录，而不是主题 JSON 所在目录。图标支持带透明通道的静态 PNG / WebP，文件上限 256 KiB，尺寸不超过 256×256；背景支持静态 PNG / JPEG / WebP，受 ZIP 单文件 4 MiB 上限约束，每边不超过 8192 像素且总像素数不超过 2400 万。无需提供额外的缩略图，宿主会生成。主题不读取外部 URL，也不执行任何脚本或页面。
+颜色与字段细节：
 
-主题包不需要运行时 SDK，也不支持开发者侧载。TypeScript 项目可从 `@jieapi/plugin-sdk` 导入 `ThemePluginManifest` 与 `ThemePackSpec` 进行类型检查。仓库中的 `plugins/samples/theme-demo/` 是可直接打包的示例。按[纯资源主题包](/advanced/plugin/packaging#纯资源主题包)打包并导入；启用后可在外观设置中选择整套主题，或在各外观项的下拉菜单选择单项来源。
+- 所有颜色使用不透明 `#RRGGBB`，不接受简写、透明通道或颜色名称。
+- `app` 每套配色需提供 10 个字段：`primary`、`secondary`、`tertiary`、`background`、`surface`、`surfaceVariant`、`onSurface`、`onSurfaceVariant`、`outline`、`outlineVariant`。
+- `editor` 每套配色需提供 `background`、`foreground`、`comment`、`string`、`keyword`、`number`、`function`、`type`、`variable`、`constant`、`operator`，可选 `selection`。
+
+图片与资源限制：
+
+- 图片路径相对于 ZIP 根目录，不是主题 JSON 所在目录。
+- 图标：静态 PNG / WebP（支持透明），最大 256 KiB，尺寸不超过 256×256。
+- 背景：静态 PNG / JPEG / WebP，最大 4 MiB，每边不超过 8192 像素，总像素不超过 2400 万。
+- 宿主自动生成缩略图；主题不访问外部 URL，也不执行脚本或页面。
+
+主题包不需要运行时 SDK，不支持开发者侧载。TypeScript 项目可导入 `ThemePluginManifest` 与 `ThemePackSpec` 做类型检查；参考 `plugins/samples/theme-demo/`，按[纯资源主题包](/advanced/plugin/packaging#纯资源主题包)打包导入。
+
+启用后，可在外观设置中选择整套主题，或在各外观项的下拉菜单选择单项来源。
 
 ### skills / agents
 
@@ -242,7 +293,7 @@
 | `handler` | 是 | 入口脚本 handler 表中的键 |
 | `mode` | 否 | `observe`（默认）、`transform`、`review`；可写事件必须显式声明对应模式，声明错误将导致拒绝安装 |
 
-`backup.export.before` 与 `backup.import.finished` 会带出完整备份包或写入暂存区，必须同时声明 `contributes.backup` 并由使用者授权；若声明了这两个事件却没有 `contributes.backup`，安装会被拒绝。
+> 备份相关事件：`backup.export.before` 与 `backup.import.finished` 会带出完整备份包或写入暂存区，必须同时声明 `contributes.backup` 并由用户授权；声明了这两个事件却没有 `contributes.backup` 时，安装会被拒绝。
 
 ### modelAccess
 
@@ -258,7 +309,7 @@
 | --- | --- | --- |
 | `purpose` | 是 | 用途说明，最多 200 字符；显示在安装预览与插件详情 |
 
-声明后可调用 `host.model.*` / `aicode.model.*`，请求计入对应供应商用量，插件拿不到 Key；未声明时返回 `MODEL_ACCESS_NOT_DECLARED`。调用方式见[模型句柄与流式调用](/advanced/plugin/model-handles)。
+声明后可调用 `host.model.*` / `aicode.model.*`；请求计入对应供应商用量，插件拿不到 Key，未声明时返回 `MODEL_ACCESS_NOT_DECLARED`。调用方式见[模型句柄与流式调用](/advanced/plugin/model-handles)。
 
 ### mcp
 
@@ -275,7 +326,7 @@
 
 ### executionBackends
 
-`executionBackends` 最多声明 32 项，由插件提供全局执行后端，启用后使用者可在工作区/执行环境中切换，使文件树、代码编辑器、Git、终端与内置工具通过插件读写目标环境。必须提供 `runtime`。
+`executionBackends` 由插件提供全局执行后端，启用后用户可在工作区/执行环境中切换，文件树、代码编辑器、Git、终端与内置工具都通过该插件读写目标环境。必须提供 `runtime`，数量上限见前文。
 
 ```json
 {
@@ -331,7 +382,13 @@
 | `workspaceDiscovery` | `"scan"` | 工作区发现模式：`scan`（宿主拉取）、`register`（插件主动推送）或 `hybrid`（两者结合） |
 | `projectConfigLocation` | `"appPrivateDir"` | 项目级 `.aicode` 存储位置：`workspaceDir`（工作区目录）或 `appPrivateDir`（App 私有目录），只接受 camelCase；当前 `workspaceDir` 仅允许显式声明 `isRemoteEnvironment: false` 的后端使用 |
 
-`handlers` 支持以下可选键（按声明的能力提供）：`fs`、`exec`、`execStream`、`execHealth`、`terminal`、`workspaceList`、`workspaceCreate`、`workspaceDelete`、`workspaceSelect`。
+`handlers` 字段：
+
+- 文件/命令：`fs`、`exec`、`execStream`、`execHealth`
+- 终端：`terminal`
+- 工作区：`workspaceList`、`workspaceCreate`、`workspaceDelete`、`workspaceSelect`
+
+详细协议见[执行后端 handler 参数](/advanced/plugin/tools-runtime#执行后端-handler-参数)。
 
 当 `workspaceDiscovery` 为 `register` 或 `hybrid` 时，插件可通过以下宿主方法增量维护该后端下的工作区列表：
 
@@ -375,19 +432,41 @@
 | `id` | 是 | 局部 ID，注册后的完整工作流 ID 为 `<插件ID>:<id>` |
 | `title` | 是 | 本地化名称，最多 80 字符 |
 | `description` | 否 | 本地化说明，最多 600 字符 |
-| `capabilities` | 否 | 能力标记：`streaming`（默认 `true`）、`tools`（默认 `true`）、`compaction`（默认 `false`）、`titleGeneration`（默认 `false`）、`attachments`（默认 `false`，声明后本轮可接收附件描述并经 `host.workflows.readAttachment` 按块读取） |
+| `capabilities` | 否 | 能力标记，默认值见下表 |
 | `handlers.startTurn` | 是 | 启动单轮执行的 handler |
 | `handlers.cancelTurn` | 是 | 中断指定 `turnId` 的 handler |
 | `handlers.compact` | 否 | 响应 `/compress` 上下文压缩的 handler |
 | `handlers.generateTitle` | 否 | 生成会话标题的 handler；未提供或返回空时回退宿主默认逻辑 |
 
-`startTurn` 建议通过 [UDS 二进制通道](/advanced/plugin/tools-runtime#uds-二进制通道) 的流式请求返回事件（未建连时自动回退至 NDJSON 事件推送），支持的事件 `type` 包括：`assistant.delta`、`reasoning.delta`、`assistant.message`、`tool.preparing`、`tool.started`、`tool.progress`、`tool.finished`、`retrying`、`keySwitched`、`contextUsage`、`compaction.started`、`compaction.finished`、`compaction.failed`、`modeChanged`、`completed`、`failed`。可在响应或结束事件中附带 `workflowState`，由宿主持久化并在下一轮原样回传。
+`capabilities` 字段：
 
-声明 `capabilities.attachments: true` 后，`startTurn` 入参会多出 `attachments`（`[{ id, name, mimeType, size, isImage }]`）。`id` 是仅本轮有效的不透明句柄，不含真实路径；插件按需调用 `host.workflows.readAttachment` 分块读取，轮次结束、取消或插件停用后句柄失效。未声明的旧工作流收到附件时会明确失败，不会只发送文本而静默丢弃附件。该能力是向后兼容的可选项，旧插件无需升级即可继续按原逻辑入库与运行；使用附件的新插件需搭配支持该字段的 AiCode 版本。详见[工作流附件与历史附件](/advanced/plugin/tools-runtime#工作流附件与历史附件)。
+| 能力 | 默认 | 作用 |
+| --- | --- | --- |
+| `streaming` | `true` | 流式输出 |
+| `tools` | `true` | 工具调用 |
+| `compaction` | `false` | 响应 `/compress` 上下文压缩 |
+| `titleGeneration` | `false` | 生成会话标题 |
+| `attachments` | `false` | 接收附件描述，经 `host.workflows.readAttachment` 分块读取 |
+
+`startTurn` 可通过 [UDS 二进制通道](/advanced/plugin/tools-runtime#uds-二进制通道) 流式返回事件（未建连时回退 NDJSON），支持：
+
+- 文本：`assistant.delta`、`reasoning.delta`、`assistant.message`
+- 工具：`tool.preparing`、`tool.started`、`tool.progress`、`tool.finished`
+- 控制：`retrying`、`keySwitched`、`contextUsage`、`compaction.started`、`compaction.finished`、`compaction.failed`、`modeChanged`
+- 结束：`completed`、`failed`
+
+事件字段见[工作流 handler 参数](/advanced/plugin/tools-runtime#工作流-handler-参数)。响应或结束事件可带 `workflowState`，由宿主持久化并在下一轮回传。
+
+声明 `capabilities.attachments: true` 后：
+
+- `startTurn` 入参多出 `attachments: [{id, name, mimeType, size, isImage}]`。
+- `id` 是仅本轮有效的句柄，不含真实路径；用 `host.workflows.readAttachment` 分块读取，轮次结束、取消或插件停用后失效。
+- 未声明此能力的工作流收到附件会明确失败，不会静默丢弃。
+- 该能力向后兼容，旧插件无需升级；新插件需搭配支持该字段的宿主版本。详见[工作流附件与历史附件](/advanced/plugin/tools-runtime#工作流附件与历史附件)。
 
 ### sessions
 
-`sessions` 声明一个外部会话源，用于在侧栏展示由插件或远端系统托管的会话分组、分页读取历史消息，以及响应刷新与增删改置顶操作。必须提供 `runtime`。
+`sessions` 声明外部会话源：在侧栏展示由插件或远端系统托管的会话分组，分页读取历史消息，并响应刷新与新建、删除、重命名、置顶操作。必须提供 `runtime`。
 
 ```json
 {
@@ -413,7 +492,7 @@
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `id` | 是 | 局部 ID，最多声明 32 项 |
+| `id` | 是 | 局部 ID，同一插件内唯一 |
 | `title` | 是 | 本地化分组标题，最多 80 字符 |
 | `description` | 否 | 本地化说明，最多 600 字符 |
 | `handlers.readMessages` | 是 | 分页读取指定外部会话历史消息的 handler |
@@ -425,18 +504,16 @@
 | `handlers.watchMessages` | 否 | 打开会话后以稳定消息 ID upsert 订阅远端增量；仅二进制 IPC 可用，缺省时保持历史分页 |
 | `handlers.readAttachment` | 否 | 按历史消息附件身份分块读取只读字节；声明后历史附件显示为可点击卡片，未声明时保持 `[附件：名称]` 文本 |
 
-`sessions` 仅负责会话目录与历史读取，不再耦合消息发送通道；在外部会话中发送消息时，若会话绑定了 `workflowId`（或使用默认工作流），会由宿主运行器调度对应工作流执行并在内存中投影更新。`handlers.watchMessages` 是新增的可选声明，需要包含该实现的 App 才能生效；未声明它的旧插件仍按原有分页读取，行为不变。
+发送消息时，若会话绑定 `workflowId`（或使用默认工作流），宿主运行器会调度对应工作流执行并在内存中投影更新。`handlers.watchMessages` 是可选项，需搭配支持它的 App；未声明时仍按 `readMessages` 分页读取。
 
-插件侧可通过以下宿主方法增量维护外部会话分组：
+插件可通过以下宿主方法维护外部会话分组：
 
-- `host.sessions.upsert`：按 `sessionId` 合并新增或更新会话摘要；
+- `host.sessions.upsert`：按 `sessionId` 合并新增或更新摘要；
 - `host.sessions.remove`：移除指定 `sessionIds`；
-- `host.sessions.replaceAll`：全量对齐该会话源的会话列表；
-- `host.sessions.setLoading`、`host.sessions.setError`、`host.sessions.setThinking`：控制分组加载态、错误横幅与会话等待气泡。
+- `host.sessions.replaceAll`：全量对齐会话列表；
+- `host.sessions.setLoading` / `setError` / `setThinking`：控制加载态、错误横幅与等待气泡。
 
-侧栏展示规则：会话摘要的 `backendId` / `workspaceId` 对应到该插件已注册的工作区时，会话归入侧栏对应工作区组；对应不到的才按会话源的插件名分组。详见[工作区与外部会话](/advanced/plugin/tools-runtime#工作区与外部会话)。
-
-详细参数见[工作区与外部会话](/advanced/plugin/tools-runtime#工作区与外部会话)。
+侧栏展示规则：会话摘要的 `backendId` / `workspaceId` 对应到本插件已注册工作区时，归入对应工作区组；否则按会话源插件分组。详细参数见[工作区与外部会话](/advanced/plugin/tools-runtime#工作区与外部会话)。
 
 ### 主动授权请求
 
@@ -455,7 +532,14 @@ if (result.decision === 'allow') {
 }
 ```
 
-`sessionId` 必须是当前工作区会话 ID。返回 `allow` / `deny` / `cancel`，只批准本次请求，不产生永久授权，也不覆盖宿主工具的权限判断。超时、工作区切换、会话移除或插件停用时取消。可用 `host.permissions.cancel({requestId})` 撤回；页面对应 `aicode.permissions.request(options)` / `cancel(requestId)`。卡片由 App 固定标注插件来源。请求默认等待 2 分钟，可用 `timeoutMs` 设置 1 秒至 10 分钟。
+请求规则：
+
+- `sessionId` 必须是当前工作区会话 ID。
+- 返回 `allow` / `deny` / `cancel`，仅本次有效，不产生永久授权，也不覆盖宿主工具权限判断。
+- 默认等待 2 分钟；`timeoutMs` 范围 1 秒至 10 分钟。
+- 超时、切换工作区、移除会话或停用插件时取消。
+- 可用 `host.permissions.cancel({requestId})` 撤回；页面对应 `aicode.permissions.request(options)` / `cancel(requestId)`。
+- 授权卡片固定标注插件来源。
 
 ### workspaceTools
 
@@ -481,7 +565,7 @@ if (result.decision === 'allow') {
 | `description` | 否 | 本地化说明，最多 600 字符 |
 | `icon` | 否 | 图标名，默认 `play` |
 | `category` | 否 | 分类名，默认 `通用` |
-| `pageFile` | 是 | 包内 `.html`/`.htm` 页面，最大 512 KiB |
+| `pageFile` | 是 | 包内 `.html`/`.htm` 页面，最大 2 MiB |
 
 ### languages
 
@@ -509,9 +593,12 @@ if (result.decision === 'allow') {
 | `extensions` | 至少一个 | 不带点的小写扩展名，最多 16 个 |
 | `filenames` | 至少一个 | 精确匹配的文件名，最多 16 个，如 `Dockerfile` |
 
-插件启用后，宿主在打开文件时注册尚未加载的 grammar；扩展名和文件名映射用于为对应文件启用 TextMate 语法。纯声明式语言包不需要 `runtime`。
+插件启用后，宿主在打开文件时注册 grammar，并用扩展名/文件名映射启用对应语法。纯声明式语言包不需要 `runtime`。
 
-内置语法优先，插件不能覆盖内置 scope；多个插件声明同一 scope 时，宿主按插件 ID 稳定排序，先注册者生效。停用或卸载插件后映射立即移除，已打开的编辑器保留当前实例，重新打开文件后降级为纯文本；重启 App 后 grammar 才会从内存中释放。声明的 grammar 文件缺失或超过 2 MiB 会导致插件加载失败；文件存在但 JSON 解析失败时只影响该语言，不会阻止插件其他能力。
+- 内置语法优先，插件不能覆盖内置 scope。
+- 多个插件声明同一 scope 时，按插件 ID 稳定排序，先注册者生效。
+- 停用或卸载后映射立即移除；已打开编辑器保留当前实例，重新打开文件降级为纯文本，grammar 重启 App 后才从内存释放。
+- grammar 文件缺失或超过 2 MiB 会导致插件加载失败；JSON 解析失败只影响该语言，不影响其他能力。
 
 ### languageServers
 
@@ -547,15 +634,31 @@ if (result.decision === 'allow') {
 | `initializationOptions` | 否 | 透传给 LSP `initialize` 的 JSON 对象，序列化后不超过 32 KiB |
 | `settings` | 否 | 透传给 `workspace/configuration` 的 JSON 对象，序列化后不超过 32 KiB |
 
-上面的 `initializationOptions` 与 `settings` 只是结构示意，实际键值按所用 server 的文档填写；`staticcheck: false` 表示不额外开启高开销检查。
+上面的 `initializationOptions` 与 `settings` 只是示例，实际键值按所用 server 的文档填写；`staticcheck: false` 表示不额外开启高开销检查。
 
-`command` 最多 16 项。首项必须是容器 `PATH` 中的简单命令名（字母或数字开头，仅含字母、数字、`_`、`.`、`+`、`-`，最多 64 字符），如 `gopls`、`clangd`；后续参数每项最多 200 字符，不能包含 `/`、`\`、`..` 或控制字符。不允许绝对路径、相对路径或包内路径，插件包也不能携带要执行的二进制；请让使用者先把 server 安装到容器 `PATH`。server 通过标准输入输出说 LSP，不需要宿主桥或页面接口。
+**`command`**
 
-`install` 最多 16 项，首项必须是受支持的包管理器：`npm`、`pnpm`、`yarn`、`bun`、`pip`、`pip3`、`pipx`、`uv`、`go`、`cargo`、`rustup`、`gem`、`composer`、`dotnet`、`opam`、`apk`、`apt`、`apt-get`、`dnf`、`yum`、`pacman`、`zypper`。参数每项最多 200 字符，不能包含控制字符或 `..`；宿主会逐项加单引号后执行，不接受 shell 脚本、解释器或下载器。声明本身不会安装：插件详情的「安装」按钮，或编辑器里 server 缺少启动命令时的安装入口，点按后才会在本地容器执行，可能需要联网并写入容器 `PATH`；失败时展示截断后的输出。插件详情的安装作为插件自己的终端任务执行，终端默认不显示这类标签，可以离开页面继续等待。安装只支持本机 PRoot 容器。
+- 1–16 项 argv，直接交给 `execve`，不经 shell。
+- 首项须为容器 `PATH` 中的简单命令名（如 `gopls`、`clangd`）：字母或数字开头，仅含字母、数字、`_`、`.`、`+`、`-`，最多 64 字符。
+- 后续参数每项最多 200 字符，不能含 `/`、`\`、`..` 或控制字符。
+- 不接受绝对路径、相对路径或包内路径；插件包不能携带可执行文件，启用前需由用户先把 server 安装到容器 `PATH`。
+- server 通过标准输入输出进行 LSP 通信，不需要宿主桥或页面接口。
 
-`install` 是新增字段，开发期 `pluginApi` 仍为 `1.1.0`；尚未升级到前向兼容解析的旧版宿主会把含该字段的清单当作未知字段拒绝安装，发布后需要按实际兼容范围调整 `engines.pluginApi`。
+**`install`**
 
-声明只登记候选，不会自动选择或启动 server。使用者在编辑器中选择并确认后，宿主才按工作区启动进程，并把当前文件全文（包括未保存内容）发送给 server；插件停用、卸载或版本替换后，旧描述与正在使用的进程会失效。完整示例见 `plugins/samples/lsp-gopls/`。
+- 1–16 项；首项须为受支持的包管理器：`npm`、`pnpm`、`yarn`、`bun`、`pip`、`pip3`、`pipx`、`uv`、`go`、`cargo`、`rustup`、`gem`、`composer`、`dotnet`、`opam`、`apk`、`apt`、`apt-get`、`dnf`、`yum`、`pacman`、`zypper`。
+- 参数每项最多 200 字符，不能含控制字符或 `..`；宿主逐项加单引号执行，不接受 shell 脚本、解释器或下载器。
+- 声明不会自动安装。仅在插件详情或编辑器缺少启动命令时点击「安装」，才会在本地 PRoot 容器执行；可能联网并写入 `PATH`，失败时展示截断输出。
+- 插件详情的安装作为插件自己的终端任务运行，终端标签默认隐藏，可离开页面等待。
+- 安装只支持本机 PRoot 容器。
+
+`install` 是开发期新增字段，`pluginApi` 仍为 `1.1.0`；尚未支持前向兼容的旧宿主会把此字段当作未知字段拒绝，发布时按实际兼容范围调整 `engines.pluginApi`。
+
+**加载与停用**
+
+- 声明只登记候选，不自动选择或启动 server。
+- 用户在编辑器中确认后，宿主才按工作区启动进程，并将当前文件全文（含未保存内容）发送给 server。
+- 插件停用、卸载或版本替换后，旧进程失效。示例见 `plugins/samples/lsp-gopls/`。
 
 ### uiEntries
 
@@ -586,17 +689,26 @@ if (result.decision === 'allow') {
 | `id` | 是 | 局部 ID，同一插件的入口不可重名 |
 | `title` | 是 | 本地化名称，最多 80 字符 |
 | `slot` | 是 | 宿主槽位，仅可取下表的值 |
-| `page` | 二选一 | 包内 `.html`/`.htm` 页面，最大 512 KiB |
+| `page` | 二选一 | 包内 `.html`/`.htm` 页面，最大 2 MiB |
 | `handler` | 二选一 | runtime 的 handler 名；需要声明 `runtime` |
 | `confirm` | 否 | 仅动作入口：执行前弹确认框 |
 | `icon` | 否 | 图标名，默认 `book`，最长 32 字符 |
 | `when` | 否 | 仅 `editor.selection.menu`：按 `extensions` / `filenames` 决定是否显示入口 |
 
-除 `backup.data` 外，`page` 与 `handler` 必须且只能出现一个。`settings.*` 槽位只接受 `page`；`files.tree.menu`、`editor.selection.menu` 与 `chat.input.toolbar` 只接受 `handler`；`backup.data` 只接受数据选项（不能写 `page` / `handler` / `confirm`）。动作上下文与返回行为见[槽位入口](/advanced/plugin/ui-pages#槽位入口)；`chat.input.toolbar` 的 handler 返回 Adaptive Card 时宿主用底部弹层渲染，卡片内按钮可回调同一 handler，见[自定义面板](/advanced/dashboard-cards#插件面板)。
+组合规则：
 
-`chat.input.toolbar` 入口以内置按钮同尺寸的图标出现在输入框工具栏「+」左侧，`icon` 建议明确指定。
+- `settings.*`：只接受 `page`。
+- `files.tree.menu`、`editor.selection.menu`、`chat.input.toolbar`：只接受 `handler`。
+- `backup.data`：只接受数据选项，不能写 `page` / `handler` / `confirm`。
+- 其他槽位：`page` 与 `handler` 必须且只能出现一个。
 
-`editor.selection.menu` 的动作可以用 `when` 限定适用文件；不写时始终显示。`when.extensions` 是不带点的小写扩展名，`when.filenames` 是精确文件名，两者至少写一个，最多各 16 个。例如 JSON 格式化动作只在 `.json` / `.jsonc` 文件中出现：
+补充说明：
+
+- `chat.input.toolbar` 以图标按钮显示，`icon` 建议明确指定；handler 返回 Adaptive Card 时用底部弹层渲染，卡片按钮可回调同一 handler，见[自定义面板](/advanced/dashboard-cards#插件面板)。
+- `editor.selection.menu` 可用 `when` 限定适用文件：`extensions`（不带点小写扩展名）与 `filenames`（精确文件名）至少写一个，各最多 16 个；不写时始终显示。
+- 动作上下文与返回行为见[槽位入口](/advanced/plugin/ui-pages#槽位入口)。
+
+例如 JSON 格式化动作只在 `.json` / `.jsonc` 文件中出现：
 
 ```json
 {
@@ -625,11 +737,16 @@ if (result.decision === 'allow') {
 | `editor.selection.menu` | 代码编辑器选中文本后的浮动菜单 |
 | `backup.data` | 备份页「选择导出数据」组末尾，只接受数据选项 |
 
-同一插件在每个槽位最多声明 2 个入口（`backup.data` 最多 1 个）；超出会在安装时拒绝。入口顺序由宿主决定：宿主自己的项始终在前，插件项按插件显示名与声明顺序排列，插件不能指定排序或插入位置。
+同一插件在每个槽位最多声明 2 个入口（`backup.data` 最多 1 个），超出会在安装时拒绝。入口顺序由宿主决定：宿主自己的项始终在前，插件项按插件显示名与声明顺序排列，插件不能指定排序或插入位置。
 
 ### dashboards
 
-在聊天输入框上方（供应商面板之后）挂一张自定义面板，内容由 runtime handler 返回 Adaptive Card。面板默认不占位：handler 首次返回卡片后才显示；之后返回 `null` 则本次不展示（让出位置），下一次按 `refreshOn` 再询问时返回卡片又会出现，所以插件可以自己决定什么时候出现。面板没有固定标题，收起态显示卡片 `compact`、展开态显示 `body`，全部由卡片决定。同一 handler 也接收卡片内 `submit` 按钮的回调，可借此在进程内保持状态。需要声明 `runtime`，每个插件最多 2 个面板，宿主同时最多展示 4 个。
+在聊天输入框上方（供应商面板之后）挂自定义面板，内容由 runtime handler 返回 Adaptive Card：
+
+- 默认不占位：首次返回卡片后显示，返回 `null` 收起，之后按 `refreshOn` 再询问时返回卡片会重新显示。
+- 没有固定标题：收起态显示 `compact`，展开态显示 `body`。
+- 卡片内 `submit` 按钮回调同一个 handler，可在进程内保持状态。
+- 需要 `runtime`；每个插件最多 2 个面板，宿主同时最多展示 4 个。
 
 ```json
 {
@@ -649,7 +766,15 @@ if (result.decision === 'allow') {
 | --- | --- | --- |
 | `id` | 是 | 局部 ID，同一插件的面板不可重名 |
 | `handler` | 是 | runtime 的 handler 名，经 `dashboard.invoke` 调用 |
-| `refreshOn` | 否 | 订阅的刷新时机，可多选：`session`（会话就绪）/ `llm`（每次模型请求返回）/ `done`（一轮任务结束）/ `manual`（手动刷新）/ `button`（卡片内刷新按钮）；缺省为 `session`、`done`、`manual`、`button` |
+| `refreshOn` | 否 | 刷新时机数组，取值见下表；缺省为 `session`、`done`、`manual`、`button` |
+
+| 刷新时机 | 触发条件 |
+| --- | --- |
+| `session` | 会话就绪 |
+| `llm` | 每次模型请求返回 |
+| `done` | 一轮任务结束 |
+| `manual` | 手动刷新 |
+| `button` | 卡片内刷新按钮 |
 
 handler 参数与返回值见[进程协议](/advanced/plugin/tools-runtime#进程协议)，卡片写法与 `submit` 回调见[自定义面板](/advanced/dashboard-cards#插件面板)。完整示例见 `plugins/samples/dashboard-demo/`。
 
@@ -672,7 +797,7 @@ handler 参数与返回值见[进程协议](/advanced/plugin/tools-runtime#进�
 }
 ```
 
-配置页仅出现在「设置 → 插件」的插件详情中，与启停、卸载等原生项通过分段控件切换，不会混入设置主菜单。必须是包内 `.html`/`.htm` 文件。
+配置页仅出现在「设置 → 插件」的插件详情中，与启停、卸载等原生项通过分段控件切换，不会混入设置主菜单。必须是包内 `.html`/`.htm` 文件，最大 2 MiB。
 
 ### shizuku
 
@@ -688,7 +813,7 @@ handler 参数与返回值见[进程协议](/advanced/plugin/tools-runtime#进�
 | --- | --- | --- |
 | `purpose` | 是 | 用途说明，最多 200 字符，展示在授权界面 |
 
-声明不会自动获得授权。使用者需在插件详情中单独开启 Shizuku 权限，且系统中的 Shizuku 服务须正在运行。
+声明不会自动获得授权。用户需在插件详情中单独开启 Shizuku 权限，且系统中的 Shizuku 服务须正在运行。
 
 ### overlay
 
@@ -715,13 +840,13 @@ handler 参数与返回值见[进程协议](/advanced/plugin/tools-runtime#进�
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
 | `id` | 是 | 局部 ID，同一插件内唯一 |
-| `page` | 是 | 包内 `.html`/`.htm` 页面 |
+| `page` | 是 | 包内 `.html`/`.htm` 页面，最大 2 MiB |
 | `width` | 否 | 默认宽度，单位 dp，默认 240，范围 48–720 |
 | `height` | 否 | 默认高度，单位 dp，默认 320，范围 48–1200 |
 | `draggable` | 否 | 是否允许拖动，默认 `true` |
 | `snap` | 否 | 松手吸附轴：`none`、`x`、`y`、`both`，默认 `none` |
 
-浮层需要使用者单独授权，且 App 需获得「显示在其他应用上层」的系统权限。
+浮层需要用户单独授权，且 App 需获得「显示在其他应用上层」的系统权限。
 
 ### backup
 
@@ -744,22 +869,21 @@ handler 参数与返回值见[进程协议](/advanced/plugin/tools-runtime#进�
 | --- | --- | --- |
 | `purpose` | 是 | 用途说明，最多 200 字符，展示在授权界面 |
 
-声明不会自动获得授权。使用者需在插件详情中单独开启「备份与还原事件」授权，停用期间不派发，重新启用后恢复；卸载插件会撤销授权。
+声明不会自动获得授权。用户需在插件详情中单独开启「备份与还原事件」授权；停用期间不派发，重新启用后恢复，卸载插件会撤销授权。
 
-使用者在备份页勾选 `backup.data` 数据选项后，插件参与导出。暂存目录、备份区段与事件 payload 见[备份与还原事件](/advanced/plugin/hooks#备份与还原事件)。
+用户在备份页勾选 `backup.data` 数据选项后，插件参与导出。暂存目录、备份区段与事件 payload 见[备份与还原事件](/advanced/plugin/hooks#备份与还原事件)。
 
 ## 会被拒绝的声明方式
 
 | 声明方式 | 结果 |
 | --- | --- |
-| 顶层或贡献中出现未支持的字段 | `UNSUPPORTED_FIELD`，提示具体路径 |
 | `manifestVersion` 不是 `1` | 拒绝安装 |
 | `id` 不是两段、包含大写或下划线 | `FIELD_INVALID` |
 | `publisher` 与 `id` 第一段不一致 | `FIELD_INVALID` |
 | `repository` 不是 https、包含账号或查询参数 | `FIELD_INVALID` |
 | 技能/子代理的 `file` 不是 `.md` | `FIELD_INVALID` |
 | 工具 `inputSchema` 不是 `.json` 或根不是 object | `FIELD_INVALID` / `CONTENT_INVALID` |
-| 存在 `tools`、`hooks`、`executionBackends`、`workflows` 或 `sessions` 但未声明 `runtime` | `FIELD_MISSING` |
+| 存在 `tools`、`hooks`、`dashboards`、`executionBackends`、`workflows` 或 `sessions` 但未声明 `runtime` | `FIELD_MISSING` |
 | `executionBackends` 声明了能力但缺少对应 `handlers.fs` / `exec` / `terminal` | `FIELD_MISSING` |
 | `executionBackends` 的 `fileWatch` 或 `portForward` 为 `true`，或远端后端使用 `workspaceDir` | `FIELD_INVALID` |
 | `workflows` 缺少 `handlers.startTurn` / `cancelTurn` 或 `sessions` 缺少 `handlers.readMessages` | `FIELD_MISSING` |
@@ -767,6 +891,6 @@ handler 参数与返回值见[进程协议](/advanced/plugin/tools-runtime#进�
 | `languageServers` 的命令首项是路径，或参数包含 `/`、`\`、`..`、控制字符 | `FIELD_INVALID` |
 | `languageServers` 的 `extensions` / `filenames` 都为空，或 JSON 参数超过 32 KiB | `FIELD_INVALID` |
 | 同一类型内 `id` 重复 | `DUPLICATE_ID` |
-| `contributes` 为空或仅包含未支持的类型 | `FIELD_INVALID` |
+| `contributes` 没有任何已知贡献（且未包含未知贡献键） | `FIELD_INVALID` |
 
 更完整的导入报错排查参见[打包、导入与排错](/advanced/plugin/packaging)。

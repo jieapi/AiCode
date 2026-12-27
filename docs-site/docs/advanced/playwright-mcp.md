@@ -1,6 +1,6 @@
 # 安装 Playwright 浏览器自动化
 
-在容器内安装 Chromium 并注册 Playwright MCP 服务器后，AI 即可打开网页、点击元素、填写表单、抓取页面内容与截图。
+在容器内安装 Chromium 并注册 Playwright MCP 服务器后，AI 即可打开网页、点击元素、填写表单、抓取页面内容与截图。按下面 1 至 4 步依次操作即可；想跳过手动配置，可直接使用文末的[一键安装脚本](#附-一键安装脚本)。
 
 ::: tip 需要 Debian / Ubuntu 容器
 Chrome for Testing 的二进制依赖 glibc，内置 Alpine 镜像使用 musl libc，无法运行。请先参照 [容器与镜像](/guide/container) 导入自定义 Debian 或 Ubuntu 镜像。
@@ -21,7 +21,7 @@ Chrome for Testing 的二进制依赖 glibc，内置 Alpine 镜像使用 musl li
 apt-get update -qq && apt-get install -y -qq unzip fonts-noto-cjk
 ```
 
-缺少中文字体时，截图中的中文会显示为方块。
+> **注意**：缺少中文字体时，截图中的中文会显示为方块。
 
 ## 2. 下载并解压 Chromium
 
@@ -38,15 +38,21 @@ rm /tmp/chrome.zip
 # 输出 Google Chrome for Testing 153.0.8010.12
 ```
 
-上面用的是 npmmirror 镜像，也可改用官方源；该版本下架时替换 URL 中的版本号即可：
+上面用的是 npmmirror 镜像；该版本下架时替换 URL 中的版本号即可。
+
+::: details 备选：使用官方源
+无法访问 npmmirror 时，可改用官方源（同样替换版本号即可）：
 
 ```
 https://storage.googleapis.com/chrome-for-testing-public/153.0.8010.12/linux-arm64/chrome-linux-arm64.zip
 ```
+:::
 
 ## 3. 注册 MCP 服务器
 
-进入「设置 → MCP 服务器 → +」，传输类型选择本地 stdio，按下表填写后保存，App 会自动连接。
+1. 进入「设置 → MCP 服务器 → +」。
+2. 传输类型选择本地 stdio。
+3. 按下表填写后保存，App 会自动连接。
 
 | 字段 | 值 |
 | --- | --- |
@@ -55,7 +61,11 @@ https://storage.googleapis.com/chrome-for-testing-public/153.0.8010.12/linux-arm
 | 命令参数 | `-y`、`@playwright/mcp@latest`、`--headless`、`--no-sandbox`、`--executable-path`、`/opt/chrome/chrome-linux-arm64/chrome`（逐项添加） |
 | 作用域 | 全局（所有项目共用）或项目（仅当前工作区） |
 
-也可直接编辑配置文件，全局为 `~/.aicode/mcp.json`，项目级为 `<工作区>/.aicode/mcp.json`，保存后数秒内自动生效：
+- **`--no-sandbox`**：在容器内必须指定，否则浏览器启动即崩溃。
+- **`--executable-path`**：指向已安装的 Chromium，避免 Playwright 重复下载。
+
+::: details 也可直接编辑配置文件
+全局为 `~/.aicode/mcp.json`，项目级为 `<工作区>/.aicode/mcp.json`，保存后数秒内自动生效：
 
 ```json
 {
@@ -75,17 +85,17 @@ https://storage.googleapis.com/chrome-for-testing-public/153.0.8010.12/linux-arm
     }
 }
 ```
+:::
 
-其中 `--no-sandbox` 在容器内必须指定，否则浏览器启动即崩溃；`--executable-path` 指向已安装的 Chromium，避免 Playwright 重复下载。
-
-默认 headless 的 User-Agent 带有 `HeadlessChrome` 标识，部分站点会据此拦截，可追加 `--user-agent` 覆盖（界面中作为两个参数项依次添加）：
+::: details 可选参数：User-Agent 与输出目录
+**覆盖 User-Agent**：默认 headless 的 User-Agent 带有 `HeadlessChrome` 标识，部分站点会据此拦截，可追加 `--user-agent` 覆盖（界面中作为两个参数项依次添加）：
 
 ```
 --user-agent
 Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36
 ```
 
-截图等输出文件默认写入运行目录下的 `.playwright-mcp/`，也就是当前工作区根目录，会在仓库里留下未跟踪文件。追加 `--output-dir` 可移出工作区：
+**移出输出目录**：截图等输出文件默认写入运行目录下的 `.playwright-mcp/`，也就是当前工作区根目录，会在仓库里留下未跟踪文件。追加 `--output-dir` 可移出工作区：
 
 ```
 --output-dir
@@ -93,12 +103,14 @@ Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
 ```
 
 截图时指定了文件名则例外：相对路径按工作区解析，会绕过 `--output-dir`，需写绝对路径。
+:::
 
 ## 4. 验证
 
-进入「设置 → MCP 服务器」，`playwright` 一行应显示为已连接并标注工具数量；连接失败时点击右上角的日志按钮排查。
+1. 进入「设置 → MCP 服务器」，确认 `playwright` 一行显示为已连接并标注工具数量；连接失败时点击右上角的日志按钮排查。
+2. 新建会话（工具列表在会话开始时确定），令 AI 打开网页并截图，返回图片即表示链路正常。
 
-随后新建会话（工具列表在会话开始时确定），令 AI 打开网页并截图，返回图片即表示链路正常。首次连接需等待 `npx` 下载 `@playwright/mcp`，实测 3 至 4 分钟。
+> **首次连接**：需等待 `npx` 下载 `@playwright/mcp`，实测 3 至 4 分钟。
 
 ## 常见问题
 
@@ -114,7 +126,20 @@ Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
 
 ## 附：一键安装脚本
 
-以下脚本完成第 1 至 3 步，另含下载源自动切换、压缩包校验、已安装时跳过下载、写入前备份 `mcp.json`。保存为 `/tmp/install-playwright.sh` 后执行 `bash /tmp/install-playwright.sh`：
+以下脚本完成第 1 至 3 步，另含：
+
+- 下载源自动切换
+- 压缩包校验
+- 已安装时跳过下载
+- 写入前备份 `mcp.json`
+
+保存为 `/tmp/install-playwright.sh` 后执行：
+
+```bash
+bash /tmp/install-playwright.sh
+```
+
+::: details 完整脚本
 
 ```bash
 #!/usr/bin/env bash
@@ -186,4 +211,6 @@ PY
 echo "安装完成：$BIN"
 ```
 
-`CHROME_VERSION` 可指定其它版本。安装完成后返回第 4 步验证。
+:::
+
+`CHROME_VERSION` 可指定其它版本。安装完成后返回[第 4 步](#_4-验证)验证。

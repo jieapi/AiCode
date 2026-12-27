@@ -1,19 +1,22 @@
 # 系统浮层
 
-系统浮层是宿主托管的 Android 悬浮窗，页面仍为插件包内的 HTML。适用于桌宠、状态 HUD、后台审批面板等需要显示在 App 之外的组件。
+系统浮层是宿主托管的 Android 悬浮窗，页面仍为插件包内的 HTML，适用于桌宠、状态 HUD、后台审批面板等需要显示在 App 之外的组件。
 
 ## 声明
 
-使用 `contributes.overlay` 声明用途与 surface，字段、尺寸范围和数量限制见[清单参考](/advanced/plugin/manifest#overlay)。全局最多同时存在 8 个插件浮层窗口，窗口不可全屏，也不保证覆盖安全界面。
+使用 `contributes.overlay` 声明用途与 surface，字段、尺寸范围和数量限制见[清单参考](/advanced/plugin/manifest#overlay)。
+
+> 限制：全局最多同时存在 8 个插件浮层窗口；窗口不可全屏，也不保证覆盖安全界面。
 
 ## 授权
 
 声明不会自动创建窗口，需同时满足以下条件：
 
-1. 使用者在插件详情中单独开启该插件的浮层授权；
+1. 用户在插件详情中单独开启该插件的浮层授权；
 2. App 已获得系统的「显示在其他应用上层」权限。
 
-任一条件不满足时，`overlay.create` 将返回 `OVERLAY_NOT_AUTHORIZED` 或 `OVERLAY_SYSTEM_PERMISSION_MISSING`。插件停用、卸载或撤销授权时，宿主将关闭其创建的窗口。
+- **错误码**：任一条件不满足时，`overlay.create` 将返回 `OVERLAY_NOT_AUTHORIZED` 或 `OVERLAY_SYSTEM_PERMISSION_MISSING`。
+- **关闭时机**：插件停用、卸载或撤销授权时，宿主将关闭其创建的窗口。
 
 ## 创建与更新
 
@@ -28,7 +31,8 @@ const overlay = await aicode.overlay.create({
 });
 ```
 
-返回 `OverlayInfo`，包含 `overlayId`、`pluginId`、尺寸、位置、拖拽、吸附与显示策略。宽高为 dp，创建结果的 `x` / `y` 为屏幕像素，不含 `density` 和 `foreground`。未指定尺寸时使用清单默认值；超出 48–720 × 48–1200 将返回 `PARAM_INVALID`。
+- **返回结构**：返回 `OverlayInfo`，包含 `overlayId`、`pluginId`、尺寸、位置、拖拽、吸附与显示策略。
+- **尺寸与坐标**：宽高为 dp，创建结果的 `x` / `y` 为屏幕像素，不含 `density` 和 `foreground`。未指定尺寸时使用清单默认值；超出 48–720 × 48–1200 将返回 `PARAM_INVALID`。
 
 更新：
 
@@ -73,7 +77,9 @@ const self = await aicode.overlay.self();
 
 ## 浮层页面
 
-浮层同样推荐使用 Vue + TypeScript，HTML 壳与构建方式见[页面构建](/advanced/plugin/source-build#页面构建)。浮层的 `context()` 返回 `AicodeOverlayContext`，只有插件与窗口标识、页面 ID、版本和密度，不提供普通页面的工作区与文件接口；需要处理文件或命令时通过消息交给插件进程。
+浮层同样推荐使用 Vue + TypeScript，HTML 壳与构建方式见[页面构建](/advanced/plugin/source-build#页面构建)。
+
+`context()` 返回 `AicodeOverlayContext`，只有插件与窗口标识、页面 ID、版本和密度，不提供普通页面的工作区与文件接口；需要处理文件或命令时通过消息交给插件进程。
 
 透明背景与交互可写在 `.vue` 中：
 
@@ -130,7 +136,7 @@ html, body, #app {
 - `overlay.onMessage(handler)` 接收 `state`、`resize`、`appState`、`click`、`dragStart`、`dragEnd`、`longPress`、`snap`；
 - `overlay.postMessage(payload)` 将交互回传至插件进程的 `overlay.message` handler。
 
-浮层页面不得调用 Shizuku、Shell 或终端。需要这些能力时，应由浮层通过 `postMessage` 将请求发送给插件进程执行。
+> 限制：浮层页面不得调用 Shizuku、Shell 或终端。需要这些能力时，应由浮层通过 `postMessage` 将请求发送给插件进程执行。
 
 ## 靠边吸附
 
@@ -143,7 +149,8 @@ html, body, #app {
 | `y` | 吸附到上或下边缘 |
 | `both` | 吸附到 40dp 内最近的一条边 |
 
-只有窗口边缘距离屏幕边缘 40dp 以内时才触发吸附；拖到中间松手会停在原位，不会自动贴边。吸附由宿主完成：松手后取 40dp 内最近的边，以 280ms 过渡移动窗口，并把最终位置写入保存位置。插件不参与窗口几何计算，也不需要知道屏幕尺寸。
+- **触发条件**：只有窗口边缘距离屏幕边缘 40dp 以内时才触发吸附；拖到中间松手会停在原位，不会自动贴边。
+- **宿主处理**：松手后取 40dp 内最近的边，以 280ms 过渡移动窗口，并把最终位置写入保存位置；插件不参与窗口几何计算，也不需要知道屏幕尺寸。
 
 吸附开始时页面收到事件：
 
@@ -151,9 +158,10 @@ html, body, #app {
 {type: 'snap', edge: 'left' | 'right' | 'top' | 'bottom', x, y}
 ```
 
-`x`/`y` 是目标位置的 dp 坐标，与 `self()` 一致。页面按 `edge` 切换贴边后的表现，例如翻身朝向、趴下动画、只在靠边半区绘制内容。宿主只保证窗口贴着屏幕边缘，不会让窗口越出屏幕。
-
-`dragEnd` 的 `x`/`y` 同样是 dp，与 `snap`、`self()` 保持一致；拖动开始后窗口尚未吸附，需要恢复非贴边形态时监听 `dragStart`。
+- **坐标**：`x` / `y` 是目标位置的 dp 坐标，与 `self()` 一致。
+- **页面表现**：页面按 `edge` 切换贴边后的表现，例如翻身朝向、趴下动画、只在靠边半区绘制内容。
+- **越界**：宿主只保证窗口贴着屏幕边缘，不会让窗口越出屏幕。
+- **`dragEnd` 与 `dragStart`**：`dragEnd` 的 `x` / `y` 同样是 dp，与 `snap`、`self()` 保持一致；拖动开始后窗口尚未吸附，需要恢复非贴边形态时监听 `dragStart`。
 
 ```js
 let edge = null;
@@ -223,7 +231,8 @@ definePlugin({
 });
 ```
 
-宿主仅负责在 App 启动时派发事件；是否创建、尺寸与数量均由插件决定。浮层授权未开启或系统权限缺失时，创建将失败并记录日志。
+- **职责边界**：宿主仅负责在 App 启动时派发事件；是否创建、尺寸与数量均由插件决定。
+- **失败处理**：浮层授权未开启或系统权限缺失时，创建将失败并记录日志。
 
 ## 参考源码
 

@@ -1,6 +1,6 @@
 # 模型句柄与流式调用
 
-模型句柄让插件直接调用使用者已配置的 AI 供应商，不经过聊天页，也不启动宿主的 Agent 工具循环。它适合团队群聊、多模型对比、批量摘要这类由插件自己编排请求的场景。
+模型句柄让插件直接调用用户已配置的 AI 供应商，不经过聊天页，也不启动宿主的 Agent 工具循环。它适合团队群聊、多模型对比、批量摘要这类由插件自己编排请求的场景。
 
 句柄只保存「供应商 + 模型 + 默认提示词/参数」，**不保存对话历史**。插件每次请求传完整 `messages`，也可携带工具定义、工具结果、思考签名快照与图片；工具循环和审批由插件驱动。
 
@@ -23,11 +23,9 @@
 | `cancel(streamId)` | 返回 `{ok}`，取消请求并保留已产生的事件；进程侧为 `host.model.cancel({streamId})` |
 | `stream(options, onEvent)` | 页面 SDK 封装 `start` + `read` 循环，回调事件并返回最终 read 结果，进程侧自行循环读取 |
 
-`listModels` 的 `inputTokens`、`outputTokens` 可能为 `null`，表示没有独立的输入或输出上限数据；展示或参与计算前应先检查空值。
-
-`params` 支持 `reasoningEffort`、`maxOutputTokens`、`temperature`。模型元数据不允许自定义温度时，传 `temperature` 会返回 `PARAM_UNSUPPORTED`；`maxOutputTokens` 会被限制在模型输出上限内。
-
-`tools` 只声明模型可用的工具，执行方式见[工具循环](#工具循环)。
+- **模型元数据**：`listModels` 的 `inputTokens`、`outputTokens` 可能为 `null`，表示没有独立的输入或输出上限数据；展示或参与计算前应先检查空值。
+- **请求参数**：`params` 支持 `reasoningEffort`、`maxOutputTokens`、`temperature`。模型元数据不允许自定义温度时，传 `temperature` 会返回 `PARAM_UNSUPPORTED`；`maxOutputTokens` 会被限制在模型输出上限内。
+- **工具声明**：`tools` 只声明模型可用的工具，执行方式见[工具循环](#工具循环)。
 
 ## 消息格式
 
@@ -62,6 +60,8 @@ const messages = [
 ]
 ```
 
+**字段规则**
+
 - `toolCalls[].arguments` 必须是对象；`id` 与 `name` 必填，单条消息最多 32 个调用。
 - `providerState` 是各家思考签名的快照：`signature` 与 `thinkingBlocksJson` 都可以省略，合计最多 256 KiB。带思考的供应商要求下一轮原样回传，否则签名校验失败或思考上下文丢失。
 - `tool` 消息的 `toolCallId` 找不到对应的前置 assistant 调用时返回 `PARAM_INVALID`。因此回传顺序必须是「assistant（含 toolCalls）→ tool → 下一次 start」。
@@ -94,6 +94,8 @@ const messages = [
 | --- | --- | --- |
 | `app` | 从工具注册表读取内置或 MCP 工具的描述与参数 schema，转给模型；不执行 | 模型返回 `toolCalls` 后调用 `aicode.tools.execute` / `host.tools.execute` |
 | `custom` | 只把 `description` 与 `inputSchema` 转给模型；不执行 | 插件自己处理调用，生成 `tool` 消息 |
+
+**类型规则**
 
 - `app` 只接受内置与 MCP 工具。`plugin__` 前缀的插件工具返回 `TOOL_NOT_ALLOWED`，未知工具返回 `TOOL_NOT_FOUND`。
 - `custom` 的 `name` 只能包含字母、数字、下划线与连字符，长度 1–64；`description` 最多 600 字符；单个 `inputSchema` 最多 64 KiB，全部 schema 合计最多 256 KiB。省略 `inputSchema` 时按空对象 schema 发送。
@@ -133,7 +135,7 @@ async function callWithTools(handleId, messages, tools, onEvent, runTool) {
 }
 ```
 
-要点：
+**循环要点**
 
 - 先把 assistant 消息追加进 `messages`，再追加对应的 tool 消息；顺序反了或漏掉 assistant，会因 `toolCallId` 对不上返回 `PARAM_INVALID`。
 - `providerState` 与 `reasoning` 原样带回，供应商才能续上思考签名。
@@ -161,7 +163,7 @@ if (result.status === 'success') {
 
 ### 审批流程
 
-工具权限策略判定为 ASK 时，`execute` 不会立即返回，而是挂起等待使用者确认。请求只出现在插件自己的会话里，**不会进入聊天页弹窗或侧边栏等待指示**，插件页面需要自己展示审批条：
+工具权限策略判定为 ASK 时，`execute` 不会立即返回，而是挂起等待用户确认。请求只出现在插件自己的会话里，**不会进入聊天页弹窗或侧边栏等待指示**，插件页面需要自己展示审批条：
 
 ```js
 let approval = null
@@ -180,7 +182,9 @@ try {
 }
 ```
 
-按钮调用 `aicode.tools.resolve(approval.id, choice)` 回传 `once` / `always` / `reject`；只有 `rememberablePatterns` 非空时才展示「始终允许」。审批字段、失效条件与错误码见[工具目录与代执行](/advanced/plugin/tools-runtime#工具目录与代执行)。
+- **轮询待处理请求**：每隔一段时间调用 `aicode.tools.pending(sessionId)` 查询待处理审批。
+- **回传结果**：按钮调用 `aicode.tools.resolve(approval.id, choice)` 回传 `once` / `always` / `reject`；只有 `rememberablePatterns` 非空时才展示「始终允许」。
+- **字段与错误**：审批字段、失效条件与错误码见[工具目录与代执行](/advanced/plugin/tools-runtime#工具目录与代执行)。
 
 ## 图片输入与输出
 
@@ -209,7 +213,7 @@ const messages = [
 | 张数 | 单条消息最多 4 张，单次请求最多 8 张 |
 | 请求体 | `start` 的整个 `params` 最多 3 MiB；超出返回 `REQUEST_TOO_LARGE` |
 
-模型必须支持视觉输入，可先用 `listModels` 的 `supportsVision` 判断。图片输入只对支持视觉的供应商生效，不支持时上游会返回错误。
+> 模型必须支持视觉输入，可先用 `listModels` 的 `supportsVision` 判断。图片输入只对支持视觉的供应商生效，不支持时上游会返回错误。
 
 ### 输出
 
@@ -225,7 +229,8 @@ if (result.final.images) {
 }
 ```
 
-单图 base64 最多 1.5 MiB，单次结果合计最多 2 MiB。放不下的整张丢弃并置 `imagesTruncated: true`；`imageCount` 是模型返回的原始张数，可能大于 `images.length`。
+- **大小限制**：单图 base64 最多 1.5 MiB，单次结果合计最多 2 MiB。
+- **截断标记**：放不下的整张丢弃并置 `imagesTruncated: true`；`imageCount` 是模型返回的原始张数，可能大于 `images.length`。
 
 ## 事件与最终结果
 
@@ -239,6 +244,8 @@ if (result.final.images) {
 | `retry` | `attempt`、`maxRetries`、`error.code`、`error.statusCode?` | 网络重试提示 |
 | `keySwitch` | `index`、`total` | 多 Key 自动切换提示 |
 
+**读取语义**
+
 只有上游请求已经结束、且缓冲事件已全部返回时，`read` 才返回 `done: true`。即使请求已成功、失败或取消，只要仍有事件未读，就应继续携带上一批的 `cursor` 读取；`aicode.model.stream` 会自动完成这个循环。
 
 `done: true` 时带 `status`：
@@ -246,6 +253,8 @@ if (result.final.images) {
 - `success`：`final` 的字段见下表。
 - `error`：`error` 包含稳定 `code`、`message` 与可选的 `partialContent`。
 - `cancelled`：请求被 `cancel`、页面关闭或插件停用取消。
+
+**`final` 字段**
 
 | `final` 字段 | 说明 |
 | --- | --- |
@@ -262,14 +271,14 @@ if (result.final.images) {
 
 ## 边界与限制
 
-- `messages` 最多 200 条，单条 `content` 最多 128 KiB，正文合计最多 512 KiB；`start` 的整个 `params` 最多 3 MiB，超出返回 `REQUEST_TOO_LARGE`。
-- `tools` 最多 64 个；`assistant.toolCalls` 每条消息最多 32 个，参数合计最多 64 KiB。
-- 句柄无状态；宿主不保存历史，也不保存 `providerState`。跨轮上下文、工具循环和审批展示全部由插件维护。
-- 每个插件最多 16 个句柄、8 条并发流；事件缓冲 1024 条 / 2 MiB，读得太慢会以 `STREAM_BUFFER_OVERFLOW` 结束。
-- 5 分钟没有 `read` 的流会被自动取消；完成后的流保留 5 分钟供最后一次读取。
-- 插件不能为自己注册的 provider 创建句柄（`SELF_PROVIDER_FORBIDDEN`），避免宿主调用插件服务、插件又回调宿主模型 API 的递归。
-- Key 只在宿主；插件只拿到模型结果与元数据。请求仍会经过宿主的 `agent.http.before` hook 和 AI 日志，插件 prompt 文本会进入 AI 日志（base64 媒体会被脱敏）。
-- 供应商被停用、删除或模型被移出列表后，下一次请求会失败；插件应处理 `PROVIDER_DISABLED`、`PROVIDER_NO_KEY`、`MODEL_NOT_AVAILABLE`。
+- **消息规模**：`messages` 最多 200 条，单条 `content` 最多 128 KiB，正文合计最多 512 KiB；`start` 的整个 `params` 最多 3 MiB，超出返回 `REQUEST_TOO_LARGE`。
+- **工具规模**：`tools` 最多 64 个；`assistant.toolCalls` 每条消息最多 32 个，参数合计最多 64 KiB。
+- **无状态**：句柄无状态；宿主不保存历史，也不保存 `providerState`。跨轮上下文、工具循环和审批展示全部由插件维护。
+- **并发与缓冲**：每个插件最多 16 个句柄、8 条并发流；事件缓冲 1024 条 / 2 MiB，读得太慢会以 `STREAM_BUFFER_OVERFLOW` 结束。
+- **空闲回收**：5 分钟没有 `read` 的流会被自动取消；完成后的流保留 5 分钟供最后一次读取。
+- **自注册 provider**：插件不能为自己注册的 provider 创建句柄（`SELF_PROVIDER_FORBIDDEN`），避免宿主调用插件服务、插件又回调宿主模型 API 的递归。
+- **Key 与日志**：Key 只在宿主；插件只拿到模型结果与元数据。请求仍会经过宿主的 `agent.http.before` hook 和 AI 日志，插件 prompt 文本会进入 AI 日志（base64 媒体会被脱敏）。
+- **供应商变更**：供应商被停用、删除或模型被移出列表后，下一次请求会失败；插件应处理 `PROVIDER_DISABLED`、`PROVIDER_NO_KEY`、`MODEL_NOT_AVAILABLE`。
 
 ## 常见错误
 
@@ -287,8 +296,8 @@ if (result.final.images) {
 | `MODEL_ERROR` / `ALL_KEYS_FAILED` | 上游请求失败，或所有 Key 都不可用 |
 | `TOOL_NOT_FOUND` | `tools` 里的 app 工具或 `tools.execute` 的工具不存在 |
 | `TOOL_NOT_ALLOWED` | 引用了 `plugin__` 工具，或调用了依赖聊天会话的工具 |
-| `SHIZUKU_NOT_DECLARED` / `SHIZUKU_NOT_AUTHORIZED` | 执行 `Shizuku` 工具但清单未声明 `contributes.shizuku`，或使用者未在插件详情中授权 |
-| `TOOL_DENIED` / `TOOL_USER_REJECTED` | 权限策略拒绝，或使用者拒绝 |
+| `SHIZUKU_NOT_DECLARED` / `SHIZUKU_NOT_AUTHORIZED` | 执行 `Shizuku` 工具但清单未声明 `contributes.shizuku`，或用户未在插件详情中授权 |
+| `TOOL_DENIED` / `TOOL_USER_REJECTED` | 权限策略拒绝，或用户拒绝 |
 | `TOOL_TIMEOUT` / `TOOL_APPROVAL_TIMEOUT` | 执行超时，或等待授权超时 |
 | `REQUEST_TOO_LARGE` | `start` 的整个 `params` 超过 3 MiB |
 | `APPROVAL_NOT_FOUND` | 审批请求已过期、已处理或不属于当前插件会话 |

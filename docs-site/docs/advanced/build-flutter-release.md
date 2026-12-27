@@ -2,13 +2,11 @@
 
 《在容器中编译 Flutter 应用》完成了 debug 包的构建链路。本文在同一套 Debian 12 (bookworm) aarch64 PRoot 容器里补齐 **release 包**：用 qemu 用户态转译运行 Flutter 只为 x64 提供的 AOT 编译器，即可在本地产出 release APK，已在容器内实测通过。
 
-::: tip 支持范围
-本文构建 **android-arm64** 目标的 release 包，环境为 Flutter 3.27.4（Dart 3.6.2）+ Android SDK 35。android-arm / android-x64 的处理方式相同（换成各自目标的 linux-x64 版 gen_snapshot），profile 包换成 `android-arm64-profile/linux-x64/gen_snapshot`，机制一致。
-:::
+- **前置条件**：先按《[在容器中编译 Flutter 应用](/advanced/build-flutter-app)》第 1~5 节装好 JDK、Android SDK（含 ARM64 原生二进制的替换）、Flutter SDK 与镜像配置，并确认 debug APK 能正常构建，再继续本文。
+- **支持范围**：本文构建 **android-arm64** 目标的 release 包，环境为 Flutter 3.27.4（Dart 3.6.2）+ Android SDK 35。android-arm / android-x64 的处理方式相同（换成各自目标的 linux-x64 版 gen_snapshot），profile 包换成 `android-arm64-profile/linux-x64/gen_snapshot`，机制一致。
+- **步骤**：按顺序完成 [安装 qemu 用户态模拟器](#_1-安装-qemu-用户态模拟器) → [补齐 x86_64 运行时库](#_2-补齐-x86-64-运行时库) → [把 gen_snapshot 换成 qemu 包装脚本](#_3-把-gen-snapshot-换成-qemu-包装脚本) → [编译](#_4-编译) → [验证产物](#_5-验证产物)。
 
-::: tip 镜像与网络说明
-qemu 与 x86_64 运行时库均从国内镜像下载。镜像产物与官方完全等价：即使网络可直接访问官方源，也无需还原为官方配置。
-:::
+> **镜像与网络说明**：qemu 与 x86_64 运行时库均从国内镜像下载。镜像产物与官方完全等价：即使网络可直接访问官方源，也无需还原为官方配置。
 
 ## 环境基线
 
@@ -19,30 +17,6 @@ qemu 与 x86_64 运行时库均从国内镜像下载。镜像产物与官方完�
 | SDK | platforms android-35，build-tools 35.0.0 |
 | qemu | qemu-user-static 7.2（Debian 1:7.2+dfsg-7+deb12u18+b3） |
 | x86_64 运行时 | libc6 2.36（amd64） |
-
-::: tip 前置条件
-先按《在容器中编译 Flutter 应用》第 1~5 节装好 JDK、Android SDK（含 ARM64 原生二进制的替换）、Flutter SDK 与镜像配置，并确认 debug APK 能正常构建，再继续本文。
-:::
-
-## release 包为什么默认构建不出来
-
-Flutter 打 release 包时会调用 `gen_snapshot`，把 Dart 代码 AOT 编译成机器码。这个工具按宿主平台分发，而官方只为 Android 目标提供了 `linux-x64` 版本，所以引擎产物目录里只有这一个子目录：
-
-```
-bin/cache/artifacts/engine/android-arm64-release/
-└── linux-x64/gen_snapshot
-```
-
-在 Linux ARM64 宿主上，Flutter 会去找 `android-arm64-release/linux-arm64/gen_snapshot`，目录不存在，构建直接失败：
-
-```
-Target android_aot_release_android-arm64 failed:
-  Failed to find ".../android-arm64-release/linux-arm64/gen_snapshot" in the search path.
-```
-
-这不是配置问题，上游至今未支持 Linux ARM64 宿主。gen_snapshot 产出的 AOT snapshot 内嵌 Dart SDK 的版本哈希，由运行时的 `libflutter.so` 校验，因此**不能拿别的 Flutter 版本编译的 gen_snapshot 顶替**（会报 `Invalid SDK hash` 或 snapshot 版本不符），社区第三方产物同样绑定各自的 Flutter 版本。
-
-可行做法只有一条：让 x64 版 gen_snapshot 在本机跑起来，即 qemu 用户态转译。
 
 ## 1. 安装 qemu 用户态模拟器
 
@@ -126,6 +100,8 @@ cp -a $R/linux-x64/. $R/linux-arm64/
 
 ## 4. 编译
 
+在 debug 教程相同的环境中执行 release 构建：
+
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64
 export PATH=$PATH:~/.local/flutter-3.27.4/bin
@@ -140,11 +116,13 @@ flutter build apk --release --target-platform android-arm64
 
 产物：
 
-```
+```text
 build/app/outputs/flutter-apk/app-release.apk
 ```
 
-首次构建约 15 分钟，绝大部分花在下载 lint、kotlin-compiler、intellij-core 等 release 专用 Gradle 依赖上，耗时取决于网络。AOT 由 qemu 单线程转译，约 2~3 分钟，产出 `build/app/intermediates/flutter/release/arm64-v8a/app.so`；打包签名数十秒。qemu 的转译比 x64 原生慢，但不是耗时主因，增量构建会快得多。
+- **首次构建**：约 15 分钟，绝大部分花在下载 lint、kotlin-compiler、intellij-core 等 release 专用 Gradle 依赖上，耗时取决于网络。
+- **AOT 转译**：由 qemu 单线程转译，约 2~3 分钟，产出 `build/app/intermediates/flutter/release/arm64-v8a/app.so`；打包签名数十秒。
+- **增量构建**：qemu 的转译比 x64 原生慢，但不是耗时主因，增量构建会快得多。
 
 ## 5. 验证产物
 
@@ -158,16 +136,36 @@ unzip -l $A | grep 'lib/.*\.so'
 
 正常时 `aapt2` 会输出 `package` 与 `minSdkVersion` / `targetSdkVersion`，`unzip -l` 中应出现以下文件（说明是 AOT 产物），`apksigner` 退出码为 0：
 
-```
+```text
 lib/arm64-v8a/libapp.so
 lib/arm64-v8a/libflutter.so
 
 Signer #1 certificate DN: ...
 ```
 
-- `lib/arm64-v8a/libapp.so` 存在，说明确实是 AOT 产物（debug 包没有这个文件）。
-- 只包含 `arm64-v8a` 一个 ABI，符合 `--target-platform android-arm64`。
-- 未配置 release 签名时，Gradle 自动使用 debug keystore 签名，可安装验证；正式发布需按 Flutter 官方文档配置 `android/key.properties` 与 keystore。
+- **确认 AOT**：`lib/arm64-v8a/libapp.so` 存在，说明确实是 AOT 产物（debug 包没有这个文件）。
+- **确认 ABI**：只包含 `arm64-v8a` 一个 ABI，符合 `--target-platform android-arm64`。
+- **签名**：未配置 release 签名时，Gradle 自动使用 debug keystore 签名，可安装验证；正式发布需按 Flutter 官方文档配置 `android/key.properties` 与 keystore。
+
+## release 包为什么默认构建不出来
+
+Flutter 打 release 包时会调用 `gen_snapshot`，把 Dart 代码 AOT 编译成机器码。这个工具按宿主平台分发，而官方只为 Android 目标提供了 `linux-x64` 版本，所以引擎产物目录里只有这一个子目录：
+
+```text
+bin/cache/artifacts/engine/android-arm64-release/
+└── linux-x64/gen_snapshot
+```
+
+在 Linux ARM64 宿主上，Flutter 会去找 `android-arm64-release/linux-arm64/gen_snapshot`，目录不存在，构建直接失败：
+
+```text
+Target android_aot_release_android-arm64 failed:
+  Failed to find ".../android-arm64-release/linux-arm64/gen_snapshot" in the search path.
+```
+
+- **不是配置问题**：上游至今未支持 Linux ARM64 宿主。
+- **版本绑定**：gen_snapshot 产出的 AOT snapshot 内嵌 Dart SDK 的版本哈希，由运行时的 `libflutter.so` 校验，因此**不能拿别的 Flutter 版本编译的 gen_snapshot 顶替**（会报 `Invalid SDK hash` 或 snapshot 版本不符），社区第三方产物同样绑定各自的 Flutter 版本。
+- **可行做法只有一条**：让 x64 版 `gen_snapshot` 在本机跑起来，即 qemu 用户态转译。
 
 ## 常见问题
 
@@ -182,4 +180,3 @@ Signer #1 certificate DN: ...
 ## 限制与提示
 
 - **本文只覆盖 android-arm64**：其它 ABI 与 profile 包的目录对应关系相同，需自行验证后再用于正式出包。
-- **引擎产物重装后需重做第 3 节**：`flutter upgrade`、`flutter precache` 会覆盖 qemu 包装脚本。

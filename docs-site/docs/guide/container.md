@@ -1,6 +1,8 @@
 # 容器与镜像
 
-AiCode 的 AI 默认在手机上的 Linux 容器里执行命令、读写工作区、打开终端。入口是「设置 → 运行环境 → 容器与镜像」。列表为单选，选中的容器就是 AI 命令执行、文件读写与终端所在的环境；当前容器的名称会显示为主题色。
+AiCode 的 AI 默认在手机上的 Linux 容器里执行命令、读写工作区、打开终端。入口是「设置 → 运行环境 → 容器与镜像」。
+
+列表为单选，选中的容器就是 AI 命令执行、文件读写与终端所在的环境；当前容器的名称会显示为主题色。
 
 本页讲本地容器，远端执行环境见[远程 SSH 模式](/guide/remote-ssh)。后端分本地容器与远程 SSH 两类，二选一。
 
@@ -17,10 +19,12 @@ AiCode 的 AI 默认在手机上的 Linux 容器里执行命令、读写工作�
 
 初始化菜单的四个选项：
 
-- **1. 自动安装依赖（推荐）**：安装 bash、curl、ripgrep、git 等基础工具，以及 Node.js 和 Python 3。
-- **2. 环境安装**：按场景安装 Python、Node.js、Go 等，见下文「安装开发环境」。
-- **3. 手动安装（不再提示）**：跳过安装，以后进终端不再弹菜单；想恢复菜单就重置容器。
-- **4. 退出**：本次不安装，下次进入终端仍会提示。
+| 选项 | 作用 |
+| --- | --- |
+| **1. 自动安装依赖（推荐）** | 安装 bash、curl、ripgrep、git 等基础工具，以及 Node.js 和 Python 3。 |
+| **2. 环境安装** | 按场景安装 Python、Node.js、Go 等，见下文「安装开发环境」。 |
+| **3. 手动安装（不再提示）** | 跳过安装，以后进终端不再弹菜单；想恢复菜单就重置容器。 |
+| **4. 退出** | 本次不安装，下次进入终端仍会提示。 |
 
 安装失败不会影响进入 shell，重新进入终端可以再试。
 
@@ -53,7 +57,9 @@ aicode
 场景默认安装软件仓库的最新主版本；需要指定版本时选「自定义安装」逐项勾选。
 :::
 
-基础工具（bash、curl、ripgrep、git）在任何场景下都会安装。Kotlin / Android 与 Flutter 属重场景：会从国内镜像下载 JDK、Android SDK（含 build-tools、platform-tools）及 Flutter SDK，耗时长、占空间多，建议在 Debian / Ubuntu 容器里装（内置 Alpine 使用 musl libc，需要额外处理）。ARM64 设备会自动替换为可执行的 aapt2 等原生二进制；ARM64 容器可以直接构建 Flutter debug APK，release 包需要额外补装转译工具，见[在容器中构建 Flutter release APK](/advanced/build-flutter-release)。
+- **基础工具**：bash、curl、ripgrep、git 在任何场景下都会安装。
+- **重场景（Kotlin / Android 与 Flutter）**：会从国内镜像下载 JDK、Android SDK（含 build-tools、platform-tools）及 Flutter SDK，耗时长、占空间多，建议在 Debian / Ubuntu 容器里装（内置 Alpine 使用 musl libc，需要额外处理）。
+- **ARM64 设备**：会自动替换为可执行的 aapt2 等原生二进制；ARM64 容器可以直接构建 Flutter debug APK，release 包需要额外补装转译工具，见[在容器中构建 Flutter release APK](/advanced/build-flutter-release)。
 
 装完后新开终端会自动带上 `JAVA_HOME`、`ANDROID_HOME`，具体编译步骤见[在容器中编译 Android 应用](/advanced/build-android-app)与[在容器中编译 Flutter 应用](/advanced/build-flutter-app)。
 
@@ -61,15 +67,17 @@ aicode
 
 ## 切换、编辑与删除
 
+### 切换执行环境
+
 点列表中的另一行即可切换执行环境：
 
 1. 点目标容器。
 2. 在「切换执行后端」弹窗里确认。
 3. 确认后，当前正在运行的 AI 会话会停止，终端标签会关闭；容器名称变为主题色即生效。
 
-管理单个容器：
+### 管理单个容器
 
-每行名称后带来源标记（内置 / 自定义 / SSH）；当前容器名称显示为主题色。
+每行名称后带来源标记（内置 / 自定义 / SSH）。
 
 - **编辑**：行尾铅笔图标。可改名称、shell、挂载、proot 参数、环境变量和 tawcroot 开关。
 - **排序**：长按名称区域上下拖动，重启后保持；新添加的容器排在列表最前。
@@ -85,8 +93,6 @@ aicode
 
 重置只清容器环境；**工作区文件、技能、MCP 等 AI 配置在容器之外，不受影响**。新装的 App 首次初始化时会直接使用内置的最新镜像。
 :::
-
-内置 Alpine 也可以删除。全部删完后页面显示空态，点「恢复内置 Alpine」即可找回。
 
 ## 换一个发行版：下载镜像
 
@@ -188,5 +194,7 @@ AI 默认只能看到工作区。要让 AI 读手机上的其它目录，需要�
 **tawcroot 下命令异常**：关闭 tawcroot 开关并保存，重新进入终端切回 PRoot；已安装内容不会丢失。
 
 ## 全部删除之后
+
+内置 Alpine 也可以删除。全部删完后页面显示空态，点「恢复内置 Alpine」即可找回。
 
 即使删光所有容器，App 仍能使用：AI 执行命令时会回退到内置 Alpine。重新打开「容器与镜像」可一键恢复内置 Alpine，或添加新镜像。

@@ -1,31 +1,54 @@
 # 自定义面板 (DIY Dashboard) 与 Adaptive Cards 设计规范指南
 
-本文档定义了 AiCode 在聊天输入框上方「自定义面板 (DIY Dashboard)」中支持的 **Adaptive Cards 声明式微模板规范**。
+自定义面板（DIY Dashboard）位于聊天输入框上方，用来常驻显示余额、配额、Token 用量等状态。本篇定义的是它支持的 **Adaptive Cards 声明式微模板规范**：AI 助手与开发者可以依据此规范编写面板脚本（Python / Node / Shell），向标准输出打印结构化卡片 JSON，从而完全自定义面板在收起态（Compact）与展开态（Expanded）下的排版、配色、进度条、指标卡片及明细信息。
 
-AI 助手与开发者可以依据此规范，编写面板脚本（Python / Node / Shell）输出结构化卡片 JSON，从而完全自定义面板在收起态（Compact）与展开态（Expanded）下的排版、配色、进度条、指标卡片及明细信息。
+## 快速上手
 
-点击聊天输入框上方的面板可展开或收起。面板没有固定标题：收起态显示卡片 `compact`（缺省时宿主自动取 `body` 前几项），展开后这一行仍然保留、充当标题行，`body` 在它下方展开，全部由卡片自己排版。展开正文最多占聊天区域可用高度的约 40%；内容较长时，在正文内上下滑动即可查看全部内容，输入框仍保留在面板下方。短面板按实际内容高度显示，无需在脚本中截断明细列表。
+1. **放脚本**：把脚本放进统一脚本目录 `~/.aicode/scripts/`（本地与远程的实际位置见 [1.1 默认存放路径](#_1-1-默认存放路径)）；其他位置可按 [1.3 路径解析规则](#_1-3-路径解析规则) 填写。
+2. **写输出**：脚本向**标准输出 (stdout)** 打印根结构为 `AdaptiveCard` 的 JSON；`compact` 管收起态，`body` 管展开态（根结构见 [4. 根结构定义 (Root Card Schema)](#_4-根结构定义-root-card-schema)，可用组件见 [5. 组件与容器全集规范 (Elements Reference)](#_5-组件与容器全集规范-elements-reference)）。
+3. **配路径**：在供应商设置项「面板脚本」中填写脚本路径。
+4. **看效果**：回到聊天页，点击输入框上方的面板可展开或收起；面板会在模型请求返回、进入会话等时机自动刷新（刷新时机见 [2. 脚本运行环境与注入的环境变量](#_2-脚本运行环境与注入的环境变量) 与 [3. 设计理念与架构原则](#_3-设计理念与架构原则)）。
+
+::: tip 面板如何显示
+面板没有固定标题：收起态显示卡片 `compact`（缺省时宿主会自动生成，见 [根字段属性说明](#根字段属性说明)），展开后这一行仍然保留、充当标题行，`body` 在它下方展开，全部由卡片自己排版。
+
+展开正文最多占聊天区域可用高度的约 40%；内容较长时，在正文内上下滑动即可查看全部内容，输入框仍保留在面板下方。短面板按实际内容高度显示，无需在脚本中截断明细列表。
+:::
 
 ---
 
 ## 1. 脚本存放路径与管理方式
 
 ### 1.1 默认存放路径
-- **统一脚本目录**：`~/.aicode/scripts/`。本地模式下即容器内 `/root/.aicode/scripts/`，映射至宿主 App 数据目录、容器升级重装时保留；远程模式下为服务器用户 home 下的 `~/.aicode/scripts/`（以远端为准，读写都在远端）。
+
+**统一脚本目录**：`~/.aicode/scripts/`。放在这里的脚本，在「面板脚本」里可直接填纯文件名。
+
+::: details 本地模式与远程模式的实际位置
+- **本地模式**：容器内 `/root/.aicode/scripts/`，映射至宿主 App 数据目录，容器升级重装时保留。
+- **远程模式**：服务器用户 home 下的 `~/.aicode/scripts/`，以远端为准，读写都在远端。
+:::
 
 ### 1.2 脚本编写与语言支持
-脚本只需将标准 JSON 结果输出到**标准输出 (stdout)** 即可：
-- **Python 脚本**（`.py` 后缀）：底层自动调用 `python3 <script_path>` 执行；
-- **NodeJS 脚本**（`.js` 后缀）：底层自动调用 `node <script_path>` 执行；
-- **Shell 脚本**（`.sh` / `.bash` 后缀）：底层自动调用 `bash <script_path>` 执行；
-- **二进制 / 可执行脚本**：如果具备可执行权限（`chmod +x`），底层直接执行。
+
+脚本只需将标准 JSON 结果输出到**标准输出 (stdout)**。宿主按后缀选择执行方式：
+
+| 脚本类型 | 后缀 | 执行方式 |
+| :--- | :--- | :--- |
+| Python 脚本 | `.py` | 底层自动调用 `python3 <script_path>` 执行 |
+| Node.js 脚本 | `.js` | 底层自动调用 `node <script_path>` 执行 |
+| Shell 脚本 | `.sh` / `.bash` | 底层自动调用 `bash <script_path>` 执行 |
+| 二进制 / 可执行脚本 | - | 如果具备可执行权限（`chmod +x`），底层直接执行 |
 
 ### 1.3 路径解析规则
+
 在供应商设置项「面板脚本」中，支持以下几种路径填写方式：
-1. **纯文件名**（推荐，如 `demo_balance.py`）：自动在 `~/.aicode/scripts/` 目录下查找；
-2. **相对路径**（如 `scripts/my_panel.py` 或 `.aicode/scripts/my_panel.py`）：自动从 `~/.aicode/` 展开；
-3. **波浪号路径**（如 `~/.aicode/scripts/my_panel.py` 或 `~/my_script.py`）：自动展开为当前执行环境的 home（本地容器为 `/root`，远程为服务器用户 home）；
-4. **容器内绝对路径**（如 `/root/workspace/scripts/quota.py`）。
+
+| 填写方式 | 示例 | 解析规则 |
+| :--- | :--- | :--- |
+| **纯文件名**（推荐） | `demo_balance.py` | 自动在 `~/.aicode/scripts/` 目录下查找 |
+| **相对路径** | `scripts/my_panel.py` 或 `.aicode/scripts/my_panel.py` | 自动从 `~/.aicode/` 展开 |
+| **波浪号路径** | `~/.aicode/scripts/my_panel.py` 或 `~/my_script.py` | 自动展开为当前执行环境的 home（本地容器为 `/root`，远程为服务器用户 home） |
+| **容器内绝对路径** | `/root/workspace/scripts/quota.py` | - |
 
 ---
 
@@ -35,9 +58,10 @@ AI 助手与开发者可以依据此规范，编写面板脚本（Python / Node 
 
 ### Token 类变量
 
-> **关于「输入 Token」的说明**：`LAST_INPUT_TOKENS` 和 `TOTAL_INPUT_TOKENS` 均为 API 返回的**总输入 Token**（即 `input_tokens` / `prompt_tokens` / `promptTokenCount`），**已包含缓存命中部分**。`LAST_CACHED_TOKENS` 是其中命中服务端缓存的部分（子集）。因此，纯新增输入 = `LAST_INPUT_TOKENS` - `LAST_CACHED_TOKENS`。
->
-> **关于模型变量的说明**：下表 `AICODE_MODEL_*` 系列都跟着**当前渠道**取——你在供应商 → 模型里给该模型填的自定义窗口、单价与能力开关会直接生效，没填的才回退自动识别结果。
+::: tip 先分清两个口径
+- **输入 Token 含缓存**：`LAST_INPUT_TOKENS` 和 `TOTAL_INPUT_TOKENS` 均为 API 返回的**总输入 Token**（即 `input_tokens` / `prompt_tokens` / `promptTokenCount`），**已包含缓存命中部分**。`LAST_CACHED_TOKENS` 是其中命中服务端缓存的部分（子集）。因此，纯新增输入 = `LAST_INPUT_TOKENS` - `LAST_CACHED_TOKENS`。
+- **模型变量跟当前渠道取**：下表 `AICODE_MODEL_*` 系列都跟着**当前渠道**取——你在供应商 → 模型里给该模型填的自定义窗口、单价与能力开关会直接生效，没填的才回退自动识别结果。
+:::
 
 | 环境变量名 | 示例值 | 说明 |
 | :--- | :--- | :--- |
@@ -94,12 +118,13 @@ AI 助手与开发者可以依据此规范，编写面板脚本（Python / Node 
 
 #### 自定义脚本参数（面板 / DIY 脚本）
 
-在「供应商编辑 → 面板 (DIY)」中可配置任意数量的自定义脚本参数（Key-Value）。
-执行面板脚本时，每个参数会以 `AICODE_KEY_<KEY>` 的形式注入脚本环境变量：
+在「供应商编辑 → 面板 (DIY)」中可配置任意数量的自定义脚本参数（Key-Value）。执行面板脚本时，每个参数会以 `AICODE_KEY_<KEY>` 的形式注入脚本环境变量：
 
-- KEY 会规整为**大写**，仅保留字母、数字与下划线，例如 ACCOUNT_ID → AICODE_KEY_ACCOUNT_ID；
-- 同名键不区分大小写，冲突时以后添加的为准；
-- 参数值支持引用当前供应商的配置占位符，避免敏感信息（如 API Key）重复填写。
+- **KEY 规整**：KEY 会规整为**大写**，仅保留字母、数字与下划线，例如 `ACCOUNT_ID` → `AICODE_KEY_ACCOUNT_ID`；
+- **同名冲突**：同名键不区分大小写，冲突时以后添加的为准；
+- **值占位符**：参数值支持引用当前供应商的配置占位符，避免敏感信息（如 API Key）重复填写。
+
+参数值可用的占位符：
 
 ::: v-pre
 | 占位符 | 说明 |
@@ -117,11 +142,13 @@ AI 助手与开发者可以依据此规范，编写面板脚本（Python / Node 
 示例：配置参数 KEY=ACCOUNT_ID、VALUE=<span v-pre>{{PROVIDER_API_KEY}}</span>，脚本中将注入
 AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
 
-
 ---
 
 ## 3. 设计理念与架构原则
 
+以下为面板的渲染与刷新机制，编写脚本时按需查阅。
+
+::: details 设计原则与刷新机制
 - **声明式描述 (Declarative UI)**：脚本仅负责通过标准输出吐出 JSON 描述树，不侵入 Android 原生绘制代码。
 - **纯原生 Compose 渲染**：由原生 Jetpack Compose 组件树进行解析与绘制，保持流畅的展开/折叠动效。
 - **自动主题适配**：所有语义化颜色（如 `Good`, `Warning`, `Attention`, `Accent`, `Subtle`）会自动跟随 App 的明亮/暗黑主题智能变色，无需硬编码多套主题。
@@ -131,6 +158,7 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
 - **事件驱动的实时刷新机制**：
   - **每次 LLM 请求返回时即时刷新**：在 Agent 工作流中，每一次单次 API 请求完成（获得最新 input/output Tokens 时），App 会自动带上最新上下文重新执行脚本并刷新面板；
   - **进入页面与手动刷新**：首次进入会话、在设置中修改脚本、或点击面板刷新按钮均会即时触发刷新。
+:::
 
 ---
 
@@ -166,7 +194,9 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
 
 ### 5.1 容器与排版类组件
 
-> **通用属性 `visible` / `isVisible`**：所有组件均可传 `"visible": false`（或标准写法 `"isVisible": false`）隐藏该元素，解析时直接跳过不渲染。适合根据环境变量动态控制显隐。
+::: tip 通用属性：隐藏任意元素
+所有组件均可传 `"visible": false`（或标准写法 `"isVisible": false`）隐藏该元素，解析时直接跳过不渲染。适合根据环境变量动态控制显隐。
+:::
 
 #### `ColumnSet`（多列网格容器）
 将子元素按横向多列并排排布，是构建多周期指标、左右对比卡片的核心容器。
@@ -233,7 +263,11 @@ AICODE_KEY_ACCOUNT_ID=<当前 API Key>。
   | `verticalAlignment` | String | `"Center"` | 纵向对齐方式：`"Top"`, `"Center"`, `"Bottom"` |
   | `items` | Array<Element\> | `[]` | 水平排列的子元素列表 |
 
-> **Row 子元素宽度**：未声明 `weight` / `flex` 的子元素一律按内容宽度排布（文本可在剩余宽度内换行，容器不撑满），`Column` / `ColumnSet` 缺省占一份剩余宽度。要按比例分享剩余宽度，给子元素传数值 `"weight": 2` 或 `"flex": 2`；`TextBlock` 的 `weight` 是字重字符串，所以需要加粗又要弹性时用 `flex`。设了 `horizontalAlignment` 为 `Right` / `Center` 的 TextBlock 会参与剩余宽度分配（与 weight 子元素平分）；要把文字推到行末，给它前面的元素设 `flex: 1`（或用 `Spacer` 占位），不要只依赖 `horizontalAlignment` 为 `Right`。
+::: tip Row 子元素宽度
+- **默认宽度**：未声明 `weight` / `flex` 的子元素一律按内容宽度排布（文本可在剩余宽度内换行，容器不撑满），`Column` / `ColumnSet` 缺省占一份剩余宽度。
+- **按比例分享**：要按比例分享剩余宽度，给子元素传数值 `"weight": 2` 或 `"flex": 2`；`TextBlock` 的 `weight` 是字重字符串，所以需要加粗又要弹性时用 `flex`。
+- **对齐与推到行末**：设了 `horizontalAlignment` 为 `Right` / `Center` 的 TextBlock 会参与剩余宽度分配（与 weight 子元素平分）；要把文字推到行末，给它前面的元素设 `flex: 1`（或用 `Spacer` 占位），不要只依赖 `horizontalAlignment` 为 `Right`。
+:::
 
 #### `Spacer`（空白占位）
 显式插入空白间距，用于在 Row / Column / Container 中精确控制元素间距。
@@ -481,8 +515,11 @@ Adaptive Cards 使用语义色彩系统，确保在亮色模式（Light Mode）�
 
 ## 7. 经典实战模板全景示例
 
+以下场景可直接复用，展开查看完整 JSON。
+
 ### 场景 A：订阅制多周期面板（5h 快速周期 + 7d 周期 + 1m 月度包）
 
+::: details 查看完整 JSON
 ```json
 {
   "type": "AdaptiveCard",
@@ -558,11 +595,13 @@ Adaptive Cards 使用语义色彩系统，确保在亮色模式（Light Mode）�
   ]
 }
 ```
+:::
 
 ---
 
 ### 场景 B：消费账单 + 模型/Token 动态看板
 
+::: details 查看完整 JSON
 ```json
 {
   "type": "AdaptiveCard",
@@ -625,23 +664,21 @@ Adaptive Cards 使用语义色彩系统，确保在亮色模式（Light Mode）�
   ]
 }
 ```
+:::
 
 ---
 
 ## 8. AI 助手编写面板脚本的设计建议
 
-1. **利用传入的环境变量**：
-   通过 `os.environ.get("AICODE_LAST_INPUT_TOKENS", "0")` 等读取每次单次请求的真实 Token 数据，无缝拼装出当次请求的 Token 消耗、缓存命中率或费用估算。
-2. **信息分层**：
-   - `compact` 保持单行精炼（如 `[🟢 正常] 5h: 80% | $18.42`）；
-   - `body` 提供多列展开、账单细则与操作按钮。
-3. **异常兜底**：
-   当网络超时或 API 错误时，输出带 `StatusDot(color="Attention")` 的卡片，友好提示异常。
+1. **利用传入的环境变量**：通过 `os.environ.get("AICODE_LAST_INPUT_TOKENS", "0")` 等读取每次单次请求的真实 Token 数据，无缝拼装出当次请求的 Token 消耗、缓存命中率或费用估算。
+2. **信息分层**：`compact` 保持单行精炼（如 `[🟢 正常] 5h: 80% | $18.42`）；`body` 提供多列展开、账单细则与操作按钮。
+3. **异常兜底**：当网络超时或 API 错误时，输出带 `StatusDot(color="Attention")` 的卡片，友好提示异常。
 
 ---
 
 ### 场景 C：多排标签流式布局 + 横向滚动指标
 
+::: details 查看完整 JSON
 ```json
 {
   "type": "AdaptiveCard",
@@ -690,19 +727,24 @@ Adaptive Cards 使用语义色彩系统，确保在亮色模式（Light Mode）�
   ]
 }
 ```
+:::
 
 ---
 
 ## 插件面板
 
-面板不只能由供应商的脚本生成，插件也可以注册：
+面板不只能由供应商的脚本生成，插件也可以通过两种入口注册：
 
-- `contributes.dashboards`：在输入框上方挂自定义面板，与供应商面板同款卡片，按 `refreshOn` 订阅刷新时机；面板默认不占位，handler 首次返回卡片后才显示，返回 `null` 时本次让出位置，之后刷新时再问，所以插件可以自己决定什么时候出现。
-- `uiEntries` 的 `chat.input.toolbar` 槽位：在输入框工具栏「+」左侧加一个图标按钮，点击后执行插件代码，返回卡片时以底部弹层展示。
+1. **`contributes.dashboards`**：在输入框上方挂自定义面板，与供应商面板同款卡片，按 `refreshOn` 订阅刷新时机；面板默认不占位，handler 首次返回卡片后才显示，返回 `null` 时本次让出位置，之后刷新时再问，所以插件可以自己决定什么时候出现。
+2. **`uiEntries` 的 `chat.input.toolbar` 槽位**：在输入框工具栏「+」左侧加一个图标按钮，点击后执行插件代码，返回卡片时以底部弹层展示。
 
 两者的卡片都由插件 runtime 的 handler 返回（而不是脚本输出），所以能把用户的操作回调给同一 handler，在进程内保持状态；清单字段见[插件清单 · dashboards](/advanced/plugin/manifest#dashboards)，handler 参数见[进程协议 · 自定义面板 handler](/advanced/plugin/tools-runtime#自定义面板-handler)。
 
-两种容器都不带固定标题：面板收起态显示卡片 `compact`，展开后 `compact` 仍是顶行（标题行）、`body` 在下方，点击顶行切换；弹层只有拖拽手柄，内容从第一行起就是卡片。想在顶部放「图标 + 标题 + 徽章」，写进 `compact` 即可。面板与弹层拿到的 `context` 相同；弹层打开期间会跟随面板的自动刷新时机（会话就绪、每次模型请求返回、一轮结束）静默重拉，所以两边数据保持同步。弹层里 `ActionButton` 的 `openUrl` / `copy` / `submit` 都会生效，`refresh` 没有刷新语义、不会触发。
+**容器差异**
+
+- **标题与顶栏**：面板沿用前文的顶行标题与收起 / 展开规则，点击顶行切换；弹层没有固定标题，只有拖拽手柄，内容从第一行起就是卡片。想在顶部放「图标 + 标题 + 徽章」，写进 `compact` 即可。
+- **数据同步**：面板与弹层拿到的 `context` 相同；弹层打开期间会跟随面板的自动刷新时机（会话就绪、每次模型请求返回、一轮结束）静默重拉，所以两边数据保持同步。
+- **弹层动作**：弹层里 `ActionButton` 的 `openUrl` / `copy` / `submit` 都会生效，`refresh` 没有刷新语义、不会触发。
 
 ### 卡片内表单与提交
 

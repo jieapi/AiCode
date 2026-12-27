@@ -10,11 +10,11 @@ Shizuku 用于执行 Android 系统命令，需要插件级独立授权；插件
 
 - Shizuku 服务正在运行。
 - App 已获得 Shizuku 的系统授权。
-- 使用者在插件详情中开启了该插件的 Shizuku 权限。
+- 用户在插件详情中开启了该插件的 Shizuku 权限。
 
 授权后，该插件可直接执行 Shizuku 命令，无需逐次确认。用途说明不限制具体命令，仅应为可信插件授权。
 
-这道授权是插件使用 Shizuku 的唯一入口：除 `host.shizuku.exec` 外，插件经 `host.tools.execute` 执行内置的 `Shizuku` 工具同样要过声明与授权校验，未声明返回 `SHIZUKU_NOT_DECLARED`，未授权返回 `SHIZUKU_NOT_AUTHORIZED`。
+> 授权是唯一入口：除 `host.shizuku.exec` 外，插件经 `host.tools.execute` 执行内置的 `Shizuku` 工具同样要过声明与授权校验；未声明返回 `SHIZUKU_NOT_DECLARED`，未授权返回 `SHIZUKU_NOT_AUTHORIZED`。
 
 ### 执行命令
 
@@ -35,7 +35,9 @@ const result = await hostCall('host.shizuku.exec', {
 });
 ```
 
-`timeout` 以秒计，默认为 120。命令在 Android 系统上执行，输出与退出码按宿主返回值处理；权限缺失或服务未运行时会失败并记录日志。浮层页面的调用限制见[系统浮层](/advanced/plugin/overlay#浮层页面)。
+- **超时**：`timeout` 以秒计，默认为 120。
+- **执行**：命令在 Android 系统上执行，输出与退出码按宿主返回值处理；权限缺失或服务未运行时会失败并记录日志。
+- **浮层页面**：调用限制见[系统浮层](/advanced/plugin/overlay#浮层页面)。
 
 ## 插件提供商
 
@@ -64,14 +66,16 @@ await hostCall('host.providers.register', {
 
 注册后宿主在「设置 → 提供商」中创建带「插件」标记的普通条目：
 
-- 使用者可改名、修改地址和凭据、启用或停用。
-- 可从兼容服务的 `/v1/models` 拉取并选择模型。
-- 服务未就绪时请求直接失败，不会回退到其他渠道。
-- 插件停用或卸载时，其注册的条目一并删除。
+- **条目操作**：用户可改名、修改地址和凭据、启用或停用。
+- **模型拉取**：可从兼容服务的 `/v1/models` 拉取并选择模型。
+- **失败行为**：服务未就绪时请求直接失败，不会回退到其他渠道。
+- **卸载清理**：插件停用或卸载时，其注册的条目一并删除。
 
-清单中不要内嵌上游密钥。凭据可由使用者在提供商条目中填写，或由插件通过加密存储维护。插件 provider 的请求会自动携带 `X-AiCode-Session-Id` 请求头，值为当前 App 会话 ID，插件网关可用它把请求路由到对应会话。
+凭据与注册规则：
 
-同一局部 ID 再次注册只刷新路由字段（格式、地址、新端点开关），保留使用者改过的名称、模型、Key 与代理配置；本机服务端口变化时也可调用 `setBaseUrl` 单独更新地址。
+- **凭据**：清单中不要内嵌上游密钥。凭据可由用户在提供商条目中填写，或由插件通过加密存储维护。
+- **会话路由**：插件 provider 的请求会自动携带 `X-AiCode-Session-Id` 请求头，值为当前 App 会话 ID，插件网关可用它把请求路由到对应会话。
+- **重复注册**：同一局部 ID 再次注册只刷新路由字段（格式、地址、新端点开关），保留用户改过的名称、模型、Key 与代理配置；本机服务端口变化时也可调用 `setBaseUrl` 单独更新地址。
 
 ### 由插件维护模型与凭据
 
@@ -120,17 +124,24 @@ await hostCall('host.providers.addModel', {
 });
 ```
 
-`addModel` 可同时写入：`contextTokens`、`displayName`、`inputTokens`、`outputTokens`、`supportsTools`、`supportsVision`、`supportsReasoning`、`supportsCustomTemperature`、`supportsImageOutput`、`modelType`（`chat` / `embedding`）、`reasoningLevels`、`reasoningCanDisable`、`reasoningBudgetMin`、`reasoningBudgetMax`、`reasoningDefaultLevel` 与四个单价字段（`inputCostUsdPerM`、`outputCostUsdPerM`、`cacheReadCostUsdPerM`、`cacheWriteCostUsdPerM`）。未提供的字段保留自动解析值。
+`addModel` 可同时写入以下元数据（未提供的字段保留自动解析值）：
+
+- 上下文与限制：`contextTokens`、`inputTokens`、`outputTokens`
+- 展示与能力：`displayName`、`supportsTools`、`supportsVision`、`supportsReasoning`、`supportsCustomTemperature`、`supportsImageOutput`、`modelType`（`chat` / `embedding`）
+- 思考等级：`reasoningLevels`、`reasoningCanDisable`、`reasoningBudgetMin`、`reasoningBudgetMax`、`reasoningDefaultLevel`
+- 单价（美元 / 百万 token）：`inputCostUsdPerM`、`outputCostUsdPerM`、`cacheReadCostUsdPerM`、`cacheWriteCostUsdPerM`
 
 限制与行为：
 
-- `providerId` 可用局部 ID 或 `model.listProviders()` 返回的完整 ID；其他插件或使用者自建条目返回 `PROVIDER_NOT_FOUND`。
-- `contextTokens` 为 1–10000000 的正整数；其余 token 字段上限 100000000，单价为非负数。
-- 每个插件最多 64 个提供商，每个提供商最多 500 个模型，模型名最长 200 字符。
-- `setApiKey` 由宿主加密落盘；若使用者启用了多 Key 模式，多 Key 列表仍优先于单 Key，应由使用者选择关闭多 Key 或自行维护列表。
+- **providerId**：可用局部 ID 或 `model.listProviders()` 返回的完整 ID；其他插件或用户自建条目返回 `PROVIDER_NOT_FOUND`。
+- **取值范围**：`contextTokens` 为 1–10000000 的正整数；其余 token 字段上限 100000000，单价为非负数。
+- **数量与长度**：每个插件最多 64 个提供商，每个提供商最多 500 个模型，模型名最长 200 字符。
+- **setApiKey**：由宿主加密落盘；若用户启用了多 Key 模式，多 Key 列表仍优先于单 Key，应由用户选择关闭多 Key 或自行维护列表。
 
 ### 启动服务
 
-本地兼容服务由插件自行启动，宿主不代为拉起。需要随 App 启动时，使用 `runtime.resident: true` 配合 `app.started` Hook，服务启动后即可注册提供商并同步模型。声明方式见[常驻与自启动](/advanced/plugin/tools-runtime#常驻与自启动)。
+本地兼容服务由插件自行启动，宿主不代为拉起。
 
-Hook 在初始化完成后应尽快返回，服务在进程内继续运行。安装后需要立即使用时，也可提供手动启动动作；服务地址须与注册的 `baseUrl` 一致，并可从 App 访问。
+- **随 App 启动**：使用 `runtime.resident: true` 配合 `app.started` Hook，服务启动后即可注册提供商并同步模型。声明方式见[常驻与自启动](/advanced/plugin/tools-runtime#常驻与自启动)。
+- **Hook 返回**：Hook 在初始化完成后应尽快返回，服务在进程内继续运行。
+- **手动启动**：安装后需要立即使用时，也可提供手动启动动作；服务地址须与注册的 `baseUrl` 一致，并可从 App 访问。

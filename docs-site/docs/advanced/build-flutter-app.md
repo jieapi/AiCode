@@ -1,10 +1,9 @@
 # 在容器中编译 Flutter 应用
 
-在 AiCode 的 Linux 容器（PRoot）中配置 JDK、Android SDK 与 Flutter SDK 后，即可直接从源码编译 Flutter 应用的 Android APK。本文以 Debian 12 (bookworm) aarch64 为例，已在 PRoot 容器内实测通过 debug APK 的构建。
+在 AiCode 的 Linux 容器（PRoot）中配置 JDK、Android SDK 与 Flutter SDK 后，即可直接从源码编译 Flutter 应用的 Android APK。本文以 Debian 12 (bookworm) aarch64 为例，已在 PRoot 容器内实测通过 **debug APK**（JIT 模式，原生支持 ARM64）的构建。
 
-::: tip 支持范围
-本文构建 **debug APK**（JIT 模式，原生支持 ARM64）。**release 包**需要额外用 qemu 转译补齐 AOT 编译器，见《在容器中构建 Flutter release APK》。
-:::
+- **范围**：本篇只构建 debug APK；**release 包**需要额外用 qemu 转译补齐 AOT 编译器，见《[在容器中构建 Flutter release APK](/advanced/build-flutter-release)》。
+- **步骤**：按顺序完成 [安装基础依赖](#_1-安装基础依赖) → [安装 Android SDK](#_2-安装-android-sdk) → [替换 ARM64 原生二进制](#_3-替换-arm64-原生二进制) → [安装 Flutter SDK](#_4-安装-flutter-sdk) → [配置](#_5-配置) → [编译](#_6-编译)。
 
 ::: tip 镜像与网络说明
 本文默认使用国内镜像进行安装与构建（下载更快、更稳）。镜像产物与官方完全等价：即使网络可直接访问 `dl.google.com` 等官方源，也无需还原为官方配置。
@@ -56,12 +55,10 @@ export SDK_TEST_BASE_URL=https://mirrors.cloud.tencent.com/AndroidSDK/
 yes | sdkmanager --install "platforms;android-35" "build-tools;33.0.1" "build-tools;35.0.0" "platform-tools"
 ```
 
+> `SDK_TEST_BASE_URL` 虽为测试用途的环境变量（非官方文档化的常规配置），但已被镜像方案广泛使用，装出的 SDK 与官方安装完全等价。若该方式在特定场景下失效，可改用下方官方源流程或手工组装。
+
 ::: tip 版本说明
 Flutter 3.27 模板的 `compileSdk` 为 35（需要 `platforms;android-35`），`buildToolsVersion` 默认值为 **33.0.1**（缺失时会报 `Failed to find Build Tools revision 33.0.1`）。build-tools 35.0.0 用于第 5 节的 aapt2 override，可选但建议安装。
-:::
-
-::: tip 镜像与官方源
-`SDK_TEST_BASE_URL` 虽为测试用途的环境变量（非官方文档化的常规配置），但已被镜像方案广泛使用。镜像安装的 SDK 与官方安装完全等价：即使网络可直接访问 `dl.google.com`，也无需还原为官方流程。若该方式在特定场景下失效，可改用官方源（见下）或手工组装。
 :::
 
 ### 可选：官方源安装
@@ -109,7 +106,9 @@ mv android-13/* build-tools/33.0.1/ && mv android-15/* build-tools/35.0.0/
 
 ## 3. 替换 ARM64 原生二进制
 
-Google 官方的 `aapt2`、`aidl`、`zipalign`、`adb` 等工具为 x86_64 架构编译，无法在 aarch64 上执行（属架构限制，与网络无关），必须替换为社区提供的 ARM64 静态编译版。从 `https://github.com/lzhiyong/android-sdk-tools/releases/download/35.0.2/android-sdk-tools-static-aarch64.zip` 下载；下载缓慢或失败时，可在原链接前加 GitHub 代理前缀：`https://gh-proxy.com/https://github.com/...`
+Google 官方的 `aapt2`、`aidl`、`zipalign`、`adb` 等工具为 x86_64 架构编译，无法在 aarch64 上执行（属架构限制，与网络无关），必须替换为社区提供的 ARM64 静态编译版。
+
+从 `https://github.com/lzhiyong/android-sdk-tools/releases/download/35.0.2/android-sdk-tools-static-aarch64.zip` 下载；下载缓慢或失败时，可在原链接前加 GitHub 代理前缀：`https://gh-proxy.com/https://github.com/...`
 
 ```bash
 curl -L -O https://github.com/lzhiyong/android-sdk-tools/releases/download/35.0.2/android-sdk-tools-static-aarch64.zip
@@ -139,7 +138,7 @@ export PATH=$PATH:~/.local/flutter-3.27.4/bin
 flutter --version   # 首次运行会自动下载 dart-sdk 与引擎产物
 ```
 
-::: tip PRoot 下 dart-sdk 安装缓慢的处理
+::: details PRoot 下 dart-sdk 安装缓慢的处理
 首次运行 `flutter --version` 会自动下载 dart-sdk（约 210MB）并解压。PRoot 环境下该步骤可能长时间无响应（下载慢、解压慢、锁等待）。如遇卡住，可手动完成安装以绕开自动引导：
 
 ```bash
@@ -190,11 +189,11 @@ org.gradle.jvmargs=-Xmx2G -XX:MaxMetaspaceSize=1G -XX:+HeapDumpOnOutOfMemoryErro
 
 ### 镜像配置（默认）
 
-gradle 解析依赖时若仓库列表包含 `google()`（指向 dl.google.com），网络不可达时会因连接超时长时间挂起。默认推荐直接使用镜像仓库（构建更快），即使网络可直连官方源也无需还原以下配置：
+gradle 解析依赖时，若仓库列表包含 `google()`（指向 dl.google.com），网络不可达时会因连接超时长时间挂起。默认推荐直接使用镜像仓库（构建更快）：
 
 1. **Gradle wrapper 镜像**：项目 `android/gradle/wrapper/gradle-wrapper.properties` 的 `distributionUrl` 默认指向 `services.gradle.org`，可改为国内镜像：
 
-```
+```text
 distributionUrl=https\://mirrors.huaweicloud.com/gradle/gradle-8.3-all.zip
 ```
 
@@ -216,16 +215,16 @@ maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }   // 插件仓
 | `flutter SDK/packages/flutter_tools/gradle/resolve_dependencies.gradle` | 依赖预解析 |
 | `flutter SDK/packages/flutter_tools/gradle/src/main/kotlin/dependency_version_checker.gradle.kts` | 版本检查 buildscript |
 
-::: warning 注意
-flutter 引擎产物仓库（`download.flutter.io`）由 flutter 插件自动注入，其地址基于 `FLUTTER_STORAGE_BASE_URL` 拼接，请勿删除。上述 5 处仅需处理 google/mavenCentral 相关条目。SDK 内文件在 flutter 升级后会被覆盖，需重新修改。
-:::
-
 3. **引擎产物与依赖下载源**：构建时设置环境变量，使 flutter 的 dart-sdk、引擎产物与 pub 包改走中国镜像或官方源：
 
 ```bash
 export FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn   # 引擎产物等走中国镜像
 unset PUB_HOSTED_URL    # 使用官方 pub.dev（一般可直连）；pub.flutter-io.cn 曾出现 content-hash 校验失败的案例
 ```
+
+::: warning 注意
+flutter 引擎产物仓库（`download.flutter.io`）由 flutter 插件自动注入，其地址基于 `FLUTTER_STORAGE_BASE_URL` 拼接，请勿删除。上述 5 处仅需处理 google/mavenCentral 相关条目。SDK 内文件在 flutter 升级后会被覆盖，需重新修改。
+:::
 
 ## 6. 编译
 
@@ -239,13 +238,13 @@ cd ~/workspace/<项目>
 flutter build apk --debug --target-platform android-arm64
 ```
 
-上方环境变量为默认推荐配置（第 5 节已说明），网络可达官方源时也可保留，无需还原。
+上方环境变量与第 5 节一致（默认推荐配置），网络可达官方源时也可保留，无需还原。
 
 首次构建约 3~10 分钟（下载 Gradle 发行版、依赖并编译，视网络而定），后续增量构建约 1~2 分钟。Gradle daemon 在 PRoot 下可正常工作；若 daemon 异常退出导致锁文件冲突，可加 `--no-daemon` 或删除 `~/.gradle/caches/*.lock`。
 
 构建成功后 APK 输出：
 
-```
+```text
 build/app/outputs/flutter-apk/app-debug.apk
 ```
 
@@ -255,7 +254,7 @@ build/app/outputs/flutter-apk/app-debug.apk
 ~/android/sdk/build-tools/35.0.0/aapt2 dump badging build/app/outputs/flutter-apk/app-debug.apk | head -3
 ```
 
-如需 release 包，在同一套环境上按《在容器中构建 Flutter release APK》补装 qemu 后再构建。
+如需 release 包，在同一套环境上按《[在容器中构建 Flutter release APK](/advanced/build-flutter-release)》补装 qemu 后再构建。
 
 ## 常见问题
 
@@ -273,7 +272,7 @@ build/app/outputs/flutter-apk/app-debug.apk
 
 ## 限制与提示
 
-- **release 包需额外配置**：Android AOT 的 gen_snapshot 仅有 linux-x64 版，需按《在容器中构建 Flutter release APK》用 qemu 转译运行；或者改用 GitHub Actions（在 x64 上执行 `flutter build apk --release`）等远程构建方式。
-- 模板 `flutter create` 的 `compileSdk=35`、`buildToolsVersion=33.0.1`，修改模板前请先确认对应 SDK 组件已安装。
-- PRoot 下大量小文件的解压（如 dart-sdk、依赖缓存）速度偏慢属正常现象，请勿误判为卡死。
-- 若依赖解析持续失败，可先单独 `curl -sI` 验证对应仓库 URL 的可达性，再检查仓库顺序。
+- **release 包需额外配置**：Android AOT 的 gen_snapshot 仅有 linux-x64 版，需按《[在容器中构建 Flutter release APK](/advanced/build-flutter-release)》用 qemu 转译运行；或者改用 GitHub Actions（在 x64 上执行 `flutter build apk --release`）等远程构建方式。
+- **模板版本**：模板 `flutter create` 的 `compileSdk=35`、`buildToolsVersion=33.0.1`，修改模板前请先确认对应 SDK 组件已安装。
+- **解压速度**：PRoot 下大量小文件的解压（如 dart-sdk、依赖缓存）速度偏慢属正常现象，请勿误判为卡死。
+- **依赖解析排查**：若依赖解析持续失败，可先单独 `curl -sI` 验证对应仓库 URL 的可达性，再检查仓库顺序。
