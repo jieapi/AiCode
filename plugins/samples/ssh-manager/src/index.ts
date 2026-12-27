@@ -6,6 +6,7 @@ const DATA_DIR =
   process.env.AICODE_DATA_DIR ||
   path.join(process.env.HOME || '/root', '.aicode', 'plugins', 'data', 'demo.ssh-manager');
 const CONFIG_PATH = path.join(DATA_DIR, 'servers.json');
+const LOCAL_SERVER_ID = 'local';
 const CONNECT_TIMEOUT_MS = 25000;
 const DEFAULT_EXEC_TIMEOUT_SECONDS = 30;
 const MAX_EXEC_TIMEOUT_SECONDS = 120;
@@ -32,6 +33,7 @@ interface PublicServer {
   username: string;
   enabled: boolean;
   auth: 'password' | 'key';
+  kind: 'local' | 'ssh';
   status: string;
   error: string | null;
 }
@@ -99,6 +101,12 @@ interface ServerStatusResult extends ExecResult {
 interface ExecToolResult extends ExecResult {
   serverId: string;
   command: string;
+}
+
+interface HostBashResult {
+  output?: string;
+  exitCode?: number | null;
+  truncated?: boolean;
 }
 
 type ToolStatusResult = ServersResult | ServerStatusResult;
@@ -184,13 +192,29 @@ function publicServer(server: ServerConfig): PublicServer {
     username: String(server.username || ''),
     enabled: server.enabled !== false,
     auth: server.auth === 'password' ? 'password' : 'key',
+    kind: 'ssh',
     status: connectionStatus(serverId),
     error: conn?.error ?? null
   };
 }
 
+function localPublicServer(): PublicServer {
+  return {
+    id: LOCAL_SERVER_ID,
+    name: '本地环境',
+    host: 'local',
+    port: 0,
+    username: '',
+    enabled: true,
+    auth: 'key',
+    kind: 'local',
+    status: 'online',
+    error: null
+  };
+}
+
 function publicServers(): PublicServer[] {
-  return readServers().map(publicServer);
+  return [localPublicServer(), ...readServers().map(publicServer)];
 }
 
 function emitStatus(serverId: string, status: string, error?: unknown): void {
@@ -406,6 +430,27 @@ function findServer(serverId: string): ServerConfig | undefined {
   return readServers().find((server) => String(server.id) === String(serverId));
 }
 
+async function execLocal(command: string, timeoutSeconds: number): Promise<ExecResult> {
+  try {
+    const result = await hostCall<HostBashResult>('host.bash', {
+      command,
+      timeout: Math.max(1, timeoutSeconds),
+      channel: 'local'
+    });
+    let output = String(result?.output ?? '');
+    if (output.length > MAX_OUTPUT_CHARS) {
+      output = output.slice(0, MAX_OUTPUT_CHARS) + '\n...(输出已截断)';
+    }
+    return {
+      output,
+      exitCode: typeof result?.exitCode === 'number' ? result.exitCode : null,
+      timedOut: false
+    };
+  } catch (error) {
+    return { output: errorMessage(error), exitCode: null, timedOut: false };
+  }
+}
+
 const handlers = {
   'hooks.boot': (): { started: true } => {
     void Promise.resolve()
@@ -422,6 +467,10 @@ const handlers = {
     const args = rawArgs as StatusArgs;
     const serverId = readString(args, 'serverId');
     if (!serverId) return { servers: publicServers() };
+    if (serverId === LOCAL_SERVER_ID) {
+      const result = await execLocal('uptime; df -h /', 15);
+      return { server: localPublicServer(), ...result };
+    }
     const server = findServer(serverId);
     if (!server) throw new Error(`未知 serverId: ${serverId}`);
     const result = await execRemote(server, 'uptime; df -h /', 15);
@@ -431,8 +480,6 @@ const handlers = {
   'tools.exec': async (rawArgs: PluginArgs): Promise<ExecToolResult> => {
     const args = rawArgs as ExecArgs;
     const serverId = readString(args, 'serverId');
-    const server = findServer(serverId);
-    if (!server) throw new Error(`未知 serverId: ${serverId}`);
     const command = readString(args, 'command').trim();
     if (!command) throw new Error('command 不能为空');
     if (command.length > 4000) throw new Error('command 过长');
@@ -440,6 +487,12 @@ const handlers = {
       MAX_EXEC_TIMEOUT_SECONDS,
       Math.max(1, Number(args.timeout) || DEFAULT_EXEC_TIMEOUT_SECONDS)
     );
+    if (serverId === LOCAL_SERVER_ID) {
+      const result = await execLocal(command, timeout);
+      return { serverId, command, ...result };
+    }
+    const server = findServer(serverId);
+    if (!server) throw new Error(`未知 serverId: ${serverId}`);
     const result = await execRemote(server, command, timeout);
     return { serverId, command, ...result };
   },
@@ -448,7 +501,9 @@ const handlers = {
 
   'ui.connect': async (rawArgs: PluginArgs): Promise<{ server: PublicServer }> => {
     const args = rawArgs as StatusArgs;
-    const server = findServer(readString(args, 'serverId'));
+    const serverId = readString(args, 'serverId');
+    if (serverId === LOCAL_SERVER_ID) return { server: localPublicServer() };
+    const server = findServer(serverId);
     if (!server) throw new Error('未知服务器');
     await connectServer(server);
     return { server: publicServer(server) };
@@ -456,7 +511,8 @@ const handlers = {
 
   'ui.disconnect': (rawArgs: PluginArgs): { ok: true } => {
     const args = rawArgs as StatusArgs;
-    closeServer(readString(args, 'serverId'));
+    const serverId = readString(args, 'serverId');
+    if (serverId !== LOCAL_SERVER_ID) closeServer(serverId);
     return { ok: true };
   },
 

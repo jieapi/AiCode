@@ -7,12 +7,12 @@
     "zh-CN": "SSH 管理",
     "en": "SSH Manager"
   },
-  "version": "1.1.4",
+  "version": "1.1.5",
   "publisher": "demo",
   "repository": "https://github.com/jieapi/AiCode",
   "description": {
-    "default": "Resident demo plugin: connects enabled SSH servers at app startup and exposes status/exec tools to the AI.",
-    "zh-CN": "常驻示例插件：App 启动时连接启用的 SSH 服务器，并向 AI 提供状态查看与远程命令工具。"
+    "default": "Resident demo plugin: runs commands in the built-in local PRoot environment or on custom SSH servers, and exposes status/exec tools to the AI.",
+    "zh-CN": "常驻示例插件：支持内置本地 PRoot 环境与自定义 SSH 服务器，App 启动时连接启用的服务器，并向 AI 提供状态查看与命令执行工具。"
   },
   "license": "MIT",
   "engines": {
@@ -56,8 +56,8 @@
           "zh-CN": "服务器列表"
         },
         "description": {
-          "default": "List configured SSH servers and their connection status.",
-          "zh-CN": "列出已配置的 SSH 服务器及连接状态。"
+          "default": "List the built-in local target and configured SSH servers with their status.",
+          "zh-CN": "列出内置本地环境、已配置的 SSH 服务器及连接状态。"
         },
         "inputSchema": "schemas/list.input.json",
         "handler": "tools.list"
@@ -69,8 +69,8 @@
           "zh-CN": "服务器状态"
         },
         "description": {
-          "default": "Show connection status for all servers, or run uptime/disk checks on one serverId.",
-          "zh-CN": "查看所有服务器连接状态；指定 serverId 时额外执行 uptime 与磁盘检查。"
+          "default": "Show connection status for all targets, or run uptime/disk checks on one serverId (local or an SSH server).",
+          "zh-CN": "查看所有目标的连接状态；指定 serverId（local 或 SSH 服务器）时额外执行 uptime 与磁盘检查。"
         },
         "inputSchema": "schemas/status.input.json",
         "handler": "tools.status"
@@ -82,8 +82,8 @@
           "zh-CN": "远程命令"
         },
         "description": {
-          "default": "Execute a command on a connected SSH server and return its output.",
-          "zh-CN": "在已连接的 SSH 服务器上执行命令并返回输出。"
+          "default": "Execute a command on the local PRoot environment (serverId=local) or a connected SSH server and return its output.",
+          "zh-CN": "在内置本地环境（serverId=local）或已连接的 SSH 服务器上执行命令并返回输出。"
         },
         "inputSchema": "schemas/exec.input.json",
         "handler": "tools.exec"

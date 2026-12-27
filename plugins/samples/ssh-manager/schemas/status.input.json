@@ -3,7 +3,7 @@
   "properties": {
     "serverId": {
       "type": "string",
-      "description": "服务器 ID；省略时只返回所有服务器的连接状态。"
+      "description": "服务器 ID；省略时只返回所有服务器的连接状态，传 local 使用内置本地环境。"
     }
   },
   "required": []

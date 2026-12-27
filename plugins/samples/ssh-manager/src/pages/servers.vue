@@ -21,22 +21,28 @@
 
     <div class="page-content">
       <section v-show="view === 'list'" class="view">
-        <aicode-group title="SSH 服务器">
+        <aicode-group title="本地与 SSH 服务器">
           <template v-if="servers.length">
             <template v-for="(server, index) in servers" :key="server.id">
               <div v-if="index > 0" class="aicode-divider"></div>
-              <aicode-swipe-row @delete="remove(server)">
+              <aicode-swipe-row v-if="server.kind !== 'local'" @delete="remove(server)">
                 <aicode-row
                   :title="server.name || server.host"
-                  :subtitle="server.username + '@' + server.host + ':' + server.port"
-                  :badge="statusLabel(server.status)"
+                  :subtitle="serverSubtitle(server)"
+                  :badge="serverBadge(server)"
                   @click="openDetail(server)"></aicode-row>
               </aicode-swipe-row>
+              <aicode-row
+                v-else
+                :title="server.name"
+                :subtitle="serverSubtitle(server)"
+                :badge="serverBadge(server)"
+                @click="openDetail(server)"></aicode-row>
             </template>
           </template>
-          <aicode-empty v-else text="暂无 SSH 服务器" />
+          <aicode-empty v-else text="暂无可用环境" />
         </aicode-group>
-        <p class="hint">App 启动时会自动连接启用项；连接由常驻插件进程维护。</p>
+        <p class="hint">本地环境始终可用（走本地 PRoot）；自定义 SSH 服务器在 App 启动时自动连接启用项。</p>
         <div class="warning">
           密码和私钥路径明文保存在插件数据目录 <code>data://servers.json</code>，不会进入 AiCode 备份。建议使用受限账号，私钥放在插件数据目录。
         </div>
@@ -46,16 +52,16 @@
         <aicode-group title="连接信息" :collapsible="false">
           <div class="aicode-info-row"><span>名称</span><span>{{ current ? current.name : '' }}</span></div>
           <div class="aicode-divider aicode-divider-flat"></div>
-          <div class="aicode-info-row"><span>地址</span><span>{{ current ? current.username + '@' + current.host + ':' + current.port : '' }}</span></div>
+          <div class="aicode-info-row"><span>地址</span><span>{{ current ? serverSubtitle(current) : '' }}</span></div>
           <div class="aicode-divider aicode-divider-flat"></div>
-          <div class="aicode-info-row"><span>认证</span><span>{{ current && current.auth === 'password' ? '密码' : '私钥' }}</span></div>
+          <div class="aicode-info-row"><span>认证</span><span>{{ current && current.kind === 'local' ? '无需认证' : (current && current.auth === 'password' ? '密码' : '私钥') }}</span></div>
           <div class="aicode-divider aicode-divider-flat"></div>
-          <div class="aicode-info-row"><span>状态</span><span :class="['status', current ? current.status : 'offline']">{{ statusLabel(current ? current.status : 'offline') }}</span></div>
-          <div class="aicode-divider aicode-divider-flat"></div>
-          <div class="aicode-info-row"><span>启动连接</span><span>{{ current && current.enabled !== false ? '是' : '否' }}</span></div>
+          <div class="aicode-info-row"><span>状态</span><span :class="['status', current && current.kind === 'local' ? 'online' : (current ? current.status : 'offline')]">{{ current ? serverBadge(current) : '未连接' }}</span></div>
+          <div v-if="!current || current.kind !== 'local'" class="aicode-divider aicode-divider-flat"></div>
+          <div v-if="!current || current.kind !== 'local'" class="aicode-info-row"><span>启动连接</span><span>{{ current && current.enabled !== false ? '是' : '否' }}</span></div>
         </aicode-group>
         <p v-if="current && current.error" class="warning">{{ current.error }}</p>
-        <div class="action-bar">
+        <div v-if="!current || current.kind !== 'local'" class="action-bar">
           <aicode-button :disabled="busy || !current || current.status === 'online'" @click="connect(current)">连接</aicode-button>
           <aicode-button :disabled="busy || !current || current.status === 'offline'" @click="disconnect(current)">断开</aicode-button>
           <aicode-button @click="openEdit(current)">编辑</aicode-button>
@@ -93,7 +99,7 @@
             <aicode-switch v-model="form.enabled"></aicode-switch>
           </div>
         </aicode-group>
-        <p v-if="form.auth === 'key'" class="hint">私钥建议使用 data:// 路径，文件放在插件数据目录，避免容器重建后丢失。</p>
+        <p v-if="form.auth === 'key'" class="hint">每台服务器可单独填写私钥路径，建议使用 data:// 路径（文件放在插件数据目录，避免容器重建后丢失）；多台服务器请使用不同文件，除非确认共用同一密钥。</p>
         <p v-if="error" class="aicode-error">{{ error }}</p>
       </section>
     </div>
@@ -105,6 +111,7 @@ import { defineComponent } from 'vue';
 
 interface ServerForm {
   id: string;
+  kind?: string;
   name: string;
   host: string;
   port: number;
@@ -132,12 +139,13 @@ interface ServersData {
 function emptyForm(): ServerForm {
       return {
         id: '',
+        kind: 'ssh',
         name: '',
         host: '',
         port: 22,
         username: 'root',
         auth: 'key',
-        privateKeyPath: 'data://id_ed25519',
+        privateKeyPath: '',
         passphrase: '',
         password: '',
         enabled: true,
@@ -146,9 +154,28 @@ function emptyForm(): ServerForm {
       };
     }
 
+    function localServer(): ServerForm {
+      return {
+        id: 'local',
+        kind: 'local',
+        name: '本地环境',
+        host: 'local',
+        port: 0,
+        username: 'local',
+        auth: 'key',
+        privateKeyPath: '',
+        passphrase: '',
+        password: '',
+        enabled: true,
+        status: 'online',
+        error: ''
+      };
+    }
+
     function plainServer(server: Partial<ServerForm>): ServerForm {
       return {
         id: server.id || '',
+        kind: server.kind === 'local' || server.id === 'local' ? 'local' : 'ssh',
         name: server.name || '',
         host: server.host || '',
         port: Number(server.port) || 22,
@@ -211,13 +238,14 @@ export default defineComponent({
           return aicode.fs.read('data://servers.json').then(function (res) {
             var parsed = {};
             try { parsed = res && res.content ? JSON.parse(res.content) : {}; } catch (e) {}
-            self.servers = (Array.isArray(parsed.servers) ? parsed.servers : []).map(function (server: Partial<ServerForm>) {
+            var configured = (Array.isArray(parsed.servers) ? parsed.servers : []).map(function (server: Partial<ServerForm>) {
               var item = plainServer(server);
               item.status = 'offline';
               return item;
             });
+            self.servers = [localServer()].concat(configured);
           }).catch(function () {
-            self.servers = [];
+            self.servers = [localServer()];
           });
         },
         mergeStatus: function (list: Partial<ServerForm>[]) {
@@ -244,7 +272,8 @@ export default defineComponent({
           });
         },
         saveConfig: function () {
-          return aicode.fs.write('data://servers.json', JSON.stringify({ servers: this.servers }, null, 2));
+          var configurable = this.servers.filter(function (server) { return server.kind !== 'local' && server.id !== 'local'; });
+          return aicode.fs.write('data://servers.json', JSON.stringify({ servers: configurable }, null, 2));
         },
         openDetail: function (server: ServerForm) {
           this.current = server;
@@ -254,6 +283,7 @@ export default defineComponent({
         openEdit: function (server?: ServerForm) {
           this.error = '';
           if (server) {
+            if (server.kind === 'local' || server.id === 'local') return;
             this.editingId = server.id;
             this.form = Object.assign(emptyForm(), server);
             delete this.form.status;
@@ -285,6 +315,10 @@ export default defineComponent({
             this.error = '名称、Host、用户名不能为空';
             return;
           }
+          if (this.form.auth === 'key' && !this.form.privateKeyPath) {
+            this.error = '私钥认证需要填写私钥路径';
+            return;
+          }
           this.saving = true;
           this.form.port = Number(this.form.port) || 22;
           var data = plainServer(this.form);
@@ -307,6 +341,7 @@ export default defineComponent({
             .then(function () { self.saving = false; });
         },
         remove: function (server: ServerForm) {
+          if (server.kind === 'local' || server.id === 'local') return;
           var self = this;
           this.servers = this.servers.filter(function (item) { return item.id !== server.id; });
           this.current = null;
@@ -320,7 +355,7 @@ export default defineComponent({
         },
         connect: function (server?: ServerForm) {
           var self = this;
-          if (!server) return;
+          if (!server || server.kind === 'local') return;
           this.busy = true;
           aicode.invoke('ui.connect', { serverId: server.id })
             .then(function () { return self.refreshStatus(); })
@@ -329,10 +364,20 @@ export default defineComponent({
         },
         disconnect: function (server?: ServerForm) {
           var self = this;
-          if (!server) return;
+          if (!server || server.kind === 'local') return;
           aicode.invoke('ui.disconnect', { serverId: server.id })
             .then(function () { return self.refreshStatus(); })
             .catch(function (e) { aicode.toast(e.message || String(e)); });
+        },
+        serverSubtitle: function (server?: ServerForm) {
+          if (!server) return '';
+          if (server.kind === 'local' || server.id === 'local') return '本地 PRoot 容器';
+          return server.username + '@' + server.host + ':' + server.port;
+        },
+        serverBadge: function (server?: ServerForm) {
+          if (!server) return '未连接';
+          if (server.kind === 'local' || server.id === 'local') return '本地';
+          return this.statusLabel(server.status);
         },
         statusLabel: function (status: string) {
           if (status === 'online') return '已连接';

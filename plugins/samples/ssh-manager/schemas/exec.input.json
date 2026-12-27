@@ -3,11 +3,11 @@
   "properties": {
     "serverId": {
       "type": "string",
-      "description": "服务器 ID，必须已配置。"
+      "description": "服务器 ID（内置 local 表示本地 PRoot，或使用已配置的 SSH 服务器 ID）。"
     },
     "command": {
       "type": "string",
-      "description": "要在远端执行的命令。"
+      "description": "要执行的命令（本地环境或远端 SSH 服务器）。"
     },
     "timeout": {
       "type": "integer",
