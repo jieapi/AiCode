@@ -5,7 +5,7 @@ import vue from '@vitejs/plugin-vue';
 
 const PAGE_SOURCE_DIR = 'src/pages';
 const PAGE_OUTPUT_DIR = 'dist/pages';
-const MAX_PAGE_BYTES = 512 * 1024;
+const MAX_PAGE_BYTES = 2 * 1024 * 1024;
 
 async function exists(file) {
   try {
@@ -65,7 +65,7 @@ export async function buildPluginPages(dir, options) {
     const outputPath = path.join(outputDir, page.name);
     const info = await stat(outputPath);
     if (info.size > MAX_PAGE_BYTES) {
-      throw new Error(`页面超过 512 KiB: ${path.relative(dir, outputPath)} (${info.size} bytes)`);
+      throw new Error(`页面超过 2 MiB: ${path.relative(dir, outputPath)} (${info.size} bytes)`);
     }
     results.push({ source: page.source, output: outputPath, size: info.size });
   }

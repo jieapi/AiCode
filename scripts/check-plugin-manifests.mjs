@@ -2,7 +2,7 @@
 /**
  * 用 plugins/schema/plugin.schema.json 校验仓库内的插件清单。
  *
- * 宿主 PluginManifestParser 是严格解析器（未知字段直接拒绝），但那是装上去才知道；
+ * 宿主 PluginManifestParser 对未知字段前向兼容忽略，写错字段名装上去才发现；
  * 这个脚本让 CI 和本地在提交前就把清单字段写错的问题暴露出来。
  *
  * 实现上不引依赖，只支持 schema 里实际用到的关键字；顺带做一次 $ref 自检，
@@ -150,7 +150,7 @@ function validate(node, value, at, errors, schema) {
         continue;
       }
       if (node.additionalProperties === false) {
-        errors.push(`${at}.${key}: 未知字段（宿主解析器会直接拒绝）`);
+        errors.push(`${at}.${key}: 未知字段（宿主会忽略；Schema 用于发现拼写错误）`);
       } else if (node.additionalProperties) {
         validate(node.additionalProperties, child, `${at}.${key}`, errors, schema);
       }

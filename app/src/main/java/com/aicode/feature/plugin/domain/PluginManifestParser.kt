@@ -23,7 +23,7 @@ sealed interface ManifestParseResult {
 }
 
 /**
- * `plugin.json` 的严格解析器：未知字段、未实现的贡献类型一律拒绝，不静默忽略。
+ * `plugin.json` 的解析器：已知字段严格校验，未知字段与未知贡献类型按前向兼容忽略。
  * 只做静态结构校验，不读取包内其他文件，也不执行任何代码。
  */
 object PluginManifestParser {

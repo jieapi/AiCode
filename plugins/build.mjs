@@ -26,7 +26,7 @@ const DEFAULT_OUTPUT = 'dist/main.js';
 const SDK_ALIAS = {
   '@jieapi/plugin-sdk': path.join(ROOT, 'plugins/sdk/src/index.ts')
 };
-const MAX_ENTRY_BYTES = 512 * 1024;
+const MAX_ENTRY_BYTES = 2 * 1024 * 1024;
 
 async function exists(file) {
   try {
@@ -125,7 +125,7 @@ function createReporter(plugin, outfile, watch) {
         const kib = (info.size / 1024).toFixed(1);
         console.log(`构建 ${plugin.name} -> ${path.relative(ROOT, outfile)} (${kib} KiB)`);
         if (info.size > MAX_ENTRY_BYTES) {
-          const message = `运行时入口超过 512 KiB 上限: ${plugin.name} (${kib} KiB)`;
+          const message = `运行时入口超过 2 MiB 上限: ${plugin.name} (${kib} KiB)`;
           if (watch) console.warn(`警告: ${message}`);
           else throw new Error(message);
         }

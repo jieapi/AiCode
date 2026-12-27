@@ -486,7 +486,7 @@ export interface ModelReadOptions {
     /** 上次读取返回的 cursor；首次省略或传 0。 */
     cursor?: number;
     maxEvents?: number;
-    /** 没有新事件时的最长等待，默认 15000。 */
+    /** 没有新事件时的最长等待，默认 10000。 */
     waitMs?: number;
 }
 export type ModelStreamEvent = {
@@ -595,7 +595,7 @@ export interface HttpRequestOptions {
     method?: 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | (string & {});
     headers?: Record<string, string>;
     body?: string;
-    /** 单位秒，默认 60。 */
+    /** 单位秒，默认 30。 */
     timeout?: number;
 }
 export interface HttpResponse {
