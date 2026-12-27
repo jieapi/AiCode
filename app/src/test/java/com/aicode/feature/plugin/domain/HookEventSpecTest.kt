@@ -38,6 +38,7 @@ class HookEventSpecTest {
         HookEventSpec.CHAT_REASONING_EFFORT_CHANGED to ChatEvent.ReasoningEffortChanged::class,
         HookEventSpec.CHAT_MODE_CHANGED to ChatEvent.ModeChanged::class,
         HookEventSpec.CHAT_MESSAGES_CHANGED to ChatEvent.MessagesChanged::class,
+        HookEventSpec.CHAT_QUEUE_CHANGED to ChatEvent.QueueChanged::class,
         HookEventSpec.CHAT_MESSAGE_EDITED to ChatEvent.MessageEdited::class,
         HookEventSpec.CHAT_MESSAGES_DELETED to ChatEvent.MessagesDeleted::class,
         HookEventSpec.CHAT_APPROVAL_CHANGED to ChatEvent.ApprovalChanged::class,

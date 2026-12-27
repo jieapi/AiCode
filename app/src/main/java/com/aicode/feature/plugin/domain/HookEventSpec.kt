@@ -67,6 +67,11 @@ enum class HookEventSpec(
         deliverToPage = true,
         summary = "新消息成功落库后按会话合并通知，不含流式增量、历史导入、编辑、删除与回滚"
     ),
+    CHAT_QUEUE_CHANGED(
+        "chat.queue.changed",
+        deliverToPage = true,
+        summary = "会话待执行消息入队、取消或编辑后触发；不携带消息正文，队列详情通过 `chat.listQueuedMessages` 查询"
+    ),
     CHAT_MESSAGE_EDITED(
         "chat.message.edited",
         deliverToPage = true,

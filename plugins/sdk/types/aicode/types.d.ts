@@ -89,6 +89,12 @@ export interface AicodeEventPayloads extends PluginObservationPayloads {
         error?: string;
         finishedAt: number;
     };
+    'chat.queue.changed': {
+        sessionId: string;
+        sessionSource: 'local' | 'external';
+        pluginId?: string | null;
+        sourceKey?: string | null;
+    };
 }
 /** 页面收到的宿主或插件事件。 */
 export interface AicodeEvent<T = JsonValue> {
@@ -248,9 +254,28 @@ export interface ChatMessageListResult {
     messages: ChatMessage[];
     hasMore: boolean;
 }
+export interface ChatQueuedMessage {
+    messageId: string;
+    text: string;
+    createdAt: number;
+    position: number;
+}
+export interface ChatQueuedMessagesResult {
+    sessionId: string;
+    messages: ChatQueuedMessage[];
+}
+export interface ChatFileResult {
+    sessionId: string;
+    messageId: string;
+    fileName: string;
+    path: string;
+    sizeBytes: number;
+    accepted: boolean;
+}
 export interface ChatRunStateResult {
     sessionId: string;
     run: ChatRun;
+    queuedCount?: number;
 }
 export interface ChatWaitForRunResult {
     sessionId: string;
@@ -767,11 +792,34 @@ export interface AicodeBridge {
             before?: number;
             after?: number;
         }): Promise<ChatMessageListResult>;
-        /** 只表示请求已入队；需要聊天页存活。 */
-        sendMessage(sessionId: string, text: string): Promise<{
+        /** 只表示请求已受理；需要聊天页存活。`options.interject` 为 true 时目标会话忙碌则不进队列，改为用户插话搭车送达。 */
+        sendMessage(sessionId: string, text: string, options?: {
+            interject?: boolean;
+        }): Promise<{
             sessionId: string;
             accepted: boolean;
+            messageId?: string;
         }>;
+        listQueuedMessages(sessionId: string): Promise<ChatQueuedMessagesResult>;
+        cancelMessage(sessionId: string, options?: {
+            messageId?: string;
+            all?: boolean;
+        }): Promise<{
+            sessionId: string;
+            cancelled: number;
+        }>;
+        editMessage(sessionId: string, messageId: string, text: string): Promise<{
+            sessionId: string;
+            messageId: string;
+            queued: boolean;
+            ok: boolean;
+        }>;
+        sendFile(sessionId: string, path: string, options?: {
+            name?: string;
+            mimeType?: string;
+            text?: string;
+            channel?: ExecutionChannel;
+        }): Promise<ChatFileResult>;
         setDraft(text: string, options?: {
             sessionId?: string;
             append?: boolean;

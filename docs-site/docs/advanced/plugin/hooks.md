@@ -28,6 +28,7 @@ Hooks 使插件可在 AI 运行的固定节点接收通知，或在工具执行�
 | `chat.reasoning_effort.changed` | 使用者改动同一会话的思考强度，成功写入后触发；本地会话与外部会话源提供的会话都会触发 |
 | `chat.mode.changed` | 会话模式实际变化；AI 申请退出 PLAN 时等待使用者批准，拒绝或取消不会触发 |
 | `chat.messages.changed` | 新消息成功落库后按会话合并通知，不含流式增量、历史导入、编辑、删除与回滚 |
+| `chat.queue.changed` | 会话待执行消息入队、取消或编辑后触发；不携带消息正文，队列详情通过 `chat.listQueuedMessages` 查询 |
 | `chat.message.edited` | 使用者编辑消息正文后触发；本地会话与外部会话源提供的会话都会触发，外部会话 `content` 携带编辑后的正文 |
 | `chat.messages.deleted` | 使用者删除消息后触发；删除用户消息时，其后的整轮消息一并计入；本地会话与外部会话源提供的会话都会触发 |
 | `chat.approval.changed` | 聊天中的工具授权、提问或计划审批进入待处理状态、处理完毕或取消；不含插件私有授权 |

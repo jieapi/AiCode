@@ -40,6 +40,9 @@ class PluginHostPaths(
     private val pluginId: String
 ) {
 
+    /** 将插件路径解析为当前通道的后端路径；读写能力仍由调用方单独校验。 */
+    fun resolveForAccess(path: String): String = resolve(path)
+
     fun read(path: String): JsonElement {
         val target = resolve(path)
         if (!fileAccess.exists(target) || fileAccess.isDirectory(target)) {

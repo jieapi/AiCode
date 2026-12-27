@@ -12,6 +12,8 @@ import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.repository.MessageRepository
 import com.aicode.feature.agent.domain.session.AgentChatRequest
 import com.aicode.feature.agent.domain.session.AgentChatRequestBus
+import com.aicode.feature.agent.domain.session.ChatQueuePort
+import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.AgentRunSnapshot
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
 import com.aicode.feature.agent.domain.session.SessionUseCase
@@ -30,6 +32,9 @@ import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.agent.data.repository.ModelReasoningEffortRepository
+import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.feature.execution.domain.PathHomeResolver
 import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.Workspace
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -47,6 +52,11 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.io.File
+import java.net.URLConnection
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal fun ChatSession.belongsToPluginWorkspace(workspace: Workspace): Boolean =
     workspaceRef?.let { it == workspace.ref } ?: (
@@ -68,6 +78,12 @@ class PluginChatService @Inject constructor(
     private val sessionUseCase: SessionUseCase,
     private val chatSessionRepository: ChatSessionRepository,
     private val messageRepository: MessageRepository,
+    private val messagePersistenceUseCase: MessagePersistenceUseCase,
+    private val chatQueuePort: ChatQueuePort,
+    private val fileAccess: FileAccessProvider,
+    private val executionChannelResolver: PluginExecutionChannelResolver,
+    private val homeResolver: PathHomeResolver,
+    private val agentRuntimeSettings: AgentRuntimeSettings,
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
     private val modelReasoningEffortRepository: ModelReasoningEffortRepository,
     private val requestBus: AgentChatRequestBus,
@@ -180,9 +196,180 @@ class PluginChatService @Inject constructor(
         val text = PluginHostPaths.requireString(params, "text")
         if (text.isBlank()) throw paramInvalid("text is blank")
         if (text.length > MAX_MESSAGE_CHARS) throw paramInvalid("text too long")
-        submit(AgentChatRequest.Send(session.id, text, session.workspacePath))
+        val messageId = UUID.randomUUID().toString()
+        val interject = optionalBoolean(params, "interject") ?: false
+        submit(
+            AgentChatRequest.Send(
+                sessionId = session.id,
+                text = text,
+                workspacePath = session.workspacePath,
+                messageId = messageId,
+                interject = interject
+            )
+        )
         return buildJsonObject {
             put("sessionId", session.id)
+            put("messageId", messageId)
+            put("accepted", true)
+        }
+    }
+
+    suspend fun listQueuedMessages(pluginId: String, params: JsonObject): JsonElement {
+        ensureActive(pluginId)
+        val workspace = requireWorkspace()
+        val sessionId = PluginHostPaths.requireString(params, "sessionId").trim()
+        val session = requireSession(sessionId, workspace)
+        val queued = chatQueuePort.list(session.id)
+        return buildJsonObject {
+            put("sessionId", session.id)
+            put("messages", JsonArray(queued.map { item ->
+                buildJsonObject {
+                    put("messageId", item.id)
+                    put("text", item.text)
+                    put("createdAt", item.createdAt)
+                    put("position", item.position)
+                }
+            }))
+        }
+    }
+
+    suspend fun cancelMessage(pluginId: String, params: JsonObject): JsonElement {
+        ensureActive(pluginId)
+        val workspace = requireWorkspace()
+        val sessionId = PluginHostPaths.requireString(params, "sessionId").trim()
+        val session = requireSession(sessionId, workspace)
+        val all = optionalBoolean(params, "all") ?: false
+        val messageId = optionalString(params, "messageId")?.trim()?.takeIf { it.isNotEmpty() }
+        if (!all && messageId == null) throw paramInvalid("messageId or all is required")
+        val cancelled = if (all) {
+            chatQueuePort.cancelAll(session.id)
+        } else if (chatQueuePort.cancel(session.id, messageId!!)) {
+            1
+        } else {
+            throw PluginHostException("MESSAGE_NOT_FOUND", "queued message not found: $messageId")
+        }
+        return buildJsonObject {
+            put("sessionId", session.id)
+            put("cancelled", cancelled)
+        }
+    }
+
+    suspend fun editMessage(pluginId: String, params: JsonObject): JsonElement {
+        ensureActive(pluginId)
+        val workspace = requireWorkspace()
+        val sessionId = PluginHostPaths.requireString(params, "sessionId").trim()
+        val session = requireSession(sessionId, workspace)
+        val messageId = PluginHostPaths.requireString(params, "messageId").trim()
+        val text = PluginHostPaths.requireString(params, "text")
+        if (text.isBlank()) throw paramInvalid("text is blank")
+        if (text.length > MAX_MESSAGE_CHARS) throw paramInvalid("text too long")
+        if (chatQueuePort.edit(session.id, messageId, text)) {
+            return buildJsonObject {
+                put("sessionId", session.id)
+                put("messageId", messageId)
+                put("queued", true)
+                put("ok", true)
+            }
+        }
+        val message = messageRepository.getMessageById(messageId)
+            ?.takeIf { it.sessionId == session.id }
+            ?: throw PluginHostException("MESSAGE_NOT_FOUND", "message not found: $messageId")
+        if (message.role != com.aicode.feature.agent.domain.model.MessageRole.USER) {
+            throw PluginHostException("MESSAGE_NOT_EDITABLE", "only user messages can be edited")
+        }
+        messagePersistenceUseCase.updateContent(messageId, text)
+        messagePersistenceUseCase.invalidateHistory(session.id)
+        pluginObservations.messageEdited(
+            sessionId = session.id,
+            messageId = messageId,
+            content = null,
+            workspaceRef = session.workspaceRef ?: workspace.ref,
+            external = null
+        )
+        return buildJsonObject {
+            put("sessionId", session.id)
+            put("messageId", messageId)
+            put("queued", false)
+            put("ok", true)
+        }
+    }
+
+    suspend fun sendFile(pluginId: String, params: JsonObject): JsonElement {
+        ensureActive(pluginId)
+        val workspace = requireWorkspace()
+        val sessionId = PluginHostPaths.requireString(params, "sessionId").trim()
+        val session = requireSession(sessionId, workspace)
+        val path = PluginHostPaths.requireString(params, "path").trim()
+        if (path.isBlank()) throw paramInvalid("path is blank")
+        val sourceChannel = params["channel"]
+        val name = optionalString(params, "name")?.trim()?.takeIf { it.isNotEmpty() }
+        val mimeType = optionalString(params, "mimeType")?.trim()?.takeIf { it.isNotEmpty() }
+        val maxBytes = agentRuntimeSettings.sendFileMaxSizeMb() * 1024L * 1024L
+        data class StagedFile(
+            val localFile: File,
+            val fileName: String,
+            val size: Long,
+            val deleteAfterUse: Boolean
+        )
+        val staged = executionChannelResolver.withChannel(sourceChannel) { source ->
+            withContext(Dispatchers.IO) {
+                val sourceAccess = source.backend.fileAccess
+                val resolvedPath = PluginHostPaths(
+                    fileAccess = sourceAccess,
+                    homeResolver = homeResolver,
+                    workspaceRoot = { source.workspaceRoot },
+                    pluginId = pluginId
+                ).resolveForAccess(path)
+                if (!sourceAccess.exists(resolvedPath) || !sourceAccess.isFile(resolvedPath)) {
+                    throw PluginHostException("NOT_FOUND", "not a file: $path")
+                }
+                val size = sourceAccess.fileSize(resolvedPath)
+                if (size > maxBytes) throw PluginHostException("TOO_LARGE", "file too large: $path")
+                StagedFile(
+                    localFile = sourceAccess.copyToLocal(resolvedPath),
+                    fileName = sanitizeFileName(name ?: path.substringAfterLast('/').ifBlank { "file" }),
+                    size = size,
+                    deleteAfterUse = source.backend.capabilities.isRemoteEnvironment
+                )
+            }
+        }
+        val targetPath = uniqueAttachmentPath(fileAccess, staged.fileName)
+        val effectiveMime = mimeType ?: guessMimeType(staged.fileName)
+        try {
+            withContext(Dispatchers.IO) {
+                File(staged.localFile.absolutePath).inputStream().use { input ->
+                    fileAccess.writeStream(targetPath, input, overwrite = true)
+                }
+            }
+        } finally {
+            if (staged.deleteAfterUse) staged.localFile.delete()
+        }
+        val attachment = com.aicode.feature.agent.domain.model.AgentAttachment(
+            fileName = staged.fileName,
+            containerPath = targetPath,
+            localPath = fileAccess.copyToLocal(targetPath).absolutePath,
+            mimeType = effectiveMime,
+            sizeBytes = staged.size,
+            isImage = effectiveMime.startsWith("image/")
+        )
+        val text = optionalString(params, "text")?.takeIf { it.isNotBlank() }
+            ?: context.getString(R.string.plugin_chat_received_file, attachment.fileName, attachment.containerPath)
+        val messageId = UUID.randomUUID().toString()
+        submit(
+            AgentChatRequest.Send(
+                sessionId = session.id,
+                text = text,
+                workspacePath = session.workspacePath,
+                messageId = messageId,
+                attachments = listOf(attachment)
+            )
+        )
+        return buildJsonObject {
+            put("sessionId", session.id)
+            put("messageId", messageId)
+            put("fileName", attachment.fileName)
+            put("path", attachment.containerPath)
+            put("sizeBytes", attachment.sizeBytes)
             put("accepted", true)
         }
     }
@@ -283,6 +470,7 @@ class PluginChatService @Inject constructor(
         return buildJsonObject {
             put("sessionId", session.id)
             put("run", runJson(runStateStore.snapshot(session.id)))
+            put("queuedCount", chatQueuePort.list(session.id).size)
         }
     }
 
@@ -587,6 +775,43 @@ class PluginChatService @Inject constructor(
 
     private fun capText(value: String, max: Int): String =
         if (value.length <= max) value else value.take(max)
+
+    private fun uniqueAttachmentPath(access: FileAccessProvider, fileName: String): String {
+        val root = "~/workspace/.aicode/attachments"
+        var candidate = "$root/$fileName"
+        var index = 1
+        while (access.exists(candidate)) {
+            val dot = fileName.lastIndexOf('.')
+            val stem = if (dot > 0) fileName.substring(0, dot) else fileName
+            val extension = if (dot > 0) fileName.substring(dot) else ""
+            candidate = "$root/${stem}_$index$extension"
+            index++
+        }
+        return candidate
+    }
+
+    private fun sanitizeFileName(raw: String): String = raw
+        .map { if (it.code < 32 || it in "\\/:*?\\\"<>|") '_' else it }
+        .joinToString("")
+        .trim()
+        .trim('.')
+        .ifBlank { "file" }
+        .take(160)
+
+    private fun guessMimeType(fileName: String): String {
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        return when (extension) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "bmp" -> "image/bmp"
+            "pdf" -> "application/pdf"
+            "zip" -> "application/zip"
+            "txt", "md", "kt", "java", "js", "ts", "json", "xml", "html", "css", "py", "sh", "gradle", "kts" -> "text/plain"
+            else -> URLConnection.guessContentTypeFromName(fileName) ?: "application/octet-stream"
+        }
+    }
 
     private companion object {
         const val DEFAULT_LIST_LIMIT = 50

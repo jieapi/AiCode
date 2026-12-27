@@ -1,5 +1,6 @@
 package com.aicode.feature.agent.domain.session
 
+import com.aicode.feature.agent.domain.model.AgentAttachment
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.channels.Channel
@@ -10,7 +11,12 @@ sealed interface AgentChatRequest {
     data class Send(
         val sessionId: String,
         val text: String,
-        val workspacePath: String
+        val workspacePath: String,
+        /** 由插件生成的消息 ID；直接执行与排队执行共用它，便于后续编辑/取消。 */
+        val messageId: String? = null,
+        val attachments: List<AgentAttachment> = emptyList(),
+        /** 目标会话忙碌时不进入队列，作为用户插话搭车注入正在运行的轮次。 */
+        val interject: Boolean = false
     ) : AgentChatRequest
 
     /** 停止 [sessionId] 正在运行的 AI 轮次。 */

@@ -82,6 +82,8 @@ export type AicodeErrorCode =
   | 'CHAT_UI_UNAVAILABLE'
   | 'CHAT_BUSY'
   | 'MODE_UNSUPPORTED'
+  | 'MESSAGE_NOT_FOUND'
+  | 'MESSAGE_NOT_EDITABLE'
   | 'CHANNEL_UNAVAILABLE'
   | 'APPROVAL_NOT_FOUND'
   | 'NOT_REMEMBERABLE'
@@ -213,6 +215,8 @@ export interface PluginObservationPayloads {
   };
   'chat.mode.changed': { sessionId: string; previousMode: ObservedChatMode; mode: ObservedChatMode; source: 'user' | 'agent' | 'goal' };
   'chat.messages.changed': { sessionId: string; sessionSource: 'local' | 'external'; pluginId?: string | null; sourceKey?: string | null };
+  /** 待执行消息队列发生变化；详情通过 `host.chat.listQueuedMessages` 查询。 */
+  'chat.queue.changed': { sessionId: string; sessionSource: 'local' | 'external'; pluginId?: string | null; sourceKey?: string | null };
   /** 单条消息正文被编辑后触发；外部会话额外携带编辑后的 `content`，本地会话不带正文。 */
   'chat.message.edited': {
     sessionId: string;
@@ -453,6 +457,7 @@ export interface ChatMessageListResult {
 export interface ChatRunStateResult {
   sessionId: string;
   run: ChatRun;
+  queuedCount?: number;
 }
 
 export interface ChatWaitForRunResult {
@@ -517,6 +522,29 @@ export interface UserQuestionAnswer {
 /** `chat.sendMessage` / `stop` / `openSession` / `deleteSession` 的受理回执。 */
 export interface ChatAcceptedResult {
   sessionId: string;
+  accepted: boolean;
+  /** sendMessage / sendFile 返回的用户消息身份；可用于取消或编辑排队消息。 */
+  messageId?: string;
+}
+
+export interface ChatQueuedMessage {
+  messageId: string;
+  text: string;
+  createdAt: number;
+  position: number;
+}
+
+export interface ChatQueuedMessagesResult {
+  sessionId: string;
+  messages: ChatQueuedMessage[];
+}
+
+export interface ChatFileResult {
+  sessionId: string;
+  messageId: string;
+  fileName: string;
+  path: string;
+  sizeBytes: number;
   accepted: boolean;
 }
 
@@ -1406,8 +1434,32 @@ export interface HostMethodMap {
     result: ChatMessageListResult;
   };
   'host.chat.sendMessage': {
-    params: { sessionId: string; text: string };
+    /** `interject` 为 true 且目标会话忙碌时不进入队列，作为用户插话搭车注入当前轮次。 */
+    params: { sessionId: string; text: string; interject?: boolean };
     result: ChatAcceptedResult;
+  };
+  'host.chat.listQueuedMessages': {
+    params: { sessionId: string };
+    result: ChatQueuedMessagesResult;
+  };
+  'host.chat.cancelMessage': {
+    params: { sessionId: string; messageId?: string; all?: boolean };
+    result: { sessionId: string; cancelled: number };
+  };
+  'host.chat.editMessage': {
+    params: { sessionId: string; messageId: string; text: string };
+    result: { sessionId: string; messageId: string; queued: boolean; ok: boolean };
+  };
+  'host.chat.sendFile': {
+    params: {
+      sessionId: string;
+      path: string;
+      name?: string;
+      mimeType?: string;
+      text?: string;
+      channel?: ExecutionChannel;
+    };
+    result: ChatFileResult;
   };
   'host.chat.setDraft': {
     params: { text: string; sessionId?: string; append?: boolean };

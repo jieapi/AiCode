@@ -214,7 +214,20 @@ sealed class ChatEvent : PluginObserveEvent {
             copy(sessionSource = sessionSource, pluginId = pluginId, sourceKey = sourceKey)
     }
 
-    /** 只有外部会话携带编辑后的 [content]，本地会话为 null。 */
+    /** 待执行消息队列变化只携带会话身份，详情通过宿主 API 查询。 */
+    @Serializable
+    @SerialName("chat.queue.changed")
+    data class QueueChanged(
+        override val sessionId: String,
+        override val sessionSource: String,
+        override val pluginId: String?,
+        override val sourceKey: String?
+    ) : ChatEvent() {
+        override val spec get() = HookEventSpec.CHAT_QUEUE_CHANGED
+        override fun withIdentity(sessionSource: String, pluginId: String?, sourceKey: String?) =
+            copy(sessionSource = sessionSource, pluginId = pluginId, sourceKey = sourceKey)
+    }
+
     @Serializable
     @SerialName("chat.message.edited")
     data class MessageEdited(

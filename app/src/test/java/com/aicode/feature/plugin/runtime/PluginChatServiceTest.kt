@@ -11,6 +11,8 @@ import com.aicode.feature.agent.domain.repository.MessageRepository
 import com.aicode.feature.agent.domain.session.AgentChatRequest
 import com.aicode.feature.agent.domain.session.AgentChatRequestBus
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
+import com.aicode.feature.agent.domain.session.ChatQueuePort
+import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.tool.PendingToolPermission
 import com.aicode.feature.agent.domain.tool.ToolPermissionManager
@@ -21,6 +23,9 @@ import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.agent.data.repository.DefaultModelSettingsRepository
 import com.aicode.feature.agent.data.repository.ModelReasoningEffortRepository
+import com.aicode.feature.agent.domain.preferences.AgentRuntimeSettings
+import com.aicode.core.workspace.FileAccessProvider
+import com.aicode.feature.execution.domain.PathHomeResolver
 import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
@@ -102,6 +107,12 @@ class PluginChatServiceTest {
 
         val reasoning = mockk<ModelReasoningEffortRepository>(relaxed = true)
         every { reasoning.get("provider", "model") } returns "high"
+        val messagePersistence = mockk<MessagePersistenceUseCase>(relaxed = true)
+        val queue = mockk<ChatQueuePort>(relaxed = true)
+        val fileAccess = mockk<FileAccessProvider>(relaxed = true)
+        val channelResolver = mockk<PluginExecutionChannelResolver>(relaxed = true)
+        val homeResolver = mockk<PathHomeResolver>(relaxed = true)
+        val runtimeSettings = mockk<AgentRuntimeSettings>(relaxed = true)
 
         val context = mockk<Context>(relaxed = true)
         every { context.getString(R.string.chat_default_session_title) } returns "New Chat"
@@ -114,6 +125,12 @@ class PluginChatServiceTest {
             sessionUseCase = sessionUseCase,
             chatSessionRepository = sessionRepository,
             messageRepository = messageRepository,
+            messagePersistenceUseCase = messagePersistence,
+            chatQueuePort = queue,
+            fileAccess = fileAccess,
+            executionChannelResolver = channelResolver,
+            homeResolver = homeResolver,
+            agentRuntimeSettings = runtimeSettings,
             defaultModelSettingsRepository = defaultModel,
             modelReasoningEffortRepository = reasoning,
             requestBus = bus,
@@ -233,6 +250,25 @@ class PluginChatServiceTest {
         assertEquals("session-1", request.sessionId)
         assertEquals("hello", request.text)
         assertEquals(workspacePath, request.workspacePath)
+        assertFalse(request.interject)
+    }
+
+    @Test
+    fun sendMessage_forwardsInterjectFlag() = runTest {
+        val bus = AgentChatRequestBus().apply { attach("test") }
+        val sessionUseCase = mockk<SessionUseCase>(relaxed = true)
+        coEvery { sessionUseCase.getSessionById("session-1") } returns session()
+        val service = service(bus = bus, sessionUseCase = sessionUseCase)
+
+        service.sendMessage(pluginId, buildJsonObject {
+            put("sessionId", "session-1")
+            put("text", "hurry")
+            put("interject", true)
+        })
+
+        val request = bus.receive() as AgentChatRequest.Send
+        assertEquals("hurry", request.text)
+        assertTrue(request.interject)
     }
 
     @Test

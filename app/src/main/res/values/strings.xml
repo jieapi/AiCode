@@ -2911,4 +2911,5 @@
     <string name="tool_construct_redirect_dynamic">输出重定向到动态路径 %1$s</string>
     <string name="tool_construct_redirect_outside_workspace">输出重定向可能越出工作区 %1$s</string>
     <string name="tool_construct_unknown">未知构造</string>
+    <string name="plugin_chat_received_file">已接收文件：%1$s（%2$s）</string>
 </resources>

@@ -2914,4 +2914,5 @@
     <string name="tool_construct_redirect_dynamic">output redirected to a dynamic path %1$s</string>
     <string name="tool_construct_redirect_outside_workspace">output redirect may escape the workspace: %1$s</string>
     <string name="tool_construct_unknown">unknown construct</string>
+    <string name="plugin_chat_received_file">Received file: %1$s (%2$s)</string>
 </resources>

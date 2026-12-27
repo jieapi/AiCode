@@ -673,6 +673,7 @@
         "chat.reasoning_effort.changed",
         "chat.mode.changed",
         "chat.messages.changed",
+        "chat.queue.changed",
         "chat.message.edited",
         "chat.messages.deleted",
         "chat.approval.changed",

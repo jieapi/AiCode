@@ -328,7 +328,8 @@ class AgentRunManager @Inject constructor(
         inputAttachments: List<AgentAttachment> = emptyList(),
         isAutoTrigger: Boolean = false,
         persistUserMessage: Boolean = true,
-        targetSessionId: String? = null
+        targetSessionId: String? = null,
+        messageId: String? = null
     ) {
         val sid = targetSessionId ?: return
         val started = executeAgentRequestStream(
@@ -341,11 +342,12 @@ class AgentRunManager @Inject constructor(
             inputAttachments = inputAttachments,
             targetSessionId = sid,
             isAutoTrigger = isAutoTrigger,
-            persistUserMessage = persistUserMessage
+            persistUserMessage = persistUserMessage,
+            messageId = messageId
         )
         if (started != null) return
         val req = QueuedRequest(
-            id = UUID.randomUUID().toString(),
+            id = messageId ?: UUID.randomUUID().toString(),
             request = request,
             modelRequest = modelRequest,
             currentFile = currentFile,
@@ -357,12 +359,14 @@ class AgentRunManager @Inject constructor(
             persistUserMessage = persistUserMessage
         )
         requestQueue.add(sid, req)
+        publishQueueChanged(sid)
         // 入队期间阻塞方可能刚好结束并已走完消费队列的步骤，这里复查一次避免请求滞留。
         processNextInQueue(sid)
     }
 
     fun removeQueuedRequest(sessionId: String, id: String) {
         requestQueue.remove(sessionId, id)
+        publishQueueChanged(sessionId)
     }
 
     fun moveQueuedRequest(sessionId: String, fromIndex: Int, toIndex: Int) {
@@ -371,6 +375,16 @@ class AgentRunManager @Inject constructor(
 
     fun updateQueuedRequest(sessionId: String, id: String, newText: String) {
         requestQueue.updateText(sessionId, id, newText)
+        publishQueueChanged(sessionId)
+    }
+
+    fun clearQueuedRequests(sessionId: String) {
+        requestQueue.clear(sessionId)
+        publishQueueChanged(sessionId)
+    }
+
+    private fun publishQueueChanged(sessionId: String) {
+        observationEvents.queueChanged(sessionId, observationEvents.captureWorkspaceRef())
     }
 
     fun interjectQueuedRequest(sessionId: String, id: String) {
@@ -383,7 +397,36 @@ class AgentRunManager @Inject constructor(
                 sourceId = sessionId,
                 title = "",
                 outcome = NotificationOutcome.COMPLETED,
-                message = req.request
+                message = req.request,
+                userMessageId = req.id
+            )
+        )
+    }
+
+    /**
+     * 插件跨会话插话：目标会话空闲时按普通发送直接开一轮（保留排队语义）；
+     * 忙碌时不进请求队列，改走用户插话通知——下一批工具结果搭车送达，本轮无工具调用则结束后开新一轮。
+     */
+    private fun interjectMessage(request: AgentChatRequest.Send) {
+        if (!isSessionBusy(request.sessionId)) {
+            enqueueAgentRequest(
+                request = request.text,
+                projectRoot = request.workspacePath,
+                inputAttachments = request.attachments,
+                targetSessionId = request.sessionId,
+                messageId = request.messageId
+            )
+            return
+        }
+        deliverSystemEvent(
+            request.sessionId,
+            PendingNotification(
+                kind = AgentNotificationKind.USER_MESSAGE,
+                sourceId = request.sessionId,
+                title = "",
+                outcome = NotificationOutcome.COMPLETED,
+                message = request.text,
+                userMessageId = request.messageId
             )
         )
     }
@@ -401,9 +444,11 @@ class AgentRunManager @Inject constructor(
             inputAttachments = next.inputAttachments,
             targetSessionId = sessionId,
             isAutoTrigger = next.isAutoTrigger,
-            persistUserMessage = next.persistUserMessage
+            persistUserMessage = next.persistUserMessage,
+            messageId = next.id
         ) ?: return@synchronized
         requestQueue.remove(sessionId, next.id)
+        publishQueueChanged(sessionId)
     }
 
     /** 命令执行结束后的接续：清理命令占用并按需启动后续动作或消费队列。 */
@@ -847,11 +892,15 @@ class AgentRunManager @Inject constructor(
         )
         scope.launch {
             val workspacePath = sessionUseCase.getSessionById(sessionId)?.workspacePath.orEmpty()
+            val userMessageId = items.singleOrNull()
+                ?.takeIf { it.kind == AgentNotificationKind.USER_MESSAGE }
+                ?.userMessageId
             executeAgentRequestStream(
                 request = AgentNotificationFormatter.buildMessage(items),
                 projectRoot = workspacePath,
                 targetSessionId = sessionId,
-                notificationSeqs = items.map { it.seq }
+                notificationSeqs = items.map { it.seq },
+                messageId = userMessageId
             )
         }
     }
@@ -860,11 +909,17 @@ class AgentRunManager @Inject constructor(
         when (request) {
             is AgentChatRequest.Send -> {
                 if (sessionUseCase.getSessionById(request.sessionId) == null) return
-                enqueueAgentRequest(
-                    request = request.text,
-                    projectRoot = request.workspacePath,
-                    targetSessionId = request.sessionId
-                )
+                if (request.interject) {
+                    interjectMessage(request)
+                } else {
+                    enqueueAgentRequest(
+                        request = request.text,
+                        projectRoot = request.workspacePath,
+                        inputAttachments = request.attachments,
+                        targetSessionId = request.sessionId,
+                        messageId = request.messageId
+                    )
+                }
             }
             is AgentChatRequest.Stop -> stopAgentSession(request.sessionId)
             is AgentChatRequest.Select,
@@ -885,7 +940,8 @@ class AgentRunManager @Inject constructor(
         isAutoTrigger: Boolean = false,
         persistUserMessage: Boolean = true,
         skipTitleUpdate: Boolean = false,
-        notificationSeqs: List<Long> = emptyList()
+        notificationSeqs: List<Long> = emptyList(),
+        messageId: String? = null
     ): Job? {
         val sessionId = targetSessionId ?: return null
         // 会话忙时保持原有「入队」语义，等占用方结束后再解析固定的工作区上下文。
@@ -962,6 +1018,7 @@ class AgentRunManager @Inject constructor(
                 isAutoTrigger = isAutoTrigger,
                 persistUserMessage = persistUserMessage,
                 skipTitleUpdate = skipTitleUpdate,
+                userMessageId = messageId,
                 notificationSeqs = notificationSeqs
             )
             pendingTitleRequest = setup.pendingTitleRequest

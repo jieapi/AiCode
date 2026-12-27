@@ -430,6 +430,23 @@ test('chat methods forward session and message parameters', async () => {
   assert.deepEqual(harness.errors, []);
 });
 
+test('chat.sendMessage forwards interject option', async () => {
+  const harness = loadSdk();
+
+  const interjected = harness.sdk.chat.sendMessage('session-1', 'hurry', { interject: true });
+  const first = harness.requests[0];
+  assert.equal(first.method, 'chat.sendMessage');
+  assert.deepEqual(first.params, { sessionId: 'session-1', text: 'hurry', interject: true });
+  harness.resolve(first, { sessionId: 'session-1', accepted: true });
+  await interjected;
+
+  const normal = harness.sdk.chat.sendMessage('session-1', 'normal');
+  const second = harness.requests[1];
+  assert.deepEqual(second.params, { sessionId: 'session-1', text: 'normal' });
+  harness.resolve(second, { sessionId: 'session-1', accepted: true });
+  await normal;
+});
+
 test('extended host methods forward parameters', async () => {
   const harness = loadSdk();
   const cases = [

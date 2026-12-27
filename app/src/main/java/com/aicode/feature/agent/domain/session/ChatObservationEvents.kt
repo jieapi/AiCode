@@ -31,6 +31,9 @@ interface ChatObservationEvents {
 
     fun messagesChanged(sessionId: String, workspaceRef: WorkspaceRef)
 
+    /** 会话待执行请求队列发生变化；不携带消息正文。 */
+    fun queueChanged(sessionId: String, workspaceRef: WorkspaceRef?)
+
     /** 本地会话删除成功后触发；级联删除的子会话逐个触发。[workspacePath] 仅在无 ref 的旧会话上用于校验归属。 */
     fun sessionDeleted(
         sessionId: String, workspaceRef: WorkspaceRef?, workspacePath: String?, external: ExternalSessionObservation?

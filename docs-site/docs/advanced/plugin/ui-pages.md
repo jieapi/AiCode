@@ -168,7 +168,11 @@ const file = await aicode.fs.read(ctx.workspace + '/README.md', {contextKey: ctx
 | `aicode.chat.listSessions(options?)` | 返回 `{sessions}`；`options.includeSubagents` 默认 false，`options.limit` 默认 50、上限 200 |
 | `aicode.chat.createSession(options?)` | 返回 `{session}`；`options.title` 最多 100 字，`options.mode` 支持 `build` / `plan` / `auto` |
 | `aicode.chat.listMessages(sessionId, options?)` | 返回 `{sessionId, messages, hasMore}`；`options.limit` 默认 50、上限 200，`options.before` / `options.after` 为毫秒时间戳，二者互斥 |
-| `aicode.chat.sendMessage(sessionId, text)` | 向会话追加用户消息并启动 AI 轮次；`text` 最多 32000 字符 |
+| `aicode.chat.sendMessage(sessionId, text, options?)` | 向会话追加用户消息并启动 AI 轮次，返回可用于队列控制的 `messageId`；`text` 最多 32000 字符；`options.interject` 为 true 且目标会话忙碌时不进入队列，改为用户插话搭车送达 |
+| `aicode.chat.listQueuedMessages(sessionId)` | 查询排队消息的 `messageId`、文本、创建时间与位置 |
+| `aicode.chat.cancelMessage(sessionId, options?)` | 取消指定 `messageId`，或传 `{all: true}` 取消全部排队消息 |
+| `aicode.chat.editMessage(sessionId, messageId, text)` | 编辑排队消息；也支持编辑已落库的用户消息 |
+| `aicode.chat.sendFile(sessionId, path, options?)` | 把文件发送到会话；支持 `name`、`mimeType`、`text` 与 `channel`，文件上限跟随 sendFile 设置 |
 | `aicode.chat.setDraft(text, options?)` | 把文本写入输入框；`options.sessionId` 缺省当前会话，`options.append` 为 true 时追加。需要聊天页存活 |
 | `aicode.chat.stop(sessionId)` | 停止该会话正在运行的 AI 轮次 |
 | `aicode.chat.openSession(sessionId)` | 把聊天页切换到该会话 |
@@ -176,16 +180,16 @@ const file = await aicode.fs.read(ctx.workspace + '/README.md', {contextKey: ctx
 | `aicode.chat.renameSession(sessionId, title)` | 重命名；标题最多 100 字 |
 | `aicode.chat.pinSession(sessionId, pinned)` | 置顶/取消置顶 |
 | `aicode.chat.deleteSession(sessionId)` | 返回 `{sessionId, accepted}`，表示删除请求已入队；由聊天页取消在途任务并删除会话及消息 |
-| `aicode.chat.getRunState(sessionId)` | 返回 `{sessionId, run}`，`run` 含 `running`、`status`、`startedAt`、`finishedAt`、`error?` |
+| `aicode.chat.getRunState(sessionId)` | 返回 `{sessionId, run, queuedCount}`，`run` 含 `running`、`status`、`startedAt`、`finishedAt`、`error?` |
 | `aicode.chat.waitForRun(sessionId, options?)` | 等待本轮结束；`options.timeoutMs` 默认 120000、范围 1000–600000；返回 `{timedOut, run}` |
 | `aicode.chat.listApprovals(sessionId)` | 返回 `{tool, question, plan}`，分别对应待确认工具、提问与计划审批 |
 | `aicode.chat.resolveToolApproval(sessionId, requestId, choice)` | `choice` 为 `once` / `always` / `reject`；`always` 仅在可记忆时可用 |
 | `aicode.chat.resolveQuestion(sessionId, requestId, answers)` | `answers` 为 `[{question, selected: [...], customText?}]` |
 | `aicode.chat.resolvePlanApproval(sessionId, requestId, choice)` | `choice` 为 `approve` / `refine` |
 
-会话与消息读取仅限当前工作区；跨工作区的会话 id 返回 `SESSION_FORBIDDEN`。`sendMessage` / `stop` / `openSession` 需要聊天页 ViewModel 存活（App 主界面存在时即满足），否则返回 `CHAT_UI_UNAVAILABLE`；请求队列已满时返回 `CHAT_BUSY`。常见错误码还包括 `PLUGIN_INACTIVE`、`WORKSPACE_UNAVAILABLE`、`SESSION_NOT_FOUND`、`MODE_UNSUPPORTED` 与 `PARAM_INVALID`。
+会话与消息读取仅限当前工作区；跨工作区的会话 id 返回 `SESSION_FORBIDDEN`。`sendMessage` / `stop` / `openSession` / `sendFile` 需要聊天页 ViewModel 存活（App 主界面存在时即满足），否则返回 `CHAT_UI_UNAVAILABLE`；请求队列已满时返回 `CHAT_BUSY`。通道无可用后端时返回 `CHANNEL_UNAVAILABLE`；消息不存在或不可编辑时分别返回 `MESSAGE_NOT_FOUND` / `MESSAGE_NOT_EDITABLE`。常见错误码还包括 `PLUGIN_INACTIVE`、`WORKSPACE_UNAVAILABLE`、`SESSION_NOT_FOUND`、`PARAM_INVALID`。
 
-`sendMessage` 只表示请求已入队，不等待 AI 完成。插件可以监听页面的 `chat.run.finished` 事件、已有的 `agent.run.finished` hook（payload 含 `sessionId`），或调用 `waitForRun` / `listMessages`。消息对象包含 `id`、`role`、`content`、`timestamp`、`toolName`、`isError`、压缩标记、token 计数，以及可选的 `reasoning`（最多 8000 字符）、`toolCalls`（最多 50 条，单条参数最多 4000 字符）与 `attachments`（最多 20 条，不含宿主本地路径）。
+`sendMessage` 只表示请求已受理，不等待 AI 完成。默认忙碌会话按队列顺序执行；`options.interject` 为 true 时不进入队列，改为用户插话——AI 正在调用工具时随下一批工具结果送达，本轮没有工具调用则结束后作为新一轮用户消息，因此也无法用 `listQueuedMessages` / `cancelMessage` 管理。插件可以监听页面的 `chat.run.finished` 事件、已有的 `agent.run.finished` hook（payload 含 `sessionId`），或调用 `waitForRun` / `listMessages`。消息对象包含 `id`、`role`、`content`、`timestamp`、`toolName`、`isError`、压缩标记、token 计数，以及可选的 `reasoning`（最多 8000 字符）、`toolCalls`（最多 50 条，单条参数最多 4000 字符）与 `attachments`（最多 20 条，不含宿主本地路径）。
 
 ```js
 const created = await aicode.chat.createSession({title: '插件快捷提问', mode: 'build'});
@@ -195,7 +199,7 @@ await aicode.chat.sendMessage(created.session.id, '用一句话介绍当前项�
 
 `sendMessage` 启动的 AI 可能调用需要授权的工具。插件页面是全屏 WebView 时，聊天页的授权弹窗不可见；插件应声明 `agent.permission.review` 并在页面内展示允许/拒绝卡片，或调用 `listApprovals` + `resolveToolApproval` 在页面内处理。计划审批与 `AskUserQuestion` 也分别通过 `plan` / `question` 与对应 resolve 方法处理。否则轮次会停在等待授权，直到用户处理或超时。
 
-页面还会收到 `chat.run.started` / `chat.run.finished` 事件（payload 带 `sessionId`、`status`、`error?`），不需要插件 runtime 就能判断轮次是否结束。
+页面还会收到 `chat.run.started` / `chat.run.finished` / `chat.queue.changed` 事件（payload 带 `sessionId`；完成事件还带 `status`、`error?`），不需要插件 runtime 就能同步运行、排队和完成状态；消息到达仍通过 `chat.messages.changed` 后调用 `listMessages` 读取。
 
 ### 模型句柄
 

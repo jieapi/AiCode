@@ -164,6 +164,14 @@ class PluginObservationEvents internal constructor(private val currentWorkspaceR
         }
     }
 
+    override fun queueChanged(sessionId: String, workspaceRef: WorkspaceRef?) {
+        emit(
+            ChatEvent.QueueChanged(sessionId, LOCAL, null, null),
+            sessionId,
+            workspaceRef
+        )
+    }
+
     /** 外部会话事件带上来源身份；本地会话的 `pluginId` / `sourceKey` 显式为 null。 */
     private fun emit(
         event: ChatEvent,

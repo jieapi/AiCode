@@ -150,7 +150,11 @@ TypeScript SDK 负责消息收发；使用其他语言或自行接入协议时�
 | `host.chat.listSessions` | `{includeSubagents?, limit?}` | `{sessions}`；仅当前工作区，`limit` 默认 50、上限 200 |
 | `host.chat.createSession` | `{title?, mode?}` | `{session}`；`mode` 支持 `build` / `plan` / `auto` |
 | `host.chat.listMessages` | `{sessionId, limit?, before?, after?}` | `{sessionId, messages, hasMore}`；`before` / `after` 互斥 |
-| `host.chat.sendMessage` | `{sessionId, text}` | `{sessionId, accepted}`；启动普通 AI 轮次，需要聊天页存活 |
+| `host.chat.sendMessage` | `{sessionId, text, interject?}` | `{sessionId, messageId, accepted}`；启动普通 AI 轮次，需要聊天页存活；`interject` 为 true 且目标会话忙碌时不排队，改按用户插话搭车送达 |
+| `host.chat.listQueuedMessages` | `{sessionId}` | 返回该会话的排队消息、位置与消息 ID |
+| `host.chat.cancelMessage` | `{sessionId, messageId?, all?}` | 取消一条或全部排队消息；返回取消数量 |
+| `host.chat.editMessage` | `{sessionId, messageId, text}` | 编辑排队消息，或编辑已落库的用户消息 |
+| `host.chat.sendFile` | `{sessionId, path, name?, mimeType?, text?, channel?}` | 把文件复制到目标会话的工作区并作为附件发送；默认跟随文件通道 |
 | `host.chat.setDraft` | `{text, sessionId?, append?}` | `{sessionId?, accepted}`；写入输入框，`append` 为 true 时追加，需要聊天页存活 |
 | `host.chat.stop` | `{sessionId}` | `{sessionId, accepted}`；停止该会话的 AI 轮次 |
 | `host.chat.openSession` | `{sessionId}` | `{sessionId, accepted}`；切换聊天页当前会话 |
@@ -158,14 +162,14 @@ TypeScript SDK 负责消息收发；使用其他语言或自行接入协议时�
 | `host.chat.renameSession` | `{sessionId, title}` | 重命名；标题最多 100 字 |
 | `host.chat.pinSession` | `{sessionId, pinned}` | 置顶/取消置顶 |
 | `host.chat.deleteSession` | `{sessionId}` | 删除会话；需要聊天页存活 |
-| `host.chat.getRunState` | `{sessionId}` | `{sessionId, run}` |
+| `host.chat.getRunState` | `{sessionId}` | `{sessionId, run, queuedCount}`；可用于轮询运行与排队状态 |
 | `host.chat.waitForRun` | `{sessionId, timeoutMs?}` | `{timedOut, run}`；默认 120 秒，范围 1–600 秒 |
 | `host.chat.listApprovals` | `{sessionId}` | `{tool, question, plan}` |
 | `host.chat.resolveToolApproval` | `{sessionId, requestId, choice}` | `once` / `always` / `reject` |
 | `host.chat.resolveQuestion` | `{sessionId, requestId, answers}` | 回答 `AskUserQuestion` |
 | `host.chat.resolvePlanApproval` | `{sessionId, requestId, choice}` | `approve` / `refine` |
 
-会话范围、消息格式、运行状态与审批行为见[页面会话接口](/advanced/plugin/ui-pages#会话与消息)。进程侧可用 `host.chat.waitForRun` 或 `agent.run.finished` Hook 等待结果；`sendMessage` 仅表示入队，不等待 AI 完成。`sendMessage` / `stop` / `openSession` / `deleteSession` 需要聊天页存活，否则返回 `CHAT_UI_UNAVAILABLE`。
+会话范围、消息格式、运行状态与审批行为见[页面会话接口](/advanced/plugin/ui-pages#会话与消息)。进程侧可用 `host.chat.waitForRun` 或 `agent.run.finished` Hook 等待结果；声明 `chat.queue.changed` 可在排队、取消或编辑时收到状态通知，`chat.messages.changed` 可在消息到达后触发读取；`sendMessage` 仅表示请求已受理，不等待 AI 完成。`sendMessage` / `stop` / `openSession` / `deleteSession` / `sendFile` 需要聊天页存活，否则返回 `CHAT_UI_UNAVAILABLE`。
 
 ### 系统、密钥与网络
 

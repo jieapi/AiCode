@@ -30,6 +30,7 @@ enum class NotificationOutcome { COMPLETED, FAILED, STOPPED }
  * @property runIndex [AgentNotificationKind.SUBAGENT] 该子代理第几次运行的终态；被 task send 唤醒续跑后递增。
  * @property changedFileCount [AgentNotificationKind.SUBAGENT] 去重后的改动文件总数，changedFiles 被截断时大于其大小。
  * @property seq [AgentNotificationCenter] 分配的单调序号，供 peek 后精确 ack；未入队时为 0。
+ * @property userMessageId 用户插话消息的持久化 ID（队列插话或跨会话插话带入），落库时复用作消息 ID。
  */
 data class PendingNotification(
     val kind: AgentNotificationKind,
@@ -48,6 +49,7 @@ data class PendingNotification(
     val errorCode: String? = null,
     val runIndex: Int? = null,
     val changedFileCount: Int? = null,
+    val userMessageId: String? = null,
     val seq: Long = 0
 )
 

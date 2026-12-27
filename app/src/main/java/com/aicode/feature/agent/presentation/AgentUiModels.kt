@@ -244,6 +244,7 @@ data class RunningToolOutput(val messageId: String, val text: String, val toolNa
 data class QueuedRequest(
     val id: String,
     val request: String,
+    val createdAt: Long = System.currentTimeMillis(),
     val modelRequest: String = request,
     val currentFile: String?,
     val selectedCode: String?,
