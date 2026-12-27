@@ -19,6 +19,8 @@ export type ApprovalChoice = 'once' | 'always' | 'reject';
 export type PlanApprovalChoice = 'approve' | 'refine';
 /** 新建会话可用的模式。 */
 export type ChatMode = 'build' | 'plan' | 'auto';
+/** 插件命令、终端和文件操作使用的执行通道；省略时跟随当前执行模式。 */
+export type ExecutionChannel = 'follow' | 'local' | 'remote';
 /** 终端标签状态。 */
 export type TerminalState = 'running' | 'finished' | 'cancelled';
 /** 宿主工具执行结果状态。 */
@@ -100,6 +102,8 @@ export interface FsOptions {
      * 用于拦截仍在排队的旧项目操作。
      */
     contextKey?: string;
+    /** 执行通道；远程模式下可指定 `local` 使用本地 PRoot。 */
+    channel?: ExecutionChannel;
 }
 export interface FsWatchOptions extends FsOptions {
     /** 递归监听子目录，默认 false。 */
@@ -721,6 +725,7 @@ export interface AicodeBridge {
     /** 在当前工作区执行一次性命令；`timeout` 单位秒，默认 30、上限 300。 */
     bash(command: string, options?: {
         timeout?: number;
+        channel?: ExecutionChannel;
     }): Promise<BashResult>;
     /** 通过 Shizuku 在 Android 系统执行命令；需插件声明范围且使用者已单独授权。 */
     shizuku: {
@@ -731,6 +736,7 @@ export interface AicodeBridge {
     terminal: {
         run(command: string, options?: {
             title?: string;
+            channel?: ExecutionChannel;
         }): Promise<TerminalRunResult>;
         poll(tabId: string, offset: number): Promise<TerminalPollResult>;
         stop(tabId: string): Promise<{

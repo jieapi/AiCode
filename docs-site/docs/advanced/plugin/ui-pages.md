@@ -134,7 +134,7 @@ TypeScript 页面可直接使用 SDK 的 `@jieapi/plugin-sdk/page` 入口：它�
 
 单次读取上限 512 KiB，写入上限 1 MiB，目录最多返回 500 条。本地模式下宿主只映射容器 rootfs、工作区与 `~/.aicode`，App 自身的其它私有目录没有对应的容器路径，因此不可达。
 
-文件方法可在最后一个 `options` 参数中传入 `{contextKey}`。上下文已经变化时请求返回 `STALE_CONTEXT`，用于拦截仍在排队的旧项目操作：
+文件方法可在最后一个 `options` 参数中传入 `{contextKey, channel}`。`channel` 可取 `follow`、`local`、`remote`，省略时跟随当前执行后端；远程模式下可用 `local` 让单次文件操作走本地 PRoot。上下文已经变化时请求返回 `STALE_CONTEXT`，用于拦截仍在排队的旧项目操作：
 
 ```js
 const ctx = await aicode.context();
@@ -145,15 +145,15 @@ const file = await aicode.fs.read(ctx.workspace + '/README.md', {contextKey: ctx
 
 | 方法 | 作用 |
 | --- | --- |
-| `aicode.bash(command, options?)` | 在当前工作区执行一次性命令，返回 `{output, exitCode, truncated}`；`options.timeout` 以秒计，默认 30、上限 300 |
-| `aicode.terminal.run(command, options?)` | 创建共享终端标签，返回 `{tabId, state}`；`options.title` 可选 |
+| `aicode.bash(command, options?)` | 在当前工作区执行一次性命令，返回 `{output, exitCode, truncated}`；`options.timeout` 以秒计，默认 30、上限 300；`options.channel` 可指定 `follow` / `local` / `remote` |
+| `aicode.terminal.run(command, options?)` | 创建共享终端标签，返回 `{tabId, state}`；`options.title` 可选，`options.channel` 可指定 `follow` / `local` / `remote` |
 | `aicode.terminal.poll(tabId, offset)` | 返回 `{output, offset, state, exitCode?, truncated}`；`state` 为 `running` / `finished` / `cancelled` |
 | `aicode.terminal.stop(tabId)` | 发送 Ctrl-C；2 秒仍未退出则关闭标签 |
 | `aicode.terminal.close(tabId)` | 关闭标签 |
 | `aicode.terminal.write(tabId, text, options?)` | 向标签写入输入并回车；`options.appendNewline` 默认 true，文本上限 4000 字符 |
 | `aicode.terminal.list()` | 列出当前插件创建的标签 `{tabId, title, command, state}` |
 
-`aicode.bash` 适用于版本检测、状态查询等短命令，不应启动常驻进程或交互式程序。命令执行环境的初始化由终端页负责；未初始化时退出码为 `null`，输出中会包含引导提示。
+`aicode.bash` 适用于版本检测、状态查询等短命令，不应启动常驻进程或交互式程序。命令执行环境的初始化由终端页负责；未初始化时退出码为 `null`，输出中会包含引导提示。插件省略通道时跟随当前执行后端；已创建的终端标签会固定在创建它的通道，后续 `poll` / `write` / `stop` 不需要再次传通道。
 
 终端输出按偏移轮询；宿主仅保留最近 128 KiB，超出后 `truncated` 为 true。关闭页面不会停止命令；插件停用或卸载时，宿主将关闭其创建的全部标签。
 

@@ -137,9 +137,10 @@ export function createAicodeBridge(): AicodeBridge {
     });
   };
 
-  const fileParams = (path: string, options?: FsOptions): { path: string; contextKey?: string } => {
-    const params: { path: string; contextKey?: string } = { path: String(path) };
+  const fileParams = (path: string, options?: FsOptions): { path: string; contextKey?: string; channel?: string } => {
+    const params: { path: string; contextKey?: string; channel?: string } = { path: String(path) };
     if (options && options.contextKey != null) params.contextKey = String(options.contextKey);
+    if (options && options.channel != null) params.channel = String(options.channel);
     return params;
   };
 
@@ -266,16 +267,18 @@ export function createAicodeBridge(): AicodeBridge {
     // 在当前工作区执行一次性 Shell 命令，返回 { output, exitCode, truncated }。
     // 适合环境检测等短命令，不适合常驻进程。
     bash: (command, options) => {
-      const params: { command: string; timeout?: number } = { command: String(command) };
+      const params: { command: string; timeout?: number; channel?: string } = { command: String(command) };
       if (options && options.timeout != null) params.timeout = Number(options.timeout);
+      if (options && options.channel != null) params.channel = String(options.channel);
       return call('bash', params);
     },
     // 插件显式选择共享终端标签：命令在后台运行，页面关闭也不会停止。
     // run 返回 { tabId, state }；用 poll 按偏移读增量输出，stop 发 Ctrl-C，close 关闭标签。
     terminal: {
       run: (command, options) => {
-        const params: { command: string; title?: string } = { command: String(command) };
+        const params: { command: string; title?: string; channel?: string } = { command: String(command) };
         if (options && options.title != null) params.title = String(options.title);
+        if (options && options.channel != null) params.channel = String(options.channel);
         return call('terminal.run', params);
       },
       poll: (tabId, offset) =>

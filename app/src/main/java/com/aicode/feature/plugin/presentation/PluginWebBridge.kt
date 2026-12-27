@@ -118,7 +118,9 @@ class PluginWebBridge(
     private val eventFlush = Runnable { flushEvents() }
     private val fileSubscriptions = PluginFileSubscriptions(
         scope = scope,
-        watch = { path, recursive -> environment.watch(hostPaths, path, recursive) },
+        watch = { path, recursive, channel ->
+            environment.watch(page.pluginId, hostPaths, path, recursive, channel)
+        },
         emit = { payload -> postEvent("fs.changed", payload) }
     )
     private val eventSubscription = eventBus.subscribe(page.pluginId) { event ->
@@ -431,7 +433,8 @@ class PluginWebBridge(
                     (it as? JsonPrimitive)?.booleanOrNull
                         ?: throw PluginHostException("PARAM_INVALID", "recursive must be a boolean")
                 } ?: false
-                fileSubscriptions.add(id, path, recursive)
+                val channel = (params["channel"] as? JsonPrimitive)?.contentOrNull
+                fileSubscriptions.add(id, path, recursive, channel)
                 buildJsonObject { put("subscriptionId", id) }
             }
             "fs.unwatch" -> {

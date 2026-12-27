@@ -39,6 +39,7 @@ class PluginHostApiDispatcher @Inject constructor(
     private val commandEngine: CommandEngine,
     private val notifier: PluginNotifier,
     private val terminalRunner: PluginTerminalRunner,
+    private val executionChannelResolver: PluginExecutionChannelResolver,
     private val shizukuRunner: PluginShizukuRunner,
     private val tipManager: PluginTipManager,
     private val overlayManager: PluginOverlayManager,
@@ -66,7 +67,21 @@ class PluginHostApiDispatcher @Inject constructor(
         modelOrigin: String = origin.name.lowercase()
     ): JsonElement {
         try {
-            return dispatchInternal(pluginId, method, params, origin, workspaceRoot, modelOrigin)
+            val name = method.removePrefix("host.")
+            return if (name in CHANNEL_BOUND_METHODS) {
+                executionChannelResolver.withChannel(params["channel"]) { channel ->
+                    dispatchInternal(
+                        pluginId = pluginId,
+                        method = method,
+                        params = params,
+                        origin = origin,
+                        workspaceRoot = { channel.workspaceRoot },
+                        modelOrigin = modelOrigin
+                    )
+                }
+            } else {
+                dispatchInternal(pluginId, method, params, origin, workspaceRoot, modelOrigin)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: PluginHostException) {
@@ -377,6 +392,21 @@ class PluginHostApiDispatcher @Inject constructor(
     }
 
     private companion object {
+        val CHANNEL_BOUND_METHODS = setOf(
+            "bash",
+            "terminal.run",
+            "fs.read",
+            "fs.write",
+            "fs.list",
+            "fs.delete",
+            "fs.stat",
+            "fs.mkdir",
+            "fs.rename",
+            "fs.copy",
+            "fs.append",
+            "fs.readBinary",
+            "fs.writeBinary"
+        )
         const val MAX_TERMINAL_TITLE_CHARS = 120
         const val DEFAULT_SHIZUKU_TIMEOUT_SECONDS = 120L
     }

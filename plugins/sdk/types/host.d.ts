@@ -82,6 +82,7 @@ export type AicodeErrorCode =
   | 'CHAT_UI_UNAVAILABLE'
   | 'CHAT_BUSY'
   | 'MODE_UNSUPPORTED'
+  | 'CHANNEL_UNAVAILABLE'
   | 'APPROVAL_NOT_FOUND'
   | 'NOT_REMEMBERABLE'
   // 模型
@@ -157,6 +158,9 @@ export type PlanApprovalChoice = 'approve' | 'refine';
 
 /** 新建会话可用的模式。 */
 export type ChatMode = 'build' | 'plan' | 'auto';
+
+/** 插件命令、终端和文件操作使用的执行通道；省略时跟随当前执行模式。 */
+export type ExecutionChannel = 'follow' | 'local' | 'remote';
 
 export type ObservedChatMode = 'BUILD' | 'PLAN' | 'AUTO';
 
@@ -1333,26 +1337,26 @@ export type WorkflowStreamEvent =
  */
 export interface HostMethodMap {
   // 文件
-  'host.fs.read': { params: { path: string }; result: FsReadResult };
-  'host.fs.write': { params: { path: string; content: string }; result: OkResult };
-  'host.fs.list': { params: { path: string }; result: FsListResult };
-  'host.fs.delete': { params: { path: string }; result: OkResult };
-  'host.fs.stat': { params: { path: string }; result: FsStatResult };
-  'host.fs.mkdir': { params: { path: string }; result: OkResult };
-  'host.fs.rename': { params: { from: string; to: string }; result: OkResult };
+  'host.fs.read': { params: { path: string; channel?: ExecutionChannel }; result: FsReadResult };
+  'host.fs.write': { params: { path: string; content: string; channel?: ExecutionChannel }; result: OkResult };
+  'host.fs.list': { params: { path: string; channel?: ExecutionChannel }; result: FsListResult };
+  'host.fs.delete': { params: { path: string; channel?: ExecutionChannel }; result: OkResult };
+  'host.fs.stat': { params: { path: string; channel?: ExecutionChannel }; result: FsStatResult };
+  'host.fs.mkdir': { params: { path: string; channel?: ExecutionChannel }; result: OkResult };
+  'host.fs.rename': { params: { from: string; to: string; channel?: ExecutionChannel }; result: OkResult };
   'host.fs.copy': {
-    params: { from: string; to: string; overwrite?: boolean };
+    params: { from: string; to: string; overwrite?: boolean; channel?: ExecutionChannel };
     result: OkResult;
   };
-  'host.fs.append': { params: { path: string; content: string }; result: OkResult };
-  'host.fs.readBinary': { params: { path: string }; result: FsBinaryResult };
-  'host.fs.writeBinary': { params: { path: string; base64: string }; result: OkResult };
+  'host.fs.append': { params: { path: string; content: string; channel?: ExecutionChannel }; result: OkResult };
+  'host.fs.readBinary': { params: { path: string; channel?: ExecutionChannel }; result: FsBinaryResult };
+  'host.fs.writeBinary': { params: { path: string; base64: string; channel?: ExecutionChannel }; result: OkResult };
 
   // App 与命令
   'host.app.isForeground': { params: NoParams; result: boolean };
   'host.app.info': { params: NoParams; result: AppInfo };
   /** `timeout` 单位秒，默认 30、上限 300。 */
-  'host.bash': { params: { command: string; timeout?: number }; result: BashResult };
+  'host.bash': { params: { command: string; timeout?: number; channel?: ExecutionChannel }; result: BashResult };
   'host.shizuku.exec': {
     params: { command: string; timeout?: number };
     result: BashResult;
@@ -1372,7 +1376,7 @@ export interface HostMethodMap {
 
   // 终端
   'host.terminal.run': {
-    params: { command: string; title?: string };
+    params: { command: string; title?: string; channel?: ExecutionChannel };
     result: TerminalRunResult;
   };
   'host.terminal.poll': {

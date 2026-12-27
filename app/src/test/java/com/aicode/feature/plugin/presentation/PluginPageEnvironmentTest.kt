@@ -22,6 +22,7 @@ import com.aicode.feature.workspace.domain.RemoteSftpFileAccess
 import com.aicode.feature.plugin.domain.PluginFileWatchSource
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginWatchTarget
+import com.aicode.feature.plugin.runtime.PluginExecutionChannelResolver
 import com.aicode.feature.execution.domain.ExecutionMode
 import com.aicode.feature.execution.domain.ExecutionModeHolder
 import com.aicode.feature.execution.domain.TerminalSessionProvider
@@ -82,7 +83,15 @@ class PluginPageEnvironmentTest {
         mode = ExecutionModeHolder(backendRegistry)
     }
 
-    private fun environment() = PluginPageEnvironment(workspace, mode, connection, mapper, homeResolver, source)
+    private fun environment() = PluginPageEnvironment(
+        workspace,
+        mode,
+        connection,
+        mapper,
+        homeResolver,
+        source,
+        mockk<PluginExecutionChannelResolver>(relaxed = true)
+    )
 
     private fun remote(host: String = "server-a", port: Int = 22, username: String = "developer") =
         RemoteConnectionConfig(host, port, username, RemoteAuth.Password(""), "/projects")

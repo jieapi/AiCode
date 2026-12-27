@@ -108,6 +108,7 @@
     const fileParams = (path, options) => {
       const params = { path: String(path) };
       if (options && options.contextKey != null) params.contextKey = String(options.contextKey);
+      if (options && options.channel != null) params.channel = String(options.channel);
       return params;
     };
     function closeOverlay(overlayId) {
@@ -230,6 +231,7 @@
       bash: (command, options) => {
         const params = { command: String(command) };
         if (options && options.timeout != null) params.timeout = Number(options.timeout);
+        if (options && options.channel != null) params.channel = String(options.channel);
         return call("bash", params);
       },
       // 插件显式选择共享终端标签：命令在后台运行，页面关闭也不会停止。
@@ -238,6 +240,7 @@
         run: (command, options) => {
           const params = { command: String(command) };
           if (options && options.title != null) params.title = String(options.title);
+          if (options && options.channel != null) params.channel = String(options.channel);
           return call("terminal.run", params);
         },
         poll: (tabId, offset) => call("terminal.poll", { tabId: String(tabId), offset: Number(offset) || 0 }),

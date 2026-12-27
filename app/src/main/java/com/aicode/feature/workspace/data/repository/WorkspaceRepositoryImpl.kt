@@ -931,6 +931,27 @@ class WorkspaceRepositoryImpl internal constructor(
 
     override fun activeWorkspace(): Workspace? = _current.value?.takeIf { it.instanceId == activeBackend().instanceId }
 
+    override suspend fun workspaceForBackend(backendId: String): Workspace? = withContext(Dispatchers.IO) {
+        val backend = executionBackendRegistry.find(backendId) ?: return@withContext null
+        val active = _current.value?.takeIf { it.instanceId == backend.instanceId }
+        if (active != null) return@withContext active
+        val discovered = backendCall { accessFor(backend).listWorkspaces(backend) }.orEmpty()
+            .filter { it.available }
+        val selected = discovered.firstOrNull()
+        if (selected != null) {
+            return@withContext selected.copy(backendId = backend.id, instanceId = backend.instanceId)
+        }
+        if (backend.id == ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID) {
+            return@withContext Workspace(
+                name = "workspace",
+                path = localAccess.fallbackPath(),
+                backendId = backend.id,
+                instanceId = backend.instanceId
+            )
+        }
+        null
+    }
+
     /**
      * 折叠/展开当前实例的侧栏工作区组。只更新本机展示偏好，不切换工作区，
      * 也不触碰 [Workspace.name]、路径或 [WorkspaceRef]。

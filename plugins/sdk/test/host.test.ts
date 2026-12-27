@@ -9,6 +9,7 @@ import type {
   ExecutionBackendExecParams,
   ExecutionBackendFsOp,
   ExecutionBackendFsParams,
+  ExecutionChannel,
   JsonValue,
   ExecutionBackendTerminalParams,
   ExternalSessionMessage,
@@ -166,9 +167,14 @@ export type TerminalListResultType = Assert<
 >;
 
 /** 入参保留了宿主必需的字段与可选字段。 */
-export type StatParams = Assert<Equal<HostParamsOf<'host.fs.stat'>, { path: string }>>;
+export type StatParams = Assert<
+  Equal<HostParamsOf<'host.fs.stat'>, { path: string; channel?: ExecutionChannel }>
+>;
 export type CopyParams = Assert<
-  Equal<HostParamsOf<'host.fs.copy'>, { from: string; to: string; overwrite?: boolean }>
+  Equal<
+    HostParamsOf<'host.fs.copy'>,
+    { from: string; to: string; overwrite?: boolean; channel?: ExecutionChannel }
+  >
 >;
 export type NoParamsMethod = Assert<Equal<HostParamsOf<'host.app.info'>, Record<string, never>>>;
 

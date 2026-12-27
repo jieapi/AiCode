@@ -5,6 +5,7 @@ import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.plugin.domain.PluginFileWatchSource
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginWatchTarget
+import com.aicode.feature.plugin.runtime.PluginExecutionChannelResolver
 import com.aicode.feature.execution.domain.ExecutionModeHolder
 import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicode.feature.execution.domain.PathHomeResolver
@@ -14,10 +15,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -28,7 +32,8 @@ class PluginPageEnvironment @Inject constructor(
     private val connection: RemoteSshConnection,
     private val pathMapper: WorkspacePathMapper,
     private val homeResolver: PathHomeResolver,
-    private val watchSource: PluginFileWatchSource
+    private val watchSource: PluginFileWatchSource,
+    private val executionChannelResolver: PluginExecutionChannelResolver
 ) {
     val changes: Flow<String> = combine(
         workspaceRepository.current,
@@ -76,17 +81,51 @@ class PluginPageEnvironment @Inject constructor(
         }
     }
 
-    fun watch(paths: PluginHostPaths, path: String, recursive: Boolean): Flow<JsonObject> {
-        val key = contextKey()
-        val isRemote = modeHolder.capabilities().isRemoteEnvironment
+    fun watch(paths: PluginHostPaths, path: String, recursive: Boolean): Flow<JsonObject> =
+        watchWithPaths(paths, path, recursive)
+
+    fun watch(
+        pluginId: String,
+        fallbackPaths: PluginHostPaths,
+        path: String,
+        recursive: Boolean,
+        channel: String?
+    ): Flow<JsonObject> {
+        if (channel.isNullOrBlank()) return watchWithPaths(fallbackPaths, path, recursive)
+        val eventContextKey = contextKey()
+        return flow {
+            executionChannelResolver.withChannel(JsonPrimitive(channel)) { context ->
+                val paths = PluginHostPaths(
+                    fileAccess = context.backend.fileAccess,
+                    homeResolver = homeResolver,
+                    workspaceRoot = { context.workspaceRoot },
+                    pluginId = pluginId
+                )
+                emitAll(
+                    watchWithPaths(
+                        paths,
+                        path,
+                        recursive,
+                        context.backend.capabilities.isRemoteEnvironment,
+                        eventContextKey
+                    )
+                )
+            }
+        }
+    }
+
+    private fun watchWithPaths(
+        paths: PluginHostPaths,
+        path: String,
+        recursive: Boolean,
+        isRemote: Boolean = modeHolder.capabilities().isRemoteEnvironment,
+        eventContextKey: String = contextKey()
+    ): Flow<JsonObject> {
+        val key = eventContextKey
         val target = paths.watchTarget(
             path = path,
             localFile = { containerPath ->
-                if (!isRemote) {
-                    pathMapper.resolveFile(containerPath)
-                } else {
-                    null
-                }
+                if (!isRemote) pathMapper.resolveFile(containerPath) else null
             },
             recursive = recursive
         )

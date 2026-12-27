@@ -115,26 +115,26 @@ TypeScript SDK 负责消息收发；使用其他语言或自行接入协议时�
 
 | 方法 | 参数 | 返回 / 限制 |
 | --- | --- | --- |
-| `host.fs.read` | `{path}` | `{content, size}`；单次最多 512 KiB |
-| `host.fs.write` | `{path, content}` | 原子写；内容最多 1 MiB |
-| `host.fs.list` | `{path}` | `{entries: [{name, isDir, size}]}`；最多 500 条 |
-| `host.fs.stat` | `{path}` | `{exists, isDir, size}` |
-| `host.fs.delete` | `{path}` | 删除文件或目录 |
-| `host.fs.mkdir` | `{path}` | 创建目录（含父目录） |
-| `host.fs.rename` | `{from, to}` | 移动/重命名；目标存在返回 `FILE_EXISTS` |
-| `host.fs.copy` | `{from, to, overwrite?}` | 复制文件或目录；`overwrite` 默认 false |
-| `host.fs.append` | `{path, content}` | 追加文本；总大小不超过 1 MiB |
-| `host.fs.readBinary` | `{path}` | `{base64, size}`；单次最多 512 KiB |
-| `host.fs.writeBinary` | `{path, base64}` | Base64 写入；解码后最多 1 MiB |
+| `host.fs.read` | `{path, channel?}` | `{content, size}`；单次最多 512 KiB |
+| `host.fs.write` | `{path, content, channel?}` | 原子写；内容最多 1 MiB |
+| `host.fs.list` | `{path, channel?}` | `{entries: [{name, isDir, size}]}`；最多 500 条 |
+| `host.fs.stat` | `{path, channel?}` | `{exists, isDir, size}` |
+| `host.fs.delete` | `{path, channel?}` | 删除文件或目录 |
+| `host.fs.mkdir` | `{path, channel?}` | 创建目录（含父目录） |
+| `host.fs.rename` | `{from, to, channel?}` | 移动/重命名；目标存在返回 `FILE_EXISTS` |
+| `host.fs.copy` | `{from, to, overwrite?, channel?}` | 复制文件或目录；`overwrite` 默认 false |
+| `host.fs.append` | `{path, content, channel?}` | 追加文本；总大小不超过 1 MiB |
+| `host.fs.readBinary` | `{path, channel?}` | `{base64, size}`；单次最多 512 KiB |
+| `host.fs.writeBinary` | `{path, base64, channel?}` | Base64 写入；解码后最多 1 MiB |
 
-宿主文件接口的路径规则与[页面文件接口](/advanced/plugin/ui-pages#文件)相同，支持真实路径、`~` 和 `data://`。进程另有 `AICODE_DATA_DIR` 与 `AICODE_WORKSPACE` 环境变量；偏好设置里配置了 GitHub 加速镜像时还会下发 `AICODE_GITHUB_MIRROR`（用法见[系统、密钥与网络](#系统、密钥与网络)）；SSH 模式下，`host.fs.*` 操作远端路径，进程自身的文件操作仍发生在手机容器。
+宿主文件接口的路径规则与[页面文件接口](/advanced/plugin/ui-pages#文件)相同，支持真实路径、`~` 和 `data://`。进程另有 `AICODE_DATA_DIR` 与 `AICODE_WORKSPACE` 环境变量；偏好设置里配置了 GitHub 加速镜像时还会下发 `AICODE_GITHUB_MIRROR`（用法见[系统、密钥与网络](#系统、密钥与网络)）；`channel` 可取 `follow`、`local` 或 `remote`，省略时为 `follow`。默认跟随当前执行后端；远程模式下可让单次操作使用本地 PRoot，或显式固定到远程 SSH。SSH 模式下，进程自身的文件操作仍发生在手机容器。
 
 ### 命令与终端
 
 | 方法 | 参数 | 返回 / 限制 |
 | --- | --- | --- |
-| `host.bash` | `{command, timeout?}` | `{output, exitCode, truncated}`；默认 30 秒，范围 1–300 秒；命令最长 4000 字符 |
-| `host.terminal.run` | `{command, title?}` | `{tabId, state}`；命令最长 4000 字符 |
+| `host.bash` | `{command, timeout?, channel?}` | `{output, exitCode, truncated}`；默认 30 秒，范围 1–300 秒；命令最长 4000 字符 |
+| `host.terminal.run` | `{command, title?, channel?}` | `{tabId, state}`；命令最长 4000 字符 |
 | `host.terminal.poll` | `{tabId, offset}` | `{output, offset, state, exitCode?, truncated}`；仅保留最近 128 KiB |
 | `host.terminal.stop` | `{tabId}` | 发送 Ctrl-C，2 秒未退出则关闭 |
 | `host.terminal.close` | `{tabId}` | 关闭标签 |

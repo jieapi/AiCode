@@ -77,6 +77,12 @@ interface WorkspaceRepository : ActiveWorkspacePathSource {
     /** 当前前台工作区（与当前后端实例一致时才非 null）。 */
     fun activeWorkspace(): Workspace?
 
+    /**
+     * 解析指定执行后端的一份工作区快照，不改变前台后端或工作区选择。
+     * 插件显式选择本地/远程通道时用它建立固定的执行上下文。
+     */
+    suspend fun workspaceForBackend(backendId: String): Workspace?
+
     suspend fun setWorkspacesCollapsed(refs: List<WorkspaceRef>, collapsed: Boolean)
 
     suspend fun setWorkspaceOrder(refs: List<WorkspaceRef>)
