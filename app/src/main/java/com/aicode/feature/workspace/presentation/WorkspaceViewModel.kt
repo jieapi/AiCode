@@ -47,6 +47,9 @@ class WorkspaceViewModel @Inject constructor(
     /** 远程工作区初始化失败提示（根路径/默认工作区创建失败）。 */
     val initError: StateFlow<String?> = repository.initError
 
+    /** 创建工作树失败原因（git 输出或校验提示）；对话框展示前/后可调用 [consumeWorktreeError] 清空。 */
+    val worktreeError: StateFlow<String?> = repository.worktreeError
+
     /** 添加外部本地工作区失败提示（目录不可写/无法解析等）。 */
     val addError: StateFlow<String?> = repository.addError
     val externalWarningDismissed: StateFlow<Boolean> = repository.externalWarningDismissed
@@ -64,6 +67,11 @@ class WorkspaceViewModel @Inject constructor(
     /** 消费添加外部工作区失败提示，避免重复弹 Toast。 */
     fun consumeAddError() {
         repository.consumeAddError()
+    }
+
+    /** 消费创建工作树的失败提示。 */
+    fun consumeWorktreeError() {
+        repository.consumeWorktreeError()
     }
 
     init {
@@ -88,6 +96,17 @@ class WorkspaceViewModel @Inject constructor(
 
     fun createWorkspace(name: String, onResult: (Workspace?) -> Unit = {}) = viewModelScope.launch {
         val ws = runCatching { repository.createWorkspace(name) }.getOrNull()
+        onResult(ws)
+    }
+
+    /** 在原工作区下创建 git 工作树；失败时回调 null，原因见 [worktreeError]。 */
+    fun createWorktree(
+        parentRef: WorkspaceRef,
+        name: String,
+        branch: String,
+        onResult: (Workspace?) -> Unit = {}
+    ) = viewModelScope.launch {
+        val ws = runCatching { repository.createWorktree(parentRef, name, branch) }.getOrNull()
         onResult(ws)
     }
 

@@ -58,6 +58,7 @@ class WorkspacePathMapperTest {
     private fun newMapper(): WorkspacePathMapper {
         every { workspaceRepository.currentPath() } returns wsRoot
         every { containerInstaller.aicodeDir } returns File(aicodeDir)
+        every { containerInstaller.projectsDir } returns File("/data/projects")
         every { containerInstaller.rootfsDirFor(any()) } returns File(rootfsDir)
         every { containerSettingsRepository.activeProfileFlow } returns emptyFlow()
         every { pathHomeResolver.home() } returns home
@@ -271,5 +272,32 @@ class WorkspacePathMapperTest {
         registeredHosts.remove(host.absolutePath)
         assertEquals(null, WorkspacePathMapper.localFolderHostPath("/mnt/Docs"))
         assertEquals(false, WorkspacePathMapper.isLocalFolderContainerPath("/mnt/Docs"))
+    }
+
+    // ---------- 本地工作区根挂载到容器 /root/projects ----------
+
+    @Test
+    fun projectsRoot_mapsContainerPathToHostAndBack() {
+        val mapper = newMapper()
+        assertEquals(File("/data/projects"), mapper.toHostFile("/root/projects"))
+        assertEquals(File("/data/projects/repo/.worktrees/wt"), mapper.toHostFile("/root/projects/repo/.worktrees/wt"))
+        assertEquals(
+            "/root/projects/repo/.worktrees/wt",
+            mapper.toContainerPath("/data/projects/repo/.worktrees/wt")
+        )
+    }
+
+    @Test
+    fun projectsRoot_currentWorkspaceTakesPriorityOverProjectsRoot() {
+        val projectsDir = tmp.newFolder("projects")
+        val ws = File(projectsDir, "repo").apply { mkdirs() }
+        val mapper = newMapper()
+        every { workspaceRepository.currentPath() } returns ws.absolutePath
+        every { containerInstaller.projectsDir } returns projectsDir
+
+        assertEquals(ws, mapper.toHostFile("~/workspace"))
+        assertEquals("~/workspace", mapper.toContainerPath(ws.absolutePath))
+        assertEquals("/root/projects/other", mapper.toContainerPath(File(projectsDir, "other").absolutePath))
+        assertEquals(File(projectsDir, "other"), mapper.toHostFile("/root/projects/other"))
     }
 }

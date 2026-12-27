@@ -28,6 +28,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Folder
+import compose.icons.feathericons.GitBranch
 import compose.icons.feathericons.HardDrive
 import compose.icons.feathericons.MessageSquare
 import compose.icons.feathericons.MoreHorizontal
@@ -72,7 +73,11 @@ internal fun WorkspaceSessionGroupHeader(
             )
             Spacer(Modifier.width(Spacing.xs))
             Icon(
-                if (group.type == WorkspaceType.EXTERNAL_LOCAL) FeatherIcons.HardDrive else FeatherIcons.Folder,
+                when {
+                    group.worktreeParentPath != null -> FeatherIcons.GitBranch
+                    group.type == WorkspaceType.EXTERNAL_LOCAL -> FeatherIcons.HardDrive
+                    else -> FeatherIcons.Folder
+                },
                 contentDescription = null,
                 tint = nameColor,
                 modifier = Modifier.size(18.dp)

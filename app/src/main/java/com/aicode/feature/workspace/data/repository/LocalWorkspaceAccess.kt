@@ -4,6 +4,7 @@ import android.content.Context
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.execution.domain.ExecutionBackend
 import com.aicode.core.workspace.model.Workspace
+import com.aicode.feature.workspace.domain.WORKTREES_DIR
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -27,13 +28,29 @@ internal class LocalWorkspaceAccess(
     }
 
     override suspend fun listWorkspaces(backend: ExecutionBackend): List<Workspace> {
-        val internal = projectsRoot.listFiles { f -> f.isDirectory }
+        val topLevel = projectsRoot.listFiles { f -> f.isDirectory }
+            ?.filter { it.name != WORKTREES_DIR }
             ?.sortedBy { it.name.lowercase() }
-            ?.map { Workspace(name = it.name, path = it.absolutePath) }
             ?: emptyList()
+        val internal = topLevel.map { Workspace(name = it.name, path = it.absolutePath) }
+        // 各工作区根下 `.worktrees/<name>` 是 git 工作树，作为独立工作区列出并记录所属主工作区。
+        val worktrees = topLevel.flatMap { repo ->
+            File(repo, WORKTREES_DIR)
+                .listFiles { f -> f.isDirectory }
+                ?.sortedBy { it.name.lowercase() }
+                ?.map { wt ->
+                    WorktreeManager.normalizeLocalLinks(projectsRoot, repo.name, wt.name)
+                    Workspace(
+                        name = "${repo.name} · ${wt.name}",
+                        path = wt.absolutePath,
+                        worktreeParentPath = repo.absolutePath
+                    )
+                }
+                .orEmpty()
+        }
         // 外部本地工作区：失联（目录被移动/删除）时保留记录并标记不可用，目录恢复后自动重新可用
         val external = WorkspaceRepositoryImpl.mapExternalWorkspaces(externalWorkspaces()) { File(it).isDirectory }
-        return internal + external
+        return internal + worktrees + external
     }
 
     override suspend fun createWorkspace(

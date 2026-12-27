@@ -7,6 +7,7 @@ import com.aicode.feature.execution.domain.ExecutionBackendRegistry
 import com.aicode.feature.execution.domain.RemoteSshConnection
 import com.aicode.feature.execution.domain.PathHomeResolver
 import com.aicode.feature.workspace.domain.CredentialInjectSettings
+import com.aicode.feature.workspace.domain.WORKTREES_DIR
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceType
 import kotlinx.coroutines.CancellationException
@@ -80,22 +81,39 @@ internal class RemoteSshWorkspaceAccess(
         val wsRoot = pathHomeResolver.expandHome(cfg.remoteWorkspacePath.trimEnd('/'))
         return runCatching {
             // 目录名可含空格，不能交给 xargs/basename 按空白分词（会把 "new api" 拆成两条），
-            // 用 glob 逐项原样输出目录名。
+            // 用 glob 逐项原样输出目录名；同时输出各工作区根下 .worktrees/<name> 的工作树相对路径。
             val output = execRemote(
                 "cd ${shellQuote(wsRoot)} 2>/dev/null || exit 0; " +
-                    "for d in */; do [ -d \"\$d\" ] && printf '%s\\0' \"\${d%/}\"; done"
+                    "for d in */; do [ -d \"\$d\" ] || continue; n=\"\${d%/}\"; printf '%s\\0' \"\$n\"; " +
+                    "if [ -d \"\$n/$WORKTREES_DIR\" ]; then " +
+                    "for w in \"\$n/$WORKTREES_DIR\"/*/; do [ -d \"\$w\" ] || continue; " +
+                    "printf '%s\\0' \"\${w%/}\"; done; fi; done"
             )
+            val marker = "/$WORKTREES_DIR/"
             if (output.isEmpty()) emptyList()
             else output.split('\u0000').filter { it.isNotEmpty() }
-                .sortedBy { it.lowercase() }
-                .map {
-                    Workspace(
-                        name = it,
-                        path = "$wsRoot/$it",
-                        type = WorkspaceType.REMOTE,
-                        backendId = ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
-                    )
+                .map { entry ->
+                    val split = entry.indexOf(marker)
+                    if (split > 0) {
+                        val repoName = entry.substring(0, split)
+                        val worktreeName = entry.substring(split + marker.length)
+                        Workspace(
+                            name = "$repoName · $worktreeName",
+                            path = "$wsRoot/$entry",
+                            type = WorkspaceType.REMOTE,
+                            backendId = ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID,
+                            worktreeParentPath = "$wsRoot/$repoName"
+                        )
+                    } else {
+                        Workspace(
+                            name = entry,
+                            path = "$wsRoot/$entry",
+                            type = WorkspaceType.REMOTE,
+                            backendId = ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
+                        )
+                    }
                 }
+                .sortedBy { it.name.lowercase() }
         }.getOrElse {
             FileLogger.w(WORKSPACE_TAG, "远程工作区列表失败: $wsRoot", it)
             emptyList()

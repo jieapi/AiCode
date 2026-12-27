@@ -430,6 +430,7 @@ class SessionCoordinator @Inject constructor(
                     path = ws.path,
                     type = ws.type,
                     available = ws.available,
+                    worktreeParentPath = ws.worktreeParentPath,
                     sessions = if (scope == null) emptyList() else roots
                         .filter { scope.belongsTo(it, ws.ref, ws.path) },
                     externalSessions = if (scope == null) emptyList() else externalByRef[ws.ref].orEmpty()

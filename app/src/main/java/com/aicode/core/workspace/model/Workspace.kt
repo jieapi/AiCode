@@ -35,8 +35,13 @@ data class Workspace(
     val canCreateChild: Boolean = true,
     /** 是否允许删除该工作区。 */
     val canDelete: Boolean = true,
-    val instanceId: String = backendId
+    val instanceId: String = backendId,
+    /** 工作树所属主工作区的路径；null 表示普通工作区。 */
+    val worktreeParentPath: String? = null
 ) {
     val ref: WorkspaceRef
         get() = WorkspaceRef(instanceId, id)
+
+    val isWorktree: Boolean
+        get() = worktreeParentPath != null
 }

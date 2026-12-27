@@ -40,6 +40,7 @@ import com.aicode.core.ui.AdaptiveModalBottomSheet
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.core.workspace.model.WorkspaceType
+import com.aicode.feature.workspace.domain.WORKTREES_DIR
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Folder
 import compose.icons.feathericons.HardDrive
@@ -167,9 +168,11 @@ private fun WorkspaceRow(
 ) {
     val external = workspace.type == WorkspaceType.EXTERNAL_LOCAL
     val disabled = !workspace.available
-    val displayPath = when (workspace.type) {
-        WorkspaceType.INTERNAL -> "projects/${workspace.name}"
-        WorkspaceType.EXTERNAL_LOCAL, WorkspaceType.REMOTE -> workspace.path
+    val displayPath = when {
+        workspace.worktreeParentPath != null ->
+            "projects/${java.io.File(workspace.worktreeParentPath).name}/$WORKTREES_DIR/${java.io.File(workspace.path).name}"
+        workspace.type == WorkspaceType.INTERNAL -> "projects/${workspace.name}"
+        else -> workspace.path
     }
     Row(
         modifier = Modifier

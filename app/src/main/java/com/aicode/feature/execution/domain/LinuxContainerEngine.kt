@@ -852,6 +852,7 @@ class LinuxContainerEngine @Inject constructor(
         val aicodeDir = containerInstaller.aicodeDir.apply { mkdirs() }
         argv.add("-b")
         argv.add("${aicodeDir.absolutePath}:/root/.aicode")
+        if (projectPath != null) appendProjectsMount(argv)
         for (b in profile.extraBindings) {
             argv.add("-b")
             argv.add(if (':' in b) b else "$b:$b")
@@ -907,6 +908,8 @@ class LinuxContainerEngine @Inject constructor(
         val aicodeDir = containerInstaller.aicodeDir.apply { mkdirs() }
         argv.add("-b")
         argv.add("${aicodeDir.absolutePath}:/root/.aicode")
+        // 本地所有工作区根绑定到固定路径，保证 git worktree 的绝对 gitdir 在各工作区视角下都有效。
+        if (projectPath != null) appendProjectsMount(argv)
 
         // profile 的额外绑定与参数：内置与导入容器默认也在此注入（见 ContainerProfile.DEFAULT_PROOT_ARGS），
         // 与用户手动添加同一条路径，保证参数落在 argv 末尾。
@@ -924,6 +927,13 @@ class LinuxContainerEngine @Inject constructor(
      * 文件树挂载的本机文件夹逐个 bind 到容器内 /mnt/<名称>，与文件工具的路径映射保持一致。
      * 只在本地 PRoot/tawcroot 生效；远程 SSH 没有本地宿主目录可绑。
      */
+    /** 把宿主工作区根目录绑定到容器内固定路径 [WorkspacePathMapper.PROJECTS_ROOT]。 */
+    private fun appendProjectsMount(argv: MutableList<String>) {
+        val projectsDir = containerInstaller.projectsDir.apply { mkdirs() }
+        argv.add("-b")
+        argv.add("${projectsDir.absolutePath}:${WorkspacePathMapper.PROJECTS_ROOT}")
+    }
+
     private fun appendLocalFolderMounts(argv: MutableList<String>, rootfs: File) {
         for ((hostPath, containerPath) in WorkspacePathMapper.localFolderMounts()) {
             // proot/tawcroot 的 -b 参数以冒号分隔源与目标，宿主路径含冒号时无法安全表达

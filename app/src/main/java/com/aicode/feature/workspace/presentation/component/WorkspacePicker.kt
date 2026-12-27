@@ -34,6 +34,7 @@ import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceRef
+import com.aicode.core.workspace.model.WorkspaceType
 import com.aicode.feature.workspace.presentation.WorkspaceViewModel
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Folder
@@ -142,6 +143,7 @@ fun WorkspaceIconButton(
 sealed interface WorkspaceSidebarDialog {
     data object Add : WorkspaceSidebarDialog
     data class More(val ref: WorkspaceRef) : WorkspaceSidebarDialog
+    data class CreateWorktree(val ref: WorkspaceRef) : WorkspaceSidebarDialog
     data class Rename(val ref: WorkspaceRef) : WorkspaceSidebarDialog
     data class Delete(val ref: WorkspaceRef) : WorkspaceSidebarDialog
 }
@@ -213,8 +215,30 @@ fun WorkspaceSidebarDialogHost(
                 WorkspaceMoreSheet(
                     displayName = displayName(workspace),
                     canDelete = workspace.canDelete && workspaces.size > 1,
+                    onCreateWorktree = if (
+                        workspace.available && !workspace.isWorktree &&
+                        workspace.type != WorkspaceType.EXTERNAL_LOCAL
+                    ) {
+                        { onDialogChange(WorkspaceSidebarDialog.CreateWorktree(workspace.ref)) }
+                    } else null,
                     onRename = { onDialogChange(WorkspaceSidebarDialog.Rename(workspace.ref)) },
                     onDelete = { onDialogChange(WorkspaceSidebarDialog.Delete(workspace.ref)) },
+                    onDismiss = onDismiss
+                )
+            } else {
+                LaunchedEffect(currentDialog.ref) { onDismiss() }
+            }
+        }
+        is WorkspaceSidebarDialog.CreateWorktree -> {
+            val workspace = workspaces.firstOrNull { it.ref == currentDialog.ref }
+            if (workspace != null) {
+                CreateWorktreeDialog(
+                    workspace = workspace,
+                    viewModel = viewModel,
+                    onCreated = { created ->
+                        onWorkspaceAdded(created)
+                        onDismiss()
+                    },
                     onDismiss = onDismiss
                 )
             } else {

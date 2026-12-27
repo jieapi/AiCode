@@ -287,6 +287,10 @@ class ContainerInstaller @Inject constructor(
     val aicodeDir: File
         get() = File(context.filesDir, "aicode")
 
+    /** 本地内部工作区根目录（`filesDir/projects`），由 [LinuxContainerEngine] 绑定到容器内 `/root/projects`。 */
+    val projectsDir: File
+        get() = File(context.filesDir, "projects")
+
     /** 把 [aicodeDir] 下的宿主文件映射为容器内路径；`.aicode` 绑定到 `/root/.aicode`。 */
     fun containerPathFor(file: File): String {
         val root = aicodeDir.canonicalFile

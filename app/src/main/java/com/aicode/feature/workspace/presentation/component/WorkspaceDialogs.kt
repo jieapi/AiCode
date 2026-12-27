@@ -120,14 +120,14 @@ internal fun WorkspaceDeleteConfirmDialog(
         title = { Text(stringResource(R.string.workspace_delete)) },
         text = {
             Text(
-                if (workspace.type == WorkspaceType.EXTERNAL_LOCAL) {
-                    stringResource(
+                when {
+                    workspace.isWorktree -> stringResource(R.string.workspace_worktree_delete_confirm, displayName)
+                    workspace.type == WorkspaceType.EXTERNAL_LOCAL -> stringResource(
                         if (deleteExternalWorkspaceSessions) R.string.workspace_external_remove_confirm_sessions
                         else R.string.workspace_external_remove_confirm,
                         displayName
                     )
-                } else {
-                    stringResource(R.string.workspace_delete_confirm, displayName)
+                    else -> stringResource(R.string.workspace_delete_confirm, displayName)
                 }
             )
         },
@@ -217,6 +217,94 @@ internal fun CreateWorkspaceDialog(
                     onConfirm(trimmed) { success ->
                         submitting = false
                         if (success) onDismiss() else failed = true
+                    }
+                }
+            ) { Text(stringResource(R.string.common_create)) }
+        },
+        dismissButton = {
+            TextButton(enabled = !submitting, onClick = onDismiss) {
+                Text(stringResource(R.string.common_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+internal fun CreateWorktreeDialog(
+    workspace: Workspace,
+    viewModel: WorkspaceViewModel,
+    onCreated: (Workspace) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember(workspace.ref) { mutableStateOf("") }
+    var branch by remember(workspace.ref) { mutableStateOf("") }
+    var submitting by remember(workspace.ref) { mutableStateOf(false) }
+    var error by remember(workspace.ref) { mutableStateOf<String?>(null) }
+    val trimmedName = name.trim()
+    val trimmedBranch = branch.trim()
+    val fallbackError = stringResource(R.string.workspace_worktree_create_failed)
+
+    AlertDialog(
+        onDismissRequest = { if (!submitting) onDismiss() },
+        title = { Text(stringResource(R.string.workspace_create_worktree)) },
+        text = {
+            Column {
+                AppTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        error = null
+                    },
+                    singleLine = true,
+                    enabled = !submitting,
+                    label = stringResource(R.string.workspace_worktree_name),
+                    placeholder = stringResource(R.string.workspace_worktree_name_hint),
+                    isError = error != null,
+                    colors = dialogTextFieldColors()
+                )
+                Spacer(Modifier.height(Spacing.sm))
+                AppTextField(
+                    value = branch,
+                    onValueChange = {
+                        branch = it
+                        error = null
+                    },
+                    singleLine = true,
+                    enabled = !submitting,
+                    label = stringResource(R.string.workspace_worktree_branch),
+                    placeholder = stringResource(R.string.workspace_worktree_branch_hint),
+                    colors = dialogTextFieldColors()
+                )
+                error?.let { message ->
+                    Spacer(Modifier.height(Spacing.xs))
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = trimmedName.isNotEmpty() && !submitting,
+                onClick = {
+                    submitting = true
+                    error = null
+                    viewModel.consumeWorktreeError()
+                    viewModel.createWorktree(
+                        parentRef = workspace.ref,
+                        name = trimmedName,
+                        branch = trimmedBranch.ifEmpty { trimmedName }
+                    ) { created ->
+                        submitting = false
+                        if (created != null) {
+                            onCreated(created)
+                        } else {
+                            val failure = viewModel.worktreeError.value
+                            viewModel.consumeWorktreeError()
+                            error = failure ?: fallbackError
+                        }
                     }
                 }
             ) { Text(stringResource(R.string.common_create)) }

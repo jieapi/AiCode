@@ -37,6 +37,7 @@ import com.aicode.core.ui.AppTextField
 import com.aicode.core.ui.dialogTextFieldColors
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Edit2
+import compose.icons.feathericons.GitBranch
 import compose.icons.feathericons.HardDrive
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Trash2
@@ -46,6 +47,7 @@ import compose.icons.feathericons.Trash2
 internal fun WorkspaceMoreSheet(
     displayName: String,
     canDelete: Boolean,
+    onCreateWorktree: (() -> Unit)?,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
@@ -71,6 +73,13 @@ internal fun WorkspaceMoreSheet(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(bottom = Spacing.sm)
             )
+            onCreateWorktree?.let { onClick ->
+                WorkspaceAddActionRow(
+                    icon = FeatherIcons.GitBranch,
+                    label = stringResource(R.string.workspace_create_worktree),
+                    onClick = onClick
+                )
+            }
             WorkspaceAddActionRow(
                 icon = FeatherIcons.Edit2,
                 label = stringResource(R.string.workspace_rename),

@@ -42,6 +42,9 @@ class WorkspacePathMapper @Inject constructor(
         /** AI 配置目录在容器内的路径，绑定到宿主 [ContainerInstaller.aicodeDir]（独立于 rootfs）。 */
         const val AICODE_ROOT = "/root/.aicode"
 
+        /** 本地所有工作区根目录在容器内的固定路径，绑定到宿主 [ContainerInstaller.projectsDir]。 */
+        const val PROJECTS_ROOT = "/root/projects"
+
         /**
          * 文件树「+」挂载的本机文件夹在容器内的统一挂载根。
          *
@@ -153,6 +156,9 @@ class WorkspacePathMapper @Inject constructor(
     /** AI 配置目录在宿主上的根（容器内 `/root/.aicode` 即此目录，独立于 rootfs）。 */
     private fun aicodeRoot(): File = containerInstaller.aicodeDir
 
+    /** 本地内部工作区根（容器内 `/root/projects` 即此目录），含各工作区与其下的 git 工作树。 */
+    private fun projectsRoot(): File = containerInstaller.projectsDir
+
     /**
      * 把 AI 提供的路径解析为宿主真实文件。兼容以下写法：
      * - 容器绝对路径 `~/workspace[/…]`（或展开后的 `$HOME/workspace[/…]`）→ 映射到宿主工作区；
@@ -180,6 +186,8 @@ class WorkspacePathMapper @Inject constructor(
             p.startsWith("$wsRoot/") -> File(root, p.removePrefix("$wsRoot/"))
             p == AICODE_ROOT || p == "$AICODE_ROOT/" -> aicodeRoot()
             p.startsWith("$AICODE_ROOT/") -> File(aicodeRoot(), p.removePrefix("$AICODE_ROOT/"))
+            p == PROJECTS_ROOT || p == "$PROJECTS_ROOT/" -> projectsRoot()
+            p.startsWith("$PROJECTS_ROOT/") -> File(projectsRoot(), p.removePrefix("$PROJECTS_ROOT/"))
             else -> mountedHostFile(p)
                 ?: if (p.startsWith("/")) File(rootfsRoot(), p.removePrefix("/")) else File(root, p)
         }
@@ -234,6 +242,7 @@ class WorkspacePathMapper @Inject constructor(
      */
     fun toContainerPath(hostPath: String): String {
         val rootPath = hostRoot().absolutePath.replace('\\', '/')
+        val projectsPath = projectsRoot().absolutePath.replace('\\', '/')
         val aicodePath = aicodeRoot().absolutePath.replace('\\', '/')
         val rootfsPath = rootfsRoot().absolutePath.replace('\\', '/')
         val abs = File(hostPath).absolutePath.replace('\\', '/')
@@ -246,6 +255,8 @@ class WorkspacePathMapper @Inject constructor(
             raw == resolvedWs || abs == resolvedWs -> CONTAINER_ROOT
             raw.startsWith("$resolvedWs/") -> CONTAINER_ROOT + "/" + raw.removePrefix("$resolvedWs/")
             abs.startsWith("$resolvedWs/") -> CONTAINER_ROOT + "/" + abs.removePrefix("$resolvedWs/")
+            abs == projectsPath -> PROJECTS_ROOT
+            abs.startsWith("$projectsPath/") -> PROJECTS_ROOT + "/" + abs.removePrefix("$projectsPath/")
             abs == aicodePath -> AICODE_ROOT
             abs.startsWith("$aicodePath/") -> AICODE_ROOT + "/" + abs.removePrefix("$aicodePath/")
             abs == rootfsPath -> "/"

@@ -135,7 +135,8 @@ data class WorkspaceSessionGroup(
     val type: WorkspaceType = WorkspaceType.INTERNAL,
     val available: Boolean = true,
     val sessions: List<ChatSession> = emptyList(),
-    val externalSessions: List<ExternalSessionSummary> = emptyList()
+    val externalSessions: List<ExternalSessionSummary> = emptyList(),
+    val worktreeParentPath: String? = null
 )
 
 /** 一条聊天记录搜索命中：会话标题 + 消息片段，供侧边栏结果行展示。 */

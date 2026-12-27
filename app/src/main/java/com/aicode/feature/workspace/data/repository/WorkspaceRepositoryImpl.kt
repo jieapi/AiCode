@@ -24,6 +24,7 @@ import com.aicode.feature.workspace.domain.CredentialInjectSettings
 import com.aicode.feature.workspace.domain.PluginWorkspaceSource
 import com.aicode.feature.workspace.domain.UriPathResolver
 import com.aicode.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicode.feature.workspace.domain.WORKTREES_DIR
 import com.aicode.feature.workspace.domain.uniqueName
 import com.aicode.feature.workspace.domain.WorkspaceRemovalSettings
 import com.aicode.core.workspace.model.BrowserWorkspaceState
@@ -89,6 +90,7 @@ class WorkspaceRepositoryImpl internal constructor(
     private val chatSessionRepository: ChatSessionRepository,
     private val generalSettingsRepository: WorkspaceRemovalSettings,
     private val credentialInjectSettings: CredentialInjectSettings,
+    private val worktreeManager: WorktreeManager,
     private val scope: CoroutineScope
 ) : WorkspaceRepository {
     @Inject
@@ -102,7 +104,8 @@ class WorkspaceRepositoryImpl internal constructor(
         sessionUseCase: SessionUseCase,
         chatSessionRepository: ChatSessionRepository,
         generalSettingsRepository: WorkspaceRemovalSettings,
-        credentialInjectSettings: CredentialInjectSettings
+        credentialInjectSettings: CredentialInjectSettings,
+        worktreeManager: WorktreeManager
     ) : this(
         context = context,
         executionBackendRegistry = executionBackendRegistry,
@@ -114,6 +117,7 @@ class WorkspaceRepositoryImpl internal constructor(
         chatSessionRepository = chatSessionRepository,
         generalSettingsRepository = generalSettingsRepository,
         credentialInjectSettings = credentialInjectSettings,
+        worktreeManager = worktreeManager,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     )
 
@@ -206,6 +210,14 @@ class WorkspaceRepositoryImpl internal constructor(
     /** UI 消费添加失败提示后调用，清除待展示的文案。 */
     override fun consumeAddError() {
         _addError.value = null
+    }
+
+    /** 创建工作树失败原因（git 输出或校验提示），消费后清空。 */
+    private val _worktreeError = MutableStateFlow<String?>(null)
+    override val worktreeError: StateFlow<String?> = _worktreeError.asStateFlow()
+
+    override fun consumeWorktreeError() {
+        _worktreeError.value = null
     }
 
     companion object {
@@ -752,6 +764,64 @@ class WorkspaceRepositoryImpl internal constructor(
     }
 
     /**
+     * 在原工作区下创建 git 工作树（`<原工作区>/.worktrees/<name>`，基于新分支）。
+     * 仅支持本地内部工作区与远程 SSH 工作区，且原工作区必须是 git 仓库根目录、本身不是工作树。
+     */
+    override suspend fun createWorktree(parentRef: WorkspaceRef, name: String, branch: String): Workspace? =
+        withContext(Dispatchers.IO) {
+            val operation = operation()
+            if (parentRef.backendInstanceId != operation.instanceId) return@withContext null
+            val parent = _workspaces.value.firstOrNull { it.ref == parentRef && it.available } ?: return@withContext null
+            val backend = operation.backend
+            val isRemote = isBuiltinRemoteSsh(backend)
+            if (!isRemote && !isBuiltinLocal(backend)) return@withContext null
+            val safeName = sanitizeWorktreeName(name)
+            val trimmedBranch = branch.trim()
+            val targetPath = "${parent.path.trimEnd('/')}/$WORKTREES_DIR/${safeName.orEmpty()}"
+            val error = when {
+                parent.isWorktree -> context.getString(R.string.workspace_worktree_error_nested)
+                parent.type == WorkspaceType.EXTERNAL_LOCAL -> context.getString(R.string.workspace_worktree_error_external)
+                safeName == null -> context.getString(R.string.workspace_worktree_error_name_invalid)
+                trimmedBranch.isEmpty() -> context.getString(R.string.workspace_worktree_error_branch_empty)
+                _workspaces.value.any { it.path.trimEnd('/') == targetPath } ->
+                    context.getString(R.string.workspace_worktree_error_exists)
+                else -> null
+            }
+            if (error != null) {
+                _worktreeError.value = error
+                return@withContext null
+            }
+            checkCurrent(operation)
+            val failure = worktreeManager.createWorktree(parent, isRemote, safeName!!, trimmedBranch)
+            if (failure != null) {
+                _worktreeError.value = worktreeFailureMessage(failure)
+                return@withContext null
+            }
+            refreshWorkspaces(operation)
+            FileLogger.i(TAG, "创建工作树: ${parent.name} -> $safeName ($trimmedBranch)")
+            checkCurrent(operation)
+            _workspaces.value.firstOrNull { it.path.trimEnd('/') == targetPath }
+        }
+
+    /** 工作树名：沿用工作区名的字符清洗，再排除隐藏名与保留目录名。 */
+    private fun sanitizeWorktreeName(raw: String): String? {
+        val name = sanitize(raw)
+        if (name.isEmpty() || name.startsWith(".") || name == WORKTREES_DIR) return null
+        return name
+    }
+
+    private fun worktreeFailureMessage(failure: WorktreeManager.Failure): String = when (failure) {
+        is WorktreeManager.Failure.GitOutput ->
+            failure.message.ifEmpty { context.getString(R.string.workspace_worktree_create_failed) }
+        is WorktreeManager.Failure.CommandUnavailable ->
+            failure.message.ifEmpty { context.getString(R.string.workspace_worktree_error_command_unavailable) }
+        WorktreeManager.Failure.NotGitRepo -> context.getString(R.string.workspace_worktree_error_not_repo)
+        WorktreeManager.Failure.NotRepoRoot -> context.getString(R.string.workspace_worktree_error_not_repo_root)
+        WorktreeManager.Failure.NestedWorktree -> context.getString(R.string.workspace_worktree_error_nested)
+        WorktreeManager.Failure.InvalidPath -> context.getString(R.string.workspace_worktree_error_invalid_path)
+    }
+
+    /**
      * 注册用户所选设备目录为外部本地工作区（双向直读该目录，不复制）。
      * 校验：能解析为真实路径、是目录、可写。与现有工作区同名时自动加后缀。
      * @return 注册成功的 [Workspace]；校验失败返回 null（同时通过 [addError] 给出提示文案）。
@@ -872,13 +942,17 @@ class WorkspaceRepositoryImpl internal constructor(
                 FileLogger.i(TAG, "移除外部工作区关联: ${target.name}")
             }
             isBuiltinLocal(backend) -> {
-                if (!localAccess.deleteWorkspace(backend, target) { checkCurrent(operation) }) return@withContext
+                if (target.isWorktree) {
+                    if (!worktreeManager.removeWorktree(target, isRemote = false)) return@withContext
+                } else if (!localAccess.deleteWorkspace(backend, target) { checkCurrent(operation) }) return@withContext
                 checkCurrent(operation)
                 deleteWorkspaceSessions(target)
                 forgetBuiltinWorkspaceId(operation, target)
             }
             isBuiltinRemoteSsh(backend) -> {
-                if (!remoteAccess.deleteWorkspace(backend, target) { checkCurrent(operation) }) return@withContext
+                if (target.isWorktree) {
+                    if (!worktreeManager.removeWorktree(target, isRemote = true)) return@withContext
+                } else if (!remoteAccess.deleteWorkspace(backend, target) { checkCurrent(operation) }) return@withContext
                 checkCurrent(operation)
                 deleteWorkspaceSessions(target)
                 forgetBuiltinWorkspaceId(operation, target)

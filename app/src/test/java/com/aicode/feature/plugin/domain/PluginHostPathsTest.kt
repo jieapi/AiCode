@@ -345,6 +345,7 @@ class PluginHostPathsTest {
         val settings = mockk<ContainerSettings>()
         every { workspace.currentPath() } returns File(tmp.root, "workspace").apply { mkdirs() }.path
         every { installer.aicodeDir } returns File(tmp.root, "aicode").apply { mkdirs() }
+        every { installer.projectsDir } returns File(tmp.root, "projects").apply { mkdirs() }
         every { installer.rootfsDirFor(any()) } returns File(tmp.root, "rootfs").apply { mkdirs() }
         every { settings.activeProfileFlow } returns emptyFlow()
         val access = LocalFileAccess(WorkspacePathMapper(workspace, installer, settings, homeResolver))

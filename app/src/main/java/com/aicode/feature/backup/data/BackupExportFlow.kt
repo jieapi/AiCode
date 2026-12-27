@@ -11,6 +11,7 @@ import com.aicode.feature.backup.domain.WorkspaceBackupMeta
 import com.aicode.feature.plugin.runtime.PluginBackupArchiveService
 import com.aicode.core.workspace.model.Workspace
 import com.aicode.core.workspace.model.WorkspaceType
+import com.aicode.feature.workspace.domain.WORKTREES_DIR
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
@@ -242,9 +243,11 @@ internal suspend fun BackupManagerImpl.writeJsonlFileEntry(
 
 // ── 工作区文件备份 ──────────────────────────────────────────
 
-/** 仅备份内部本地工作区；外部本地工作区是用户设备上的目录，不属于 App 私有数据，不纳入备份。 */
+/** 仅备份内部本地工作区；外部本地工作区是用户设备上的目录，不属于 App 私有数据，不纳入备份。工作树随主工作区统一备份，不单独导出。 */
 internal fun BackupManagerImpl.backupLocalWorkspaces(): List<Workspace> =
-    workspaceRepository.workspaces.value.filter { it.type != WorkspaceType.EXTERNAL_LOCAL }
+    workspaceRepository.workspaces.value.filter {
+        it.type != WorkspaceType.EXTERNAL_LOCAL && it.worktreeParentPath == null
+    }
 
 /** 第一遍：统计每个本地工作区将备份的文件数（写 metadata 用）。 */
 internal fun BackupManagerImpl.collectWorkspaceMetas(): List<WorkspaceBackupMeta> =
@@ -281,6 +284,8 @@ internal fun BackupManagerImpl.walkWorkspaceFiles(
         dir.listFiles()?.forEach { f ->
             val parts = relParts + f.name
             if (java.nio.file.Files.isSymbolicLink(f.toPath())) return@forEach
+            // 工作树目录随主工作区整棵备份会重复计数且 git 元数据与 .git 记录不匹配，跳过。
+            if (relParts.isEmpty() && f.isDirectory && f.name == WORKTREES_DIR) return@forEach
             if (parts.first() != ".git" &&
                 (customIgnores.any { it in parts } ||
                     GitIgnoreMatcher.isIgnored(gitignorePatterns, parts, anchored = true))
