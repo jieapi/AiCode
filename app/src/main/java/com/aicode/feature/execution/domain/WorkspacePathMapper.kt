@@ -10,6 +10,7 @@ import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.aicode.core.util.FileLogger
 
 /**
  * 在「容器内路径」与「宿主真实路径」之间互转，让 AI 只看到 / 只使用容器路径。
@@ -128,12 +129,14 @@ class WorkspacePathMapper @Inject constructor(
 
     init {
         CoroutineScope(Dispatchers.IO).launch {
-            combine(
-                containerSettingsRepository.activeProfileFlow,
-                containerSettingsRepository.defaultContainerIdFlow
-            ) { active, _ -> active }.collect { active ->
-                currentProfile = containerSettingsRepository.resolveLocalRuntimeProfile(active)
-            }
+            runCatching {
+                combine(
+                    containerSettingsRepository.activeProfileFlow,
+                    containerSettingsRepository.defaultContainerIdFlow
+                ) { active, _ -> active }.collect { active ->
+                    currentProfile = containerSettingsRepository.resolveLocalRuntimeProfile(active)
+                }
+            }.onFailure { FileLogger.w("WorkspacePathMapper", "收集 profile 变化失败", it) }
         }
     }
 

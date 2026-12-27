@@ -125,12 +125,14 @@ class LinuxContainerEngine @Inject constructor(
 
     init {
         CoroutineScope(Dispatchers.IO).launch {
-            combine(
-                containerSettingsRepository.activeProfileFlow,
-                containerSettingsRepository.defaultContainerIdFlow
-            ) { active, _ -> active }.collect { active ->
-                currentProfile = containerSettingsRepository.resolveLocalRuntimeProfile(active)
-            }
+            runCatching {
+                combine(
+                    containerSettingsRepository.activeProfileFlow,
+                    containerSettingsRepository.defaultContainerIdFlow
+                ) { active, _ -> active }.collect { active ->
+                    currentProfile = containerSettingsRepository.resolveLocalRuntimeProfile(active)
+                }
+            }.onFailure { FileLogger.w(TAG, "收集 profile 变化失败", it) }
         }
     }
 
