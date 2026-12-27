@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.aicode.EditorSurfaceState
@@ -33,8 +34,8 @@ import com.aicode.feature.editor.presentation.CodeEditorScreen
 import com.aicode.feature.editor.presentation.CodeEditorViewModel
 import com.aicode.feature.editor.presentation.EditorEditSessionRegistry
 import com.aicode.feature.onboarding.domain.OnboardingCoordinator
+import com.aicode.feature.onboarding.domain.OnboardingStateHolder
 import com.aicode.feature.onboarding.domain.OnboardingStep
-import com.aicode.feature.onboarding.domain.OnboardingUiState
 import com.aicode.core.plugin.PluginEntryContext
 import com.aicode.core.plugin.PluginPage
 import com.aicode.core.plugin.PluginUiEntry
@@ -70,7 +71,7 @@ internal class ChatNavGraphState(
     val openFileDrawer: () -> Unit,
     val openWorkbench: (WorkbenchPaneKind) -> Unit,
     val runPluginEntry: (PluginUiEntry, PluginEntryContext) -> Unit,
-    val onboardingUiState: OnboardingUiState,
+    val onboardingStateHolder: OnboardingStateHolder,
     val onboardingCoordinator: OnboardingCoordinator,
     val homeStateHolder: SaveableStateHolder
 )
@@ -78,6 +79,7 @@ internal class ChatNavGraphState(
 /** 聊天主页：手机为聊天 / 编辑器二选一，大屏为聊天 + 右栏工作台（编辑器/终端/Git/浏览器/插件页）。 */
 internal fun NavGraphBuilder.chatNavGraph(state: ChatNavGraphState) {
     composable("chat") {
+        val onboardingUiState by state.onboardingStateHolder.state.collectAsStateWithLifecycle()
         // 聊天区内覆盖 LocalUriHandler：Markdown 链接点击默认经此 handler 派发。
         // 文件路径类链接（无 scheme 或 file://）拦下来跳编辑器，其余（http/https 等）仍走系统浏览器。
         val defaultUriHandler = androidx.compose.ui.platform.LocalUriHandler.current
@@ -118,14 +120,16 @@ internal fun NavGraphBuilder.chatNavGraph(state: ChatNavGraphState) {
                     pluginTipBanner = { modifier -> PluginTipBanner(modifier = modifier) },
                     terminalActive = paneOpen && state.editorSurface.paneKind == WorkbenchPaneKind.TERMINAL,
                     gitActive = paneOpen && state.editorSurface.paneKind == WorkbenchPaneKind.GIT,
-                    onboardingStep = if (state.onboardingUiState.active) state.onboardingUiState.step else null,
+                    onboardingStep = if (onboardingUiState.active) onboardingUiState.step else null,
                     onSelectModelInOnboarding = {
-                        if (state.onboardingUiState.active && state.onboardingUiState.step == OnboardingStep.SIMULATE_CHOOSE_MODEL) {
+                        val onboarding = state.onboardingStateHolder.state.value
+                        if (onboarding.active && onboarding.step == OnboardingStep.SIMULATE_CHOOSE_MODEL) {
                             state.onboardingCoordinator.nextStep()
                         }
                     },
                     onDismissModelSheetInOnboarding = {
-                        if (state.onboardingUiState.active && state.onboardingUiState.step == OnboardingStep.SIMULATE_CHOOSE_MODEL) {
+                        val onboarding = state.onboardingStateHolder.state.value
+                        if (onboarding.active && onboarding.step == OnboardingStep.SIMULATE_CHOOSE_MODEL) {
                             state.onboardingCoordinator.goToStep(OnboardingStep.OPEN_MODEL_PICKER)
                         }
                     }

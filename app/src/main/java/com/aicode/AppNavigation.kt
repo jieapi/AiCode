@@ -547,7 +547,7 @@ fun AppNavigation(
                     openFileDrawer = openFileDrawer,
                     openWorkbench = openWorkbench,
                     runPluginEntry = runPluginEntry,
-                    onboardingUiState = onboardingUiState,
+                    onboardingStateHolder = onboardingStateHolder,
                     onboardingCoordinator = onboardingCoordinator,
                     homeStateHolder = homeStateHolder
                 )
@@ -559,7 +559,7 @@ fun AppNavigation(
                 workspaceNavigation = workspaceNavigation,
                 onboardingRepository = onboardingRepository,
                 onboardingCoordinator = onboardingCoordinator,
-                onboardingUiState = onboardingUiState,
+                onboardingStateHolder = onboardingStateHolder,
                 starPromptCoordinator = starPromptCoordinator,
                 expanded = expanded,
                 scope = scope,

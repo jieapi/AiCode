@@ -1,6 +1,8 @@
 package com.aicode.navigation
 
 import androidx.compose.material3.DrawerState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -9,8 +11,8 @@ import com.aicode.WorkspaceNavigationStateHolder
 import com.aicode.feature.agent.presentation.AIAgentViewModel
 import com.aicode.feature.onboarding.data.OnboardingRepository
 import com.aicode.feature.onboarding.domain.OnboardingCoordinator
+import com.aicode.feature.onboarding.domain.OnboardingStateHolder
 import com.aicode.feature.onboarding.domain.OnboardingStep
-import com.aicode.feature.onboarding.domain.OnboardingUiState
 import com.aicode.feature.settings.presentation.SettingsViewModel
 import com.aicode.feature.settings.presentation.component.SettingsScreen
 import com.aicode.feature.starprompt.domain.StarPromptCoordinator
@@ -25,7 +27,7 @@ internal fun NavGraphBuilder.settingsNavGraph(
     workspaceNavigation: WorkspaceNavigationStateHolder,
     onboardingRepository: OnboardingRepository,
     onboardingCoordinator: OnboardingCoordinator,
-    onboardingUiState: OnboardingUiState,
+    onboardingStateHolder: OnboardingStateHolder,
     starPromptCoordinator: StarPromptCoordinator,
     expanded: Boolean,
     scope: CoroutineScope,
@@ -33,6 +35,7 @@ internal fun NavGraphBuilder.settingsNavGraph(
     revealChatOnPhone: () -> Unit
 ) {
     composable("settings") {
+        val onboardingUiState by onboardingStateHolder.state.collectAsStateWithLifecycle()
         // 复用 Activity 级 settingsViewModel（MainActivity 顶部已创建并 init），
         // 避免进入设置页时再建一个 NavBackStackEntry 级实例、重复跑 init 与 9 路 flow 订阅，
         // 这是侧边栏点设置「卡一下」的主因。
@@ -72,13 +75,15 @@ internal fun NavGraphBuilder.settingsNavGraph(
             onShowStarPrompt = { starPromptCoordinator.showManual() },
             onboardingStep = onboardingUiState.step.takeIf { onboardingUiState.active },
             onOnboardingModelAdded = {
-                if (onboardingUiState.active && onboardingUiState.step == OnboardingStep.SIMULATE_FETCH_DIALOG) {
+                val onboarding = onboardingStateHolder.state.value
+                if (onboarding.active && onboarding.step == OnboardingStep.SIMULATE_FETCH_DIALOG) {
                     navController.popBackStack()
                     onboardingCoordinator.nextStep()
                 }
             },
             onOnboardingDismissFetchDialog = {
-                if (onboardingUiState.active && onboardingUiState.step == OnboardingStep.SIMULATE_FETCH_DIALOG) {
+                val onboarding = onboardingStateHolder.state.value
+                if (onboarding.active && onboarding.step == OnboardingStep.SIMULATE_FETCH_DIALOG) {
                     onboardingCoordinator.goToStep(OnboardingStep.PROVIDER_FETCH_MODELS)
                 }
             }
