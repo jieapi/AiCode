@@ -98,9 +98,13 @@ class PluginExecutionChannelResolver @Inject constructor(
                     ?: throw PluginHostException("CHANNEL_UNAVAILABLE", "remote execution channel is unavailable")
             }
         }
-        val workspace = workspaceRepository.workspaceForBackend(backend.id)
+        val localInRemoteMode = requested == PluginExecutionChannel.LOCAL &&
+            active.capabilities.isRemoteEnvironment
+        // 远程模式下当前工作区在远端，local 通道只跑本地默认容器，不能拿宿主端某个本地工作区去绑 /root/workspace，
+        // 否则命令会看到与当前会话无关的目录。
+        val workspace = if (localInRemoteMode) null else workspaceRepository.workspaceForBackend(backend.id)
         if (backend.capabilities.filesystem && workspace == null &&
-            requested != PluginExecutionChannel.FOLLOW
+            requested != PluginExecutionChannel.FOLLOW && !localInRemoteMode
         ) {
             throw PluginHostException("WORKSPACE_UNAVAILABLE", "no workspace is available for ${backend.displayName}")
         }
@@ -108,12 +112,20 @@ class PluginExecutionChannelResolver @Inject constructor(
             channel = requested,
             backend = backend,
             workspace = workspace,
-            workspaceRoot = workspaceRoot(backend, workspace),
+            workspaceRoot = workspaceRoot(backend, workspace, localInRemoteMode),
             nativeWorkspacePath = workspace?.path?.takeIf { it.isNotBlank() }
         )
     }
 
-    private fun workspaceRoot(backend: ExecutionBackend, workspace: Workspace?): String {
+    private fun workspaceRoot(
+        backend: ExecutionBackend,
+        workspace: Workspace?,
+        localInRemoteMode: Boolean
+    ): String {
+        if (localInRemoteMode) {
+            // 不挂工作区时相对路径落在本地容器 HOME，而不是一个并不存在的 ~/workspace。
+            return (homeResolver.containerHome ?: "/root").trimEnd('/')
+        }
         val currentPath = workspace?.path.orEmpty()
         return when {
             backend.capabilities.isRemoteEnvironment ->
