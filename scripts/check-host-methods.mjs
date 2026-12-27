@@ -25,7 +25,24 @@ const BRANCH_PATTERN = /^\s*((?:"[A-Za-z][A-Za-z0-9_.]*"\s*,\s*)*"[A-Za-z][A-Za-
 function dispatchInternalBody(source) {
   const start = source.indexOf('fun dispatchInternal(');
   if (start < 0) return null;
-  const bodyStart = source.indexOf('{', start);
+  // 跳过参数列表：默认参数里可能有 `{ ... }`（如 commandWorkspacePath = { workspaceRoot() }），
+  // 不能直接取第一个 `{`，否则会把参数默认值当成函数体。
+  const parenStart = source.indexOf('(', start);
+  let parenDepth = 0;
+  let afterParams = -1;
+  for (let i = parenStart; i < source.length; i += 1) {
+    if (source[i] === '(') parenDepth += 1;
+    else if (source[i] === ')') {
+      parenDepth -= 1;
+      if (parenDepth === 0) {
+        afterParams = i + 1;
+        break;
+      }
+    }
+  }
+  if (afterParams < 0) return null;
+  const bodyStart = source.indexOf('{', afterParams);
+  if (bodyStart < 0) return null;
   let depth = 0;
   for (let i = bodyStart; i < source.length; i += 1) {
     if (source[i] === '{') depth += 1;
