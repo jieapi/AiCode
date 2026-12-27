@@ -77,6 +77,12 @@ internal fun OnboardingOverlayHost(
                     }
                     coordinator.nextStep()
                 }
+                OnboardingStep.TERMINAL_INITIALIZATION -> {
+                    coordinator.nextStep()
+                }
+                OnboardingStep.AUTO_MODE -> {
+                    coordinator.nextStep()
+                }
                 OnboardingStep.SEND_MESSAGE -> {
                     coordinator.complete()
                 }
@@ -124,6 +130,12 @@ internal fun OnboardingOverlayHost(
                     if (current != null && current.models.isNotEmpty()) {
                         agentViewModel.setSessionProviderModel(current.id, current.effectiveModel.ifEmpty { current.models.first() })
                     }
+                    coordinator.nextStep()
+                }
+                OnboardingStep.TERMINAL_INITIALIZATION -> {
+                    coordinator.nextStep()
+                }
+                OnboardingStep.AUTO_MODE -> {
                     coordinator.nextStep()
                 }
                 OnboardingStep.SEND_MESSAGE -> {

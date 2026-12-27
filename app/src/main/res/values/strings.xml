@@ -2372,6 +2372,10 @@
     <string name="onboarding_choose_model_in_sheet_desc">点击刚刚添加的模型，指定当前对话使用的 AI。</string>
     <string name="onboarding_send_message_title">开始对话</string>
     <string name="onboarding_send_message_desc">模型已就绪，在输入框输入你的编程需求或问题，开始与 AI 助手协同工作。</string>
+    <string name="onboarding_terminal_prepare_title">首次打开终端</string>
+    <string name="onboarding_terminal_prepare_desc">点击右上角「更多」菜单中的「终端」打开终端。首次打开时，应用会自动准备当前执行环境，等待准备完成后即可开始使用，无需手动初始化。</string>
+    <string name="onboarding_auto_mode_title">了解 AUTO 模式</string>
+    <string name="onboarding_auto_mode_desc">模式胶囊可在 BUILD、PLAN、AUTO 间循环切换；AUTO 会自动放行大多数工具权限，少数高风险操作仍受安全保护。</string>
 
     <!-- Browser -->
     <string name="browser_title">浏览器</string>

@@ -81,6 +81,7 @@ internal fun ChatInputToolbar(
                 shape = RoundedCornerShape(16.dp),
                 color = modeColor,
                 modifier = Modifier
+                    .onboardingTarget(OnboardingStep.AUTO_MODE)
                     .clickable {
                         val nextMode = when (state.currentMode) {
                             AgentMode.BUILD -> AgentMode.PLAN

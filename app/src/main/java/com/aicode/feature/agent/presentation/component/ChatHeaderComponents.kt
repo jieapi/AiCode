@@ -203,7 +203,10 @@ private fun WorkbenchMenuButton(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }) {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier.onboardingTarget(OnboardingStep.TERMINAL_INITIALIZATION)
+        ) {
             ThemeIcon(
                 key = "chat.overflow",
                 imageVector = FeatherIcons.MoreVertical,

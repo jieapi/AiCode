@@ -15,7 +15,9 @@ import com.aicode.R
  * 7. [SIMULATE_FETCH_DIALOG]: 蒙版上模拟拉取模型弹窗，展示获取到的模型并引导添加。
  * 8. [OPEN_MODEL_PICKER]: 回到主页，聚焦模型选择按钮，提示打开面板。
  * 9. [SIMULATE_CHOOSE_MODEL]: 蒙版上模拟主页模型选择面板，演示选择模型。
- * 10. [SEND_MESSAGE]: 主页聚焦底部输入框，提示输入内容发送第一条消息开启对话。
+ * 10. [TERMINAL_INITIALIZATION]: 说明首次打开终端时应用会自动准备执行环境。
+ * 11. [AUTO_MODE]: 聚焦输入工具条的模式胶囊，说明 AUTO 模式的工具权限行为。
+ * 12. [SEND_MESSAGE]: 主页聚焦底部输入框，提示输入内容发送第一条消息开启对话。
  */
 enum class OnboardingStep(
     val route: String,
@@ -66,6 +68,16 @@ enum class OnboardingStep(
         route = "chat",
         titleRes = R.string.onboarding_choose_model_in_sheet_title,
         descRes = R.string.onboarding_choose_model_in_sheet_desc
+    ),
+    TERMINAL_INITIALIZATION(
+        route = "chat",
+        titleRes = R.string.onboarding_terminal_prepare_title,
+        descRes = R.string.onboarding_terminal_prepare_desc
+    ),
+    AUTO_MODE(
+        route = "chat",
+        titleRes = R.string.onboarding_auto_mode_title,
+        descRes = R.string.onboarding_auto_mode_desc
     ),
     SEND_MESSAGE(
         route = "chat",

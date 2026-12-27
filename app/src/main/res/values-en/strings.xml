@@ -2374,6 +2374,10 @@
     <string name="onboarding_choose_model_in_sheet_desc">Tap the model you just added to set it for your chat session.</string>
     <string name="onboarding_send_message_title">Start Chatting</string>
     <string name="onboarding_send_message_desc">Model ready. Type your coding tasks or questions here to start collaborating with the AI assistant.</string>
+    <string name="onboarding_terminal_prepare_title">Opening the Terminal for the First Time</string>
+    <string name="onboarding_terminal_prepare_desc">Tap Terminal in the top-right More menu to open it. The first time you open the terminal, the app automatically prepares the current execution environment. Wait for setup to finish before using it; no manual initialization is needed.</string>
+    <string name="onboarding_auto_mode_title">About AUTO Mode</string>
+    <string name="onboarding_auto_mode_desc">The mode chip cycles through BUILD, PLAN, and AUTO. AUTO automatically allows most tool permissions, while safeguards still apply to some high-risk actions.</string>
 
     <!-- Browser -->
     <string name="browser_title">Browser</string>
