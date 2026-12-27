@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.aicode.feature.agent.data.local.database.AgentDatabase
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
+import com.aicode.feature.agent.domain.model.BACKGROUND_NOTIFICATION_PREFIX
 import com.aicode.feature.agent.domain.model.MessageRole
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -75,11 +76,35 @@ class AgentMessageDaoUiProjectionTest {
             AgentMessageEntity(id = "u2", sessionId = "s", role = "USER", content = "short", timestamp = 2)
         )
 
-        val anchors = dao.getUserMessageAnchors("s").first()
+        val anchors = dao.getUserMessageAnchors("s", BACKGROUND_NOTIFICATION_PREFIX).first()
 
         assertEquals(listOf("u1", "u2"), anchors.map { it.id })
         assertEquals(120, anchors[0].content.length)
         assertEquals("short", anchors[1].content)
         assertTrue(dao.getMessagesBySessionPaged("other", 30).first().isEmpty())
+    }
+
+    @Test
+    fun anchors_excludeBackgroundNotificationMessages() = runTest {
+        dao.insert(
+            AgentMessageEntity(id = "u1", sessionId = "s", role = "USER", content = "先查一下日志", timestamp = 1)
+        )
+        dao.insert(
+            AgentMessageEntity(
+                id = "n1", sessionId = "s", role = "USER",
+                content = "$BACKGROUND_NOTIFICATION_PREFIX\n[来源：AiCode] [类型：系统事件]\n<task-notification>…",
+                timestamp = 2
+            )
+        )
+        dao.insert(
+            AgentMessageEntity(
+                id = "u2", sessionId = "s", role = "USER",
+                content = "用户正文里提到 $BACKGROUND_NOTIFICATION_PREFIX 不算后台通知", timestamp = 3
+            )
+        )
+
+        val anchors = dao.getUserMessageAnchors("s", BACKGROUND_NOTIFICATION_PREFIX).first()
+
+        assertEquals(listOf("u1", "u2"), anchors.map { it.id })
     }
 }

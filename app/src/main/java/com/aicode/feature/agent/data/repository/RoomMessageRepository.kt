@@ -9,6 +9,7 @@ import com.aicode.feature.agent.domain.model.ChatSearchMatch
 import com.aicode.feature.agent.domain.model.SessionMessageCount
 import com.aicode.feature.agent.domain.model.AgentMessageRecord
 import com.aicode.feature.agent.domain.model.AgentMessageUiRow
+import com.aicode.feature.agent.domain.model.BACKGROUND_NOTIFICATION_PREFIX
 import com.aicode.feature.agent.domain.model.ScopedChatSearchMatch
 import com.aicode.feature.agent.domain.model.SessionStorageUsage
 import com.aicode.feature.agent.domain.model.UserMessageAnchor
@@ -100,7 +101,7 @@ class RoomMessageRepository @Inject constructor(
         dao.searchInBackendWorkspaces(backendInstanceId, workspaceIds, legacyPaths, escapedQuery, limit)
 
     override fun getUserMessageAnchors(sessionId: String): Flow<List<UserMessageAnchor>> =
-        dao.getUserMessageAnchors(sessionId)
+        dao.getUserMessageAnchors(sessionId, BACKGROUND_NOTIFICATION_PREFIX)
 
     override suspend fun countMessagesFromTimestamp(sessionId: String, timestamp: Long): Int =
         dao.countMessagesFromTimestamp(sessionId, timestamp)

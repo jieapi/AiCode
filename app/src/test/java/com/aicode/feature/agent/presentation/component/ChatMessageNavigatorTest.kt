@@ -1,6 +1,8 @@
 package com.aicode.feature.agent.presentation.component
 
 import androidx.compose.ui.geometry.Offset
+import com.aicode.feature.agent.domain.model.AgentUIMessage
+import com.aicode.feature.agent.domain.model.MessageRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -51,5 +53,51 @@ class ChatMessageNavigatorTest {
 
         val midSlot = wheelSlotAt(Offset(cx - 80f, cy), cx, cy, hub, 11)
         assertEquals(5, midSlot)
+    }
+
+    private fun userItem(id: String) = ChatRenderItem(
+        message = AgentUIMessage(id = id, role = MessageRole.USER, content = id),
+        key = id,
+        contentType = MessageRole.USER.name,
+    )
+
+    @Test
+    fun currentMarkerSkipsUserRoleItemsThatAreNotNavigationMarkers() {
+        val items = listOf(
+            userItem("u1"),
+            ChatRenderItem(
+                message = AgentUIMessage(id = "n1", role = MessageRole.USER, content = "系统通知"),
+                key = "n1",
+                contentType = MessageRole.USER.name,
+            ),
+            ChatRenderItem(
+                message = AgentUIMessage(id = "a1", role = MessageRole.ASSISTANT, content = "回复"),
+                key = "a1",
+                contentType = MessageRole.ASSISTANT.name,
+            ),
+        )
+        val markerIndexById = mapOf("u1" to 0, "u2" to 1)
+
+        assertEquals(0, currentNavigationMarkerIndex(items, markerIndexById, firstVisibleItemIndex = 2))
+        assertEquals(0, currentNavigationMarkerIndex(items, markerIndexById, firstVisibleItemIndex = 0))
+        assertEquals(0, currentNavigationMarkerIndex(emptyList(), markerIndexById, firstVisibleItemIndex = 0))
+    }
+
+    @Test
+    fun currentMarkerReturnsNearestMarkerBeforeFirstVisibleItem() {
+        val items = listOf(
+            userItem("u1"),
+            ChatRenderItem(
+                message = AgentUIMessage(id = "a1", role = MessageRole.ASSISTANT, content = "回复"),
+                key = "a1",
+                contentType = MessageRole.ASSISTANT.name,
+            ),
+            userItem("u2"),
+            userItem("u3"),
+        )
+        val markerIndexById = mapOf("u1" to 0, "u2" to 1, "u3" to 2)
+
+        assertEquals(1, currentNavigationMarkerIndex(items, markerIndexById, firstVisibleItemIndex = 2))
+        assertEquals(2, currentNavigationMarkerIndex(items, markerIndexById, firstVisibleItemIndex = 99))
     }
 }

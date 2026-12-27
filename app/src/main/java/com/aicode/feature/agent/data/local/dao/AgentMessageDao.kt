@@ -341,10 +341,11 @@ interface AgentMessageDao {
           AND isCompacted = 0
           AND isContextSummary = 0
           AND isCompactionMarker = 0
+          AND content NOT LIKE :backgroundNotificationPrefix || '%'
         ORDER BY timestamp ASC, id ASC
         """
     )
-    fun getUserMessageAnchors(sessionId: String): Flow<List<UserMessageAnchor>>
+    fun getUserMessageAnchors(sessionId: String, backgroundNotificationPrefix: String): Flow<List<UserMessageAnchor>>
 
     @Query("SELECT * FROM agent_messages ORDER BY timestamp ASC")
     suspend fun getAllOnce(): List<AgentMessageEntity>

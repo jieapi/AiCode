@@ -433,6 +433,22 @@ internal fun rememberChatTailState(
     )
 }
 
+/** 当前读到的那一轮对应的导航项下标：从首个可见项往前找第一条命中导航锚点的用户消息。 */
+internal fun currentNavigationMarkerIndex(
+    chatItems: List<ChatRenderItem>,
+    markerIndexById: Map<String, Int>,
+    firstVisibleItemIndex: Int,
+): Int {
+    if (chatItems.isEmpty() || markerIndexById.isEmpty()) return 0
+    val lastVisible = firstVisibleItemIndex.coerceIn(0, chatItems.lastIndex)
+    for (index in lastVisible downTo 0) {
+        val item = chatItems[index]
+        if (item.contentType != MessageRole.USER.name) continue
+        markerIndexById[item.message.id]?.let { return it }
+    }
+    return 0
+}
+
 /** 右侧消息导航条：用库里的全量用户消息（不是当前分页），刚打开会话就能覆盖全部轮次。 */
 @Composable
 internal fun rememberChatNavigation(
@@ -449,19 +465,13 @@ internal fun rememberChatNavigation(
             )
         }
     }
+    val markerIndexById = remember(markers) {
+        markers.withIndex().associate { (index, marker) -> marker.messageId to index }
+    }
     // 当前读到的那一轮 = 首个可见项之前最近的一条用户消息；只用于高亮与轮盘初始选中项。
-    val currentIndex by remember(chatItems, listState, markers) {
+    val currentIndex by remember(chatItems, listState, markerIndexById) {
         derivedStateOf {
-            val lastVisibleIndex = listState.firstVisibleItemIndex.coerceAtMost(chatItems.lastIndex)
-            var currentId: String? = null
-            for (index in lastVisibleIndex downTo 0) {
-                val item = chatItems[index]
-                if (item.contentType == MessageRole.USER.name) {
-                    currentId = item.message.id
-                    break
-                }
-            }
-            markers.indexOfFirst { it.messageId == currentId }.takeIf { it >= 0 } ?: 0
+            currentNavigationMarkerIndex(chatItems, markerIndexById, listState.firstVisibleItemIndex)
         }
     }
     return ChatNavigationState(markers = markers, currentIndex = currentIndex)
