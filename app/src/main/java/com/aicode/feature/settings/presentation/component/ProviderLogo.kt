@@ -13,6 +13,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aicode.R
 import com.aicode.core.theme.Brand
+import com.aicode.core.theme.LocalThemeIcons
+import com.aicode.core.theme.findProviderIcon
+import com.aicode.core.ui.rememberThemeIconBitmap
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Cloud
@@ -147,6 +150,21 @@ fun ProviderLogoIcon(
     modifier: Modifier = Modifier,
     size: Dp = 22.dp
 ) {
+    val icons = LocalThemeIcons.current
+    val themeEntry = provider?.let { config ->
+        icons.findProviderIcon(
+            listOf(config.name, config.id, config.baseUrl, config.defaultModel).filter(String::isNotBlank)
+        )
+    }
+    val themeBitmap = rememberThemeIconBitmap(themeEntry)
+    if (themeBitmap != null) {
+        Image(
+            bitmap = themeBitmap,
+            contentDescription = provider?.name ?: "AI Vendor",
+            modifier = modifier.size(size)
+        )
+        return
+    }
     val res = providerLogoRes(provider)
     if (res != null) {
         val brandKey = providerBrandKey(provider)
@@ -175,6 +193,16 @@ fun ModelLogoIcon(
     modifier: Modifier = Modifier,
     size: Dp = 22.dp
 ) {
+    val themeEntry = LocalThemeIcons.current.findProviderIcon(listOf(modelName))
+    val themeBitmap = rememberThemeIconBitmap(themeEntry)
+    if (themeBitmap != null) {
+        Image(
+            bitmap = themeBitmap,
+            contentDescription = modelName,
+            modifier = modifier.size(size)
+        )
+        return
+    }
     val key = modelBrandKey(modelName)
     val res = brandLogoRes(key)
     if (res != null) {

@@ -30,6 +30,12 @@
   "glyphs": {
     "menu": { "file": "menu.png", "lightColor": "#226A76", "darkColor": "#7DD4DC" }
   },
+  "providerIcons": [
+    { "keywords": ["harbor", "港湾"], "file": "menu.png" }
+  ],
+  "fileIcons": [
+    { "extensions": ["md", "markdown"], "file": "menu.png" }
+  ],
   "icons": {
     "chat.menu": { "file": "menu.png", "lightColor": "#226A76", "darkColor": "#7DD4DC" },
     "settings.general": { "lightColor": "#2563EB", "darkColor": "#93C5FD" },

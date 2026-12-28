@@ -33,6 +33,63 @@ class ThemePackAssetReaderTest {
     }
 
     @Test
+    fun acceptsProviderIconsWithNormalizedKeywords() {
+        val root = temporary.newFolder()
+        File(root, "provider.png").writeBytes(byteArrayOf(1))
+        val spec = read(
+            root,
+            """"providerIcons":[{"keywords":[" Kimi ","Moonshot"],"file":"provider.png"}]"""
+        )
+        assertTrue(spec.supplies(ThemePackSlot.ICONS))
+        assertEquals(listOf("kimi", "moonshot"), spec.providerIcons.single().keywords)
+        assertEquals(1, spec.forSlot(ThemePackSlot.ICONS).providerIcons.size)
+        assertTrue(spec.forSlot(ThemePackSlot.APP).providerIcons.isEmpty())
+    }
+
+    @Test
+    fun acceptsFileIconsWithNormalizedMatchers() {
+        val root = temporary.newFolder()
+        File(root, "file.png").writeBytes(byteArrayOf(1))
+        val spec = read(
+            root,
+            """"fileIcons":[{"extensions":[".KT","Kts"],"names":["Dockerfile"],"file":"file.png"},{"directory":true,"file":"file.png"}]"""
+        )
+        assertTrue(spec.supplies(ThemePackSlot.ICONS))
+        assertEquals(listOf("kt", "kts"), spec.fileIcons[0].extensions)
+        assertEquals(listOf("dockerfile"), spec.fileIcons[0].names)
+        assertTrue(spec.fileIcons[1].directory)
+        assertEquals(2, spec.forSlot(ThemePackSlot.ICONS).fileIcons.size)
+        assertTrue(spec.forSlot(ThemePackSlot.APP).fileIcons.isEmpty())
+    }
+
+    @Test
+    fun rejectsInvalidFileIcons() {
+        val root = temporary.newFolder()
+        File(root, "file.png").writeBytes(byteArrayOf(1))
+        val invalid = listOf(
+            """"fileIcons":[{"file":"file.png"}]""",
+            """"fileIcons":[{"directory":true,"extensions":["kt"],"file":"file.png"}]""",
+            """"fileIcons":[{"extensions":["a/b"],"file":"file.png"}]""",
+            """"fileIcons":[{"extensions":["kt","KT"],"file":"file.png"}]""",
+            """"fileIcons":[{"names":["a"],"file":"../outside.png"}]"""
+        )
+        invalid.forEach { entry -> assertThrows(IOException::class.java) { read(root, entry) } }
+    }
+
+    @Test
+    fun rejectsInvalidProviderIcons() {
+        val root = temporary.newFolder()
+        File(root, "provider.png").writeBytes(byteArrayOf(1))
+        val invalid = listOf(
+            """"providerIcons":[{"keywords":[],"file":"provider.png"}]""",
+            """"providerIcons":[{"keywords":[" "],"file":"provider.png"}]""",
+            """"providerIcons":[{"keywords":["Kimi","kimi"],"file":"provider.png"}]""",
+            """"providerIcons":[{"keywords":["kimi"],"file":"../outside.png"}]"""
+        )
+        invalid.forEach { entry -> assertThrows(IOException::class.java) { read(root, entry) } }
+    }
+
+    @Test
     fun rejectsInvalidOrDuplicateGlyphKeys() {
         val root = temporary.newFolder()
         val invalid = listOf(

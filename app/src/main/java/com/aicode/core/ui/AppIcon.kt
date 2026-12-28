@@ -75,7 +75,7 @@ fun AppIcon(
 }
 
 @Composable
-private fun rememberThemeIconBitmap(entry: ThemeIconEntry?): ImageBitmap? {
+fun rememberThemeIconBitmap(entry: ThemeIconEntry?): ImageBitmap? {
     entry?.bitmap?.let { return it }
     val file = entry?.file ?: return null
     val context = LocalContext.current

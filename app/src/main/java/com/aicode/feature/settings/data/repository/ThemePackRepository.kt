@@ -12,12 +12,14 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.aicode.core.theme.AppThemePreset
 import com.aicode.core.theme.PreparedThemePack
 import com.aicode.core.theme.STARTUP_THEME_ICON_KEYS
+import com.aicode.core.theme.ThemeFileIconEntry
 import com.aicode.core.theme.ThemeIconEntry
 import com.aicode.core.theme.ThemeIconRole
 import com.aicode.core.theme.ThemeIconSet
 import com.aicode.core.theme.ThemePackAssetReader
 import com.aicode.core.theme.ThemePackIcon
 import com.aicode.core.theme.ThemePackSlot
+import com.aicode.core.theme.ThemeProviderIconEntry
 import com.aicode.core.theme.ThemePackSpec
 import com.aicode.core.theme.THEME_ICON_KEYS
 import com.aicode.core.theme.isDynamicColorSupported
@@ -217,6 +219,19 @@ class ThemePackRepository @Inject constructor(@param:ApplicationContext private 
         val pack = selection.packs[ThemePackSlot.ICONS]
         val entries = pack?.spec?.icons.orEmpty()
         val glyphs = pack?.spec?.glyphs.orEmpty()
+        val providerIcons = pack?.spec?.providerIcons.orEmpty().mapNotNull { icon ->
+            val file = pack?.let { asset(it, icon.file, checkExists = false) } ?: return@mapNotNull null
+            ThemeProviderIconEntry(icon.keywords, ThemeIconEntry(file = file))
+        }
+        val fileIcons = pack?.spec?.fileIcons.orEmpty().mapNotNull { icon ->
+            val file = pack?.let { asset(it, icon.file, checkExists = false) } ?: return@mapNotNull null
+            ThemeFileIconEntry(
+                entry = ThemeIconEntry(file = file),
+                extensions = icon.extensions.toSet(),
+                names = icon.names.toSet(),
+                directory = icon.directory
+            )
+        }
         val colors = pack?.spec?.iconColors?.let { if (dark) it.dark else it.light }
         fun entryOf(icon: ThemePackIcon, preloadBitmap: Boolean): ThemeIconEntry {
             val file = pack?.let { asset(it, icon.file, checkExists = false) }
@@ -229,6 +244,8 @@ class ThemePackRepository @Inject constructor(@param:ApplicationContext private 
                 entryOf(icon, preloadBitmap = key in preload)
             },
             glyphs = glyphs.mapValues { (_, icon) -> entryOf(icon, preloadBitmap = false) },
+            providerIcons = providerIcons,
+            fileIcons = fileIcons,
             colors = mapOf(
                 ThemeIconRole.NORMAL to colors?.normal,
                 ThemeIconRole.MUTED to colors?.muted,
@@ -267,6 +284,22 @@ class ThemePackRepository @Inject constructor(@param:ApplicationContext private 
                             }
                         }
                         entry.key to entry.value.copy(file = name)
+                    },
+                    providerIcons = spec.providerIcons.mapIndexed { index, icon ->
+                        val name = "provider-$index.png".also { target ->
+                            val source = ThemePackAssetReader.iconAsset(root, icon.file)
+                            val bitmap = readImage(source, icon = true)
+                            try { writeImage(bitmap, File(dir, target), 96) } finally { bitmap.recycle() }
+                        }
+                        icon.copy(file = name)
+                    },
+                    fileIcons = spec.fileIcons.mapIndexed { index, icon ->
+                        val name = "file-$index.png".also { target ->
+                            val source = ThemePackAssetReader.iconAsset(root, icon.file)
+                            val bitmap = readImage(source, icon = true)
+                            try { writeImage(bitmap, File(dir, target), 96) } finally { bitmap.recycle() }
+                        }
+                        icon.copy(file = name)
                     },
                     background = spec.background?.let { background ->
                         val bitmap = readImage(ThemePackAssetReader.backgroundAsset(root, background.file), icon = false)

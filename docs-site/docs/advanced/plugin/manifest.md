@@ -211,6 +211,8 @@ TypeScript 源码构建见[运行时与 SDK](/advanced/plugin/source-build#运�
 | `app` | 同时提供 `light` 和 `dark`；`background` 要与模式匹配（浅色相对亮度 ≥ 0.5，深色 < 0.5） |
 | `icons` | 最多 256 项；键为点分隔的小写 ASCII 标识（如 `chat.menu`），每段以小写字母开头、后接 ASCII 字母或数字，完整键最多 80 字符；每项至少含 `file`、`lightColor`、`darkColor` 之一；未知键不显示 |
 | `glyphs` | 最多 256 项；键为 Feather 图形名（如 `search`、`trash-2`，大小写、下划线、连字符不敏感）或 `*` 兜底；每项至少含 `file`、`lightColor`、`darkColor` 之一 |
+| `providerIcons` | 数组，最多 64 项；每项 `{keywords, file}`，`keywords` 为 1–16 个不区分大小写的关键词（每个 1–64 字符），`file` 指向包内图标；按数组顺序匹配，先命中先用 |
+| `fileIcons` | 数组，最多 64 项；每项 `{file, extensions?, names?, directory?}`，三者选一：`directory: true` 目录、`names` 精确文件名（优先于扩展名）、`extensions` 扩展名（可不带前导点），`names` / `extensions` 各最多 64 个，不区分大小写 |
 | `iconColors` | `light` / `dark` 下分别填写 `normal`、`muted`、`selected`；至少填一个色值 |
 | `terminal` | `background`、`foreground`、`cursor`、`ansi`；`ansi` 为 16 个颜色（前 8 标准色，后 8 亮色） |
 | `editor` | `light` / `dark` 至少一个；`light` 背景亮度 ≥ 0.5，`dark` < 0.5；缺少的一侧回落内置预设 |
@@ -221,6 +223,24 @@ TypeScript 源码构建见[运行时与 SDK](/advanced/plugin/source-build#运�
 - 所有颜色使用不透明 `#RRGGBB`，不接受简写、透明通道或颜色名称。
 - `icons` / `glyphs` 中只填 `file` 的图标按图片原色显示；同时填 `lightColor` / `darkColor` 时用对应颜色着色，适合单色蒙版图标。
 - 图标按以下顺序取值：`icons` 位置键（细粒度，只覆盖该位置）→ `glyphs` 图形名（粗粒度，全 App 同一内置图形的所有使用点共享）→ `glyphs["*"]`（未列出的图形兜底）→ 位置键的 `iconColors` 角色色 → 内置图标。`glyphs` 能让 App 新增的图标位置自动沿用已有图形配置，`*` 兜底覆盖 App 以后新增的图形。`iconColors` 只对命中位置键的图标生效，不会给主题自带的位图着色。
+- `providerIcons` 用于给供应商和模型换品牌图标：按数组顺序用每个关键词匹配供应商名称、ID、接口地址、默认模型与模型名（不区分大小写的子串），命中即使用该图标，优先级高于内置品牌 logo；同一供应商被多个条目命中时排在前面的生效。
+
+```json
+"providerIcons": [
+  {"keywords": ["deepseek", "深度求索"], "file": "images/provider-deepseek.png"},
+  {"keywords": ["kimi", "moonshot"], "file": "images/provider-kimi.png"}
+]
+```
+
+- `fileIcons` 注册文件树行图标：目录匹配 `directory` 项；文件先按 `names` 精确文件名、再按 `extensions` 扩展名匹配（类内按数组顺序，不区分大小写），命中后优先于内置文件类型图标与 `glyphs`；`.gitignore` 等弱化条目会用半透明显示。
+
+```json
+"fileIcons": [
+  {"directory": true, "file": "images/folder.png"},
+  {"extensions": ["kt", "kts"], "file": "images/file-kotlin.png"},
+  {"names": ["Dockerfile", "Containerfile"], "file": "images/file-docker.png"}
+]
+```
 - `app` 每套配色需提供 10 个字段：`primary`、`secondary`、`tertiary`、`background`、`surface`、`surfaceVariant`、`onSurface`、`onSurfaceVariant`、`outline`、`outlineVariant`。
 - `editor` 每套配色需提供 `background`、`foreground`、`comment`、`string`、`keyword`、`number`、`function`、`type`、`variable`、`constant`、`operator`，可选 `selection`。
 
@@ -276,7 +296,7 @@ TypeScript 源码构建见[运行时与 SDK](/advanced/plugin/source-build#运�
 图片与资源限制：
 
 - 图片路径相对于 ZIP 根目录，不是主题 JSON 所在目录。
-- 图标与图形（`icons` / `glyphs`）：静态 PNG / WebP（支持透明），最大 256 KiB，尺寸不超过 256×256。
+- 图标、图形、供应商图标与文件树图标（`icons` / `glyphs` / `providerIcons` / `fileIcons`）：静态 PNG / WebP（支持透明），最大 256 KiB，尺寸不超过 256×256。
 - 背景：静态 PNG / JPEG / WebP，最大 4 MiB，每边不超过 8192 像素，总像素不超过 2400 万。
 - 宿主自动生成缩略图；主题不访问外部 URL，也不执行脚本或页面。
 

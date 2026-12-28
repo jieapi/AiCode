@@ -47,6 +47,8 @@ export const iconTheme = {
   schemaVersion: 1,
   name: '纸庭',
   glyphs: { search: { lightColor: '#44352D' }, '*': { lightColor: '#44352D' } },
+  providerIcons: [{ keywords: ['kimi', 'moonshot'], file: 'icons/kimi.png' }],
+  fileIcons: [{ extensions: ['kt', 'kts'], file: 'icons/file-kotlin.png' }, { directory: true, file: 'icons/folder.png' }],
   iconColors: { light: { selected: '#9A5038' } }
 } satisfies ThemePackSpec;
 

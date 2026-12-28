@@ -87,6 +87,22 @@ export type ThemePackIcon = AtLeastOne<{
   darkColor: ThemePackColor;
 }>;
 
+export interface ThemePackProviderIcon {
+  /** 供应商名称 / ID / 接口地址 / 默认模型或模型名命中的关键词（不区分大小写的子串，1–16 个）。 */
+  keywords: readonly string[];
+  file: string;
+}
+
+export interface ThemePackFileIcon {
+  file: string;
+  /** 扩展名（不带点，最多 64 个，不区分大小写）。 */
+  extensions?: readonly string[];
+  /** 精确文件名（最多 64 个，不区分大小写；优先于 extensions）。 */
+  names?: readonly string[];
+  /** 为 true 时匹配目录，不能同时填写 extensions / names。 */
+  directory?: boolean;
+}
+
 export interface ThemePackIconRoles {
   normal?: ThemePackColor;
   muted?: ThemePackColor;
@@ -131,6 +147,10 @@ export type ThemePackSpec = { schemaVersion: 1; name: string } & AtLeastOne<{
   icons: Record<string, ThemePackIcon>;
   /** 键为 Feather 图形名（如 search、trash-2）或 `*` 兜底，全 App 同图形共享。 */
   glyphs: Record<string, ThemePackIcon>;
+  /** 按关键词注册供应商 / 模型品牌图标，优先于内置品牌 logo；数组顺序即优先级。 */
+  providerIcons: readonly ThemePackProviderIcon[];
+  /** 注册文件树图标：目录 / 精确文件名（优先） / 扩展名，命中后优先于内置文件类型图标。 */
+  fileIcons: readonly ThemePackFileIcon[];
   iconColors: AtLeastOne<{ light: ThemePackIconRoles; dark: ThemePackIconRoles }>;
   terminal: ThemePackTerminal;
   editor: AtLeastOne<ThemePackEditor>;

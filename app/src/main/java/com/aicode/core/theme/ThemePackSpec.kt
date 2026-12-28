@@ -20,6 +20,8 @@ data class ThemePackSpec(
     val app: ThemePackApp? = null,
     val icons: Map<String, ThemePackIcon> = emptyMap(),
     val glyphs: Map<String, ThemePackIcon> = emptyMap(),
+    val providerIcons: List<ThemePackProviderIcon> = emptyList(),
+    val fileIcons: List<ThemePackFileIcon> = emptyList(),
     val iconColors: ThemePackIconColors? = null,
     val terminal: ThemePackTerminal? = null,
     val editor: ThemePackEditor? = null,
@@ -27,7 +29,8 @@ data class ThemePackSpec(
 ) {
     fun supplies(slot: ThemePackSlot): Boolean = when (slot) {
         ThemePackSlot.APP -> app != null
-        ThemePackSlot.ICONS -> icons.isNotEmpty() || glyphs.isNotEmpty() || iconColors != null
+        ThemePackSlot.ICONS -> icons.isNotEmpty() || glyphs.isNotEmpty() || providerIcons.isNotEmpty() ||
+            fileIcons.isNotEmpty() || iconColors != null
         ThemePackSlot.TERMINAL -> terminal != null
         ThemePackSlot.EDITOR -> editor != null && (editor.light != null || editor.dark != null)
         ThemePackSlot.BACKGROUND -> background != null
@@ -37,6 +40,8 @@ data class ThemePackSpec(
         app = app.takeIf { slot == ThemePackSlot.APP },
         icons = if (slot == ThemePackSlot.ICONS) icons else emptyMap(),
         glyphs = if (slot == ThemePackSlot.ICONS) glyphs else emptyMap(),
+        providerIcons = if (slot == ThemePackSlot.ICONS) providerIcons else emptyList(),
+        fileIcons = if (slot == ThemePackSlot.ICONS) fileIcons else emptyList(),
         iconColors = iconColors.takeIf { slot == ThemePackSlot.ICONS },
         terminal = terminal.takeIf { slot == ThemePackSlot.TERMINAL },
         editor = editor.takeIf { slot == ThemePackSlot.EDITOR },
@@ -75,6 +80,19 @@ data class ThemePackSeed(
 
 @Serializable
 data class ThemePackIcon(val file: String? = null, val lightColor: String? = null, val darkColor: String? = null)
+
+/** 供应商图标：keywords 按顺序匹配供应商名称 / ID / 接口地址 / 模型名（不区分大小写的子串）。 */
+@Serializable
+data class ThemePackProviderIcon(val keywords: List<String>, val file: String)
+
+/** 文件树图标：目录 / 精确文件名（优先于扩展名） / 扩展名匹配；三者写在同一项时互相排斥。 */
+@Serializable
+data class ThemePackFileIcon(
+    val file: String,
+    val extensions: List<String> = emptyList(),
+    val names: List<String> = emptyList(),
+    val directory: Boolean = false
+)
 
 @Serializable
 data class ThemePackIconColors(val light: ThemePackRoleColors? = null, val dark: ThemePackRoleColors? = null)
@@ -172,6 +190,44 @@ object ThemePackAssetReader {
             key to icon
         }
         checkAsset(glyphs.size == spec.glyphs.size, "glyphs: duplicate keys")
+        checkAsset(spec.providerIcons.size <= 64, "providerIcons: too many entries")
+        val providerIcons = spec.providerIcons.map { icon ->
+            val keywords = icon.keywords.map { it.trim().lowercase() }
+            checkAsset(keywords.size in 1..16, "providerIcons.keywords")
+            checkAsset(keywords.all { it.length in 1..64 && it.none(Char::isISOControl) }, "providerIcons.keyword")
+            checkAsset(keywords.distinct().size == keywords.size, "providerIcons: duplicate keywords")
+            iconAsset(root, icon.file)
+            icon.copy(keywords = keywords)
+        }
+        checkAsset(spec.fileIcons.size <= 64, "fileIcons: too many entries")
+        val fileIcons = spec.fileIcons.map { icon ->
+            val extensions = icon.extensions.map { it.trim().removePrefix(".").lowercase() }
+            val names = icon.names.map { it.trim().lowercase() }
+            checkAsset(extensions.size <= 64 && names.size <= 64, "fileIcons: too many matchers")
+            checkAsset(
+                extensions.all { ext ->
+                    ext.length in 1..16 && ext.none { ch ->
+                        ch.isWhitespace() || ch.isISOControl() || ch == '/' || ch == '\\' || ch == '.'
+                    }
+                },
+                "fileIcons.extension"
+            )
+            checkAsset(
+                names.all { name ->
+                    name.length in 1..128 && name.none { ch -> ch.isISOControl() || ch == '/' || ch == '\\' }
+                },
+                "fileIcons.name"
+            )
+            checkAsset(extensions.distinct().size == extensions.size, "fileIcons: duplicate extensions")
+            checkAsset(names.distinct().size == names.size, "fileIcons: duplicate names")
+            checkAsset(
+                if (icon.directory) extensions.isEmpty() && names.isEmpty()
+                else extensions.isNotEmpty() || names.isNotEmpty(),
+                "fileIcons: matcher"
+            )
+            iconAsset(root, icon.file)
+            icon.copy(extensions = extensions, names = names)
+        }
         spec.iconColors?.let {
             val values = it.light?.values().orEmpty() + it.dark?.values().orEmpty()
             checkAsset(values.isNotEmpty(), "iconColors")
@@ -196,7 +252,7 @@ object ThemePackAssetReader {
             checkAsset(it.opacity in 0f..0.2f, "background.opacity")
             backgroundAsset(root, it.file)
         }
-        return spec.copy(glyphs = glyphs)
+        return spec.copy(glyphs = glyphs, providerIcons = providerIcons, fileIcons = fileIcons)
     }
 
     internal fun iconAsset(root: File, path: String): File = asset(root, path, iconExtensions, MAX_ICON_BYTES)

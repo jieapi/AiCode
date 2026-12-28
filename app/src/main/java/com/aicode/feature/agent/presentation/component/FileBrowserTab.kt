@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -52,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -63,8 +65,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.aicode.core.theme.LocalThemeIcons
 import com.aicode.core.theme.Spacing
+import com.aicode.core.theme.findFileIcon
 import com.aicode.core.ui.AppIcon
+import com.aicode.core.ui.rememberThemeIconBitmap
 import com.aicode.feature.agent.presentation.BrowseClipboard
 import com.aicode.feature.agent.presentation.FileBrowseState
 import com.aicode.feature.agent.presentation.FileTreeNode
@@ -960,6 +965,18 @@ private fun FileTreeIcon(node: FileTreeNode, decorationColor: Color?) {
             contentDescription = null,
             modifier = Modifier.size(20.dp),
             tint = decorationColor ?: MaterialTheme.colorScheme.primary
+        )
+        return
+    }
+    val themeEntry = LocalThemeIcons.current.findFileIcon(node.entry.name, node.entry.isDirectory)
+    val themeBitmap = rememberThemeIconBitmap(themeEntry)
+    if (themeBitmap != null) {
+        Image(
+            bitmap = themeBitmap,
+            contentDescription = null,
+            modifier = Modifier
+                .size(20.dp)
+                .alpha(if (decorationColor != null) 0.55f else 1f)
         )
         return
     }

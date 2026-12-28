@@ -16,11 +16,40 @@ enum class ThemeIconRole { NORMAL, MUTED, SELECTED }
 /** [file] 由宿主校验并存入应用私有主题目录，替换图标时使用新路径。 */
 data class ThemeIconEntry(val bitmap: ImageBitmap? = null, val file: File? = null, val tint: Color? = null)
 
+data class ThemeProviderIconEntry(val keywords: List<String>, val entry: ThemeIconEntry)
+
+data class ThemeFileIconEntry(
+    val entry: ThemeIconEntry,
+    val extensions: Set<String> = emptySet(),
+    val names: Set<String> = emptySet(),
+    val directory: Boolean = false
+)
+
 data class ThemeIconSet(
     val entries: Map<String, ThemeIconEntry> = emptyMap(),
     val glyphs: Map<String, ThemeIconEntry> = emptyMap(),
+    val providerIcons: List<ThemeProviderIconEntry> = emptyList(),
+    val fileIcons: List<ThemeFileIconEntry> = emptyList(),
     val colors: Map<ThemeIconRole, Color> = emptyMap()
 )
+
+/** 按列表顺序返回第一个命中候选文本（不区分大小写的子串）的供应商图标。 */
+fun ThemeIconSet.findProviderIcon(candidates: List<String>): ThemeIconEntry? = providerIcons.firstOrNull { item ->
+    item.keywords.any { keyword -> keyword.isNotEmpty() && candidates.any { it.contains(keyword, ignoreCase = true) } }
+}?.entry
+
+/** 目录只匹配 directory 项；文件先按精确文件名、再按扩展名（均不区分大小写），类内按数组顺序。 */
+fun ThemeIconSet.findFileIcon(name: String, isDirectory: Boolean): ThemeIconEntry? {
+    if (isDirectory) return fileIcons.firstOrNull { it.directory }?.entry
+    val lower = name.lowercase()
+    fileIcons.firstOrNull { lower in it.names }?.let { return it.entry }
+    val dot = lower.lastIndexOf('.')
+    if (dot in 0 until lower.lastIndex) {
+        val ext = lower.substring(dot + 1)
+        fileIcons.firstOrNull { ext in it.extensions }?.let { return it.entry }
+    }
+    return null
+}
 
 val LocalThemeIcons = compositionLocalOf { ThemeIconSet() }
 
