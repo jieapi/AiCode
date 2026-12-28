@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,6 +76,7 @@ import compose.icons.feathericons.Github
 import compose.icons.feathericons.Package
 import compose.icons.feathericons.Tag
 import compose.icons.feathericons.User
+import com.aicode.core.ui.AppIcon
 
 /**
  * 插件详情与配置页面：
@@ -756,7 +756,7 @@ private fun CapabilityGroupRow(group: PluginCapabilityGroup, active: Boolean) {
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AppIcon(
                     imageVector = group.icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,

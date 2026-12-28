@@ -33,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.CircularProgressIndicator
@@ -116,6 +115,7 @@ import com.aicode.core.ui.SettingsGroup
 import com.aicode.core.ui.SettingsGroupHeader
 import com.aicode.core.ui.SettingsRow
 import com.aicode.core.ui.settingsPageBackground
+import com.aicode.core.ui.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -281,7 +281,7 @@ fun ProviderEditorScreen(
                             saveAndNavigateBack()
                         }
                     }) {
-                        Icon(FeatherIcons.ArrowLeft, contentDescription = stringResource(R.string.common_back))
+                        AppIcon(FeatherIcons.ArrowLeft, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
@@ -299,7 +299,7 @@ fun ProviderEditorScreen(
                         scope.launch { pagerState.animateScrollToPage(1) }
                         showAddModelSheet = true
                     }) {
-                        Icon(FeatherIcons.Plus, contentDescription = stringResource(R.string.provider_add_model))
+                        AppIcon(FeatherIcons.Plus, contentDescription = stringResource(R.string.provider_add_model))
                     }
                 }
             )
@@ -345,7 +345,7 @@ fun ProviderEditorScreen(
                                     PasswordVisualTransformation()
                                 },
                                 trailing = {
-                                    Icon(
+                                    AppIcon(
                                         imageVector = if (apiKeyVisible) FeatherIcons.EyeOff else FeatherIcons.Eye,
                                         contentDescription = stringResource(
                                             if (apiKeyVisible) R.string.provider_hide_api_key else R.string.provider_show_api_key
@@ -536,7 +536,7 @@ fun ProviderEditorScreen(
                                             onClick = { editorState.dashboardScriptPath = "" },
                                             modifier = Modifier.size(32.dp)
                                         ) {
-                                            Icon(
+                                            AppIcon(
                                                 imageVector = FeatherIcons.X,
                                                 contentDescription = stringResource(R.string.provider_dashboard_clear_script),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -551,7 +551,7 @@ fun ProviderEditorScreen(
                                         },
                                         modifier = Modifier.size(36.dp)
                                     ) {
-                                        Icon(
+                                        AppIcon(
                                             imageVector = FeatherIcons.Folder,
                                             contentDescription = stringResource(R.string.provider_dashboard_select_script),
                                             tint = MaterialTheme.colorScheme.primary,
@@ -597,7 +597,7 @@ fun ProviderEditorScreen(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 } else {
-                                    Icon(
+                                    AppIcon(
                                         imageVector = FeatherIcons.Play,
                                         contentDescription = stringResource(R.string.provider_dashboard_run_test),
                                         tint = if (editorState.dashboardScriptPath.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
@@ -665,7 +665,7 @@ fun ProviderEditorScreen(
                             ),
                             modifier = Modifier.onboardingTarget(OnboardingStep.PROVIDER_FETCH_MODELS)
                         ) {
-                            Icon(FeatherIcons.DownloadCloud, contentDescription = null, modifier = Modifier.size(18.dp))
+                            AppIcon(FeatherIcons.DownloadCloud, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(Spacing.xs))
                             Text(stringResource(R.string.provider_fetch_models))
                         }

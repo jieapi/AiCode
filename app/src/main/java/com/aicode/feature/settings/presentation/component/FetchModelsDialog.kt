@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AdaptiveModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -62,6 +61,7 @@ import com.aicode.core.ui.SettingsDivider
 import com.aicode.core.ui.SettingsGroup
 import com.aicode.core.ui.SettingsGroupHeader
 import com.aicode.core.ui.settingsPageBackground
+import com.aicode.core.ui.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -138,7 +138,7 @@ internal fun FetchModelsDialog(
                         onClick = { showAddAllConfirm = true },
                         contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp)
                     ) {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.Plus,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
@@ -228,7 +228,7 @@ internal fun FetchModelsDialog(
                                         )
                                         .padding(horizontal = Spacing.md, vertical = Spacing.sm)
                                 ) {
-                                    Icon(
+                                    AppIcon(
                                         imageVector = FeatherIcons.AlertCircle,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.error,
@@ -242,7 +242,7 @@ internal fun FetchModelsDialog(
                                     )
                                     if (debugInfo != null) {
                                         Spacer(Modifier.width(4.dp))
-                                        Icon(
+                                        AppIcon(
                                             imageVector = FeatherIcons.ChevronRight,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),

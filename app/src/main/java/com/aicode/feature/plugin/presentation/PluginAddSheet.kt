@@ -17,7 +17,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -56,6 +55,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.AlertCircle
 import compose.icons.feathericons.Github
 import compose.icons.feathericons.Package
+import com.aicode.core.ui.AppIcon
 
 /**
  * 「添加插件」底部弹层：导入本地插件包，或输入 GitHub 仓库地址安装其 Release 里的插件包。
@@ -357,7 +357,7 @@ private fun RepositoryInstallRiskDetails(repository: String) {
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             verticalAlignment = Alignment.Top
         ) {
-            Icon(FeatherIcons.AlertCircle, contentDescription = null)
+            AppIcon(FeatherIcons.AlertCircle, contentDescription = null)
             Text(
                 text = stringResource(R.string.plugins_unofficial_risk_notice),
                 style = MaterialTheme.typography.bodyMedium,
@@ -416,7 +416,7 @@ private fun RepositoryRiskNotice() {
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             verticalAlignment = Alignment.Top
         ) {
-            Icon(FeatherIcons.AlertCircle, contentDescription = null)
+            AppIcon(FeatherIcons.AlertCircle, contentDescription = null)
             Text(
                 text = stringResource(R.string.plugins_add_repository_risk),
                 style = MaterialTheme.typography.bodyMedium

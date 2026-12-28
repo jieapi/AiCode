@@ -27,7 +27,6 @@ import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AdaptiveModalBottomSheet
 import com.aicode.core.ui.AppSwitch
@@ -67,6 +66,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
+import com.aicode.core.ui.AppIcon
 
 /**
  * 终端设置底部抽屉面板：配色主题、字号大小、字体与光标样式，提供即时预览。
@@ -275,7 +275,7 @@ private fun TerminalFontSection(
             color = MaterialTheme.colorScheme.onSurface
         )
         TextButton(onClick = { importLauncher.launch(arrayOf("*/*")) }) {
-            Icon(
+            AppIcon(
                 imageVector = Icons.Outlined.FileUpload,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp)
@@ -314,7 +314,7 @@ private fun TerminalFontSection(
                 onClick = { onChangeFontPath(font.path) },
                 label = { Text(font.displayName) },
                 trailingIcon = {
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Outlined.Close,
                         contentDescription = stringResource(R.string.terminal_font_delete),
                         modifier = Modifier

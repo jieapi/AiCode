@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,6 +28,7 @@ import com.aicode.feature.agent.domain.provider.model.AdaptiveCardAction
 import com.aicode.feature.agent.domain.provider.model.ActionButtonElement
 import com.aicode.feature.agent.domain.provider.model.ContainerStyle
 import com.aicode.feature.agent.domain.provider.model.ImageElement
+import com.aicode.core.ui.AppIcon
 
 @Composable
 internal fun RenderImage(
@@ -47,7 +47,7 @@ internal fun RenderImage(
     } else {
         element.icon?.let { resolveIcon(it) }
     } ?: return
-    Icon(
+    AppIcon(
         imageVector = iconVector,
         contentDescription = null,
         modifier = iconModifier,
@@ -127,7 +127,7 @@ internal fun RenderActionButton(
         ) {
             val iconVector = element.icon?.let { resolveIcon(it) }
             if (iconVector != null) {
-                Icon(
+                AppIcon(
                     imageVector = iconVector,
                     contentDescription = null,
                     modifier = Modifier.size(12.dp),

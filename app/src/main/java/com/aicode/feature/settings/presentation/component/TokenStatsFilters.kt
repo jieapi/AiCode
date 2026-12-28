@@ -11,7 +11,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +32,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.X
+import com.aicode.core.ui.AppIcon
 
 @Composable
 internal fun CallRecordFilterBar(
@@ -103,7 +103,7 @@ private fun CallFilterMenu(
                     fontSize = 12.sp
                 )
             },
-            trailingIcon = { Icon(FeatherIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp)) },
+            trailingIcon = { AppIcon(FeatherIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp)) },
             shape = RoundedCornerShape(Radius.mdLarge),
             colors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -124,7 +124,7 @@ private fun CallFilterMenu(
                 DropdownMenuItem(
                     text = { Text(stringResource(labelRes)) },
                     trailingIcon = if (selected == value) {
-                        { Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        { AppIcon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     } else null,
                     onClick = {
                         onSelect(value)
@@ -177,7 +177,7 @@ internal fun TokenStatsFilterBar(
                     )
                 },
                 trailingIcon = {
-                    Icon(
+                    AppIcon(
                         imageVector = FeatherIcons.ChevronDown,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
@@ -207,7 +207,7 @@ internal fun TokenStatsFilterBar(
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.settings_token_stats_filter_all_providers)) },
                     trailingIcon = if (selectedProviderId == null) {
-                        { Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        { AppIcon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     } else null,
                     onClick = {
                         onSelectProvider(null)
@@ -218,7 +218,7 @@ internal fun TokenStatsFilterBar(
                     DropdownMenuItem(
                         text = { Text(name) },
                         trailingIcon = if (selectedProviderId == id) {
-                            { Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            { AppIcon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
                         onClick = {
                             onSelectProvider(id)
@@ -247,7 +247,7 @@ internal fun TokenStatsFilterBar(
                     )
                 },
                 trailingIcon = {
-                    Icon(
+                    AppIcon(
                         imageVector = FeatherIcons.ChevronDown,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
@@ -277,7 +277,7 @@ internal fun TokenStatsFilterBar(
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.settings_token_stats_filter_all_models)) },
                     trailingIcon = if (selectedModel == null) {
-                        { Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        { AppIcon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     } else null,
                     onClick = {
                         onSelectModel(null)
@@ -288,7 +288,7 @@ internal fun TokenStatsFilterBar(
                     DropdownMenuItem(
                         text = { Text(modelName) },
                         trailingIcon = if (selectedModel == modelName) {
-                            { Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            { AppIcon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
                         onClick = {
                             onSelectModel(modelName)
@@ -306,7 +306,7 @@ internal fun TokenStatsFilterBar(
                 onClick = onClearFilters,
                 label = { Text(stringResource(R.string.settings_token_stats_filter_clear), fontSize = 13.sp) },
                 trailingIcon = {
-                    Icon(
+                    AppIcon(
                         imageVector = FeatherIcons.X,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)

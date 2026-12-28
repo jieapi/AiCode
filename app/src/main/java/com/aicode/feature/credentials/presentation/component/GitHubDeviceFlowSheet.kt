@@ -27,7 +27,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -69,6 +68,7 @@ import compose.icons.feathericons.ExternalLink
 import compose.icons.feathericons.Github
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.aicode.core.ui.AppIcon
 
 /**
  * GitHub OAuth 设备码授权弹层：采用 Apple HIG 风格设计，
@@ -191,7 +191,7 @@ private fun DeviceFlowHeader() {
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.Github,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface,
@@ -318,7 +318,7 @@ private fun AwaitingContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
+                            AppIcon(
                                 imageVector = if (justCopied) FeatherIcons.Check else FeatherIcons.Copy,
                                 contentDescription = null,
                                 tint = if (justCopied) {
@@ -400,7 +400,7 @@ private fun AwaitingContent(
                 .height(46.dp),
             shape = RoundedCornerShape(Radius.mdLarge)
         ) {
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.ExternalLink,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp)
@@ -421,7 +421,7 @@ private fun AwaitingContent(
                 .height(44.dp),
             shape = RoundedCornerShape(Radius.mdLarge)
         ) {
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.Copy,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp)
@@ -489,7 +489,7 @@ private fun SuccessContent(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = FeatherIcons.Check,
                         contentDescription = null,
                         tint = MaterialTheme.semanticColors.onSuccessContainer,
@@ -594,7 +594,7 @@ private fun FailedContent(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.AlertCircle,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,

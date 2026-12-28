@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,6 +50,7 @@ import com.aicode.feature.git.domain.model.GitStash
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Archive
 import compose.icons.feathericons.Trash2
+import com.aicode.core.ui.AppIcon
 
 /** 状态页所有弹层共用的开关与待确认目标。 */
 internal class StatusOverlayState {
@@ -357,7 +357,7 @@ private fun StashBottomSheet(
                         modifier = Modifier.fillMaxWidth().height(40.dp),
                         shape = RoundedCornerShape(Radius.md)
                     ) {
-                        Icon(FeatherIcons.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
+                        AppIcon(FeatherIcons.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(Spacing.xs))
                         Text(stringResource(R.string.git_action_stash))
                     }
@@ -467,7 +467,7 @@ private fun StashItemRow(
                     enabled = !busy,
                     modifier = Modifier.size(28.dp)
                 ) {
-                    Icon(
+                    AppIcon(
                         FeatherIcons.Trash2,
                         contentDescription = stringResource(R.string.git_stash_drop),
                         tint = MaterialTheme.colorScheme.error,

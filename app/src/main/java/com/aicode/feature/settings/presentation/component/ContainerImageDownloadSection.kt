@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AdaptiveModalBottomSheet
@@ -72,6 +71,7 @@ import kotlinx.coroutines.launch
 import com.aicode.core.ui.SettingsDivider
 import com.aicode.core.ui.SettingsGroup
 import com.aicode.core.ui.SettingsGroupHeader
+import com.aicode.core.ui.AppIcon
 
 /** 字节数转可读体积；容器镜像下载与更新包下载共用（同包内 internal，避免各写一份）。 */
 internal fun formatBytes(bytes: Long): String = when {
@@ -340,14 +340,14 @@ private fun DownloadImageRow(
             ) {
                 val logo = distroLogo(entry.distro)
                 if (logo != null) {
-                    Icon(
+                    AppIcon(
                         painter = logo,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(22.dp)
                     )
                 } else {
-                    Icon(
+                    AppIcon(
                         imageVector = FeatherIcons.HardDrive,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -416,7 +416,7 @@ private fun DownloadImageRow(
             }
 
             // 右侧箭头
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -472,14 +472,14 @@ private fun ImageDetailSheet(
                 ) {
                     val logo = distroLogo(entry.distro)
                     if (logo != null) {
-                        Icon(
+                        AppIcon(
                             painter = logo,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(24.dp)
                         )
                     } else {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.HardDrive,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,

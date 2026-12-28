@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -273,7 +272,7 @@ fun TouchLockOverlay(
                         )
                     }
                 }
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.Lock,
                     contentDescription = null,
                     modifier = Modifier.size(28.dp),

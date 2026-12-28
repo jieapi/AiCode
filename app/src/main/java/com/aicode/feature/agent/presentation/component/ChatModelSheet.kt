@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AdaptiveModalBottomSheet
@@ -55,6 +54,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.Zap
 import kotlinx.coroutines.launch
+import com.aicode.core.ui.AppIcon
 
 /**
  * 输入区下行的模型切换图标按钮
@@ -149,7 +149,7 @@ internal fun ReasoningEffortSelector(
             .padding(horizontal = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
+        AppIcon(
             FeatherIcons.Zap,
             contentDescription = if (fastModeActive) {
                 stringResource(R.string.chat_fast_mode_active_description, reasoningLabel)
@@ -242,7 +242,7 @@ internal fun ReasoningEffortSelector(
                             .padding(horizontal = Spacing.md, vertical = Spacing.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
+                        AppIcon(
                             FeatherIcons.Zap,
                             contentDescription = null,
                             tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -274,7 +274,7 @@ internal fun ReasoningEffortSelector(
                         }
                         if (selected) {
                             Spacer(Modifier.width(Spacing.sm))
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Check,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,

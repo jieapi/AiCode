@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -70,6 +69,7 @@ import compose.icons.feathericons.Github
 import compose.icons.feathericons.Key
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.User
+import com.aicode.core.ui.AppIcon
 
 /**
  * 凭据与署名独立页：底部悬浮 tab 切换「署名」与「凭据」两个标签页。
@@ -127,12 +127,12 @@ fun CredentialScreen(
                 ),
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(FeatherIcons.ArrowLeft, contentDescription = stringResource(R.string.common_back))
+                        AppIcon(FeatherIcons.ArrowLeft, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = { showAddSheet = true }) {
-                        Icon(FeatherIcons.Plus, contentDescription = stringResource(R.string.credential_add))
+                        AppIcon(FeatherIcons.Plus, contentDescription = stringResource(R.string.credential_add))
                     }
                 }
             )
@@ -352,7 +352,7 @@ private fun CredentialItem(
                 )
             }
             // 右侧大于号：与远程连接/MCP 行一致，整行点击编辑。
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.ChevronRight,
                 contentDescription = stringResource(R.string.common_edit),
                 tint = MaterialTheme.semanticColors.subtleText,
@@ -371,11 +371,11 @@ private fun PlatformIcon(host: String, modifier: Modifier = Modifier) {
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
     when {
         host.contains("github", ignoreCase = true) ->
-            Icon(FeatherIcons.Github, contentDescription = null, tint = tint, modifier = modifier)
+            AppIcon(FeatherIcons.Github, contentDescription = null, tint = tint, modifier = modifier)
         host.contains("gitee", ignoreCase = true) ->
-            Icon(painterResource(R.drawable.logo_gitee), contentDescription = null, tint = tint, modifier = modifier)
+            AppIcon(painterResource(R.drawable.logo_gitee), contentDescription = null, tint = tint, modifier = modifier)
         else ->
-            Icon(FeatherIcons.Key, contentDescription = null, tint = tint, modifier = modifier)
+            AppIcon(FeatherIcons.Key, contentDescription = null, tint = tint, modifier = modifier)
     }
 }
 

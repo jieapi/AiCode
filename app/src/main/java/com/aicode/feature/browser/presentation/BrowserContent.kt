@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +26,7 @@ import com.aicode.core.theme.Spacing
 import com.aicode.feature.agent.domain.tool.browser.BrowserTabState
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Globe
+import com.aicode.core.ui.AppIcon
 
 /**
  * 网页内容宿主：WebView 容器、地址栏编辑遮罩、错误提示与空白页引导。
@@ -83,7 +83,7 @@ internal fun BrowserContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(Spacing.xl)
                 ) {
-                    Icon(
+                    AppIcon(
                         FeatherIcons.Globe,
                         contentDescription = null,
                         modifier = Modifier.size(56.dp),

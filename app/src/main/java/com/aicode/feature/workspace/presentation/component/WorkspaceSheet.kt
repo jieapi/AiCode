@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +45,7 @@ import compose.icons.feathericons.Folder
 import compose.icons.feathericons.HardDrive
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Trash2
+import com.aicode.core.ui.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,13 +92,13 @@ internal fun WorkspaceSheet(
                 )
                 if (isLocalMode) {
                     TextButton(onClick = onAddExternal) {
-                        Icon(FeatherIcons.HardDrive, contentDescription = null, modifier = Modifier.size(18.dp))
+                        AppIcon(FeatherIcons.HardDrive, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(Spacing.xs))
                         Text(stringResource(R.string.workspace_add_external))
                     }
                 }
                 TextButton(onClick = { showCreateDialog = true }) {
-                    Icon(FeatherIcons.Plus, contentDescription = null, modifier = Modifier.size(18.dp))
+                    AppIcon(FeatherIcons.Plus, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(Spacing.xs))
                     Text(createWorkspaceLabel)
                 }
@@ -182,7 +182,7 @@ private fun WorkspaceRow(
             .padding(horizontal = Spacing.md, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
+        AppIcon(
             if (external) FeatherIcons.HardDrive else FeatherIcons.Folder,
             contentDescription = null,
             tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -231,7 +231,7 @@ private fun WorkspaceRow(
                     .clickable(onClick = onDelete),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AppIcon(
                     FeatherIcons.Trash2,
                     contentDescription = stringResource(R.string.common_delete),
                     tint = MaterialTheme.colorScheme.error,

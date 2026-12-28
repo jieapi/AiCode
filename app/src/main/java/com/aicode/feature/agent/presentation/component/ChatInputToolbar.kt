@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.aicode.R
 import com.aicode.core.theme.Brand
 import com.aicode.core.theme.Spacing
-import com.aicode.core.theme.ThemeIcon
+import com.aicode.core.ui.AppIcon
 import com.aicode.core.theme.ThemeIconRole
 import com.aicode.core.theme.semanticColors
 import com.aicode.feature.onboarding.domain.OnboardingStep
@@ -166,15 +165,15 @@ internal fun UploadIconButton(
     ) {
         val tint = MaterialTheme.colorScheme.onSurfaceVariant
         if (iconKey != null && enabled) {
-            ThemeIcon(
-                key = iconKey,
+            AppIcon(
+                themeKey = iconKey,
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = tint,
                 modifier = Modifier.size(20.dp)
             )
         } else {
-            Icon(
+            AppIcon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = if (enabled) tint else tint.copy(alpha = 0.38f),
@@ -260,15 +259,15 @@ internal fun SendButton(
             contentAlignment = Alignment.Center
         ) {
             if (isBusy) {
-                Icon(
+                AppIcon(
                     imageVector = if (showStop) FeatherIcons.Square else FeatherIcons.ArrowUp,
                     contentDescription = stringResource(if (showStop) R.string.chat_stop else R.string.chat_send),
                     tint = iconTint,
                     modifier = Modifier.size(18.dp)
                 )
             } else {
-                ThemeIcon(
-                    key = "chat.idleSend",
+                AppIcon(
+                    themeKey = "chat.idleSend",
                     imageVector = FeatherIcons.ArrowUp,
                     contentDescription = stringResource(R.string.chat_send),
                     tint = iconTint,

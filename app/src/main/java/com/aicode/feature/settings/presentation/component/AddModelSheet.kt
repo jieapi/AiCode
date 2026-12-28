@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Card
@@ -61,6 +60,7 @@ import androidx.compose.ui.res.stringResource
 import com.aicode.R
 import com.aicode.core.ui.SettingsDivider
 import com.aicode.core.ui.rememberSheetFlingFix
+import com.aicode.core.ui.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -168,7 +168,7 @@ internal fun AddModelSheet(
                     enabled = trimmedModel.isNotEmpty(),
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(
+                    AppIcon(
                         FeatherIcons.RotateCcw,
                         contentDescription = stringResource(R.string.common_reset),
                         modifier = Modifier.size(18.dp)
@@ -368,7 +368,7 @@ internal fun AddModelSheet(
                         .height(44.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    AppIcon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(confirmLabel, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                 }
@@ -419,7 +419,7 @@ private fun ReasoningLevelRow(title: String, checked: Boolean, onToggle: () -> U
             modifier = Modifier.weight(1f)
         )
         if (checked) {
-            Icon(
+            AppIcon(
                 FeatherIcons.Check,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,

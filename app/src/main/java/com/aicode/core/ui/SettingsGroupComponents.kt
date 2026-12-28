@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicode.R
 import com.aicode.core.theme.Spacing
-import com.aicode.core.theme.ThemeIcon
 import com.aicode.core.theme.ThemeIconRole
 import com.aicode.core.theme.semanticColors
 import compose.icons.FeatherIcons
@@ -190,15 +188,15 @@ internal fun SettingsRow(
             val tint = MaterialTheme.colorScheme.onSurfaceVariant
             val iconModifier = Modifier.size(16.dp)
             if (iconKey != null) {
-                ThemeIcon(
-                    key = iconKey,
+                AppIcon(
+                    themeKey = iconKey,
                     imageVector = icon,
                     contentDescription = null,
                     tint = tint,
                     modifier = iconModifier
                 )
             } else {
-                Icon(
+                AppIcon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = tint,
@@ -225,7 +223,7 @@ internal fun SettingsRow(
         trailing?.invoke(this)
         if (onClick != null && enabled) {
             Spacer(Modifier.width(Spacing.xs))
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.semanticColors.subtleText,
@@ -272,8 +270,8 @@ internal fun ModelSearchField(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (iconKey != null) {
-                ThemeIcon(
-                    key = iconKey,
+                AppIcon(
+                    themeKey = iconKey,
                     imageVector = FeatherIcons.Search,
                     contentDescription = null,
                     tint = placeholderColor,
@@ -281,7 +279,7 @@ internal fun ModelSearchField(
                     role = ThemeIconRole.MUTED
                 )
             } else {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.Search,
                     contentDescription = null,
                     tint = placeholderColor,

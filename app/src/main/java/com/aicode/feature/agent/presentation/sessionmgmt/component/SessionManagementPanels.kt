@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,6 +51,7 @@ import compose.icons.feathericons.Folder
 import compose.icons.feathericons.HardDrive
 import compose.icons.feathericons.Server
 import compose.icons.feathericons.Trash2
+import com.aicode.core.ui.AppIcon
 
 internal sealed interface PendingConfirmMove {
     data class CrossEnv(
@@ -223,7 +223,7 @@ private fun ManagedSheetActionRow(
                 .padding(horizontal = Spacing.lg, vertical = Spacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
+            AppIcon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
             Spacer(Modifier.width(Spacing.lg))
             Text(text = label, style = MaterialTheme.typography.bodyLarge, color = tint)
         }
@@ -277,7 +277,7 @@ internal fun TargetWorkspacePickerSheet(
                             .padding(horizontal = Spacing.md, vertical = Spacing.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
+                        AppIcon(
                             imageVector = iconForBucketSource(bucket.source),
                             contentDescription = null,
                             tint = if (isSource) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
@@ -311,7 +311,7 @@ internal fun TargetWorkspacePickerSheet(
                         }
                         if (isSource) {
                             Spacer(Modifier.width(Spacing.xs))
-                            Icon(
+                            AppIcon(
                                 imageVector = FeatherIcons.Check,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -12,7 +12,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +40,7 @@ import com.aicode.core.ui.AdaptiveModalBottomSheet
 import com.aicode.core.ui.AppTextField
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
+import com.aicode.core.ui.AppIcon
 
 /**
  * GitHub 加速镜像选择弹层，样式与代理类型 / 语言 / 下载源的单选弹层一致：
@@ -174,7 +174,7 @@ private fun SelectionRow(
                 modifier = Modifier.weight(1f)
             )
             if (selected) {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary

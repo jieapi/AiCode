@@ -24,7 +24,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,6 +64,7 @@ import compose.icons.feathericons.Copy
 import compose.icons.feathericons.FileText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.aicode.core.ui.AppIcon
 
 /**
  * AI 请求日志卡片视口：
@@ -328,7 +328,7 @@ private fun AiLogBlockCard(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
-                Icon(
+                AppIcon(
                     imageVector = if (expanded) FeatherIcons.ChevronUp else FeatherIcons.ChevronDown,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -395,7 +395,7 @@ private fun AiLogBlockCard(
                             horizontalArrangement = Arrangement.End
                         ) {
                             TextButton(onClick = onOpenDetail) {
-                                Icon(FeatherIcons.FileText, contentDescription = null, modifier = Modifier.size(14.dp))
+                                AppIcon(FeatherIcons.FileText, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = stringResource(R.string.log_view_detail),
@@ -450,7 +450,7 @@ private fun AiLogSectionBlock(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
+                    AppIcon(
                         if (copied) FeatherIcons.Check else FeatherIcons.Copy,
                         contentDescription = null,
                         tint = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,

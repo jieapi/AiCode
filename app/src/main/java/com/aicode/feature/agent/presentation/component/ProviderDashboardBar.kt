@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +49,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.AlertCircle
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronUp
+import com.aicode.core.ui.AppIcon
 
 /**
  * 位于聊天输入框上方的自定义面板栏。
@@ -209,7 +209,7 @@ fun ProviderDashboardBar(
                             .clickable { onRefresh() }
                             .padding(vertical = 4.dp)
                     ) {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.AlertCircle,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),

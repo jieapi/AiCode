@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +38,7 @@ import compose.icons.feathericons.Terminal
 import compose.icons.feathericons.Tool
 import compose.icons.feathericons.Users
 import compose.icons.feathericons.Zap
+import com.aicode.core.ui.AppIcon
 
 internal enum class PluginContentCategory(val titleRes: Int, val descriptionRes: Int) {
     SKILLS(R.string.plugins_capability_skills, R.string.plugins_capability_skills_desc),
@@ -311,7 +311,7 @@ internal fun ContentRow(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            AppIcon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,

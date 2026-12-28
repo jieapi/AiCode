@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,6 +25,7 @@ import com.aicode.core.ui.AppTextField
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Trash2
+import com.aicode.core.ui.AppIcon
 
 /** 字符串列表编辑器：标题 + 逐项卡片（输入框 + 删除）+ 底部「添加」按钮，样式对齐 MCP 弹窗的参数编辑。 */
 @Composable
@@ -75,7 +75,7 @@ internal fun StringListEditor(
                             onClick = { items.removeAt(index) },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Trash2,
                                 contentDescription = stringResource(R.string.common_delete),
                                 tint = MaterialTheme.colorScheme.error,
@@ -98,7 +98,7 @@ internal fun StringListEditor(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
+                AppIcon(
                     FeatherIcons.Plus,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
@@ -166,7 +166,7 @@ internal fun MountListEditor(
                             onClick = { items.removeAt(index) },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Trash2,
                                 contentDescription = stringResource(R.string.common_delete),
                                 tint = MaterialTheme.colorScheme.error,
@@ -189,7 +189,7 @@ internal fun MountListEditor(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
+                AppIcon(
                     FeatherIcons.Plus,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
@@ -261,7 +261,7 @@ internal fun PairListEditor(
                             onClick = { items.removeAt(index) },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Trash2,
                                 contentDescription = stringResource(R.string.common_delete),
                                 tint = MaterialTheme.colorScheme.error,
@@ -284,7 +284,7 @@ internal fun PairListEditor(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
+                AppIcon(
                     FeatherIcons.Plus,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),

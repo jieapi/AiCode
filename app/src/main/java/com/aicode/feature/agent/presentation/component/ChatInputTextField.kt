@@ -56,7 +56,7 @@ import androidx.core.view.WindowCompat
 import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
-import com.aicode.core.theme.ThemeIcon
+import com.aicode.core.ui.AppIcon
 import com.aicode.core.ui.rememberImeBottomInset
 import com.aicode.feature.agent.domain.command.SlashCommandKind
 import com.aicode.feature.agent.domain.mention.FileMentionState
@@ -312,8 +312,8 @@ internal fun ChatInputFieldArea(
                 onClick = onExpandInput,
                 modifier = Modifier.size(32.dp)
             ) {
-                ThemeIcon(
-                    key = "chat.expandInput",
+                AppIcon(
+                    themeKey = "chat.expandInput",
                     imageVector = FeatherIcons.Maximize,
                     contentDescription = stringResource(R.string.chat_input_expand),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -384,8 +384,8 @@ internal fun FullScreenInputDialog(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = onDismiss) {
-                        ThemeIcon(
-                            key = "chat.collapseInput",
+                        AppIcon(
+                            themeKey = "chat.collapseInput",
                             imageVector = FeatherIcons.Minimize,
                             contentDescription = stringResource(R.string.common_collapse_action),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant

@@ -24,7 +24,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -73,6 +72,7 @@ import compose.icons.feathericons.UploadCloud
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.aicode.core.ui.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -124,16 +124,16 @@ fun RemoteServerScreen(
                 title = { Text(stringResource(R.string.remote_workspace_title)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(FeatherIcons.ArrowLeft, contentDescription = stringResource(R.string.common_back))
+                        AppIcon(FeatherIcons.ArrowLeft, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
                     if (pagerState.currentPage == 0) {
                         IconButton(onClick = { showHostKeysScreen = true }) {
-                            Icon(FeatherIcons.Key, contentDescription = stringResource(R.string.ssh_host_key_settings_title))
+                            AppIcon(FeatherIcons.Key, contentDescription = stringResource(R.string.ssh_host_key_settings_title))
                         }
                         IconButton(onClick = { showSyncSettingsSheet = true }) {
-                            Icon(FeatherIcons.Settings, contentDescription = stringResource(R.string.sync_settings_title))
+                            AppIcon(FeatherIcons.Settings, contentDescription = stringResource(R.string.sync_settings_title))
                         }
                     }
                     if (pagerState.currentPage == 0 || pagerState.currentPage == 1) {
@@ -146,7 +146,7 @@ fun RemoteServerScreen(
                                 showAddMountDialog = true
                             }
                         }) {
-                            Icon(FeatherIcons.Plus, contentDescription = stringResource(R.string.common_add))
+                            AppIcon(FeatherIcons.Plus, contentDescription = stringResource(R.string.common_add))
                         }
                     }
                 }

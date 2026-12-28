@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,6 +65,7 @@ import com.aicode.feature.editor.domain.model.EditorShortcutBarItem
 import com.aicode.feature.editor.presentation.barText
 import com.aicode.feature.editor.presentation.icon
 import com.aicode.feature.editor.presentation.labelRes
+import com.aicode.core.ui.AppIcon
 
 private val ShortcutKeyHeight = 40.dp
 private val ShortcutKeyMinWidth = 44.dp
@@ -295,7 +295,7 @@ private fun ShortcutKey(
         } else {
             val icon = item.action.kind.icon()
             if (icon != null) {
-                Icon(
+                AppIcon(
                     imageVector = icon,
                     contentDescription = label,
                     tint = MaterialTheme.colorScheme.onSurface,

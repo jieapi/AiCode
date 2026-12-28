@@ -25,7 +25,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AdaptiveModalBottomSheet
@@ -67,6 +66,7 @@ import compose.icons.feathericons.Folder
 import compose.icons.feathericons.MoreHorizontal
 import compose.icons.feathericons.Play
 import compose.icons.feathericons.Server
+import com.aicode.core.ui.AppIcon
 
 /** 同步设置底部弹窗（右上角齿轮打开）。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -171,7 +171,7 @@ fun SyncSettingsSheet(
 @Composable
 private fun EditRowButton(onEdit: () -> Unit) {
     IconButton(onClick = onEdit) {
-        Icon(
+        AppIcon(
             imageVector = FeatherIcons.ChevronRight,
             contentDescription = stringResource(R.string.common_edit),
             tint = MaterialTheme.semanticColors.subtleText,
@@ -191,7 +191,7 @@ private fun RowIconBox(icon: androidx.compose.ui.graphics.vector.ImageVector) {
                 shape = RoundedCornerShape(8.dp)
             )
     ) {
-        Icon(
+        AppIcon(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -396,7 +396,7 @@ fun RemoteMountCard(
                             onClick = { actionsExpanded = true },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(
+                            AppIcon(
                                 imageVector = FeatherIcons.MoreHorizontal,
                                 contentDescription = stringResource(R.string.common_more),
                                 tint = MaterialTheme.semanticColors.subtleText,
@@ -431,7 +431,7 @@ fun RemoteMountCard(
                             .height(40.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(FeatherIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
+                        AppIcon(FeatherIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.sync_connect_and_sync))
                     }

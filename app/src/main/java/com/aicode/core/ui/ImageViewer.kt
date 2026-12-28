@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -207,7 +206,7 @@ fun ImageViewerHost(
                     .systemBarsPadding()
                     .padding(Spacing.sm)
             ) {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.X,
                     contentDescription = stringResource(R.string.common_close),
                     tint = Color.White
@@ -224,7 +223,7 @@ private fun LoadFailedPlaceholder(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
-        Icon(
+        AppIcon(
             imageVector = FeatherIcons.Image,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.6f),

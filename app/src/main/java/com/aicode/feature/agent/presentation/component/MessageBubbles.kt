@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.TextSelectionColors
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +74,7 @@ import compose.icons.feathericons.RotateCcw
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import com.aicode.core.ui.AppIcon
 
 /** 一轮任务的划分结果：轮起点 + 轮内所有助手消息（1 轮 n 步）+ 轮末那条。 */
 private data class AgentTurn(
@@ -456,7 +456,7 @@ internal fun AgentMessageItem(
                         }
                         if (cacheHitRate != null) {
                             if (emitted) Spacer(Modifier.width(Spacing.sm))
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Database,
                                 contentDescription = stringResource(R.string.chat_cache_hit_rate, cacheHitRate),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -473,7 +473,7 @@ internal fun AgentMessageItem(
                         }
                         if (durationText != null) {
                             if (emitted) Spacer(Modifier.width(Spacing.sm))
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Clock,
                                 contentDescription = stringResource(R.string.chat_task_duration, durationText),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -577,7 +577,7 @@ private fun MessageActionIconButton(
         modifier = Modifier.size(24.dp),
         colors = IconButtonDefaults.iconButtonColors(contentColor = tint),
     ) {
-        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(14.dp))
+        AppIcon(icon, contentDescription = contentDescription, modifier = Modifier.size(14.dp))
     }
 }
 

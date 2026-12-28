@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +46,7 @@ import compose.icons.feathericons.Download
 import compose.icons.feathericons.PlayCircle
 import compose.icons.feathericons.RefreshCw
 import compose.icons.feathericons.Zap
+import com.aicode.core.ui.AppIcon
 
 /**
  * 编辑器底部状态条中的 LSP 部分。
@@ -78,7 +78,7 @@ internal fun LspStatusBar(
                 StatusText(stringResource(R.string.editor_lsp_starting))
             }
             LspStatus.READY -> {
-                Icon(
+                AppIcon(
                     FeatherIcons.CheckCircle,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
@@ -96,7 +96,7 @@ internal fun LspStatusBar(
                 )
             }
             LspStatus.NEEDS_CONTAINER -> {
-                Icon(
+                AppIcon(
                     FeatherIcons.PlayCircle,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
@@ -141,7 +141,7 @@ internal fun LspStatusBar(
                             .padding(horizontal = 2.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
+                        AppIcon(
                             FeatherIcons.Download,
                             contentDescription = null,
                             tint = if (failed) {
@@ -179,7 +179,7 @@ internal fun LspStatusBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             LspStatus.CHOOSE_SERVER -> {
-                Icon(
+                AppIcon(
                     FeatherIcons.Zap,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
@@ -206,7 +206,7 @@ internal fun LspStatusBar(
                     .padding(horizontal = Spacing.xs, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
+                AppIcon(
                     FeatherIcons.AlertCircle,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
@@ -232,7 +232,7 @@ private fun RetryStatus(text: String, onRetry: () -> Unit, color: Color) {
             .padding(horizontal = 2.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
+        AppIcon(
             FeatherIcons.RefreshCw,
             contentDescription = null,
             tint = color,

@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +73,7 @@ import compose.icons.feathericons.X
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.aicode.core.ui.AppIcon
 
 @Composable
 internal fun SessionManagementContent(
@@ -113,7 +113,7 @@ internal fun SessionManagementContent(
             trailing = if (searchQuery.isEmpty()) null else {
                 {
                     IconButton(onClick = { onSearchQueryChange("") }, modifier = Modifier.size(24.dp)) {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.X,
                             contentDescription = stringResource(R.string.chat_search_clear),
                             modifier = Modifier.size(16.dp),
@@ -297,7 +297,7 @@ private fun WorkspaceBucketHeader(
             .padding(horizontal = Spacing.sm, vertical = Spacing.sm)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
+            AppIcon(
                 imageVector = iconForBucketSource(bucket.source),
                 contentDescription = null,
                 tint = if (bucket.isCurrent) MaterialTheme.colorScheme.primary
@@ -323,7 +323,7 @@ private fun WorkspaceBucketHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.width(4.dp))
-            Icon(
+            AppIcon(
                 imageVector = if (expanded) FeatherIcons.ChevronDown else FeatherIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -396,7 +396,7 @@ private fun ManagedSessionCard(
                 )
                 Spacer(Modifier.width(Spacing.sm))
             } else if (session.isPinned) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Outlined.PushPin,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,

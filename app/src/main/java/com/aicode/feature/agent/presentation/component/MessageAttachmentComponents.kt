@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,6 +47,7 @@ import compose.icons.feathericons.Image
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.aicode.core.ui.AppIcon
 
 /** 附件缩略图边长：一行一个文件时左侧的小图，够看清是截图还是照片即可。 */
 private val AttachmentThumbSize = 44.dp
@@ -151,7 +151,7 @@ private fun MessageAttachmentRow(
             }
             // 有动作才给指示箭头：不可点的行不该长得像能点（如助手气泡里的非图片附件）
             if (handler != null) {
-                Icon(
+                AppIcon(
                     FeatherIcons.ChevronRight,
                     contentDescription = null,
                     tint = Brand.IconGray,
@@ -173,7 +173,7 @@ private fun AttachmentThumb(attachment: AgentAttachment) {
             AttachmentImageThumb(attachment = attachment)
         } else {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(
+                AppIcon(
                     FeatherIcons.FileText,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
@@ -191,7 +191,7 @@ private fun AttachmentImageThumb(attachment: AgentAttachment) {
     val path = attachment.localPath
     if (path.isBlank()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(
+            AppIcon(
                 FeatherIcons.Image,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
@@ -213,7 +213,7 @@ private fun AttachmentImageThumb(attachment: AgentAttachment) {
         )
     } else {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(
+            AppIcon(
                 FeatherIcons.Image,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,

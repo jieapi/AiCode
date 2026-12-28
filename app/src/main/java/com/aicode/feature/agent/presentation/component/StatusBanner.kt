@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -53,6 +52,7 @@ import compose.icons.feathericons.AlertCircle
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.Copy
 import kotlinx.coroutines.launch
+import com.aicode.core.ui.AppIcon
 
 @Composable
 internal fun StatusBanner(state: AgentUIState) {
@@ -94,7 +94,7 @@ private fun ErrorBubble(message: String) {
                     .clickable { expanded = !expanded },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
+                AppIcon(
                     FeatherIcons.AlertCircle,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
@@ -114,7 +114,7 @@ private fun ErrorBubble(message: String) {
                         copied = true
                     }
                 }) {
-                    Icon(
+                    AppIcon(
                         if (copied) FeatherIcons.Check else FeatherIcons.Copy,
                         contentDescription = if (copied) stringResource(R.string.chat_copied) else stringResource(R.string.chat_copy),
                         tint = if (copied) MaterialTheme.colorScheme.primary else Brand.IconGray,

@@ -25,6 +25,26 @@ class ThemePackAssetReaderTest {
     }
 
     @Test
+    fun acceptsGlyphEntriesAndNormalizesKeys() {
+        val root = temporary.newFolder()
+        val spec = read(root, """"glyphs":{"Trash2":{"lightColor":"#010203"},"*":{"darkColor":"#040506"}}""")
+        assertTrue(spec.supplies(ThemePackSlot.ICONS))
+        assertEquals(setOf("trash-2", "*"), spec.glyphs.keys)
+    }
+
+    @Test
+    fun rejectsInvalidOrDuplicateGlyphKeys() {
+        val root = temporary.newFolder()
+        val invalid = listOf(
+            """"glyphs":{"bad/key":{"lightColor":"#010203"}}""",
+            """"glyphs":{"not-an-icon":{"lightColor":"#010203"}}""",
+            """"glyphs":{"trash-2":{}}""",
+            """"glyphs":{"Trash2":{"lightColor":"#010203"},"trash-2":{"lightColor":"#030201"}}"""
+        )
+        invalid.forEach { entry -> assertThrows(IOException::class.java) { read(root, entry) } }
+    }
+
+    @Test
     fun rejectsUnknownFieldsAndEmptyOrInvalidColors() {
         val root = temporary.newFolder()
         val invalid = listOf(

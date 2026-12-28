@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AdaptiveModalBottomSheet
@@ -44,6 +43,7 @@ import android.widget.Toast
 import compose.icons.feathericons.Copy
 import androidx.compose.ui.res.stringResource
 import com.aicode.R
+import com.aicode.core.ui.AppIcon
 
 /** 脚本原始输出底部弹窗。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,7 +91,7 @@ internal fun RawOutputBottomSheet(
                     },
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = if (copied) FeatherIcons.Check else FeatherIcons.Copy,
                         contentDescription = stringResource(R.string.common_copy),
                         tint = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,

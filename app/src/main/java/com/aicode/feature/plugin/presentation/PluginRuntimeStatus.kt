@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +41,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.Code
 import compose.icons.feathericons.Terminal
+import com.aicode.core.ui.AppIcon
 
 /**
  * 插件页顶栏的运行时状态入口：胶囊显示当前容器状态，点开查看支持的运行时与状态说明。
@@ -65,7 +65,7 @@ internal fun PluginRuntimeStatusAction(status: PluginRuntimeStatus?, onRefresh: 
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.Terminal,
                 contentDescription = null,
                 tint = accent,
@@ -81,7 +81,7 @@ internal fun PluginRuntimeStatusAction(status: PluginRuntimeStatus?, onRefresh: 
                 modifier = Modifier.widthIn(max = 132.dp)
             )
             Spacer(modifier = Modifier.width(2.dp))
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.ChevronDown,
                 contentDescription = null,
                 tint = accent,
@@ -166,7 +166,7 @@ private fun PluginRuntimeSupportRow(icon: ImageVector, name: String) {
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            AppIcon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,

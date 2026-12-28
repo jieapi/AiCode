@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -70,6 +69,7 @@ import com.aicode.feature.agent.domain.provider.model.MarkdownBlockElement
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronUp
 import compose.icons.FeatherIcons
+import com.aicode.core.ui.AppIcon
 
 /**
  * Adaptive Card 原生 Compose 渲染主入口。
@@ -204,7 +204,7 @@ private fun RenderCard(
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
-                        Icon(
+                        AppIcon(
                             imageVector = if (expanded) FeatherIcons.ChevronUp else FeatherIcons.ChevronDown,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,

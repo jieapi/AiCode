@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -57,6 +56,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.Eye
 import compose.icons.feathericons.EyeOff
+import com.aicode.core.ui.AppIcon
 
 /**
  * 网络备份目标的新建/编辑底部弹窗：按类型（WebDAV / S3）切换字段，支持连通性测试与保存。
@@ -187,7 +187,7 @@ fun BackupTargetSheet(
                             trailingIcon = {
                                 val image = if (passwordVisible) FeatherIcons.Eye else FeatherIcons.EyeOff
                                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                    Icon(image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    AppIcon(image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
@@ -220,7 +220,7 @@ fun BackupTargetSheet(
                             trailingIcon = {
                                 val image = if (secretVisible) FeatherIcons.Eye else FeatherIcons.EyeOff
                                 IconButton(onClick = { secretVisible = !secretVisible }) {
-                                    Icon(image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    AppIcon(image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
@@ -279,7 +279,7 @@ fun BackupTargetSheet(
                     modifier = Modifier.fillMaxWidth().height(44.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    AppIcon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = stringResource(if (initial != null) R.string.common_save else R.string.common_add),

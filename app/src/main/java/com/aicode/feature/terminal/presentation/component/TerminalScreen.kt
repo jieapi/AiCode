@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -93,6 +92,7 @@ import compose.icons.feathericons.X
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import com.aicode.core.ui.AppIcon
 
 /** 键盘弹起后可用高度低于该值时，收起终端页的顶栏与标签栏（横屏手机、窄分屏）。 */
 internal const val TERMINAL_COMPACT_HEIGHT_THRESHOLD_DP = 320f
@@ -170,7 +170,7 @@ fun TerminalScreen(
                     ),
                     navigationIcon = {
                         IconButton(onClick = onNavigateBack) {
-                            Icon(
+                            AppIcon(
                                 if (embedded) FeatherIcons.X else FeatherIcons.ArrowLeft,
                                 contentDescription = stringResource(
                                     if (embedded) R.string.common_close else R.string.common_back
@@ -180,7 +180,7 @@ fun TerminalScreen(
                     },
                     actions = {
                         IconButton(onClick = { showToolsSheet = true }) {
-                            Icon(FeatherIcons.Settings, contentDescription = stringResource(R.string.terminal_settings_title))
+                            AppIcon(FeatherIcons.Settings, contentDescription = stringResource(R.string.terminal_settings_title))
                         }
                     }
                 )
@@ -329,7 +329,7 @@ private fun TabBar(
                         color = MaterialTheme.colorScheme.primary
                     )
                 } else {
-                    Icon(
+                    AppIcon(
                         FeatherIcons.Plus,
                         contentDescription = stringResource(R.string.common_new_tab),
                         tint = MaterialTheme.colorScheme.primary,
@@ -412,7 +412,7 @@ private fun TabChip(
                 .clickable(onClick = onClose),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            AppIcon(
                 FeatherIcons.X,
                 contentDescription = stringResource(R.string.terminal_close_tab),
                 tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),

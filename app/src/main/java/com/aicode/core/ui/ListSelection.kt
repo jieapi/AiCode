@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -181,7 +180,7 @@ fun SelectionToggleAction(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            AppIcon(
                 FeatherIcons.CheckSquare,
                 contentDescription = contentDescription,
                 tint = when {
@@ -247,7 +246,7 @@ fun FloatingSelectionBar(
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                 if (showCloseButton) {
                     IconButton(onClick = onExit, modifier = Modifier.size(32.dp)) {
-                        Icon(
+                        AppIcon(
                             FeatherIcons.X,
                             contentDescription = stringResource(R.string.common_cancel),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -309,7 +308,7 @@ fun SelectionActionButton(
                 )
                 Spacer(Modifier.width(Spacing.xs))
             } else if (icon != null) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp))
+                AppIcon(icon, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(Spacing.xs))
             }
             Text(
@@ -360,7 +359,7 @@ fun SelectionActionIconButton(
     tint: Color = MaterialTheme.colorScheme.primary
 ) {
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(36.dp)) {
-        Icon(
+        AppIcon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = if (enabled) tint else tint.copy(alpha = 0.38f),

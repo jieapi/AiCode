@@ -92,6 +92,11 @@ jobs:
       - name: Check plugin hook events
         run: node scripts/sync-hook-events.mjs --check
 
+      # 主题图标键对账：ThemeIcons.kt 的位置键与 App 源码用到的 Feather 图形 ↔ manifest.md 图标键表。
+      # 新增位置键或图标后忘跑 npm --prefix plugins run sync:theme-icons 会在这里被拦。
+      - name: Check theme icon keys
+        run: node scripts/sync-theme-icons.mjs --check
+
       # 源码体积预警：输出超过 1500 行的文件与 Top 20，仅提示不阻塞
       # （行数不作 CI 门槛，见 CLAUDE.md「基本约定」）。
       - name: Report large source files (non-blocking)

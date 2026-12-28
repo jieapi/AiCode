@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,7 +48,7 @@ import com.aicode.core.theme.AppThemePreset
 import com.aicode.core.theme.PreparedThemePack
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
-import com.aicode.core.theme.ThemeIcon
+import com.aicode.core.ui.AppIcon
 import com.aicode.core.theme.ThemeIconRole
 import com.aicode.core.theme.ThemePackSlot
 import com.aicode.core.theme.isDynamicColorSupported
@@ -250,26 +249,26 @@ private fun ThemePackCurrentPreview(appearance: AppearanceConfiguration, termina
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ThemeIcon(
-                        key = "chat.menu",
+                    AppIcon(
+                        themeKey = "chat.menu",
                         imageVector = FeatherIcons.Menu,
                         contentDescription = stringResource(R.string.chat_open_sidebar),
                         tint = appColors.onSurfaceVariant
                     )
-                    ThemeIcon(
-                        key = "chat.new",
+                    AppIcon(
+                        themeKey = "chat.new",
                         imageVector = FeatherIcons.Plus,
                         contentDescription = stringResource(R.string.chat_new_session),
                         tint = appColors.onSurfaceVariant
                     )
-                    ThemeIcon(
-                        key = "chat.overflow",
+                    AppIcon(
+                        themeKey = "chat.overflow",
                         imageVector = FeatherIcons.MoreVertical,
                         contentDescription = stringResource(R.string.common_more),
                         tint = appColors.onSurfaceVariant
                     )
-                    ThemeIcon(
-                        key = "chat.overflow",
+                    AppIcon(
+                        themeKey = "chat.overflow",
                         imageVector = FeatherIcons.MoreVertical,
                         contentDescription = stringResource(R.string.appearance_pack_preview_active_menu),
                         tint = appColors.primary,
@@ -368,7 +367,7 @@ private fun ThemePackDropdown(
             enabled = enabled,
             modifier = Modifier.clickable(enabled = enabled, role = Role.Button) { expanded = true },
             trailing = {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.ChevronDown,
                     contentDescription = null,
                     tint = MaterialTheme.semanticColors.subtleText,
@@ -395,7 +394,7 @@ private fun ThemePackDropdown(
                     modifier = Modifier.semantics { selected = option.selected },
                     trailingIcon = if (option.selected) {
                         {
-                            Icon(
+                            AppIcon(
                                 imageVector = FeatherIcons.Check,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,

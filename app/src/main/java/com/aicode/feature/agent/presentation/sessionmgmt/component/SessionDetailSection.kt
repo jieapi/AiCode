@@ -32,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -81,6 +80,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.aicode.core.ui.AppIcon
 
 /** 会话内容详情页：展示本地/远程会话的完整聊天记录，支持只读查看、复制、切换打开及移动到其他工作区。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -523,7 +523,7 @@ private fun DetailActionPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(imageVector = icon, contentDescription = null, tint = fgColor, modifier = Modifier.size(14.dp))
+            AppIcon(imageVector = icon, contentDescription = null, tint = fgColor, modifier = Modifier.size(14.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
@@ -587,7 +587,7 @@ private fun SessionDetailMessageCard(
                 if (message.content.isNotBlank()) {
                     Spacer(Modifier.width(Spacing.xs))
                     IconButton(onClick = onCopy, modifier = Modifier.size(24.dp)) {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.Copy,
                             contentDescription = stringResource(R.string.common_copy),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,

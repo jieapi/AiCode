@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +33,7 @@ import com.aicode.feature.plugin.domain.PluginInstallOrigin
 import com.aicode.feature.plugin.domain.PluginStatus
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
+import com.aicode.core.ui.AppIcon
 
 /**
  * 单个插件列表行：名称独占一行；下一行是图标、版本/作者标签、启停开关与详情箭头，支持左滑卸载。
@@ -156,7 +156,7 @@ internal fun PluginRow(
 
         Spacer(modifier = Modifier.width(Spacing.xs))
 
-        Icon(
+        AppIcon(
             imageVector = FeatherIcons.ChevronRight,
             contentDescription = null,
             tint = MaterialTheme.semanticColors.subtleText,

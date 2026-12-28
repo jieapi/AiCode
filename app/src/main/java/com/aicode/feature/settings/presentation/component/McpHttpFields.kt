@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +32,7 @@ import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Trash2
 import androidx.compose.ui.res.stringResource
 import com.aicode.R
+import com.aicode.core.ui.AppIcon
 
 /** HTTP 形态字段：URL + 传输方式 + 请求头键值对（按照卡片排版规范）。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -126,7 +126,7 @@ internal fun McpHttpFields(
                             onClick = { headers.removeAt(index) },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Trash2,
                                 contentDescription = stringResource(R.string.common_delete),
                                 tint = MaterialTheme.colorScheme.error,
@@ -150,7 +150,7 @@ internal fun McpHttpFields(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
+                AppIcon(
                     FeatherIcons.Plus,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),

@@ -16,6 +16,7 @@ import com.aicode.core.theme.ThemeIconEntry
 import com.aicode.core.theme.ThemeIconRole
 import com.aicode.core.theme.ThemeIconSet
 import com.aicode.core.theme.ThemePackAssetReader
+import com.aicode.core.theme.ThemePackIcon
 import com.aicode.core.theme.ThemePackSlot
 import com.aicode.core.theme.ThemePackSpec
 import com.aicode.core.theme.THEME_ICON_KEYS
@@ -215,14 +216,19 @@ class ThemePackRepository @Inject constructor(@param:ApplicationContext private 
     private fun iconSet(selection: ThemePackSelection, dark: Boolean, preload: Set<String>): ThemeIconSet {
         val pack = selection.packs[ThemePackSlot.ICONS]
         val entries = pack?.spec?.icons.orEmpty()
+        val glyphs = pack?.spec?.glyphs.orEmpty()
         val colors = pack?.spec?.iconColors?.let { if (dark) it.dark else it.light }
+        fun entryOf(icon: ThemePackIcon, preloadBitmap: Boolean): ThemeIconEntry {
+            val file = pack?.let { asset(it, icon.file, checkExists = false) }
+            val tint = if (dark) icon.darkColor else icon.lightColor
+            val bitmap = if (preloadBitmap) decode(file) else null
+            return ThemeIconEntry(bitmap = bitmap, file = file, tint = tint?.let(::themePackColor))
+        }
         return ThemeIconSet(
             entries = entries.filterKeys { it in THEME_ICON_KEYS }.mapValues { (key, icon) ->
-                val file = pack?.let { asset(it, icon.file, checkExists = false) }
-                val tint = if (dark) icon.darkColor else icon.lightColor
-                val bitmap = if (key in preload) decode(file) else null
-                ThemeIconEntry(bitmap = bitmap, file = file, tint = tint?.let(::themePackColor))
+                entryOf(icon, preloadBitmap = key in preload)
             },
+            glyphs = glyphs.mapValues { (_, icon) -> entryOf(icon, preloadBitmap = false) },
             colors = mapOf(
                 ThemeIconRole.NORMAL to colors?.normal,
                 ThemeIconRole.MUTED to colors?.muted,
@@ -245,6 +251,16 @@ class ThemePackRepository @Inject constructor(@param:ApplicationContext private 
                     icons = spec.icons.entries.withIndex().associate { (index, entry) ->
                         val name = entry.value.file?.let { path ->
                             "icon-$index.png".also { target ->
+                                val source = ThemePackAssetReader.iconAsset(root, path)
+                                val bitmap = readImage(source, icon = true)
+                                try { writeImage(bitmap, File(dir, target), 96) } finally { bitmap.recycle() }
+                            }
+                        }
+                        entry.key to entry.value.copy(file = name)
+                    },
+                    glyphs = spec.glyphs.entries.withIndex().associate { (index, entry) ->
+                        val name = entry.value.file?.let { path ->
+                            "glyph-$index.png".also { target ->
                                 val source = ThemePackAssetReader.iconAsset(root, path)
                                 val bitmap = readImage(source, icon = true)
                                 try { writeImage(bitmap, File(dir, target), 96) } finally { bitmap.recycle() }

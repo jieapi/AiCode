@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AdaptiveModalBottomSheet
 import androidx.compose.material3.Text
@@ -27,6 +26,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.FileText
 import compose.icons.feathericons.MessageSquare
 import compose.icons.feathericons.RotateCcw
+import com.aicode.core.ui.AppIcon
 
 enum class RewindOption {
     RESTORE_CODE_AND_CONVERSATION,
@@ -120,7 +120,7 @@ private fun OptionRow(
             .padding(vertical = Spacing.xs, horizontal = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
+        AppIcon(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,

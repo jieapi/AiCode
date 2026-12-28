@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AdaptiveModalBottomSheet
 import androidx.compose.material3.Surface
@@ -54,6 +53,7 @@ import com.aicode.core.ui.SettingsDivider
 import com.aicode.core.ui.SettingsGroup
 import com.aicode.core.ui.SettingsGroupHeader
 import com.aicode.core.ui.SettingsRow
+import com.aicode.core.ui.AppIcon
 
 /** 默认测试目标：返回 204 的连通性端点，不依赖响应体格式。 */
 private const val DEFAULT_TEST_URL = "https://www.google.com"
@@ -160,7 +160,7 @@ internal fun ProxySection(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     singleLine = true,
                     trailingIcon = {
-                        Icon(
+                        AppIcon(
                             imageVector = if (passwordVisible) FeatherIcons.Eye else FeatherIcons.EyeOff,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -306,7 +306,7 @@ private fun ProxyTypeSelectionSheet(
                             modifier = Modifier.weight(1f)
                         )
                         if (isSelected) {
-                            Icon(
+                            AppIcon(
                                 imageVector = FeatherIcons.Check,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),

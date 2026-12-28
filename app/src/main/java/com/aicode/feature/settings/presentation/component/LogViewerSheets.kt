@@ -17,7 +17,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,6 +45,7 @@ import com.aicode.feature.settings.presentation.LogFileItem
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.Trash2
+import com.aicode.core.ui.AppIcon
 
 /** 精简版日志等级底部面板：仅保留标题与 6 级单选列表（移除冗长说明与底部路径）。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,7 +93,7 @@ internal fun LogLevelSheet(
                         modifier = Modifier.weight(1f)
                     )
                     if (level == current) {
-                        Icon(
+                        AppIcon(
                             FeatherIcons.Check,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
@@ -175,7 +175,7 @@ internal fun LogFileSheet(
                         )
                     }
                     if (selected) {
-                        Icon(
+                        AppIcon(
                             FeatherIcons.Check,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
@@ -206,7 +206,7 @@ internal fun LogFileSheet(
                             onClick = { pendingDeleteFile = item.fileName },
                             modifier = Modifier.size(34.dp)
                         ) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Trash2,
                                 contentDescription = stringResource(R.string.log_delete_file),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,

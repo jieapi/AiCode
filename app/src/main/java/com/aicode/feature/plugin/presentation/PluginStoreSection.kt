@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +58,7 @@ import compose.icons.feathericons.CloudOff
 import compose.icons.feathericons.ShoppingBag
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import com.aicode.core.ui.AppIcon
 
 /** 商店列表在分类标签之外的快捷筛选。 */
 private enum class StoreQuickFilter { OFFICIAL, UPDATABLE, TRENDING }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,6 +33,7 @@ import compose.icons.feathericons.Pause
 import compose.icons.feathericons.Play
 import compose.icons.feathericons.Target
 import compose.icons.feathericons.X
+import com.aicode.core.ui.AppIcon
 
 /** 队列与状态条：排队请求 / 待办 / 供应商数据面板 / 会话目标，依次叠在输入框上方。 */
 @Composable
@@ -134,7 +134,7 @@ private fun GoalBannerRow(
                     .background(accent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.Target,
                     contentDescription = null,
                     tint = accent,
@@ -161,7 +161,7 @@ private fun GoalBannerRow(
                     onClick = { onSetPaused(goal.status == GoalStatus.ACTIVE) },
                     modifier = Modifier.size(30.dp)
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = if (goal.status == GoalStatus.ACTIVE) FeatherIcons.Pause else FeatherIcons.Play,
                         contentDescription = stringResource(
                             if (goal.status == GoalStatus.ACTIVE) R.string.chat_goal_pause else R.string.chat_goal_resume
@@ -172,7 +172,7 @@ private fun GoalBannerRow(
                 }
             }
             IconButton(onClick = onClear, modifier = Modifier.size(30.dp)) {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.X,
                     contentDescription = stringResource(R.string.chat_goal_clear),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

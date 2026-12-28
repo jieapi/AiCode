@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +45,7 @@ import compose.icons.feathericons.Play
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Trash2
 import compose.icons.FeatherIcons
+import com.aicode.core.ui.AppIcon
 
 internal val LocalCardFormState = compositionLocalOf<MutableMap<String, Any>?> { null }
 internal val LocalCardOnSubmit = compositionLocalOf<((String, String?, Map<String, Any>) -> Unit)?> { null }
@@ -118,7 +118,7 @@ internal fun RenderInputSelect(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.ChevronDown,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
@@ -230,7 +230,7 @@ internal fun RenderInputList(
                         formState?.set(element.id, updated)
                     }
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = FeatherIcons.Trash2,
                         contentDescription = stringResource(R.string.common_delete),
                         tint = MaterialTheme.colorScheme.error,
@@ -250,7 +250,7 @@ internal fun RenderInputList(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.Plus,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
@@ -289,7 +289,7 @@ internal fun RenderActionSubmit(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.Play,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp)

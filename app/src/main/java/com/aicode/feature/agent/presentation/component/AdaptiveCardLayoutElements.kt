@@ -25,7 +25,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
@@ -66,6 +65,7 @@ import com.aicode.feature.agent.domain.provider.model.SpacerElement
 import com.aicode.feature.agent.domain.provider.model.TabElement
 import com.aicode.feature.agent.domain.provider.model.TabSetElement
 import com.aicode.feature.agent.domain.provider.model.TextBlockElement
+import com.aicode.core.ui.AppIcon
 
 /** Row 内会撑满宽度的文本对齐方式。 */
 private val ALIGNED_TEXT = setOf("right", "end", "center")
@@ -495,7 +495,7 @@ private fun TabLabel(
     ) {
         val iconVector = tab.icon?.let { resolveIcon(it) }
         if (iconVector != null) {
-            Icon(
+            AppIcon(
                 imageVector = iconVector,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
@@ -574,7 +574,7 @@ private fun RenderPillsTabBar(
                 ) {
                     val iconVector = tab.icon?.let { resolveIcon(it) }
                     if (iconVector != null) {
-                        Icon(
+                        AppIcon(
                             imageVector = iconVector,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),

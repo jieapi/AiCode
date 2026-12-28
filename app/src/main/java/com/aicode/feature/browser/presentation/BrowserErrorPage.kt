@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +25,7 @@ import com.aicode.core.theme.Spacing
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ShieldOff
 import compose.icons.feathericons.WifiOff
+import com.aicode.core.ui.AppIcon
 
 /**
  * 整页错误提示：覆盖网页内容展示具体失败原因。
@@ -52,7 +52,7 @@ internal fun BrowserErrorPage(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(
+            AppIcon(
                 imageVector = if (sslError) FeatherIcons.ShieldOff else FeatherIcons.WifiOff,
                 contentDescription = null,
                 modifier = Modifier.size(56.dp),

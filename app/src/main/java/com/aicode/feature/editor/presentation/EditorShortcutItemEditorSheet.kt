@@ -15,7 +15,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +40,7 @@ import com.aicode.core.ui.SettingsRow
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import java.util.UUID
+import com.aicode.core.ui.AppIcon
 
 /** 新增/编辑一个快捷栏按键：标题、主功能、长按功能与删除。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -214,7 +214,7 @@ private fun ShortcutActionPickerRow(
                     },
                     trailingIcon = {
                         if (action == null) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Check,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
@@ -229,7 +229,7 @@ private fun ShortcutActionPickerRow(
                     text = { Text(stringResource(kind.labelRes())) },
                     leadingIcon = kind.icon()?.let { icon ->
                         {
-                            Icon(
+                            AppIcon(
                                 imageVector = icon,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
@@ -251,7 +251,7 @@ private fun ShortcutActionPickerRow(
                     },
                     trailingIcon = {
                         if (selected) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Check,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)

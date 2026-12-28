@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +51,7 @@ import compose.icons.feathericons.Trash2
 import com.aicode.core.ui.CollapsibleGroupHeader
 import com.aicode.core.ui.LazyGroupItem
 import com.aicode.core.ui.SettingsGroup
+import com.aicode.core.ui.AppIcon
 
 /**
  * 技能二级页：与「工具授权」一致的折叠分组列表——「当前项目 / 全局」两组各自可折叠，
@@ -113,7 +113,7 @@ internal fun SkillsSection(
                         .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(Radius.lg)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
+                    AppIcon(
                         FeatherIcons.Book,
                         contentDescription = null,
                         modifier = Modifier.size(28.dp),
@@ -348,7 +348,7 @@ private fun SkillRow(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.Book,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -395,7 +395,7 @@ private fun SkillRow(
 
             Spacer(modifier = Modifier.width(Spacing.sm))
 
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.semanticColors.subtleText,

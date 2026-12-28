@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +50,7 @@ import com.aicode.feature.settings.data.local.ProviderPreset
 import com.aicode.core.workspace.model.Workspace
 import androidx.compose.runtime.getValue
 import com.aicode.core.ui.settingsPageBackground
+import com.aicode.core.ui.AppIcon
 
 /** 使用手册在线文档站地址。 */
 private const val USER_GUIDE_DOCS_URL = "https://aicode.murk.top"
@@ -569,7 +569,7 @@ fun SettingsScreen(
                     ),
                     navigationIcon = {
                         IconButton(onClick = onNavigateBack, enabled = !ui.appearanceBusy) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.ArrowLeft,
                                 contentDescription = stringResource(R.string.common_back)
                             )

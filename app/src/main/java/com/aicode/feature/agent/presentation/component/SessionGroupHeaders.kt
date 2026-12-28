@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +34,7 @@ import compose.icons.feathericons.MoreHorizontal
 import compose.icons.feathericons.Plus
 import androidx.compose.ui.res.stringResource
 import com.aicode.R
+import com.aicode.core.ui.AppIcon
 
 @Composable
 internal fun WorkspaceSessionGroupHeader(
@@ -72,7 +72,7 @@ internal fun WorkspaceSessionGroupHeader(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.width(Spacing.xs))
-            Icon(
+            AppIcon(
                 when {
                     group.worktreeParentPath != null -> FeatherIcons.GitBranch
                     group.type == WorkspaceType.EXTERNAL_LOCAL -> FeatherIcons.HardDrive
@@ -93,14 +93,14 @@ internal fun WorkspaceSessionGroupHeader(
             )
         }
         IconButton(onClick = onNewSession, enabled = group.available, modifier = Modifier.size(32.dp)) {
-            Icon(
+            AppIcon(
                 FeatherIcons.Plus,
                 contentDescription = stringResource(R.string.chat_new_session),
                 modifier = Modifier.size(16.dp)
             )
         }
         IconButton(onClick = onMore, modifier = Modifier.size(32.dp)) {
-            Icon(
+            AppIcon(
                 FeatherIcons.MoreHorizontal,
                 contentDescription = stringResource(R.string.common_more),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -142,7 +142,7 @@ internal fun ExternalSessionGroupHeader(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.width(Spacing.xs))
-            Icon(
+            AppIcon(
                 FeatherIcons.MessageSquare,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface,
@@ -215,7 +215,7 @@ internal fun CollapsibleSessionGroupHeader(
             )
         }
         Spacer(Modifier.width(Spacing.xs))
-        Icon(
+        AppIcon(
             imageVector = if (expanded) FeatherIcons.ChevronDown else FeatherIcons.ChevronRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,

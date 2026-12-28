@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +33,7 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.workspace.FileEntry
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Folder
+import com.aicode.core.ui.AppIcon
 
 /** 选择当前容器（或远程服务器）内的一个目录，用于挂载为文件树根。 */
 @Composable
@@ -105,7 +105,7 @@ internal fun ContainerFolderPickerDialog(
                                     .padding(vertical = Spacing.sm),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
+                                AppIcon(
                                     imageVector = FeatherIcons.Folder,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,

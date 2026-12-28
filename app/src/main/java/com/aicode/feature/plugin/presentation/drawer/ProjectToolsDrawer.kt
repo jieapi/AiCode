@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,6 +53,7 @@ import compose.icons.feathericons.Smartphone
 import compose.icons.feathericons.Terminal
 import compose.icons.feathericons.Tool
 import compose.icons.feathericons.Trash2
+import com.aicode.core.ui.AppIcon
 
 /**
  * 界面 ①：右侧抽屉（当前项目已启用的工具列表与快捷操作）。
@@ -143,7 +143,7 @@ private fun ProjectHeaderCard(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.Folder,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
@@ -170,7 +170,7 @@ private fun ProjectHeaderCard(
             }
 
             IconButton(onClick = onOpenSettings) {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.Settings,
                     contentDescription = stringResource(R.string.project_tools_all_settings),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -213,7 +213,7 @@ private fun ToolListItemRow(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AppIcon(
                     imageVector = resolveToolIcon(item.icon),
                     contentDescription = null,
                     tint = iconColor,
@@ -283,7 +283,7 @@ private fun EmptyToolsView(
                     containerColor = MaterialTheme.colorScheme.primary
                 )
             ) {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.Plus,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp)

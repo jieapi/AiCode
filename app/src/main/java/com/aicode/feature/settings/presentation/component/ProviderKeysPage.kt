@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.SwipeToDeleteRow
@@ -74,6 +73,7 @@ import com.aicode.core.ui.SettingsGroup
 import com.aicode.core.ui.SettingsGroupHeader
 import com.aicode.core.ui.SettingsRow
 import com.aicode.core.ui.settingsPageBackground
+import com.aicode.core.ui.AppIcon
 
 @Composable
 internal fun keyRotationStrategyLabel(strategy: KeyRotationStrategy): String = stringResource(
@@ -136,12 +136,12 @@ internal fun ProviderKeysPage(
                 ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(FeatherIcons.ArrowLeft, contentDescription = stringResource(R.string.common_back))
+                        AppIcon(FeatherIcons.ArrowLeft, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = { addKey() }) {
-                        Icon(FeatherIcons.Plus, contentDescription = stringResource(R.string.provider_multi_key_add))
+                        AppIcon(FeatherIcons.Plus, contentDescription = stringResource(R.string.provider_multi_key_add))
                     }
                 }
             )
@@ -244,7 +244,7 @@ internal fun ProviderKeysPage(
                             onClick = { onSetStrategy(item) },
                             trailing = {
                                 if (item == strategy) {
-                                    Icon(
+                                    AppIcon(
                                         imageVector = FeatherIcons.Check,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
@@ -348,7 +348,7 @@ private fun ProviderKeyCard(
                         PasswordVisualTransformation()
                     },
                     trailing = {
-                        Icon(
+                        AppIcon(
                             imageVector = if (valueVisible) FeatherIcons.EyeOff else FeatherIcons.Eye,
                             contentDescription = stringResource(
                                 if (valueVisible) R.string.provider_hide_api_key else R.string.provider_show_api_key
@@ -429,7 +429,7 @@ private fun StepperRow(
             )
         }
         IconButton(onClick = onDecrease, modifier = Modifier.size(32.dp)) {
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.Minus,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -443,7 +443,7 @@ private fun StepperRow(
             modifier = Modifier.padding(horizontal = Spacing.xs)
         )
         IconButton(onClick = onIncrease, modifier = Modifier.size(32.dp)) {
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.Plus,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,

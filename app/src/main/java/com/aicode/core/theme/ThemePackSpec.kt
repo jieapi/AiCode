@@ -1,6 +1,8 @@
 package com.aicode.core.theme
 
 import androidx.compose.ui.graphics.Color
+import com.aicode.core.ui.featherIcon
+import com.aicode.core.ui.featherIconName
 import androidx.compose.ui.graphics.luminance
 import java.io.File
 import java.io.IOException
@@ -17,6 +19,7 @@ data class ThemePackSpec(
     val name: String,
     val app: ThemePackApp? = null,
     val icons: Map<String, ThemePackIcon> = emptyMap(),
+    val glyphs: Map<String, ThemePackIcon> = emptyMap(),
     val iconColors: ThemePackIconColors? = null,
     val terminal: ThemePackTerminal? = null,
     val editor: ThemePackEditor? = null,
@@ -24,7 +27,7 @@ data class ThemePackSpec(
 ) {
     fun supplies(slot: ThemePackSlot): Boolean = when (slot) {
         ThemePackSlot.APP -> app != null
-        ThemePackSlot.ICONS -> icons.isNotEmpty() || iconColors != null
+        ThemePackSlot.ICONS -> icons.isNotEmpty() || glyphs.isNotEmpty() || iconColors != null
         ThemePackSlot.TERMINAL -> terminal != null
         ThemePackSlot.EDITOR -> editor != null && (editor.light != null || editor.dark != null)
         ThemePackSlot.BACKGROUND -> background != null
@@ -33,6 +36,7 @@ data class ThemePackSpec(
     fun forSlot(slot: ThemePackSlot): ThemePackSpec = copy(
         app = app.takeIf { slot == ThemePackSlot.APP },
         icons = if (slot == ThemePackSlot.ICONS) icons else emptyMap(),
+        glyphs = if (slot == ThemePackSlot.ICONS) glyphs else emptyMap(),
         iconColors = iconColors.takeIf { slot == ThemePackSlot.ICONS },
         terminal = terminal.takeIf { slot == ThemePackSlot.TERMINAL },
         editor = editor.takeIf { slot == ThemePackSlot.EDITOR },
@@ -128,6 +132,8 @@ object ThemePackAssetReader {
     internal const val MAX_ICON_BYTES = 256L * 1024
     internal const val MAX_BACKGROUND_BYTES = 4L * 1024 * 1024
     private val iconKey = Regex("^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9]*)+$")
+    private val glyphKey = Regex("^[a-z0-9]+(-[a-z0-9]+)*$")
+    internal const val GLYPH_FALLBACK_KEY = "*"
     private val iconExtensions = setOf("png", "webp")
     private val backgroundExtensions = setOf("png", "webp", "jpg", "jpeg")
 
@@ -155,6 +161,17 @@ object ThemePackAssetReader {
             colors(listOfNotNull(icon.lightColor, icon.darkColor))
             icon.file?.let { iconAsset(root, it) }
         }
+        checkAsset(spec.glyphs.size <= 256, "glyphs: too many entries")
+        val glyphs = spec.glyphs.entries.associate { (rawKey, icon) ->
+            val key = if (rawKey == GLYPH_FALLBACK_KEY) rawKey else featherIconName(rawKey)
+            checkAsset(key.length <= 80 && (key == GLYPH_FALLBACK_KEY || glyphKey.matches(key)), "glyphs: invalid key")
+            checkAsset(key == GLYPH_FALLBACK_KEY || featherIcon(key) != null, "glyphs: unknown icon $rawKey")
+            checkAsset(icon.file != null || icon.lightColor != null || icon.darkColor != null, "glyphs.$rawKey")
+            colors(listOfNotNull(icon.lightColor, icon.darkColor))
+            icon.file?.let { iconAsset(root, it) }
+            key to icon
+        }
+        checkAsset(glyphs.size == spec.glyphs.size, "glyphs: duplicate keys")
         spec.iconColors?.let {
             val values = it.light?.values().orEmpty() + it.dark?.values().orEmpty()
             checkAsset(values.isNotEmpty(), "iconColors")
@@ -179,7 +196,7 @@ object ThemePackAssetReader {
             checkAsset(it.opacity in 0f..0.2f, "background.opacity")
             backgroundAsset(root, it.file)
         }
-        return spec
+        return spec.copy(glyphs = glyphs)
     }
 
     internal fun iconAsset(root: File, path: String): File = asset(root, path, iconExtensions, MAX_ICON_BYTES)

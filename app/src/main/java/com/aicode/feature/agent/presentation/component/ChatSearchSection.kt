@@ -27,7 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aicode.core.theme.Spacing
-import com.aicode.core.theme.ThemeIcon
+import com.aicode.core.ui.AppIcon
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.ModelSearchField
 import com.aicode.core.ui.SettingsDivider
@@ -58,8 +58,8 @@ internal fun ChatSearchField(
         trailing = if (query.isEmpty()) null else {
             {
                 IconButton(onClick = onClear, modifier = Modifier.size(24.dp)) {
-                    ThemeIcon(
-                        key = "drawer.clearSearch",
+                    AppIcon(
+                        themeKey = "drawer.clearSearch",
                         imageVector = FeatherIcons.X,
                         contentDescription = stringResource(R.string.chat_search_clear),
                         modifier = Modifier.size(16.dp),

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +50,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.aicode.core.ui.AppIcon
 
 /**
  * 消息区（DSH 扁平文档流风格）的共用尺寸与色板。
@@ -150,7 +150,7 @@ internal fun ThinkingGlyph(
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     iconSize: Dp = 16.dp
 ) {
-    Icon(
+    AppIcon(
         painter = painterResource(R.drawable.ic_thinking),
         contentDescription = null,
         tint = tint,
@@ -305,7 +305,7 @@ internal fun ChatCopyAction(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
-        Icon(
+        AppIcon(
             imageVector = if (copied) FeatherIcons.Check else FeatherIcons.Copy,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,

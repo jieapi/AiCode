@@ -17,7 +17,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,6 +42,7 @@ import com.aicode.core.ui.AppTextField
 import com.aicode.core.ui.dialogTextFieldColors
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.AlertCircle
+import com.aicode.core.ui.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -158,7 +158,7 @@ internal fun UnofficialPluginInstallSheet(
                                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                                 verticalAlignment = Alignment.Top
                             ) {
-                                Icon(FeatherIcons.AlertCircle, contentDescription = null)
+                                AppIcon(FeatherIcons.AlertCircle, contentDescription = null)
                                 Text(
                                     text = stringResource(R.string.plugins_unofficial_risk_notice),
                                     style = MaterialTheme.typography.bodyMedium,

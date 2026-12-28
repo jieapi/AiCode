@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -58,6 +57,7 @@ import dev.snipme.highlights.model.SyntaxLanguage
 import dev.snipme.highlights.model.SyntaxThemes
 import androidx.compose.ui.res.stringResource
 import com.aicode.R
+import com.aicode.core.ui.AppIcon
 
 /**
  * diff 视图所需的数据。由 [com.aicode.feature.git.presentation.GitViewModel] 在后台线程
@@ -133,7 +133,7 @@ fun DiffViewerScreen(
                 ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(FeatherIcons.ArrowLeft, contentDescription = stringResource(R.string.common_back))
+                        AppIcon(FeatherIcons.ArrowLeft, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
@@ -142,7 +142,7 @@ fun DiffViewerScreen(
                             onBack()
                             onOpenInEditor(path)
                         }) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Edit3,
                                 contentDescription = stringResource(R.string.git_open_in_editor),
                                 modifier = Modifier.size(18.dp)
@@ -345,7 +345,7 @@ private fun EmptyDiff(padding: androidx.compose.foundation.layout.PaddingValues)
 private fun BinaryHint(padding: androidx.compose.foundation.layout.PaddingValues) {
     Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
+            AppIcon(
                 FeatherIcons.File,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,

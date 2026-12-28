@@ -32,7 +32,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -61,6 +60,7 @@ import compose.icons.feathericons.X
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.aicode.core.ui.AppIcon
 
 /**
  * 全屏崩溃错误页：全局未捕获异常处理器捕获崩溃后拉起本页面，
@@ -236,7 +236,7 @@ private fun CrashScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onExit) {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.X,
                             contentDescription = stringResource(R.string.crash_exit),
                             tint = MaterialTheme.colorScheme.onSurface
@@ -245,7 +245,7 @@ private fun CrashScreen(
                 },
                 actions = {
                     IconButton(onClick = onCopy) {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.Copy,
                             contentDescription = stringResource(R.string.crash_copy),
                             tint = MaterialTheme.colorScheme.onSurface
@@ -277,7 +277,7 @@ private fun CrashScreen(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(FeatherIcons.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        AppIcon(FeatherIcons.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(Spacing.xs))
                         Text(stringResource(R.string.crash_copy), maxLines = 1)
                     }
@@ -286,7 +286,7 @@ private fun CrashScreen(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(FeatherIcons.RefreshCw, contentDescription = null, modifier = Modifier.size(16.dp))
+                        AppIcon(FeatherIcons.RefreshCw, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(Spacing.xs))
                         Text(stringResource(R.string.crash_restart), maxLines = 1)
                     }
@@ -313,7 +313,7 @@ private fun CrashScreen(
                     modifier = Modifier.padding(Spacing.md),
                     verticalAlignment = Alignment.Top
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = FeatherIcons.AlertCircle,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,

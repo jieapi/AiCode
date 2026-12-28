@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AppSwitch
 import androidx.compose.material3.Text
@@ -50,6 +49,7 @@ import compose.icons.feathericons.Copy
 import compose.icons.feathericons.Info
 import compose.icons.feathericons.Share2
 import kotlinx.coroutines.launch
+import com.aicode.core.ui.AppIcon
 
 @Composable
 fun WiFiFtpServerSection(
@@ -91,7 +91,7 @@ fun WiFiFtpServerSection(
                     .padding(horizontal = Spacing.lg, vertical = 11.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Icon(
+                AppIcon(
                     FeatherIcons.Info,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -130,7 +130,7 @@ fun WiFiFtpServerSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(
+                    AppIcon(
                         FeatherIcons.Share2,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -164,7 +164,7 @@ fun WiFiFtpServerSection(
                                     maxLines = 1
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
+                                AppIcon(
                                     FeatherIcons.Copy,
                                     contentDescription = stringResource(R.string.ftp_copy_address),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -46,6 +46,7 @@ export type ThemeTerminalAnsiLength = Assert<Equal<ThemePackTerminal['ansi']['le
 export const iconTheme = {
   schemaVersion: 1,
   name: '纸庭',
+  glyphs: { search: { lightColor: '#44352D' }, '*': { lightColor: '#44352D' } },
   iconColors: { light: { selected: '#9A5038' } }
 } satisfies ThemePackSpec;
 

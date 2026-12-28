@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +58,7 @@ import compose.icons.feathericons.Package
 import compose.icons.feathericons.Star
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.aicode.core.ui.AppIcon
 
 @Composable
 internal fun pluginVersionText(version: String?): String =
@@ -112,7 +112,7 @@ internal fun StorePluginLogo(
             modifier = Modifier.fillMaxSize().clip(shape)
         )
     } else {
-        Icon(
+        AppIcon(
             imageVector = FeatherIcons.Package,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -208,7 +208,7 @@ internal fun StorePluginRow(
 
         Spacer(modifier = Modifier.width(Spacing.sm))
 
-        Icon(
+        AppIcon(
             imageVector = FeatherIcons.ChevronRight,
             contentDescription = null,
             tint = MaterialTheme.semanticColors.subtleText,
@@ -308,7 +308,7 @@ private fun RowScope.StoreMetricCell(
                 CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 1.5.dp)
             }
         } else {
-            Icon(
+            AppIcon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,

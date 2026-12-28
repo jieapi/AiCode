@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import android.content.Intent
 import android.net.Uri
 import com.aicode.R
+import com.aicode.core.ui.AppIcon
 
 internal data class ParsedWebSearchResult(
     val searchId: String,
@@ -160,7 +160,7 @@ private fun WebSearchSummary(result: ParsedWebSearchResult) {
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            AppIcon(
                 FeatherIcons.Search,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
@@ -226,7 +226,7 @@ private fun WebSearchResultItem(index: Int, item: ParsedWebSearchItem) {
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(Modifier.width(Spacing.xs))
-                        Icon(
+                        AppIcon(
                             FeatherIcons.ExternalLink,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),

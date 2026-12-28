@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,6 +32,7 @@ import compose.icons.feathericons.FileText
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.RotateCcw
 import compose.icons.feathericons.Trash2
+import com.aicode.core.ui.AppIcon
 
 /** 长按文件行弹出的菜单：标题路径 + 可执行的操作项。 */
 internal data class FileMenu(val path: String, val actions: List<FileAction>)
@@ -101,7 +101,7 @@ internal fun FileActionSheet(menu: FileMenu, onDismiss: () -> Unit) {
                             .padding(horizontal = Spacing.lg, vertical = Spacing.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
+                        AppIcon(
                             imageVector = action.icon,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),

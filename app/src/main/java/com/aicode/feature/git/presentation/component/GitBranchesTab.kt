@@ -28,7 +28,6 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AdaptiveModalBottomSheet
@@ -76,6 +75,7 @@ import compose.icons.feathericons.GitMerge
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Tag
 import compose.icons.feathericons.Trash2
+import com.aicode.core.ui.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -546,7 +546,7 @@ private fun BranchesOverview(
     ) {
         Column(modifier = Modifier.padding(Spacing.lg)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
+                AppIcon(
                     FeatherIcons.GitBranch,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
@@ -621,7 +621,7 @@ private fun RefSectionHeader(
         )
         if (onAdd != null) {
             IconButton(onClick = onAdd, modifier = Modifier.size(28.dp)) {
-                Icon(
+                AppIcon(
                     FeatherIcons.Plus,
                     contentDescription = stringResource(R.string.git_new),
                     modifier = Modifier.size(16.dp),
@@ -714,7 +714,7 @@ private fun RefRow(
                     color = MaterialTheme.colorScheme.primary
                 )
             } else {
-                Icon(
+                AppIcon(
                     imageVector = icon,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
@@ -797,7 +797,7 @@ private fun RefActionSheet(
                             .padding(horizontal = Spacing.lg, vertical = Spacing.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
+                        AppIcon(
                             imageVector = action.icon,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,6 +45,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import com.aicode.core.ui.AppIcon
 
 /**
  * `task` 工具的专属卡片宿主：操作用 CompositionLocal 下发，避免参数一路穿过
@@ -231,7 +231,7 @@ private fun SubAgentDispatchSummary(count: Int) {
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.Cpu,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
@@ -331,7 +331,7 @@ private fun SubAgentDispatchItemCard(
                         SubAgentStatusChip(liveState?.status)
                         if (hasSession) {
                             Spacer(Modifier.width(Spacing.xs))
-                            Icon(
+                            AppIcon(
                                 imageVector = FeatherIcons.ChevronRight,
                                 contentDescription = stringResource(R.string.subagent_card_open),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
@@ -396,7 +396,7 @@ private fun SubAgentWarningBanner(warning: String) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.AlertCircle,
                 contentDescription = null,
                 tint = MaterialTheme.semanticColors.warning,

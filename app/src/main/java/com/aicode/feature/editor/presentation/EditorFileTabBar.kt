@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
-import com.aicode.core.theme.ThemeIcon
+import com.aicode.core.ui.AppIcon
 import com.aicode.core.theme.semanticColors
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.X
@@ -253,8 +253,8 @@ private fun EditorFileTabChip(
                         .clickable(onClick = onClose),
                     contentAlignment = Alignment.Center
                 ) {
-                    ThemeIcon(
-                        key = "editor.tab.close",
+                    AppIcon(
+                        themeKey = "editor.tab.close",
                         imageVector = FeatherIcons.X,
                         contentDescription = stringResource(R.string.editor_close_tab, label),
                         modifier = Modifier.size(14.dp),

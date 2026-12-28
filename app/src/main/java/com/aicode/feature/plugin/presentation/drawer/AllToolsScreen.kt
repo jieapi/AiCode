@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -52,6 +51,7 @@ import compose.icons.feathericons.Check
 import compose.icons.feathericons.MoreVertical
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Search
+import com.aicode.core.ui.AppIcon
 
 /**
  * 界面 ③：全部配置 / 工具库（展示所有可用插件提供的工具，支持添加到当前项目）。
@@ -90,7 +90,7 @@ fun AllToolsScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.ArrowLeft,
                             contentDescription = stringResource(R.string.common_back),
                             modifier = Modifier.size(22.dp)
@@ -99,7 +99,7 @@ fun AllToolsScreen(
                 },
                 actions = {
                     IconButton(onClick = {}) {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.MoreVertical,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)
@@ -129,7 +129,7 @@ fun AllToolsScreen(
                     .padding(vertical = Spacing.sm),
                 placeholder = stringResource(R.string.plugins_search_tools),
                 leadingIcon = {
-                    Icon(
+                    AppIcon(
                         imageVector = FeatherIcons.Search,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -245,7 +245,7 @@ private fun AllToolCard(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AppIcon(
                     imageVector = resolveToolIcon(tool.icon),
                     contentDescription = null,
                     tint = iconColor,
@@ -281,7 +281,7 @@ private fun AllToolCard(
                     modifier = Modifier.size(48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = FeatherIcons.Check,
                         contentDescription = stringResource(R.string.plugins_tool_added),
                         tint = MaterialTheme.colorScheme.primary,
@@ -290,7 +290,7 @@ private fun AllToolCard(
                 }
             } else {
                 IconButton(onClick = onAdd) {
-                    Icon(
+                    AppIcon(
                         imageVector = FeatherIcons.Plus,
                         contentDescription = stringResource(R.string.plugins_tool_add),
                         tint = MaterialTheme.colorScheme.primary,

@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +65,7 @@ import com.aicode.core.ui.SettingsDivider
 import com.aicode.core.ui.SettingsGroup
 import com.aicode.core.ui.SettingsGroupHeader
 import com.aicode.core.ui.SettingsRow
+import com.aicode.core.ui.AppIcon
 
 /**
  * 「工具授权」二级页：与设置页其它二级页一致的 iOS 分组列表。
@@ -207,7 +207,7 @@ private const val SAFETY_CONFIRM_COUNTDOWN_SECONDS = 5
 private fun AddToolButton(onClick: () -> Unit) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         IconButton(onClick = onClick, modifier = Modifier.size(28.dp)) {
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.Plus,
                 contentDescription = stringResource(R.string.perm_tool_add),
                 tint = MaterialTheme.colorScheme.primary,
@@ -411,7 +411,7 @@ internal fun RuleRow(
                 .padding(start = Spacing.lg, end = Spacing.xs, top = 11.dp, bottom = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
+            AppIcon(
                 imageVector = if (allowed) FeatherIcons.CheckCircle else FeatherIcons.XCircle,
                 contentDescription = null,
                 tint = iconTint,
@@ -444,7 +444,7 @@ internal fun RuleRow(
             }
             if (onPromote != null) {
                 IconButton(onClick = onPromote) {
-                    Icon(
+                    AppIcon(
                         imageVector = FeatherIcons.Plus,
                         contentDescription = stringResource(R.string.perm_promote_to_global),
                         tint = iconTint,

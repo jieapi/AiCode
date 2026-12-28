@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Card
@@ -44,6 +43,7 @@ import compose.icons.feathericons.Trash2
 import compose.icons.feathericons.X
 import androidx.compose.ui.res.stringResource
 import com.aicode.R
+import com.aicode.core.ui.AppIcon
 
 /** 自定义请求头编辑弹窗：Header 名-值列表，发送请求时完全覆盖同名默认头，值支持 {{SESSION_ID}} / {{API_KEY}} 占位符。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,7 +86,7 @@ internal fun ProviderHeadersSheet(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
-                    Icon(
+                    AppIcon(
                         FeatherIcons.X,
                         contentDescription = stringResource(R.string.common_close),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -161,7 +161,7 @@ internal fun ProviderHeadersSheet(
                                         onClick = { headers.removeAt(index) },
                                         modifier = Modifier.size(32.dp)
                                     ) {
-                                        Icon(
+                                        AppIcon(
                                             FeatherIcons.Trash2,
                                             contentDescription = stringResource(R.string.provider_headers_remove),
                                             tint = MaterialTheme.colorScheme.error,
@@ -196,7 +196,7 @@ internal fun ProviderHeadersSheet(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
+                        AppIcon(
                             FeatherIcons.Plus,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,

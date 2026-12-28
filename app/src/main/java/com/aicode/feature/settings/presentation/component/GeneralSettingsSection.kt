@@ -14,7 +14,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AdaptiveModalBottomSheet
 import androidx.compose.material3.Text
@@ -50,6 +49,7 @@ import com.aicode.core.ui.SettingsDivider
 import com.aicode.core.ui.SettingsGroup
 import com.aicode.core.ui.SettingsGroupHeader
 import com.aicode.core.ui.SettingsRow
+import com.aicode.core.ui.AppIcon
 
 /**
  * 偏好设置：集中放置不属于单个提供商配置、也不针对某个专用模型的全局偏好。
@@ -698,7 +698,7 @@ private fun <T> ChoiceSheet(
                         )
                     }
                     if (isSelected) {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.Check,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,

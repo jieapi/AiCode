@@ -27,7 +27,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -89,6 +88,7 @@ import compose.icons.feathericons.RefreshCw
 import compose.icons.feathericons.X
 import compose.icons.feathericons.Zap
 import kotlinx.coroutines.launch
+import com.aicode.core.ui.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -163,7 +163,7 @@ fun GitScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Icon(
+                                AppIcon(
                                     FeatherIcons.ChevronDown,
                                     contentDescription = stringResource(R.string.git_switch_repo),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -179,7 +179,7 @@ fun GitScreen(
                 ),
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(
+                        AppIcon(
                             if (embedded) FeatherIcons.X else FeatherIcons.ArrowLeft,
                             contentDescription = stringResource(
                                 if (embedded) R.string.common_close else R.string.common_back
@@ -189,10 +189,10 @@ fun GitScreen(
                 },
                 actions = {
                     IconButton(onClick = onNavigateToCredentials) {
-                        Icon(FeatherIcons.Key, contentDescription = stringResource(R.string.git_credentials_and_identity))
+                        AppIcon(FeatherIcons.Key, contentDescription = stringResource(R.string.git_credentials_and_identity))
                     }
                     IconButton(onClick = { viewModel.refresh() }, enabled = !state.busy) {
-                        Icon(FeatherIcons.RefreshCw, contentDescription = stringResource(R.string.git_refresh))
+                        AppIcon(FeatherIcons.RefreshCw, contentDescription = stringResource(R.string.git_refresh))
                     }
                 }
             )
@@ -498,18 +498,18 @@ private fun NotARepoState(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FilledTonalButton(onClick = onInit) {
-                        Icon(FeatherIcons.GitBranch, contentDescription = null, modifier = Modifier.size(18.dp))
+                        AppIcon(FeatherIcons.GitBranch, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(Spacing.xs))
                         Text(stringResource(R.string.git_init_repo))
                     }
                     FilledTonalButton(onClick = { showCloneDialog = true }) {
-                        Icon(FeatherIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        AppIcon(FeatherIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(Spacing.xs))
                         Text(stringResource(R.string.git_clone_repo))
                     }
                 }
                 OutlinedButton(onClick = onPickExisting) {
-                    Icon(FeatherIcons.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
+                    AppIcon(FeatherIcons.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(Spacing.xs))
                     Text(stringResource(R.string.git_pick_existing_repo))
                 }
@@ -615,7 +615,7 @@ private fun RepoPickerRow(
             .padding(horizontal = Spacing.lg, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
+        AppIcon(
             FeatherIcons.Folder,
             contentDescription = null,
             tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -750,7 +750,7 @@ private fun CommitDialog(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         } else {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Zap,
                                 contentDescription = null,
                                 modifier = Modifier.size(13.dp),

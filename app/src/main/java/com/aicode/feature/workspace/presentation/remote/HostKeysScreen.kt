@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -64,6 +63,7 @@ import compose.icons.feathericons.FileText
 import compose.icons.feathericons.Key
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Shield
+import com.aicode.core.ui.AppIcon
 
 /** SSH 密钥设置独立页面：底部双 tab——「密钥」管理登录私钥库，「指纹」展示已保存的主机指纹。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,13 +133,13 @@ fun HostKeysScreen(
                 title = { Text(stringResource(R.string.ssh_host_key_settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(FeatherIcons.ArrowLeft, contentDescription = stringResource(R.string.common_back))
+                        AppIcon(FeatherIcons.ArrowLeft, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
                     if (pagerState.currentPage == 0) {
                         IconButton(onClick = { showAddKeySheet = true }) {
-                            Icon(FeatherIcons.Plus, contentDescription = stringResource(R.string.ssh_login_key_add))
+                            AppIcon(FeatherIcons.Plus, contentDescription = stringResource(R.string.ssh_login_key_add))
                         }
                     }
                 }
@@ -222,7 +222,7 @@ fun HostKeysScreen(
                                                 )
                                             }
                                             Spacer(modifier = Modifier.width(Spacing.xs))
-                                            Icon(
+                                            AppIcon(
                                                 imageVector = FeatherIcons.ChevronRight,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.semanticColors.subtleText,
@@ -333,7 +333,7 @@ private fun LoginKeyRow(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.Key,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -358,7 +358,7 @@ private fun LoginKeyRow(
                 )
             }
             Spacer(modifier = Modifier.width(Spacing.xs))
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.semanticColors.subtleText,

@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -49,6 +48,7 @@ import com.aicode.feature.agent.domain.tool.PendingToolPermission
 import com.aicode.core.ui.ExpandableChevronIcon
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Shield
+import com.aicode.core.ui.AppIcon
 
 @Composable
 internal fun ToolPermissionPanel(
@@ -97,7 +97,7 @@ internal fun ToolPermissionPanel(
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = FeatherIcons.Shield,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,

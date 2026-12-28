@@ -210,6 +210,7 @@ TypeScript 源码构建见[运行时与 SDK](/advanced/plugin/source-build#运�
 | --- | --- |
 | `app` | 同时提供 `light` 和 `dark`；`background` 要与模式匹配（浅色相对亮度 ≥ 0.5，深色 < 0.5） |
 | `icons` | 最多 256 项；键为点分隔的小写 ASCII 标识（如 `chat.menu`），每段以小写字母开头、后接 ASCII 字母或数字，完整键最多 80 字符；每项至少含 `file`、`lightColor`、`darkColor` 之一；未知键不显示 |
+| `glyphs` | 最多 256 项；键为 Feather 图形名（如 `search`、`trash-2`，大小写、下划线、连字符不敏感）或 `*` 兜底；每项至少含 `file`、`lightColor`、`darkColor` 之一 |
 | `iconColors` | `light` / `dark` 下分别填写 `normal`、`muted`、`selected`；至少填一个色值 |
 | `terminal` | `background`、`foreground`、`cursor`、`ansi`；`ansi` 为 16 个颜色（前 8 标准色，后 8 亮色） |
 | `editor` | `light` / `dark` 至少一个；`light` 背景亮度 ≥ 0.5，`dark` < 0.5；缺少的一侧回落内置预设 |
@@ -218,13 +219,64 @@ TypeScript 源码构建见[运行时与 SDK](/advanced/plugin/source-build#运�
 颜色与字段细节：
 
 - 所有颜色使用不透明 `#RRGGBB`，不接受简写、透明通道或颜色名称。
+- `icons` / `glyphs` 中只填 `file` 的图标按图片原色显示；同时填 `lightColor` / `darkColor` 时用对应颜色着色，适合单色蒙版图标。
+- 图标按以下顺序取值：`icons` 位置键（细粒度，只覆盖该位置）→ `glyphs` 图形名（粗粒度，全 App 同一内置图形的所有使用点共享）→ `glyphs["*"]`（未列出的图形兜底）→ 位置键的 `iconColors` 角色色 → 内置图标。`glyphs` 能让 App 新增的图标位置自动沿用已有图形配置，`*` 兜底覆盖 App 以后新增的图形。`iconColors` 只对命中位置键的图标生效，不会给主题自带的位图着色。
 - `app` 每套配色需提供 10 个字段：`primary`、`secondary`、`tertiary`、`background`、`surface`、`surfaceVariant`、`onSurface`、`onSurfaceVariant`、`outline`、`outlineVariant`。
 - `editor` 每套配色需提供 `background`、`foreground`、`comment`、`string`、`keyword`、`number`、`function`、`type`、`variable`、`constant`、`operator`，可选 `selection`。
+
+可用的图标键如下。位置键写进 `icons`（未列出的键不生效），图形键写进 `glyphs`（键名即 Feather 图标名，其他 Feather 图标名同样可用）：
+
+<!-- theme-icons:start -->
+位置键（写进 `icons`；未列出的键不生效）：
+
+| 分类 | 键 |
+| --- | --- |
+| 聊天 | `chat.add`、`chat.collapseInput`、`chat.expandInput`、`chat.idleSend`、`chat.menu`、`chat.new`、`chat.overflow`、`chat.touchLock` |
+| 抽屉与文件 | `drawer.addFolder`、`drawer.clearSearch`、`drawer.refreshFiles`、`drawer.search` |
+| 工作台 | `navigation.browser`、`navigation.git`、`navigation.settings`、`navigation.terminal` |
+| 编辑器 | `editor.tab.close` |
+| 设置 | `settings.about`、`settings.appearance`、`settings.appPermissions`、`settings.background`、`settings.backgroundRun`、`settings.backup`、`settings.container`、`settings.defaultModels`、`settings.general`、`settings.language`、`settings.log`、`settings.mcp`、`settings.onboarding`、`settings.permissions`、`settings.plugins`、`settings.prompts`、`settings.providers`、`settings.proxy`、`settings.remoteServers`、`settings.sessionManagement`、`settings.skills`、`settings.sponsor`、`settings.storage`、`settings.subAgents`、`settings.terminal`、`settings.tokenStats`、`settings.userGuide` |
+
+::: details 当前 App 界面用到的图形键（110 个；其他 Feather 图标名同样可用，写错的键导入时会校验失败）
+
+| 图形键 |  |  |  |
+| --- | --- | --- | --- |
+| `activity` | `alert-circle` | `archive` | `arrow-down` |
+| `arrow-left` | `arrow-right` | `arrow-up` | `bar-chart-2` |
+| `bell` | `book` | `book-open` | `box` |
+| `camera` | `check` | `check-circle` | `check-square` |
+| `chevron-down` | `chevron-left` | `chevron-right` | `chevron-up` |
+| `chevrons-down` | `chevrons-up` | `clipboard` | `clock` |
+| `cloud` | `cloud-off` | `code` | `copy` |
+| `corner-down-right` | `corner-up-left` | `cpu` | `database` |
+| `download` | `download-cloud` | `edit-2` | `edit-3` |
+| `external-link` | `eye` | `eye-off` | `file` |
+| `file-plus` | `file-text` | `folder` | `folder-plus` |
+| `git-branch` | `git-commit` | `git-merge` | `github` |
+| `globe` | `hard-drive` | `heart` | `help-circle` |
+| `image` | `info` | `key` | `layers` |
+| `link` | `lock` | `maximize` | `menu` |
+| `message-square` | `minimize` | `minimize-2` | `minus` |
+| `minus-square` | `monitor` | `moon` | `more-horizontal` |
+| `more-vertical` | `music` | `package` | `pause` |
+| `pie-chart` | `play` | `play-circle` | `plus` |
+| `power` | `refresh-cw` | `rotate-ccw` | `rotate-cw` |
+| `save` | `scissors` | `search` | `server` |
+| `settings` | `share-2` | `shield` | `shield-off` |
+| `shopping-bag` | `sliders` | `smartphone` | `square` |
+| `star` | `sun` | `tablet` | `tag` |
+| `target` | `terminal` | `tool` | `trash-2` |
+| `type` | `upload` | `upload-cloud` | `user` |
+| `users` | `video` | `wifi-off` | `x` |
+| `x-circle` | `zap` |  |  |
+
+:::
+<!-- theme-icons:end -->
 
 图片与资源限制：
 
 - 图片路径相对于 ZIP 根目录，不是主题 JSON 所在目录。
-- 图标：静态 PNG / WebP（支持透明），最大 256 KiB，尺寸不超过 256×256。
+- 图标与图形（`icons` / `glyphs`）：静态 PNG / WebP（支持透明），最大 256 KiB，尺寸不超过 256×256。
 - 背景：静态 PNG / JPEG / WebP，最大 4 MiB，每边不超过 8192 像素，总像素不超过 2400 万。
 - 宿主自动生成缩略图；主题不访问外部 URL，也不执行脚本或页面。
 

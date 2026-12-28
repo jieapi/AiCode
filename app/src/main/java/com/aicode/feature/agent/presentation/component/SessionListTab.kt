@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,6 +73,7 @@ import kotlinx.coroutines.CancellationException
 import sh.calvin.reorderable.DragGestureDetector
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.aicode.core.ui.AppIcon
 
 /** Tab0 会话列表的渲染参数：工作区分组、外部会话源、选择态、滚动状态与回调。 */
 internal class SessionListTabState(
@@ -427,7 +427,7 @@ private fun SessionListContent(state: SessionListTabState) {
                                     onClick = { state.onSelectExternalSession(extSession) },
                                     onLongClick = { state.onLongClickExternalSession(extSession) },
                                     trailing = {
-                                        Icon(
+                                        AppIcon(
                                             FeatherIcons.MessageSquare,
                                             contentDescription = extSession.pluginName,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,

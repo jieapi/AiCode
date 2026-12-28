@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AdaptiveModalBottomSheet
@@ -79,6 +78,7 @@ import compose.icons.feathericons.Zap
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.aicode.core.ui.AppIcon
 
 /**
  * 待发送队列面板：AI 忙时排队的消息，风格与斜杠命令菜单一致。
@@ -174,7 +174,7 @@ internal fun QueuedRequestPanel(
                                 .padding(horizontal = Spacing.md, vertical = Spacing.xs),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Menu,
                                 contentDescription = stringResource(R.string.chat_queue_drag),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -231,7 +231,7 @@ internal fun QueuedRequestPanel(
                                 onClick = { onInterjectQueued(req.id) },
                                 modifier = Modifier.size(28.dp)
                             ) {
-                                Icon(
+                                AppIcon(
                                     FeatherIcons.Zap,
                                     contentDescription = stringResource(R.string.chat_queue_interject),
                                     tint = MaterialTheme.colorScheme.primary,
@@ -242,7 +242,7 @@ internal fun QueuedRequestPanel(
                                 onClick = { onEditQueued(req) },
                                 modifier = Modifier.size(28.dp)
                             ) {
-                                Icon(
+                                AppIcon(
                                     FeatherIcons.Edit2,
                                     contentDescription = stringResource(R.string.chat_queue_edit),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -253,7 +253,7 @@ internal fun QueuedRequestPanel(
                                 onClick = { onRemoveQueued(req.id) },
                                 modifier = Modifier.size(28.dp)
                             ) {
-                                Icon(
+                                AppIcon(
                                     FeatherIcons.X,
                                     contentDescription = stringResource(R.string.chat_queue_remove),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -331,7 +331,7 @@ private fun PendingAttachmentPreviewItem(
                     onClick = onRemove,
                     modifier = Modifier.size(24.dp)
                 ) {
-                    Icon(
+                    AppIcon(
                         FeatherIcons.X,
                         contentDescription = stringResource(R.string.chat_remove_attachment),
                         tint = MaterialTheme.colorScheme.onSurface,
@@ -378,7 +378,7 @@ private fun ImageThumbnail(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AppIcon(
                     FeatherIcons.Image,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
@@ -398,7 +398,7 @@ private fun FileAttachmentPreview(attachment: PendingUploadAttachment) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
+        AppIcon(
             FeatherIcons.FileText,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
@@ -521,7 +521,7 @@ private fun AttachmentSheetItem(
             .padding(horizontal = Spacing.md, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
+        AppIcon(
             icon,
             contentDescription = null,
             tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),

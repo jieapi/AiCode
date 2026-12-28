@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,6 +27,7 @@ import com.aicode.core.theme.semanticColors
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Package
 import compose.icons.feathericons.X
+import com.aicode.core.ui.AppIcon
 
 /**
  * 对话内的插件提示条：显示插件来源、文本与可选动作按钮。
@@ -54,7 +54,7 @@ fun PluginTipBanner(
             modifier = Modifier.padding(start = Spacing.md, top = Spacing.sm, end = Spacing.xs, bottom = Spacing.sm),
             verticalAlignment = Alignment.Top
         ) {
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.Package,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
@@ -92,7 +92,7 @@ fun PluginTipBanner(
                 }
             }
             IconButton(onClick = { viewModel.dismiss(tip.id) }, modifier = Modifier.size(32.dp)) {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.X,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

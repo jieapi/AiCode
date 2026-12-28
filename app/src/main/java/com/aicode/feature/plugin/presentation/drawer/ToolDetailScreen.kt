@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -27,6 +26,7 @@ import com.aicode.feature.plugin.presentation.PluginWebBridge
 import com.aicode.feature.plugin.presentation.PluginWebPanelScreen
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
+import com.aicode.core.ui.AppIcon
 
 /**
  * 界面 ②：工具详情（全屏页面）。
@@ -73,7 +73,7 @@ fun ToolDetailScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.ArrowLeft,
                             contentDescription = stringResource(R.string.common_back),
                             modifier = Modifier.size(22.dp)
@@ -132,7 +132,7 @@ fun ToolUnavailableScreen(onBack: () -> Unit) {
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.ArrowLeft,
                             contentDescription = stringResource(R.string.common_back),
                             modifier = Modifier.size(22.dp)

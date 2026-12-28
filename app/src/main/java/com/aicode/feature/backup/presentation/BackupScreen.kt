@@ -27,7 +27,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -87,6 +86,7 @@ import compose.icons.feathericons.UploadCloud
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.aicode.core.ui.AppIcon
 
 /**
  * 备份与还原整页：底部悬浮 tab 分「本地备份 / 网络备份」两页。
@@ -185,7 +185,7 @@ internal fun BackupScreen(
                 title = { Text(stringResource(R.string.settings_backup)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(FeatherIcons.ArrowLeft, contentDescription = stringResource(R.string.common_back))
+                        AppIcon(FeatherIcons.ArrowLeft, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
@@ -194,7 +194,7 @@ internal fun BackupScreen(
                             editingTarget = null
                             showTargetSheet = true
                         }) {
-                            Icon(FeatherIcons.Plus, contentDescription = stringResource(R.string.backup_net_add_target))
+                            AppIcon(FeatherIcons.Plus, contentDescription = stringResource(R.string.backup_net_add_target))
                         }
                     }
                 }
@@ -685,7 +685,7 @@ private fun BackupTargetCard(
                     )
                 }
                 IconButton(onClick = onEdit) {
-                    Icon(
+                    AppIcon(
                         imageVector = FeatherIcons.ChevronRight,
                         contentDescription = stringResource(R.string.common_edit),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -744,7 +744,7 @@ private fun TargetIconBox(type: BackupTargetType) {
             .size(40.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
     ) {
-        Icon(
+        AppIcon(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -774,7 +774,7 @@ private fun WorkspaceBackupHint() {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)
     ) {
-        Icon(
+        AppIcon(
             imageVector = FeatherIcons.AlertCircle,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,

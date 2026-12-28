@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -84,6 +83,7 @@ import compose.icons.feathericons.MessageSquare
 import compose.icons.feathericons.Tag
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.aicode.core.ui.AppIcon
 
 /** 文本型日志视口（应用日志 & 崩溃追踪共用）。 */
 @Composable
@@ -231,7 +231,7 @@ internal fun TextLogsViewport(
                             enabled = matchIndices.isNotEmpty(),
                             modifier = Modifier.size(24.dp)
                         ) {
-                            Icon(FeatherIcons.ChevronUp, contentDescription = null, modifier = Modifier.size(14.dp))
+                            AppIcon(FeatherIcons.ChevronUp, contentDescription = null, modifier = Modifier.size(14.dp))
                         }
                         IconButton(
                             onClick = {
@@ -242,7 +242,7 @@ internal fun TextLogsViewport(
                             enabled = matchIndices.isNotEmpty(),
                             modifier = Modifier.size(24.dp)
                         ) {
-                            Icon(FeatherIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(14.dp))
+                            AppIcon(FeatherIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(14.dp))
                         }
                     }
                 } else if (state.hasMoreEarlier) {
@@ -410,7 +410,7 @@ private fun FloatingJumpButton(
             modifier = Modifier.size(34.dp),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            AppIcon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = MaterialTheme.colorScheme.onSurface,
@@ -512,7 +512,7 @@ private fun GroupedLogItemView(
                 }
                 if (copied) {
                     Spacer(Modifier.width(6.dp))
-                    Icon(
+                    AppIcon(
                         FeatherIcons.Check,
                         contentDescription = stringResource(R.string.log_copied),
                         tint = MaterialTheme.colorScheme.primary,
@@ -559,7 +559,7 @@ private fun GroupedLogItemView(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = if (stackExpanded) FeatherIcons.ChevronDown else FeatherIcons.ChevronRight,
                         contentDescription = null,
                         tint = stackAccentColor,
@@ -704,7 +704,7 @@ private fun LogActionRow(
             .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
+        AppIcon(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,

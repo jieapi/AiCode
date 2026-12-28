@@ -3,7 +3,6 @@ package com.aicode.feature.plugin.presentation
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -39,6 +38,7 @@ import compose.icons.feathericons.Users
 import compose.icons.feathericons.Zap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.aicode.core.ui.AppIcon
 
 /** 插件图标解码后的最大边：列表 40dp、详情 48dp，3 倍屏也不超过 144px。 */
 private const val PLUGIN_ICON_MAX_EDGE = 160
@@ -72,7 +72,7 @@ internal fun PluginIconContent(
             modifier = Modifier.fillMaxSize().clip(shape)
         )
     } else {
-        Icon(
+        AppIcon(
             imageVector = icon?.name?.let { resolvePluginBuiltinIcon(it) } ?: FeatherIcons.Package,
             contentDescription = null,
             tint = tint,

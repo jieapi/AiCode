@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AdaptiveModalBottomSheet
 import androidx.compose.material3.Surface
@@ -25,6 +24,7 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.util.LanguageRegistry
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
+import com.aicode.core.ui.AppIcon
 
 /**
  * 语言选择 BottomSheet 弹窗：参考会话长按菜单样式。
@@ -85,7 +85,7 @@ internal fun LanguageSelectionSheet(
                         modifier = Modifier.weight(1f)
                     )
                     if (followSystemSelected) {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.Check,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
@@ -119,7 +119,7 @@ internal fun LanguageSelectionSheet(
                             modifier = Modifier.weight(1f)
                         )
                         if (selected) {
-                            Icon(
+                            AppIcon(
                                 imageVector = FeatherIcons.Check,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),

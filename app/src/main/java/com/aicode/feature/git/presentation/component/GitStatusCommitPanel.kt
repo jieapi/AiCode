@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +31,7 @@ import compose.icons.feathericons.Check
 import compose.icons.feathericons.DownloadCloud
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.UploadCloud
+import com.aicode.core.ui.AppIcon
 
 /** 主操作：提交。有已暂存改动且已配置署名才可用。 */
 @Composable
@@ -55,7 +55,7 @@ internal fun CommitPanel(
                 disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
             )
         ) {
-            Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(17.dp))
+            AppIcon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(Spacing.xs))
             Text(
                 text = stringResource(R.string.git_commit_changes),
@@ -157,7 +157,7 @@ private fun ActionButton(
         ),
         contentPadding = PaddingValues(horizontal = Spacing.sm)
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp))
+        AppIcon(icon, contentDescription = null, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(Spacing.xs))
         Text(
             text = label,

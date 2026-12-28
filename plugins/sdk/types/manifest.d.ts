@@ -129,6 +129,8 @@ export interface ThemePackTerminal {
 export type ThemePackSpec = { schemaVersion: 1; name: string } & AtLeastOne<{
   app: { light: ThemePackSeed; dark: ThemePackSeed };
   icons: Record<string, ThemePackIcon>;
+  /** 键为 Feather 图形名（如 search、trash-2）或 `*` 兜底，全 App 同图形共享。 */
+  glyphs: Record<string, ThemePackIcon>;
   iconColors: AtLeastOne<{ light: ThemePackIconRoles; dark: ThemePackIconRoles }>;
   terminal: ThemePackTerminal;
   editor: AtLeastOne<ThemePackEditor>;

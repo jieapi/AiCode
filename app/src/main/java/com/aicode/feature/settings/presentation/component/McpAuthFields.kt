@@ -22,7 +22,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -56,6 +55,7 @@ import compose.icons.feathericons.RefreshCw
 import compose.icons.feathericons.Shield
 import compose.icons.feathericons.Sliders
 import compose.icons.feathericons.X
+import com.aicode.core.ui.AppIcon
 
 /**
  * HTTP 形态的 OAuth 认证区块：
@@ -112,7 +112,7 @@ internal fun McpAuthFields(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.Shield,
                     contentDescription = null,
                     tint = if (enabled) {
@@ -165,7 +165,7 @@ internal fun McpAuthFields(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.Info,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
@@ -238,7 +238,7 @@ internal fun McpAuthFields(
                                         )
                                     }
                                     isAuthorized -> {
-                                        Icon(
+                                        AppIcon(
                                             imageVector = FeatherIcons.Check,
                                             contentDescription = null,
                                             tint = statusFg,
@@ -270,7 +270,7 @@ internal fun McpAuthFields(
                                 verticalAlignment = Alignment.Top,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
+                                AppIcon(
                                     imageVector = FeatherIcons.AlertCircle,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.error,
@@ -338,7 +338,7 @@ internal fun McpAuthFields(
                                         contentColor = MaterialTheme.colorScheme.error
                                     )
                                 ) {
-                                    Icon(
+                                    AppIcon(
                                         imageVector = FeatherIcons.X,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp)
@@ -365,7 +365,7 @@ internal fun McpAuthFields(
                                         .height(42.dp),
                                     shape = RoundedCornerShape(Radius.mdLarge)
                                 ) {
-                                    Icon(
+                                    AppIcon(
                                         imageVector = if (isAuthorized) FeatherIcons.RefreshCw else FeatherIcons.ExternalLink,
                                         contentDescription = null,
                                         modifier = Modifier.size(15.dp)
@@ -424,7 +424,7 @@ internal fun McpAuthFields(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
+                        AppIcon(
                             imageVector = FeatherIcons.Sliders,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,

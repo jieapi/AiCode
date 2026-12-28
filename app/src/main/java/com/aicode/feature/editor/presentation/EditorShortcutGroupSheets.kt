@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +34,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Edit3
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Trash2
+import com.aicode.core.ui.AppIcon
 
 /** 分组管理：选择、重命名、删除分组，以及新建分组。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,7 +76,7 @@ internal fun ShortcutGroupManagerSheet(
                         trailing = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { onRenameGroup(group) }) {
-                                    Icon(
+                                    AppIcon(
                                         FeatherIcons.Edit3,
                                         contentDescription = stringResource(
                                             R.string.editor_shortcut_group_rename
@@ -86,7 +86,7 @@ internal fun ShortcutGroupManagerSheet(
                                 }
                                 if (groups.size > 1) {
                                     IconButton(onClick = { onDeleteGroup(group) }) {
-                                        Icon(
+                                        AppIcon(
                                             FeatherIcons.Trash2,
                                             contentDescription = stringResource(
                                                 R.string.editor_shortcut_group_delete
@@ -107,7 +107,7 @@ internal fun ShortcutGroupManagerSheet(
                     title = stringResource(R.string.editor_shortcut_group_new),
                     modifier = Modifier.clickable(onClick = onAddGroup),
                     trailing = {
-                        Icon(
+                        AppIcon(
                             FeatherIcons.Plus,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,

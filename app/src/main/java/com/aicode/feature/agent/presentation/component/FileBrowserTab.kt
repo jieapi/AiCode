@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AdaptiveModalBottomSheet
@@ -65,7 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aicode.core.theme.Spacing
-import com.aicode.core.theme.ThemeIcon
+import com.aicode.core.ui.AppIcon
 import com.aicode.feature.agent.presentation.BrowseClipboard
 import com.aicode.feature.agent.presentation.FileBrowseState
 import com.aicode.feature.agent.presentation.FileTreeNode
@@ -259,8 +258,8 @@ internal fun FileBrowserTab(
                 onClick = { showMountChooser = true },
                 modifier = Modifier.size(32.dp)
             ) {
-                ThemeIcon(
-                    key = "drawer.addFolder",
+                AppIcon(
+                    themeKey = "drawer.addFolder",
                     imageVector = FeatherIcons.Plus,
                     contentDescription = stringResource(R.string.file_browser_mount_title),
                     modifier = Modifier.size(16.dp),
@@ -271,8 +270,8 @@ internal fun FileBrowserTab(
                 onClick = onRefresh,
                 modifier = Modifier.size(32.dp)
             ) {
-                ThemeIcon(
-                    key = "drawer.refreshFiles",
+                AppIcon(
+                    themeKey = "drawer.refreshFiles",
                     imageVector = FeatherIcons.RefreshCw,
                     contentDescription = stringResource(R.string.file_browser_refresh),
                     modifier = Modifier.size(16.dp),
@@ -664,7 +663,7 @@ private fun ClipboardIndicator(
         onClick = onClear,
         modifier = modifier.size(32.dp)
     ) {
-        Icon(
+        AppIcon(
             imageVector = if (clipboard.isCut) Icons.Filled.ContentCut else FeatherIcons.Copy,
             contentDescription = stringResource(
                 if (clipboard.isCut) R.string.file_browser_clipboard_cut
@@ -909,7 +908,7 @@ private fun FileTreeRow(
         )
         if (onMore != null) {
             IconButton(onClick = onMore, modifier = Modifier.size(28.dp)) {
-                Icon(
+                AppIcon(
                     imageVector = FeatherIcons.MoreHorizontal,
                     contentDescription = stringResource(R.string.common_more),
                     modifier = Modifier.size(16.dp),
@@ -930,14 +929,14 @@ private fun FileTreeIcon(node: FileTreeNode, decorationColor: Color?) {
         val tint = decorationColor ?: MaterialTheme.colorScheme.primary
         val logo = containerOsLogo(containerRoot.osId)
         if (logo != null) {
-            Icon(
+            AppIcon(
                 painter = logo,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
                 tint = tint
             )
         } else {
-            Icon(
+            AppIcon(
                 imageVector = if (containerRoot.remote) FeatherIcons.Server else FeatherIcons.HardDrive,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
@@ -947,7 +946,7 @@ private fun FileTreeIcon(node: FileTreeNode, decorationColor: Color?) {
         return
     }
     if (node.root is FileTreeRoot.LocalFolder) {
-        Icon(
+        AppIcon(
             imageVector = FeatherIcons.HardDrive,
             contentDescription = null,
             modifier = Modifier.size(20.dp),
@@ -956,7 +955,7 @@ private fun FileTreeIcon(node: FileTreeNode, decorationColor: Color?) {
         return
     }
     if (node.root is FileTreeRoot.SafFolder) {
-        Icon(
+        AppIcon(
             imageVector = FeatherIcons.Box,
             contentDescription = null,
             modifier = Modifier.size(20.dp),
@@ -969,7 +968,7 @@ private fun FileTreeIcon(node: FileTreeNode, decorationColor: Color?) {
     } else {
         fileTypeIconFor(node.entry.name)
     }
-    Icon(
+    AppIcon(
         imageVector = vector,
         contentDescription = null,
         modifier = Modifier.size(20.dp),

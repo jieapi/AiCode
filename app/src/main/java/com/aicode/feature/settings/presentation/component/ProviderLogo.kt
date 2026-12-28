@@ -2,7 +2,6 @@ package com.aicode.feature.settings.presentation.component
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -20,6 +19,7 @@ import compose.icons.feathericons.Cloud
 import compose.icons.feathericons.Cpu
 import android.content.Context
 import androidx.compose.ui.res.stringResource
+import com.aicode.core.ui.AppIcon
 
 /**
  * 提供商最终命中的品牌 key：优先按提供商名称识别品牌名，未命中再按协议类型兜底。
@@ -157,7 +157,7 @@ fun ProviderLogoIcon(
             modifier = modifier.size(size)
         )
     } else {
-        Icon(
+        AppIcon(
             imageVector = FeatherIcons.Cloud,
             contentDescription = stringResource(R.string.common_ai_providers),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -185,7 +185,7 @@ fun ModelLogoIcon(
             modifier = modifier.size(size)
         )
     } else {
-        Icon(
+        AppIcon(
             imageVector = FeatherIcons.Cpu,
             contentDescription = stringResource(R.string.provider_model_icon),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,

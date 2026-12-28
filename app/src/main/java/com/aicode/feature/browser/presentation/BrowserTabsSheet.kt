@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
@@ -36,6 +35,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Globe
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.X
+import com.aicode.core.ui.AppIcon
 
 /**
  * 多标签页管理抽屉：标签页列表、新建、切换与关闭。
@@ -77,7 +77,7 @@ internal fun BrowserTabsSheet(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 IconButton(onClick = onNewTab) {
-                    Icon(
+                    AppIcon(
                         FeatherIcons.Plus,
                         contentDescription = stringResource(R.string.browser_new_tab),
                         tint = MaterialTheme.colorScheme.primary
@@ -127,7 +127,7 @@ internal fun BrowserTabItemRow(
                 .padding(horizontal = Spacing.lg, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.Globe,
                 contentDescription = null,
                 tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -170,7 +170,7 @@ internal fun BrowserTabItemRow(
                 onClick = onClose,
                 modifier = Modifier.size(28.dp)
             ) {
-                Icon(
+                AppIcon(
                     FeatherIcons.X,
                     contentDescription = stringResource(R.string.browser_close_tab),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

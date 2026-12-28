@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,6 +78,7 @@ import com.aicode.core.ui.SettingsGroup
 import com.aicode.core.ui.SettingsGroupHeader
 import com.aicode.core.ui.SettingsRow
 import com.aicode.core.ui.openUrl
+import com.aicode.core.ui.AppIcon
 
 @Composable
 internal fun SponsorSectionHost(viewModel: SponsorViewModel) {
@@ -285,7 +285,7 @@ private fun SponsorAvatar(
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            Icon(
+            AppIcon(
                 imageVector = FeatherIcons.User,
                 contentDescription = contentDescription,
                 tint = MaterialTheme.semanticColors.subtleText,

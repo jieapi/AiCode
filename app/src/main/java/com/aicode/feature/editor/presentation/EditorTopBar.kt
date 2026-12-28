@@ -15,7 +15,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +33,7 @@ import compose.icons.feathericons.Menu
 import compose.icons.feathericons.MoreVertical
 import compose.icons.feathericons.Save
 import compose.icons.feathericons.X
+import com.aicode.core.ui.AppIcon
 
 /** 顶栏需要的展示状态；由屏幕从 ViewModel 与本地 UI 状态汇总。 */
 internal data class EditorTopBarState(
@@ -93,7 +93,7 @@ internal fun EditorTopBar(
             ),
             navigationIcon = {
                 IconButton(onClick = if (state.embedded) actions.onBack else actions.onOpenDrawer) {
-                    Icon(
+                    AppIcon(
                         if (state.embedded) FeatherIcons.X else FeatherIcons.Menu,
                         contentDescription = stringResource(
                             if (state.embedded) R.string.common_close else R.string.drawer_tab_files
@@ -107,7 +107,7 @@ internal fun EditorTopBar(
                         onClick = actions.onUndo,
                         enabled = state.editable && state.canUndo
                     ) {
-                        Icon(
+                        AppIcon(
                             Icons.AutoMirrored.Filled.Undo,
                             contentDescription = stringResource(R.string.editor_undo)
                         )
@@ -116,7 +116,7 @@ internal fun EditorTopBar(
                         onClick = actions.onRedo,
                         enabled = state.editable && state.canRedo
                     ) {
-                        Icon(
+                        AppIcon(
                             Icons.AutoMirrored.Filled.Redo,
                             contentDescription = stringResource(R.string.editor_redo)
                         )
@@ -132,7 +132,7 @@ internal fun EditorTopBar(
                             strokeWidth = 2.dp
                         )
                     } else {
-                        Icon(
+                        AppIcon(
                             FeatherIcons.Save,
                             contentDescription = stringResource(R.string.common_save)
                         )
@@ -140,7 +140,7 @@ internal fun EditorTopBar(
                 }
                 Box {
                     IconButton(onClick = { actions.onShowLspMenuChange(true) }) {
-                        Icon(
+                        AppIcon(
                             FeatherIcons.MoreVertical,
                             contentDescription = stringResource(R.string.editor_lsp_more)
                         )

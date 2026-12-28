@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +49,7 @@ import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
+import com.aicode.core.ui.AppIcon
 
 /**
  * 求 Star 弹窗：居中精致卡片，提供「前往 GitHub 点 Star」「下次一定」「不再提示」三项操作。
@@ -113,7 +113,7 @@ fun StarPromptDialog(
                     shape = RoundedCornerShape(Radius.mdLarge),
                     contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.md)
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Rounded.Star,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
@@ -188,7 +188,7 @@ private fun StarBadge() {
                 color = MaterialTheme.semanticColors.warningContainer
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Rounded.Star,
                         contentDescription = null,
                         modifier = Modifier.size(28.dp),
@@ -206,7 +206,7 @@ private fun StarBadge() {
             border = BorderStroke(1.5.dp, MaterialTheme.semanticColors.cardSurface)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Rounded.Star,
                     contentDescription = null,
                     modifier = Modifier.size(13.dp),

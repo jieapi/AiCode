@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,6 +42,7 @@ import com.aicode.feature.agent.domain.provider.model.ProviderDashboardState
 import androidx.compose.ui.res.stringResource
 import com.aicode.R
 import com.aicode.core.ui.settingsLightMode
+import com.aicode.core.ui.AppIcon
 
 @Composable
 internal fun DashboardTestResultBox(
@@ -127,7 +127,7 @@ internal fun DashboardTestResultBox(
                                 onClick = { showRawOutputSheet = true },
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(
+                                AppIcon(
                                     imageVector = FeatherIcons.Terminal,
                                     contentDescription = stringResource(R.string.provider_dashboard_raw_output),
                                     modifier = Modifier.size(16.dp),
@@ -139,7 +139,7 @@ internal fun DashboardTestResultBox(
                             onClick = { isExpanded = true },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(
+                            AppIcon(
                                 imageVector = FeatherIcons.ChevronDown,
                                 contentDescription = stringResource(R.string.common_expand),
                                 modifier = Modifier.size(18.dp),
@@ -172,7 +172,7 @@ internal fun DashboardTestResultBox(
                                         onClick = { showRawOutputSheet = true },
                                         modifier = Modifier.size(32.dp)
                                     ) {
-                                        Icon(
+                                        AppIcon(
                                             imageVector = FeatherIcons.Terminal,
                                             contentDescription = stringResource(R.string.provider_dashboard_raw_output),
                                             modifier = Modifier.size(16.dp),
@@ -184,7 +184,7 @@ internal fun DashboardTestResultBox(
                                     onClick = { isExpanded = false },
                                     modifier = Modifier.size(32.dp)
                                 ) {
-                                    Icon(
+                                    AppIcon(
                                         imageVector = FeatherIcons.ChevronUp,
                                         contentDescription = stringResource(R.string.common_collapse),
                                         modifier = Modifier.size(18.dp),
@@ -218,7 +218,7 @@ internal fun DashboardTestResultBox(
                             verticalAlignment = Alignment.Top,
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
-                            Icon(
+                            AppIcon(
                                 imageVector = FeatherIcons.AlertCircle,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.error,
@@ -245,7 +245,7 @@ internal fun DashboardTestResultBox(
                                 onClick = { showRawOutputSheet = true },
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(
+                                AppIcon(
                                     imageVector = FeatherIcons.Terminal,
                                     contentDescription = stringResource(R.string.provider_dashboard_raw_output),
                                     modifier = Modifier.size(16.dp),

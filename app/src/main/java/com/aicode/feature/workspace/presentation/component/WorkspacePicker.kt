@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +38,7 @@ import com.aicode.feature.workspace.presentation.WorkspaceViewModel
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Folder
 import compose.icons.feathericons.MoreHorizontal
+import com.aicode.core.ui.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,7 +61,7 @@ fun WorkspaceChip(
             .padding(horizontal = Spacing.md, vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
+        AppIcon(
             FeatherIcons.Folder,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -76,7 +76,7 @@ fun WorkspaceChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Icon(
+        AppIcon(
             FeatherIcons.MoreHorizontal,
             contentDescription = stringResource(R.string.workspace_switch),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -112,7 +112,7 @@ fun WorkspaceIconButton(
         onClick = { showSheet = true },
         modifier = modifier
     ) {
-        Icon(
+        AppIcon(
             FeatherIcons.Folder,
             contentDescription = stringResource(R.string.workspace_open),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,

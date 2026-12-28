@@ -19,7 +19,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +68,7 @@ import compose.icons.feathericons.Copy
 import compose.icons.feathericons.Plus
 import kotlinx.coroutines.launch
 import com.aicode.core.ui.SettingsDivider
+import com.aicode.core.ui.AppIcon
 
 private val ModelLogoSize = 40.dp
 private val ModelTestButtonWidth = 56.dp
@@ -302,7 +302,7 @@ internal fun ModelTestResultLine(
             .clickable { showDetail = true }
             .padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
-        Icon(
+        AppIcon(
             imageVector = if (result.success) FeatherIcons.Check else FeatherIcons.AlertCircle,
             contentDescription = null,
             tint = if (result.success) MaterialTheme.semanticColors.success else MaterialTheme.colorScheme.error,
@@ -324,7 +324,7 @@ internal fun ModelTestResultLine(
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.width(4.dp))
-        Icon(
+        AppIcon(
             imageVector = FeatherIcons.ChevronRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
@@ -451,7 +451,7 @@ internal fun ModelTestDetailBottomSheet(
                     },
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = if (copied) FeatherIcons.Check else FeatherIcons.Copy,
                         contentDescription = stringResource(R.string.common_copy),
                         tint = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -673,7 +673,7 @@ internal fun FetchModelRow(
             }
         }
         IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) {
-            Icon(FeatherIcons.Plus, contentDescription = stringResource(R.string.common_add), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            AppIcon(FeatherIcons.Plus, contentDescription = stringResource(R.string.common_add), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

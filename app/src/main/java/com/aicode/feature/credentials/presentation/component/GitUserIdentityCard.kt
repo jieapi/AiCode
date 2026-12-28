@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +29,7 @@ import com.aicode.core.ui.AppTextField
 import com.aicode.core.ui.SettingsGroupHeader
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
+import com.aicode.core.ui.AppIcon
 
 /**
  * git 提交署名(user.name / user.email)与仓库地址配置：
@@ -82,7 +82,7 @@ internal fun GitUserIdentityCard(
                 contentColor = MaterialTheme.colorScheme.onPrimary
             )
         ) {
-            Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(17.dp))
+            AppIcon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(17.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 stringResource(R.string.common_save),

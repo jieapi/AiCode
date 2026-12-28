@@ -30,7 +30,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -71,6 +70,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.HardDrive
 import compose.icons.feathericons.RefreshCw
+import com.aicode.core.ui.AppIcon
 
 /**
  * 添加/编辑镜像的 ModalBottomSheet：顶部标签切换本地镜像 / 远程 SSH（仅添加时可选，编辑时锁定——
@@ -187,7 +187,7 @@ internal fun ProfileEditSheet(
                         onClick = onReset,
                         modifier = Modifier.size(36.dp)
                     ) {
-                        Icon(
+                        AppIcon(
                             FeatherIcons.RefreshCw,
                             contentDescription = stringResource(R.string.container_reset),
                             tint = MaterialTheme.colorScheme.onSurface
@@ -276,7 +276,7 @@ internal fun ProfileEditSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(
+                                    AppIcon(
                                         FeatherIcons.HardDrive,
                                         contentDescription = null,
                                         modifier = Modifier.size(14.dp),
@@ -451,7 +451,7 @@ internal fun ProfileEditSheet(
                     .height(44.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                AppIcon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     stringResource(

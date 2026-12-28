@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +46,7 @@ import com.aicode.core.ui.MarkdownContent
 import com.aicode.feature.agent.domain.provider.model.CodeBlockElement
 import com.aicode.feature.agent.domain.provider.model.MarkdownBlockElement
 import com.aicode.feature.settings.domain.parser.AdaptiveCardParser
+import com.aicode.core.ui.AppIcon
 
 private const val BADGE_FONT_SP = 11f
 
@@ -325,7 +325,7 @@ internal fun RenderBadge(
         ) {
             val iconVector = element.icon?.let { resolveIcon(it) }
             if (iconVector != null) {
-                Icon(
+                AppIcon(
                     imageVector = iconVector,
                     contentDescription = null,
                     modifier = Modifier.size(fontSize.value.dp),

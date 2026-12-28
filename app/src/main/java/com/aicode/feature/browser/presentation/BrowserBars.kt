@@ -25,7 +25,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +64,7 @@ import compose.icons.feathericons.Menu
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.RefreshCw
 import compose.icons.feathericons.X
+import com.aicode.core.ui.AppIcon
 
 /** 顶部栏展示状态：标签页标识、标题、地址、加载态与地址栏编辑态。 */
 internal data class BrowserTopBarState(
@@ -154,7 +154,7 @@ internal fun BrowserTopBar(
                         onNavigateBack()
                     }
                 }) {
-                    Icon(
+                    AppIcon(
                         if (isEditing || embedded) FeatherIcons.X else FeatherIcons.ArrowLeft,
                         contentDescription = stringResource(
                             if (isEditing || embedded) R.string.common_close else R.string.common_back
@@ -184,7 +184,7 @@ internal fun BrowserTopBar(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Globe,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -209,7 +209,7 @@ internal fun BrowserTopBar(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Globe,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
@@ -251,7 +251,7 @@ internal fun BrowserTopBar(
                                     onClick = { addressInput = TextFieldValue("") },
                                     modifier = Modifier.size(24.dp)
                                 ) {
-                                    Icon(
+                                    AppIcon(
                                         FeatherIcons.X,
                                         contentDescription = stringResource(R.string.common_clear),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -276,7 +276,7 @@ internal fun BrowserTopBar(
                             color = MaterialTheme.colorScheme.primary
                         )
                     } else {
-                        Icon(
+                        AppIcon(
                             FeatherIcons.RefreshCw,
                             contentDescription = stringResource(R.string.browser_reload),
                             modifier = Modifier.size(18.dp)
@@ -341,7 +341,7 @@ internal fun BrowserBottomBar(
                     onClick = onGoBack,
                     enabled = canGoBack
                 ) {
-                    Icon(
+                    AppIcon(
                         FeatherIcons.ChevronLeft,
                         contentDescription = stringResource(R.string.browser_back),
                         modifier = Modifier.size(24.dp)
@@ -353,7 +353,7 @@ internal fun BrowserBottomBar(
                     onClick = onGoForward,
                     enabled = canGoForward
                 ) {
-                    Icon(
+                    AppIcon(
                         FeatherIcons.ChevronRight,
                         contentDescription = stringResource(R.string.browser_forward),
                         modifier = Modifier.size(24.dp)
@@ -362,7 +362,7 @@ internal fun BrowserBottomBar(
 
                 // 3. 新建标签页
                 IconButton(onClick = onNewTab) {
-                    Icon(
+                    AppIcon(
                         FeatherIcons.Plus,
                         contentDescription = stringResource(R.string.browser_new_tab),
                         tint = MaterialTheme.colorScheme.primary,
@@ -396,7 +396,7 @@ internal fun BrowserBottomBar(
                 // 5. 更多更改菜单（三条杠图标）
                 IconButton(onClick = onOpenMenu) {
                     Box {
-                        Icon(
+                        AppIcon(
                             FeatherIcons.Menu,
                             contentDescription = stringResource(R.string.browser_menu),
                             tint = if (hasActiveSettings) {

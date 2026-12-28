@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +57,7 @@ import compose.icons.feathericons.Sliders
 import compose.icons.feathericons.Smartphone
 import compose.icons.feathericons.Sun
 import compose.icons.feathericons.Tablet
+import com.aicode.core.ui.AppIcon
 
 /** 菜单抽屉展示状态：夜间模式、开发者工具与浏览器标识。 */
 internal data class BrowserMenuSheetState(
@@ -108,7 +108,7 @@ internal fun BrowserMenuSheet(
                         onClick = { menuLevel = 0 },
                         modifier = Modifier.size(32.dp)
                     ) {
-                        Icon(
+                        AppIcon(
                             FeatherIcons.ArrowLeft,
                             contentDescription = stringResource(R.string.common_back),
                             tint = MaterialTheme.colorScheme.onSurface,
@@ -214,7 +214,7 @@ internal fun BrowserMenuSheet(
                                 .padding(horizontal = Spacing.lg, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
+                            AppIcon(
                                 imageVector = icon,
                                 contentDescription = null,
                                 tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -238,7 +238,7 @@ internal fun BrowserMenuSheet(
                             }
                             if (selected) {
                                 Spacer(Modifier.width(Spacing.sm))
-                                Icon(
+                                AppIcon(
                                     imageVector = FeatherIcons.Check,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,

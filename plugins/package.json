@@ -20,6 +20,8 @@
     "check:theme-tokens": "node ../scripts/check-theme-tokens.mjs",
     "check:hook-events": "node ../scripts/sync-hook-events.mjs --check",
     "sync:hook-events": "node ../scripts/sync-hook-events.mjs",
+    "check:theme-icons": "node ../scripts/sync-theme-icons.mjs --check",
+    "sync:theme-icons": "node ../scripts/sync-theme-icons.mjs",
     "check:manifests": "node schema/check-manifests.cjs"
   },
   "dependencies": {

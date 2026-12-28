@@ -27,7 +27,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.aicode.core.ui.AdaptiveModalBottomSheet
@@ -72,6 +71,7 @@ import kotlinx.serialization.json.JsonObject
 import androidx.compose.ui.res.stringResource
 import com.aicode.R
 import com.aicode.core.ui.ModelSearchField
+import com.aicode.core.ui.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -214,7 +214,7 @@ fun McpServerEditDialog(
                                 onClick = onOpenLogs,
                                 modifier = Modifier.size(36.dp)
                             ) {
-                                Icon(
+                                AppIcon(
                                     FeatherIcons.FileText,
                                     contentDescription = stringResource(R.string.mcp_view_logs),
                                     tint = MaterialTheme.colorScheme.onSurface
@@ -225,7 +225,7 @@ fun McpServerEditDialog(
                             onClick = onRefreshTools,
                             modifier = Modifier.size(36.dp)
                         ) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.RefreshCw,
                                 contentDescription = stringResource(R.string.mcp_refresh_tools),
                                 tint = MaterialTheme.colorScheme.onSurface
@@ -393,7 +393,7 @@ fun McpServerEditDialog(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
+                                AppIcon(
                                     FeatherIcons.Tool,
                                     contentDescription = null,
                                     modifier = Modifier.size(32.dp),
@@ -483,7 +483,7 @@ fun McpServerEditDialog(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Icon(
+                                        AppIcon(
                                             FeatherIcons.Search,
                                             contentDescription = null,
                                             modifier = Modifier.size(24.dp),
@@ -603,7 +603,7 @@ fun McpServerEditDialog(
                             .height(44.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        AppIcon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.common_save), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                     }

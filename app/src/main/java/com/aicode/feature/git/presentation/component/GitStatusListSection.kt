@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -52,6 +51,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.GitBranch
 import compose.icons.feathericons.Minus
 import compose.icons.feathericons.Plus
+import com.aicode.core.ui.AppIcon
 
 /** 状态列表区域的 git 操作回调。 */
 internal class StatusListActions(
@@ -316,7 +316,7 @@ private fun StatusOverview(status: GitStatus?, clean: Boolean) {
     ) {
         Column(modifier = Modifier.padding(Spacing.lg)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
+                AppIcon(
                     FeatherIcons.GitBranch,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
@@ -515,7 +515,7 @@ private fun FileRow(
         }
         Spacer(Modifier.width(Spacing.sm))
         IconButton(onClick = onAction, enabled = enabled) {
-            Icon(
+            AppIcon(
                 actionIcon,
                 contentDescription = actionDesc,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -578,7 +578,7 @@ private fun UntrackedDirRow(
             )
         }
         IconButton(onClick = onStage, enabled = enabled) {
-            Icon(
+            AppIcon(
                 FeatherIcons.Plus,
                 contentDescription = stringResource(R.string.git_stage),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant

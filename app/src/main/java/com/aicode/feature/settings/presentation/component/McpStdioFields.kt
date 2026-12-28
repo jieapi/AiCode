@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,6 +30,7 @@ import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Trash2
 import androidx.compose.ui.res.stringResource
 import com.aicode.R
+import com.aicode.core.ui.AppIcon
 
 /** stdio 形态字段：command + 参数列表 + 环境变量键值对（卡片排版）。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,7 +94,7 @@ internal fun McpStdioFields(
                             onClick = { args.removeAt(index) },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Trash2,
                                 contentDescription = stringResource(R.string.common_delete),
                                 tint = MaterialTheme.colorScheme.error,
@@ -118,7 +118,7 @@ internal fun McpStdioFields(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
+                AppIcon(
                     FeatherIcons.Plus,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
@@ -186,7 +186,7 @@ internal fun McpStdioFields(
                             onClick = { env.removeAt(index) },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(
+                            AppIcon(
                                 FeatherIcons.Trash2,
                                 contentDescription = stringResource(R.string.common_delete),
                                 tint = MaterialTheme.colorScheme.error,
@@ -210,7 +210,7 @@ internal fun McpStdioFields(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
+                AppIcon(
                     FeatherIcons.Plus,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
