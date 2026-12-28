@@ -20,24 +20,24 @@ Hooks 使插件可在 AI 运行的固定节点接收通知，或在工具执行�
 | `app.started` | App 主进程启动完成时；用于常驻插件初始化 |
 | `app.foreground.changed` | App 进程在前台与后台之间切换；不是页面打开、关闭或 App 退出 |
 | `workspace.changed` | 当前工作区身份变化；同一工作区重连、刷新或重复选择不触发 |
-| `chat.session.created` | 用户显式新建会话或插件调用 `chat.createSession`，成功写入后触发；不含空会话复用、启动补建及子代理创建 |
+| `chat.session.created` | 使用者显式新建会话或插件调用 `chat.createSession`，成功写入后触发；不含空会话复用、启动补建及子代理创建 |
 | `chat.session.selected` | 切换到当前工作区的另一可读取会话；重复选中不触发 |
 | `chat.session.deleted` | 会话删除成功后触发：本地会话级联删除的子会话逐个通知（含空会话回收与删除工作区时的会话清理）；外部会话源提供的会话被宿主删除时也会通知（`sessionSource=external`） |
-| `chat.session.rewound` | 用户把会话回滚到某条消息并实际执行回滚后触发；`option` 为实际回滚范围：`code`（仅回滚代码）、`conversation`（仅回滚会话）或 `both`（两者）；外部会话仅回滚会话时为 `conversation` |
-| `chat.model.changed` | 用户改动同一会话绑定的供应商或模型，成功写入后触发；本地会话与外部会话源提供的会话都会触发，不含默认模型补齐、Key 切换及切换会话 |
-| `chat.reasoning_effort.changed` | 用户改动同一会话的思考强度，成功写入后触发；本地会话与外部会话源提供的会话都会触发 |
-| `chat.mode.changed` | 会话模式实际变化；AI 申请退出 PLAN 时等待用户批准，拒绝或取消不会触发 |
-| `chat.messages.changed` | 新消息成功落库后按会话合并通知，不含流式增量、历史导入、编辑、删除与回滚 |
+| `chat.session.rewound` | 使用者把会话回退到某条消息并实际执行回退后触发；`option` 为实际回退范围：`code`（仅回退代码）、`conversation`（仅回退会话）或 `both`（两者）；外部会话仅回退会话时为 `conversation` |
+| `chat.model.changed` | 使用者改动同一会话绑定的供应商或模型，成功写入后触发；本地会话与外部会话源提供的会话都会触发，不含默认模型补齐、Key 切换及切换会话 |
+| `chat.reasoning_effort.changed` | 使用者改动同一会话的思考强度，成功写入后触发；本地会话与外部会话源提供的会话都会触发 |
+| `chat.mode.changed` | 会话模式实际变化；AI 申请退出 PLAN 时等待使用者批准，拒绝或取消不会触发 |
+| `chat.messages.changed` | 新消息成功落库后按会话合并通知，不含流式增量、历史导入、编辑、删除与回退 |
 | `chat.queue.changed` | 会话待执行消息入队、取消或编辑后触发；不携带消息正文，队列详情通过 `chat.listQueuedMessages` 查询 |
-| `chat.message.edited` | 用户编辑消息正文后触发；本地会话与外部会话源提供的会话都会触发，外部会话 `content` 携带编辑后的正文 |
-| `chat.messages.deleted` | 用户删除消息后触发；删除用户消息时，其后的整轮消息一并计入；本地会话与外部会话源提供的会话都会触发 |
+| `chat.message.edited` | 使用者编辑消息正文后触发；本地会话与外部会话源提供的会话都会触发，外部会话 `content` 携带编辑后的正文 |
+| `chat.messages.deleted` | 使用者删除消息后触发；删除用户消息时，其后的整轮消息一并计入；本地会话与外部会话源提供的会话都会触发 |
 | `chat.approval.changed` | 聊天中的工具授权、提问或计划审批进入待处理状态、处理完毕或取消；不含插件私有授权 |
 | `plugin.installed` | 插件安装或版本替换完成后；只通知该插件自身 |
 | `plugin.uninstalled` | 插件卸载生效前；安装目录与数据目录仍可访问 |
 | `plugin.enabled` | 插件启用生效后；只通知该插件自身 |
 | `plugin.disabled` | 插件停用生效前；此时插件仍可运行 |
-| `provider.model.added` | 用户在供应商设置里给本插件注册的供应商添加了模型；只发给提供该供应商的插件 |
-| `provider.model.removed` | 用户在供应商设置里删除了本插件注册的供应商的模型；只发给提供该供应商的插件 |
+| `provider.model.added` | 使用者在供应商设置里给本插件注册的供应商添加了模型；只发给提供该供应商的插件 |
+| `provider.model.removed` | 使用者在供应商设置里删除了本插件注册的供应商的模型；只发给提供该供应商的插件 |
 | `agent.run.started` | 一轮对话开始处理时 |
 | `agent.run.finished` | 一轮对话结束时；内置及插件工作流均会报告成功、失败或取消 |
 | `agent.request.started` | 一次模型请求即将发出时 |
@@ -45,8 +45,8 @@ Hooks 使插件可在 AI 运行的固定节点接收通知，或在工具执行�
 | `agent.tool.started` | 一次工具调用真正开始执行时 |
 | `agent.tool.finished` | 一次工具调用结束；成功或失败 |
 | `agent.compaction` | 上下文被压缩时 |
-| `backup.export.before` | 一次备份准备写入归档前；需声明 `contributes.backup` 并由用户授权 |
-| `backup.import.finished` | 一次还原完成、插件区段已解到暂存目录后；需声明 `contributes.backup` 并由用户授权 |
+| `backup.export.before` | 一次备份准备写入归档前；需声明 `contributes.backup` 并由使用者授权 |
+| `backup.import.finished` | 一次还原完成、插件区段已解到暂存目录后；需声明 `contributes.backup` 并由使用者授权 |
 <!-- hook-events:end -->
 
 ### 只读事件通用规则
@@ -261,7 +261,7 @@ definePlugin({ handlers: {
 | `chat.session.created` | `sessionId`、`source`（`user` / `plugin`） |
 | `chat.session.selected` | `sessionId` |
 | `chat.session.deleted` | `sessionId`、`sessionSource`；外部会话另带 `pluginId`、`sourceKey` |
-| `chat.session.rewound` | `sessionId`、`messageId`（回滚点消息；回滚会话时该消息及其后消息被移除）、`option`（实际回滚范围：`code` / `conversation` / `both`）、`sessionSource`；外部会话另带 `pluginId`、`sourceKey` |
+| `chat.session.rewound` | `sessionId`、`messageId`（回退点消息；回退会话时该消息及其后消息被移除）、`option`（实际回退范围：`code` / `conversation` / `both`）、`sessionSource`；外部会话另带 `pluginId`、`sourceKey` |
 | `chat.model.changed` | `sessionId`、`previousProviderId`、`previousModel`（首次绑定时可为 `null`）、`providerId`、`model`、`sessionSource`（`local` / `external`）；外部会话另带 `pluginId`、`sourceKey` |
 | `chat.reasoning_effort.changed` | `sessionId`、`previousEffort`、`effort`（`low` / `medium` / `high`，空字符串表示清除）、`sessionSource`；外部会话另带 `pluginId`、`sourceKey` |
 | `chat.mode.changed` | `sessionId`、`previousMode`、`mode`（`BUILD` / `PLAN` / `AUTO`）、`source`（`user` / `agent` / `goal`） |

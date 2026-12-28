@@ -183,7 +183,7 @@ export interface PluginObservationPayloads {
     pluginId?: string | null;
     sourceKey?: string | null;
   };
-  /** 使用者把会话回滚到某条消息并实际执行回滚后触发；`option` 为实际回滚范围。 */
+  /** 使用者把会话回退到某条消息并实际执行回退后触发；`option` 为实际回退范围。 */
   'chat.session.rewound': {
     sessionId: string;
     messageId: string;

@@ -306,6 +306,15 @@ class ChatHistoryCoordinator @Inject constructor(
     private val _rewindConflicts = MutableStateFlow<List<String>>(emptyList())
     val rewindConflicts: StateFlow<List<String>> = _rewindConflicts.asStateFlow()
 
+    /**
+     * 检查点回滚（恢复文件与/或撤销对话）是否进行中。
+     *
+     * 远程模式下恢复文件经 SFTP 逐个读写，改动多时可能持续数秒以上；UI 据此显示进度遮罩，
+     * 并在整个回滚完成前保持当前消息列表不变。
+     */
+    private val _isRewinding = MutableStateFlow(false)
+    val isRewinding: StateFlow<Boolean> = _isRewinding.asStateFlow()
+
     /** UI 已展示过冲突提示，清空以免重复弹。 */
     fun clearRewindConflicts() {
         _rewindConflicts.value = emptyList()
@@ -328,44 +337,50 @@ class ChatHistoryCoordinator @Inject constructor(
         isExternalActive: () -> Boolean,
         onFillPrompt: (String, List<AgentAttachment>) -> Unit
     ) {
+        if (_isRewinding.value) return
         dismissRewindMenu()
-        agentRunManager.withSessionRewind(sessionId) {
-            val target = messageRepository.getMessageById(messageId) ?: return@withSessionRewind
-            if (target.sessionId != sessionId || target.isCompactionMarker || target.isContextSummary) return@withSessionRewind
-            checkpointManager.setActiveCheckpointId(sessionId, null)
+        _isRewinding.value = true
+        try {
+            agentRunManager.withSessionRewind(sessionId) {
+                val target = messageRepository.getMessageById(messageId) ?: return@withSessionRewind
+                if (target.sessionId != sessionId || target.isCompactionMarker || target.isContextSummary) return@withSessionRewind
+                checkpointManager.setActiveCheckpointId(sessionId, null)
 
-            var codeRestored = false
-            if (option != RewindOption.RESTORE_CONVERSATION) {
-                val checkpoint = checkpointRepository.getCheckpointBySessionAndMessage(sessionId, messageId)
-                if (checkpoint != null) {
-                    val result = checkpointManager.restoreCodeToCheckpoint(sessionId, checkpoint.id)
-                    _rewindConflicts.value = result.skipped
-                    codeRestored = true
+                var codeRestored = false
+                if (option != RewindOption.RESTORE_CONVERSATION) {
+                    val checkpoint = checkpointRepository.getCheckpointBySessionAndMessage(sessionId, messageId)
+                    if (checkpoint != null) {
+                        val result = checkpointManager.restoreCodeToCheckpoint(sessionId, checkpoint.id)
+                        _rewindConflicts.value = result.skipped
+                        codeRestored = true
+                    }
+                }
+                var conversationRewound = false
+                if (option != RewindOption.RESTORE_CODE) {
+                    messagePersistenceUseCase.rewindConversation(sessionId, target.timestamp)
+                    agentRunManager.estimateRewoundContext(sessionId)
+                    conversationRewound = true
+                    if (currentSessionId.value == sessionId && !isExternalActive()) {
+                        onFillPrompt(target.content, target.attachments)
+                    }
+                }
+                if (codeRestored || conversationRewound) {
+                    val optionName = when {
+                        codeRestored && conversationRewound -> "both"
+                        conversationRewound -> "conversation"
+                        else -> "code"
+                    }
+                    observationEvents.sessionRewound(
+                        sessionId = sessionId,
+                        messageId = messageId,
+                        option = optionName,
+                        workspaceRef = observationEvents.captureWorkspaceRef(),
+                        external = null
+                    )
                 }
             }
-            var conversationRewound = false
-            if (option != RewindOption.RESTORE_CODE) {
-                messagePersistenceUseCase.rewindConversation(sessionId, target.timestamp)
-                agentRunManager.estimateRewoundContext(sessionId)
-                conversationRewound = true
-                if (currentSessionId.value == sessionId && !isExternalActive()) {
-                    onFillPrompt(target.content, target.attachments)
-                }
-            }
-            if (codeRestored || conversationRewound) {
-                val optionName = when {
-                    codeRestored && conversationRewound -> "both"
-                    conversationRewound -> "conversation"
-                    else -> "code"
-                }
-                observationEvents.sessionRewound(
-                    sessionId = sessionId,
-                    messageId = messageId,
-                    option = optionName,
-                    workspaceRef = observationEvents.captureWorkspaceRef(),
-                    external = null
-                )
-            }
+        } finally {
+            _isRewinding.value = false
         }
     }
 

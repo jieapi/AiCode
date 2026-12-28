@@ -14,13 +14,17 @@ import com.aicode.feature.agent.presentation.component.RewindOption
 import com.aicode.feature.agent.presentation.run.AgentRunManager
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class ChatHistoryCoordinatorEventsTest {
 
@@ -129,5 +133,69 @@ class ChatHistoryCoordinatorEventsTest {
         coVerify { f.checkpointManager.restoreCodeToCheckpoint("s1", "cp1") }
         verify { f.events.sessionRewound("s1", "u1", "both", workspace, null) }
         assertEquals("prompt", filled)
+    }
+
+    @Test
+    fun isRewindingCoversCodeRestoreUntilConversationRewind() = runTest {
+        val f = Fixture()
+        val target = message("u1", MessageRole.USER, 10, content = "prompt")
+        coEvery { f.messageRepository.getMessageById("u1") } returns target
+        coEvery { f.checkpointRepository.getCheckpointBySessionAndMessage("s1", "u1") } returns
+            Checkpoint(id = "cp1", sessionId = "s1", userMessageId = "u1", promptSnippet = "prompt")
+        var rewindingDuringRestore = false
+        coEvery { f.checkpointManager.restoreCodeToCheckpoint("s1", "cp1") } coAnswers {
+            rewindingDuringRestore = f.coordinator.isRewinding.value
+            CheckpointRestoreResult(1, emptyList())
+        }
+        coEvery { f.agentRunManager.withSessionRewind("s1", any()) } coAnswers {
+            secondArg<suspend () -> Unit>().invoke()
+            true
+        }
+        every { f.events.captureWorkspaceRef() } returns workspace
+
+        assertFalse(f.coordinator.isRewinding.value)
+        f.coordinator.executeRewindOption(
+            sessionId = "s1",
+            messageId = "u1",
+            option = RewindOption.RESTORE_CODE_AND_CONVERSATION,
+            currentSessionId = MutableStateFlow("s1"),
+            isExternalActive = { false },
+            onFillPrompt = { _, _ -> }
+        )
+
+        assertTrue("恢复代码期间应处于回滚进行中", rewindingDuringRestore)
+        coVerifyOrder {
+            f.checkpointManager.restoreCodeToCheckpoint("s1", "cp1")
+            f.persistence.rewindConversation("s1", 10)
+        }
+        assertFalse("回滚完成后应复位", f.coordinator.isRewinding.value)
+    }
+
+    @Test
+    fun isRewindingResetsWhenRestoreFails() = runTest {
+        val f = Fixture()
+        val target = message("u1", MessageRole.USER, 10, content = "prompt")
+        coEvery { f.messageRepository.getMessageById("u1") } returns target
+        coEvery { f.checkpointRepository.getCheckpointBySessionAndMessage("s1", "u1") } returns
+            Checkpoint(id = "cp1", sessionId = "s1", userMessageId = "u1", promptSnippet = "prompt")
+        coEvery { f.checkpointManager.restoreCodeToCheckpoint("s1", "cp1") } throws IOException("boom")
+        coEvery { f.agentRunManager.withSessionRewind("s1", any()) } coAnswers {
+            secondArg<suspend () -> Unit>().invoke()
+            true
+        }
+
+        val failure = runCatching {
+            f.coordinator.executeRewindOption(
+                sessionId = "s1",
+                messageId = "u1",
+                option = RewindOption.RESTORE_CODE,
+                currentSessionId = MutableStateFlow("s1"),
+                isExternalActive = { false },
+                onFillPrompt = { _, _ -> }
+            )
+        }
+
+        assertTrue(failure.isFailure)
+        assertFalse("失败后必须复位遮罩", f.coordinator.isRewinding.value)
     }
 }

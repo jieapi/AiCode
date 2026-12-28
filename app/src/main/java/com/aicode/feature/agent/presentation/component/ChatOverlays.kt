@@ -12,18 +12,26 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -41,8 +49,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.aicode.core.theme.Motion
 import com.aicode.R
+import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.feature.agent.domain.model.AgentUIMessage
 import com.aicode.feature.agent.domain.tool.question.UserQuestionAnswer
@@ -343,6 +354,60 @@ internal fun ChatDialogOverlays(
                 overlayState.queuedEditing = null
             }
         )
+    }
+}
+
+/**
+ * 检查点回退进行中的全屏遮罩：显示进度并拦截操作，直到回退（恢复文件与撤销对话）完成。
+ *
+ * 用 [Dialog] 而不是组合内的 overlay Box：Dialog 是独立 window，能覆盖顶栏与系统栏，
+ * 平板上也不会只盖住聊天列。远程模式下恢复文件经 SFTP 逐个读写，改动多时可能持续数秒以上；
+ * 没有遮罩的话点完选项后界面毫无反应，用户会以为操作没生效。
+ */
+@Composable
+internal fun ChatRewindProgressOverlay(visible: Boolean) {
+    if (!visible) return
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            // 不设则 dialog window 是 WRAP_CONTENT，内容铺不满屏
+            usePlatformDefaultWidth = false,
+            // 不设则内容被系统栏 inset 挤进安全区，遮罩盖不到顶栏与系统栏
+            decorFitsSystemWindows = false,
+            // 回退中不允许用返回键或点击外部关闭，也不允许操作下层界面
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(Radius.mdLarge),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 6.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.lg),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(28.dp),
+                        strokeWidth = 2.5.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(Spacing.md))
+                    Text(
+                        text = stringResource(R.string.checkpoint_rewinding),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
     }
 }
 

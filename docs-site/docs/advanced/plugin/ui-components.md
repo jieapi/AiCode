@@ -279,7 +279,7 @@ aicode.events.on((event) => {
 可见页面也能监听 `chat.messages.changed`：
 
 - 当前工作区某会话有新消息落库时发出，payload 只有 `sessionId`；可用它触发增量读取，不需要定时轮询。
-- 工作区、前后台、会话新建/选中/删除/回滚、模型、模式、消息编辑/删除与审批事件同样通过 `events.on` 接收，字段见[生命周期 Hooks](/advanced/plugin/hooks#事件内容)。
+- 工作区、前后台、会话新建/选中/删除/回退、模型、模式、消息编辑/删除与审批事件同样通过 `events.on` 接收，字段见[生命周期 Hooks](/advanced/plugin/hooks#事件内容)。
 - 页面首次打开或恢复时仍应主动读取当前状态。
 
 异步刷新时需要核对上下文：

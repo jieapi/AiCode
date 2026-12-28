@@ -129,6 +129,7 @@ internal data class ChatPanelRunState(
     val pendingPlanApprovalSessionTitle: String,
     val targetRewindMessageId: String?,
     val rewindConflicts: List<String>,
+    val isRewinding: Boolean,
     val pendingScroll: Pair<String, String>?,
     val subAgentCards: Map<String, SubAgentCardState>
 )
@@ -291,6 +292,7 @@ internal fun rememberChatPanelState(
     val isCancelling by viewModel.isCancelling.collectAsStateWithLifecycle()
     val targetRewindMessageId by viewModel.targetRewindMessageId.collectAsStateWithLifecycle()
     val rewindConflicts by viewModel.rewindConflicts.collectAsStateWithLifecycle()
+    val isRewinding by viewModel.isRewinding.collectAsStateWithLifecycle()
     val pendingPlanApproval by viewModel.pendingPlanApproval.collectAsStateWithLifecycle()
     val pendingPlanApprovalSessionTitle by viewModel.pendingPlanApprovalSessionTitle.collectAsStateWithLifecycle()
     val navigationAnchors by viewModel.navigationAnchors.collectAsStateWithLifecycle()
@@ -438,6 +440,7 @@ internal fun rememberChatPanelState(
             pendingPlanApprovalSessionTitle = pendingPlanApprovalSessionTitle,
             targetRewindMessageId = targetRewindMessageId,
             rewindConflicts = rewindConflicts,
+            isRewinding = isRewinding,
             pendingScroll = pendingScroll,
             subAgentCards = subAgentCards
         ),

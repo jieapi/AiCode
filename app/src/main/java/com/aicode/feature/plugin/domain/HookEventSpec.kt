@@ -45,7 +45,7 @@ enum class HookEventSpec(
     CHAT_SESSION_REWOUND(
         "chat.session.rewound",
         deliverToPage = true,
-        summary = "使用者把会话回滚到某条消息并实际执行回滚后触发；`option` 为实际回滚范围：`code`（仅回滚代码）、`conversation`（仅回滚会话）或 `both`（两者）；外部会话仅回滚会话时为 `conversation`"
+        summary = "使用者把会话回退到某条消息并实际执行回退后触发；`option` 为实际回退范围：`code`（仅回退代码）、`conversation`（仅回退会话）或 `both`（两者）；外部会话仅回退会话时为 `conversation`"
     ),
     CHAT_MODEL_CHANGED(
         "chat.model.changed",
@@ -65,7 +65,7 @@ enum class HookEventSpec(
     CHAT_MESSAGES_CHANGED(
         "chat.messages.changed",
         deliverToPage = true,
-        summary = "新消息成功落库后按会话合并通知，不含流式增量、历史导入、编辑、删除与回滚"
+        summary = "新消息成功落库后按会话合并通知，不含流式增量、历史导入、编辑、删除与回退"
     ),
     CHAT_QUEUE_CHANGED(
         "chat.queue.changed",

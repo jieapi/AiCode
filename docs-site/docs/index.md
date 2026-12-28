@@ -34,7 +34,7 @@ features:
   - title: 远程 SSH 模式
     details: 以远程服务器作为执行后端，命令走 exec channel、文件走 SFTP、终端走 shell channel，在手机上直接操作远程项目。
   - title: 检查点与撤销
-    details: AI 改代码前自动记录文件快照，对话中可一键回滚，支持只恢复代码、只恢复对话，或两者同时恢复。
+    details: AI 改代码前自动记录文件快照，对话中可一键回退，支持只恢复代码、只恢复对话，或两者同时恢复。
   - title: MCP、技能与记忆
     details: 可连接本地 stdio 与远程 HTTP 的 MCP 服务器动态扩展工具；支持全局与项目级技能和长期记忆，让 AI 跨会话复用经验。
   - title: Git 与工作区同步

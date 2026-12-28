@@ -401,6 +401,9 @@ fun AIChatPanel(
                         viewModel = viewModel,
                         messages = state.session.messages.messages
                     )
+
+                    // 检查点回滚进度遮罩：远程模式下恢复文件可能较久，完成后才撤销界面。
+                    ChatRewindProgressOverlay(visible = state.run.isRewinding)
                 }
             }
 

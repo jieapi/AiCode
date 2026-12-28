@@ -1133,15 +1133,16 @@
 
     <!-- Checkpoint & Rewind -->
     <string name="checkpoint_rewind_title">检查点与撤销</string>
+    <string name="checkpoint_rewinding">正在回退…</string>
     <string name="checkpoint_target_prompt">目标消息：%1$s</string>
     <string name="checkpoint_restore_code_and_conversation">恢复代码与对话</string>
-    <string name="checkpoint_restore_code_and_conversation_desc">将代码与对话均回滚至此检查点之前</string>
+    <string name="checkpoint_restore_code_and_conversation_desc">将代码与对话均回退至此检查点之前</string>
     <string name="checkpoint_restore_conversation">仅恢复对话</string>
-    <string name="checkpoint_restore_conversation_desc">保持当前代码，将对话截断回滚至此点</string>
+    <string name="checkpoint_restore_conversation_desc">保持当前代码，将对话截断回退至此点</string>
     <string name="checkpoint_restore_code">仅恢复代码</string>
     <string name="checkpoint_restore_code_desc">恢复代码至此点之前的快照，保持对话历史</string>
-    <string name="checkpoint_skipped_single">已跳过 1 个文件：它在快照之后被其他会话或你改过，未回滚以保留这些改动\n%1$s</string>
-    <string name="checkpoint_skipped_multiple">已跳过 %1$d 个文件：它们在快照之后被改动，未回滚以保留这些改动\n%2$s</string>
+    <string name="checkpoint_skipped_single">已跳过 1 个文件：它在快照之后被其他会话或你改过，未回退以保留这些改动\n%1$s</string>
+    <string name="checkpoint_skipped_multiple">已跳过 %1$d 个文件：它们在快照之后被改动，未回退以保留这些改动\n%2$s</string>
     <string name="checkpoint_snapshot_too_large">文件 %2$s 超过检查点的 %1$d MiB 上限，未执行修改。</string>
 
     <!-- Editor save conflict -->

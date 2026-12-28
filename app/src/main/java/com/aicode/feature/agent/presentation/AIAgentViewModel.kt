@@ -903,6 +903,9 @@ class AIAgentViewModel @Inject constructor(
      */
     val rewindConflicts: StateFlow<List<String>> = history.rewindConflicts
 
+    /** 当前是否正在执行检查点回滚（恢复文件与撤销对话），用于显示进度遮罩。 */
+    val isRewinding: StateFlow<Boolean> = history.isRewinding
+
     /** UI 已展示过冲突提示，清空以免重复弹。 */
     fun clearRewindConflicts() {
         history.clearRewindConflicts()
