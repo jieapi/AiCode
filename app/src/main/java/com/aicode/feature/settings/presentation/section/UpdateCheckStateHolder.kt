@@ -12,6 +12,7 @@ import com.aicode.feature.settings.data.remote.UpdateCheckResult
 import com.aicode.feature.settings.data.remote.UpdateCheckService
 import com.aicode.feature.settings.data.repository.UpdateChannel
 import com.aicode.feature.settings.data.repository.UpdateCheckSettingsRepository
+import com.aicode.feature.settings.data.repository.UpdateCheckSettingsRepository.Companion.RELEASE_APPLICATION_ID
 import com.aicode.feature.settings.presentation.UpdateCheckUiState
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.scopes.ViewModelScoped
@@ -31,11 +32,6 @@ class UpdateCheckStateHolder @Inject constructor(
     private val apkDownloader: ApkDownloader,
     private val apkVerifier: ApkVerifier
 ) : SectionStateHolder() {
-    private companion object {
-        /** 正式包的 applicationId：只有它能应用内覆盖安装 GitHub Releases 里的包。 */
-        const val RELEASE_APPLICATION_ID = "com.aicode"
-    }
-
     private val _updateCheckState = MutableStateFlow<UpdateCheckUiState>(UpdateCheckUiState.Idle)
     val updateCheckState: StateFlow<UpdateCheckUiState> = _updateCheckState.asStateFlow()
 
@@ -245,7 +241,7 @@ class UpdateCheckStateHolder @Inject constructor(
         _updateCheckVisible.value = false
     }
 
-    /** 自动检查更新开关（默认开启）。 */
+    /** 设置自动检查更新开关。 */
     fun setUpdateCheckEnabled(enabled: Boolean) {
         updateCheckSettingsRepository.autoCheckEnabled = enabled
         _updateCheckEnabled.value = enabled
