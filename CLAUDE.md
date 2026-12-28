@@ -41,7 +41,7 @@ UI 组件一律用项目封装好的，都在 `app/src/main/java/com/aicode/core
 - 跨层、跨 feature 依赖通过 domain 端口加 Hilt 绑定。边界由 `ArchitectureRulesTest` 随单测检查，细节见 `docs/agent/architecture.md`。
 - 已发布的迁移文件不要改，迁移编号保持连续并同步 `SCHEMA_VERSION`。改 schema 前先读 `docs/agent/database.md`。
 - 界面文案同时写进 `values/strings.xml` 和 `values-en/strings.xml`，用 `stringResource` 引用，不要在 `.kt` 里写中文。
-- 改工具签名、agent 行为或提示词，同步改 `app/src/main/assets/prompts/`。改功能或 UI，同步改 `docs-site/docs/`。
+- 改工具签名或 agent 行为时核对 `app/src/main/assets/prompts/`：只写行为规则，参数细节以 schema 为准、接口细节查文档，不往提示词堆功能说明（细则见 `docs/agent/assets-sync.md`）。改功能或 UI，同步改 `docs-site/docs/`。
 - 改插件清单、`host.*`、hook 或页面桥，必须同步 SDK 和文档。细则见 `docs/agent/plugins.md`。
 - 内置供应商只改 `data/providers.json`，不要改 `assets/` 下的快照。`container-images.json` 和 `plugin-packages/*.zip` 由脚本生成，不要手改。
 

@@ -9,7 +9,6 @@
  *   1. plugin.schema.json 的 $defs.hookEvent.enum == 枚举事件名（按枚举顺序）
  *   2. docs hooks.md 「只读观察事件」表（标记区块内）== observe 事件（按枚举顺序）
  *   3. host.d.ts 的 PluginObservationPayloads 键：含全部 deliverToPage 事件，且只含 observe 事件
- *   4. prompts/70-skills-and-mcp.md 提到枚举里的每一个事件（新增事件忘改提示词会在这里被拦）
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -21,7 +20,6 @@ const SPEC_KT = 'app/src/main/java/com/aicode/feature/plugin/domain/HookEventSpe
 const SCHEMA = 'plugins/schema/plugin.schema.json';
 const HOOKS_MD = 'docs-site/docs/advanced/plugin/hooks.md';
 const HOST_DTS = 'plugins/sdk/types/host.d.ts';
-const PROMPTS_MD = 'app/src/main/assets/prompts/70-skills-and-mcp.md';
 const START = '<!-- hook-events:start -->';
 const END = '<!-- hook-events:end -->';
 
@@ -145,20 +143,6 @@ function main() {
   const foreignKeys = [...payloadKeys].filter((key) => !observeEvents.has(key));
   if (missingTypes.length) problems.push(`${HOST_DTS} 的 PluginObservationPayloads 缺少页面可投递事件的类型：${missingTypes.join(', ')}`);
   if (foreignKeys.length) problems.push(`${HOST_DTS} 的 PluginObservationPayloads 含非 observe 事件：${foreignKeys.join(', ')}`);
-
-  // 4. 提示词覆盖：精确名或父前缀通配（`chat.*`）出现即可；提示词里提到的陈旧事件名也要拦
-  const prompts = readFileSync(join(root, PROMPTS_MD), 'utf8');
-  const wildcards = [...prompts.matchAll(/`([a-z]+(?:\.[a-z_]+)*)\.\*`/g)].map((match) => match[1]);
-  const undocumented = events.filter(
-    (event) => !prompts.includes(`\`${event}\``) && !wildcards.some((prefix) => event.startsWith(`${prefix}.`))
-  );
-  if (undocumented.length) problems.push(`${PROMPTS_MD} 未提到事件（可写精确名或父前缀通配）：${undocumented.join(', ')}`);
-  const specSet = new Set(events);
-  const knownPrefixes = ['app', 'chat', 'workspace', 'plugin', 'agent', 'provider', 'backup'];
-  const stale = [...new Set(
-    [...prompts.matchAll(/`((?:app|chat|workspace|plugin|agent|provider|backup)(?:\.[a-z_]+)+)`/g)].map((match) => match[1])
-  )].filter((name) => !specSet.has(name));
-  if (stale.length) problems.push(`${PROMPTS_MD} 提到了 HookEventSpec 里不存在的事件：${stale.join(', ')}`);
 
   if (problems.length) {
     console.error('插件 hook 事件不一致：');

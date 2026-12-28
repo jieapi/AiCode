@@ -10,9 +10,10 @@
 | --- | --- |
 | `plugins/sdk` | 运行时 `src/index.ts`、类型 `types/host.d.ts`（新 hook 补 `PluginObservationPayloads`）和 `types/aicode-vue.d.ts` |
 | 页面 SDK 源码 `plugins/page-sdk/src` | 改完跑 `npm --prefix plugins run build:page-sdk` 重新生成产物 |
-| 文档和样例 | `docs-site/docs/advanced/plugin/` 和 `plugins/samples/`；新 hook 还要在 `app/src/main/assets/prompts/` 里提到（CI 会查） |
+| 文档和样例 | `docs-site/docs/advanced/plugin/` 和 `plugins/samples/` |
 
 注意：
+- 插件接口文档以 `docs-site/docs/advanced/plugin/`（App 内同步到 `~/.aicode/docs/advanced/plugin/`）为准，不要往 `app/src/main/assets/prompts/` 里追加 hook 事件名或 `host.*` 细节；`prompts/` 只保留给 AI 的调用边界和文档入口。
 - `build:page-sdk` 生成的文件要提交，但不要手改。包括 `app/src/main/assets/plugin-ui/` 下的 js/css、`plugins/sdk/dist/ui/` 和 `plugins/sdk/types/aicode.d.ts`。要发 npm 包时再跑 `npm --prefix plugins run build:sdk`。
 - 删 `host.*` 不要直接从 `HostMethodMap` 删掉。先挪到 `host.d.ts` 的 `DeprecatedHostMethodMap`（填 `replacedBy` 和 `removedIn`），宿主保留一个版本再删。删除线用 `hostCall` 的 `@deprecated` 重载实现。
 - 开发期间不要升 `PluginApi.VERSION` 和 `check-manifests.cjs` 的 `HOST_API_VERSION`。发版时才一起升，并同步更新各处的 `engines.pluginApi`。

@@ -29,7 +29,7 @@ class PlanModeTool @Inject constructor(
 ) : AbstractContextualTool() {
 
     override val name = "planMode"
-    override val description = "申请进入或退出 PLAN（计划）模式。进入后仅做只读探索与方案设计。退出前先在当前回复中展示计划正文，再于同一轮回复调用本工具；不能跳过计划直接调用，也不能只展示计划就结束回复。用户审查批准后自动恢复进入前的 BUILD 或 AUTO 模式，成功结果的 data 包含模式说明。本工具只能在 PLAN 与进入前的模式之间切换；直接开启 AUTO 需用户在界面操作。目标自主运行期间不支持切换 PLAN。"
+    override val description = "申请进入或退出 PLAN（计划）模式：PLAN 下仅做只读探索与方案设计。退出时先展示计划正文，再于同一轮调用本工具提交审批，获批后恢复进入前的 BUILD 或 AUTO 模式；只能在 PLAN 与进入前的模式间切换，开启 AUTO 由用户在界面操作，goal 自主运行期间不可切换。"
     override val permissionPolicy = ToolPermissionPolicy.ASK
     override val capabilities = setOf(ToolCapability.MODIFY_SESSION_STATE)
 
@@ -37,14 +37,14 @@ class PlanModeTool @Inject constructor(
         "action" to ToolParameter(
             name = "action",
             type = ParameterType.STRING,
-            description = "enter：进入只读规划；exit：先向用户展示计划，再调用工具提交审查，获批后恢复进入前的模式。",
+            description = "enter：进入只读规划；exit：展示计划后提交审批，获批恢复进入前的模式。",
             required = true,
             enum = listOf("enter", "exit")
         ),
         "reason" to ToolParameter(
             name = "reason",
             type = ParameterType.STRING,
-            description = "切换理由，供用户审查。退出时简述已向用户展示的计划，不能用此参数代替计划正文。",
+            description = "供用户审查的切换理由；exit 时简述已展示的计划，不代替计划正文。",
             required = true
         )
     )
