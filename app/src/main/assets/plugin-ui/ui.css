@@ -933,7 +933,7 @@ html {
   border-radius: 28px 28px 0 0;
   background: var(--aicode-surface);
   color: var(--aicode-on-surface);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--aicode-safe-area-bottom, env(safe-area-inset-bottom));
   animation: aicode-sheet-in 0.25s cubic-bezier(0.2, 0, 0, 1);
   transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
   will-change: transform;

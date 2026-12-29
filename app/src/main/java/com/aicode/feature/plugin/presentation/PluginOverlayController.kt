@@ -37,8 +37,7 @@ object PluginOverlayController {
 
     data class State(
         val bounds: List<Bounds> = emptyList(),
-        val suppressBackground: Boolean = false,
-        val bottomFill: Boolean = false
+        val suppressBackground: Boolean = false
     )
 
     /** 按页面缓存键记录当前打开的弹层；rect 为 null 表示页面只报告了打开状态。 */
@@ -81,12 +80,10 @@ object PluginOverlayController {
     private fun publish() {
         val bounds = mutableListOf<Bounds>()
         var missing = false
-        var bottomFill = false
         active.forEach { (key, rect) ->
-            if (rect?.coversBottom == true) bottomFill = true
             val mapped = if (rect == null) null else anchors[key]?.invoke(rect)
             if (mapped != null) bounds += mapped else missing = true
         }
-        _state.value = State(bounds = bounds, suppressBackground = missing, bottomFill = bottomFill)
+        _state.value = State(bounds = bounds, suppressBackground = missing)
     }
 }

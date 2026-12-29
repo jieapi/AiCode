@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.GitLanePalette
 import com.aicode.core.theme.semanticColors
 import com.aicode.feature.git.domain.model.GitFileChange
@@ -175,12 +176,13 @@ internal fun LogTab(
         // 滚动容器占满整屏（与状态/分支页一致）：白色卡片是滚动内容的一部分——
         // 内容少时卡片收缩在顶部；滚动时整卡可滚过 tab 被渐变蒙版渐隐，
         // 滚到底卡片底部停在 tab 上方（底部 70dp 留白）。
+        val navBottom = rememberNavigationBarBottomInset()
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = Spacing.lg),
             state = listState,
-            contentPadding = PaddingValues(bottom = 70.dp)
+            contentPadding = PaddingValues(bottom = 70.dp + navBottom)
         ) {
             itemsIndexed(commits, key = { _, c -> c.hash }) { index, c ->
                 val shape = when {

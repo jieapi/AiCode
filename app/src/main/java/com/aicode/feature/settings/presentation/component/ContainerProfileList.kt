@@ -47,6 +47,7 @@ import com.aicode.core.theme.Radius
 import com.aicode.core.ui.containerOsLogo
 import com.aicode.core.ui.SwipeToDeleteRow
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.semanticColors
 import com.aicode.feature.execution.domain.ContainerProfile
 import com.aicode.feature.execution.domain.ContainerRuntime
@@ -123,13 +124,13 @@ internal fun ContainerProfileList(
         val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
             onReorder(from.index, to.index)
         }
+        val navBottom = rememberNavigationBarBottomInset()
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = Spacing.lg)
-                .padding(bottom = Spacing.xl),
-            contentPadding = PaddingValues(top = Spacing.sm),
+                .padding(horizontal = Spacing.lg),
+            contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xl + navBottom),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             if (profiles.isEmpty()) {

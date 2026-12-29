@@ -28,11 +28,13 @@ import '@jieapi/plugin-sdk/ui.css';
 | `--aicode-radius-*` | 圆角 |
 | `--aicode-space-*` | 间距 |
 | `--aicode-font-scale` | 字号缩放 |
+| `--aicode-safe-area-bottom` | 底部系统导航栏/手势条安全区（CSS 像素；页面未铺到屏幕底部时为 `0px`） |
 
 主题行为约定：
 
 - **深浅色切换**：宿主直接更新变量，页面不会重新加载；请依赖 CSS 变量，不要在脚本中缓存具体颜色值。
 - **临时覆盖**：`aicode.applyTheme(variables)` 可临时覆盖变量，并派发 `aicode:theme` 事件。
+- **底部安全区**：全屏插件页的 WebView 铺到屏幕最底部，系统导航栏覆盖的高度由 `--aicode-safe-area-bottom` 给出（Android WebView 的 `env(safe-area-inset-bottom)` 为 `0`）。贴底元素和底部弹层用 `padding-bottom: calc(9px + var(--aicode-safe-area-bottom, env(safe-area-inset-bottom)))` 一类写法自留安全区。
 
 ### 布局
 

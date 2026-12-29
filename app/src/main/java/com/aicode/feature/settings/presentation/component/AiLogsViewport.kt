@@ -51,6 +51,7 @@ import com.aicode.R
 import com.aicode.core.theme.LogLevelColors
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.util.LogLevel
 import com.aicode.feature.settings.presentation.AiLogBlock
@@ -178,10 +179,11 @@ internal fun AiLogsViewport(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         )
 
+        val navBottom = rememberNavigationBarBottomInset()
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Spacing.sm, end = Spacing.sm, top = Spacing.sm, bottom = 76.dp),
+            contentPadding = PaddingValues(start = Spacing.sm, end = Spacing.sm, top = Spacing.sm, bottom = 76.dp + navBottom),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             items(blocks.reversed(), key = { it.seq }) { block ->

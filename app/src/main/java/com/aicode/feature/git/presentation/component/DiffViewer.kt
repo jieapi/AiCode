@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +46,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.util.LineDiff
 import compose.icons.FeatherIcons
@@ -98,6 +101,7 @@ fun DiffViewerScreen(
     val path = diffData?.filePath ?: filePath
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -210,7 +214,8 @@ private fun DiffContent(diffData: DiffData, padding: androidx.compose.foundation
                     modifier = Modifier
                         .width(maxOf(contentWidth, maxWidth))
                         .fillMaxHeight(),
-                    state = rememberLazyListState()
+                    state = rememberLazyListState(),
+                    contentPadding = PaddingValues(bottom = rememberNavigationBarBottomInset())
                 ) {
                     items(count = diffData.lines.size, key = { "row-$it" }) { index ->
                         DiffLineRow(diffData.lines[index], gutterWidth)

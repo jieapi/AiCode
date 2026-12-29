@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -214,6 +215,7 @@ fun FloatingSelectionBar(
         if (allSelected) R.string.common_deselect_all else R.string.common_select_all
     ),
     outerPadding: PaddingValues = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
+    applyNavigationBarPadding: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     BackHandler(enabled = visible) { onExit() }
@@ -230,6 +232,7 @@ fun FloatingSelectionBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(outerPadding)
+                .then(if (applyNavigationBarPadding) Modifier.navigationBarsPadding() else Modifier)
                 .shadow(
                     elevation = 6.dp,
                     shape = shape,

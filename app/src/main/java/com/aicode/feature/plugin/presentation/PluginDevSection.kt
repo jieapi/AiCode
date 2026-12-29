@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.semanticColors
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginErrorCode
@@ -99,6 +101,7 @@ internal fun DevPluginsPage(
                 matchesFilter && matchesQuery
             }
     }
+    val navBottom = rememberNavigationBarBottomInset()
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = onRefresh,
@@ -107,7 +110,7 @@ internal fun DevPluginsPage(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = 112.dp),
+            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = 112.dp + navBottom),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             if (projects.isEmpty()) {
@@ -234,6 +237,7 @@ internal fun PluginDevDetailSection(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
             .padding(horizontal = Spacing.lg)
             .padding(top = Spacing.md, bottom = Spacing.xl)
     ) {

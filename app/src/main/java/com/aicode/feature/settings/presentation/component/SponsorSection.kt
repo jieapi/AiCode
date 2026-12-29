@@ -52,6 +52,7 @@ import com.aicode.R
 import com.aicode.core.net.RepoDataFetcher
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.MARKDOWN_MAX_EDGE
 import com.aicode.core.ui.THUMBNAIL_MAX_EDGE
@@ -123,6 +124,7 @@ internal fun SponsorSection(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val contentWidth = (maxWidth - Spacing.lg * 2).coerceAtLeast(240.dp)
         val columns = (contentWidth / 66.dp).toInt().coerceAtLeast(5)
+        val navBottom = rememberNavigationBarBottomInset()
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
@@ -131,7 +133,7 @@ internal fun SponsorSection(
                 start = Spacing.lg,
                 end = Spacing.lg,
                 top = Spacing.xs,
-                bottom = Spacing.xl
+                bottom = Spacing.xl + navBottom
             ),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)

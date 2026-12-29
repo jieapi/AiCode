@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
@@ -100,3 +101,8 @@ fun rememberImeBottomInset(): Dp {
     }
     return with(density) { px.toDp() }
 }
+
+/** 底部系统导航栏占用的高度；滚动内容铺到导航栏后面时加上它，最后一项才能完整滚到栏上方。 */
+@Composable
+fun rememberNavigationBarBottomInset(): Dp =
+    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

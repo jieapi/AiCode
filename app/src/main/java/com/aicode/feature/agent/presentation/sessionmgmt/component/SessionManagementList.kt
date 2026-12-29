@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.FloatingSelectionBar
 import com.aicode.core.ui.ListSelectionState
@@ -99,6 +100,7 @@ internal fun SessionManagementContent(
             restore = { it.toSet() }
         )
     ) { mutableStateOf(emptySet<String>()) }
+    val navBottom = rememberNavigationBarBottomInset()
 
     Column(
         modifier = Modifier
@@ -159,7 +161,7 @@ internal fun SessionManagementContent(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         top = Spacing.xs,
-                        bottom = if (selection.isActive) 88.dp else Spacing.xl
+                        bottom = (if (selection.isActive) 88.dp else Spacing.xl) + navBottom
                     )
                 ) {
                     filteredBuckets.forEach { bucket ->

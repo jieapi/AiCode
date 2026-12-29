@@ -1,5 +1,6 @@
 package com.aicode.feature.settings.presentation.component
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -37,6 +38,7 @@ internal fun ProviderProxyPage(
 ) {
     Scaffold(
         containerColor = settingsPageBackground(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.proxy_title)) },

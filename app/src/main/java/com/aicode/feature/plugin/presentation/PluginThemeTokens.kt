@@ -19,10 +19,14 @@ object PluginThemeTokens {
 
     fun isDark(scheme: ColorScheme): Boolean = scheme.background.luminance() < 0.5f
 
+    /**
+     * @param safeAreaBottom 被底部系统导航栏遮挡的高度，单位 CSS 像素（与 dp 等值）。
+     */
     fun variables(
         scheme: ColorScheme,
         semantic: AppSemanticColors,
-        fontScale: Float
+        fontScale: Float,
+        safeAreaBottom: Int = 0
     ): Map<String, String> = linkedMapOf(
         "--aicode-bg" to scheme.background.toCss(),
         "--aicode-surface" to scheme.surface.toCss(),
@@ -59,6 +63,7 @@ object PluginThemeTokens {
         "--aicode-radius-xl" to px(Radius.xl.value),
         "--aicode-font-scale" to String.format(Locale.US, "%.2f", fontScale),
         "--aicode-touch-target" to "44px",
+        "--aicode-safe-area-bottom" to "${safeAreaBottom}px",
         "--aicode-switch-track" to if (isDark(scheme)) "#334155" else "#E2E8F0",
         "--aicode-switch-thumb" to if (isDark(scheme)) "#F8FAFC" else "#FFFFFF",
         "--aicode-font-sans" to "system-ui, -apple-system, \"Noto Sans CJK SC\", sans-serif",

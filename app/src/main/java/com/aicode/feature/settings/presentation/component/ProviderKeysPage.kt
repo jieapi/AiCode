@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -50,6 +51,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.semanticColors
 import com.aicode.feature.agent.domain.provider.model.KeyRotationStrategy
 import com.aicode.feature.agent.domain.provider.model.MAX_KEY_WEIGHT
@@ -104,6 +106,7 @@ internal fun ProviderKeysPage(
     var nextRowId by remember { mutableIntStateOf(keys.size) }
     var expandedIds by remember { mutableStateOf(emptySet<Int>()) }
     val hapticFeedback = LocalHapticFeedback.current
+    val navBottom = rememberNavigationBarBottomInset()
 
     fun addKey() {
         val rowId = nextRowId
@@ -127,6 +130,7 @@ internal fun ProviderKeysPage(
 
     Scaffold(
         containerColor = settingsPageBackground(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.provider_multi_key_manage)) },
@@ -153,7 +157,7 @@ internal fun ProviderKeysPage(
                 .fillMaxSize()
                 .padding(padding)
                 .imePadding(),
-            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
+            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl + navBottom),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             item {

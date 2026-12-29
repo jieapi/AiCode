@@ -363,6 +363,8 @@ fun ChatDrawerContent(
                     if (allSelected) R.string.provider_models_deselect_all else R.string.provider_models_select_all
                 ),
                 outerPadding = PaddingValues(bottom = Spacing.xs),
+                // 抽屉 Column 已用 imeInset（含导航栏）留出底部空间，不再叠加安全区。
+                applyNavigationBarPadding = false,
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
                 SelectionActionDangerButton(

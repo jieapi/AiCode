@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.AppTextField
 import com.aicode.core.ui.dialogTextFieldColors
@@ -355,6 +356,7 @@ private fun SessionDetailContent(
     val session = state.session ?: return
     val bucket = state.bucket
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
+    val navBottom = rememberNavigationBarBottomInset()
 
     Column(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -362,7 +364,7 @@ private fun SessionDetailContent(
                 .weight(1f)
                 .fillMaxWidth()
                 .padding(horizontal = Spacing.lg),
-            contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xl),
+            contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xl + navBottom),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             item(key = "meta-card") {

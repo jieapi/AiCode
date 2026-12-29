@@ -2,6 +2,7 @@ package com.aicode.feature.settings.presentation.component
 
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -244,6 +245,8 @@ internal fun SettingsSectionContent(
                         val sessionSelectAllEnabled = sessionManagementController?.hasSessions() == true
                         Scaffold(
                             containerColor = settingsPageBackground(),
+                            // 底部系统栏留给滚动内容延伸到导航栏后面，各分区在内容底部自留安全区。
+                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
                             topBar = {
                                 SettingsTopBar(
                                     state = SettingsTopBarState(

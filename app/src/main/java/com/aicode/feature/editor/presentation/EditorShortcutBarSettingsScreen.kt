@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,6 +59,7 @@ import androidx.compose.ui.zIndex
 import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.semanticColors
 import com.aicode.feature.editor.data.EditorSettings
 import com.aicode.feature.editor.domain.model.EditorShortcutActionKind
@@ -158,6 +160,7 @@ fun EditorShortcutBarSettingsScreen(
 
     Scaffold(
         containerColor = settingsPageBackground(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.editor_shortcut_bar_title)) },
@@ -254,7 +257,7 @@ fun EditorShortcutBarSettingsScreen(
                         start = Spacing.lg,
                         end = Spacing.lg,
                         top = Spacing.sm,
-                        bottom = Spacing.xl
+                        bottom = Spacing.xl + rememberNavigationBarBottomInset()
                     )
                 ) {
                     itemsIndexed(

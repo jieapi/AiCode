@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -109,6 +110,7 @@ internal fun PluginStoreDetailSection(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = Spacing.lg)
                 .padding(top = Spacing.md, bottom = contentBottomPadding)
         ) {
@@ -314,7 +316,8 @@ private fun StoreInstallBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md)
+                .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             if (error != null) {

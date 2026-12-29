@@ -3,12 +3,14 @@ package com.aicode.feature.credentials.presentation.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.FloatingTabBar
 import com.aicode.core.ui.FloatingTabItem
@@ -102,6 +105,7 @@ fun CredentialScreen(
     val identityScrollState = rememberScrollState()
     val credentialListState = rememberLazyListState()
     val pagerState = rememberPagerState(initialPage = 0) { 2 }
+    val navBottom = rememberNavigationBarBottomInset()
     val tabsScrolling by remember {
         derivedStateOf {
             identityScrollState.isScrollInProgress || credentialListState.isScrollInProgress
@@ -118,6 +122,7 @@ fun CredentialScreen(
 
     Scaffold(
         containerColor = settingsPageBackground(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.git_credentials_and_identity)) },
@@ -137,7 +142,7 @@ fun CredentialScreen(
                 }
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.navigationBarsPadding()) }
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             HorizontalPager(
@@ -149,6 +154,7 @@ fun CredentialScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(identityScrollState)
+                            .navigationBarsPadding()
                             .padding(horizontal = Spacing.lg)
                             // 底部留出悬浮 tab 栏高度：滚动时内容可滚过 tab 区域被蒙版渐隐，
                             // 滚到底时最后一项停在 tab 上方不被遮挡。
@@ -186,13 +192,13 @@ fun CredentialScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = Spacing.xl)
-                                .padding(bottom = 70.dp)
+                                .padding(bottom = 70.dp + navBottom)
                         )
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             state = credentialListState,
-                            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = 70.dp),
+                            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = 70.dp + navBottom),
                             verticalArrangement = Arrangement.spacedBy(Spacing.md)
                         ) {
                             item(key = "header") {

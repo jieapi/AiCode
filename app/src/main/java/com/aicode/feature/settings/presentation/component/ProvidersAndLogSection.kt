@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.BatchDeleteConfirmDialog
 import com.aicode.core.ui.FloatingSelectionBar
@@ -98,6 +99,7 @@ internal fun ProvidersSection(
     val allSelected = selection.selectedCount > 0 && selection.selectedCount == allKeys.size
 
     Box(modifier = Modifier.fillMaxSize()) {
+        val navBottom = rememberNavigationBarBottomInset()
         LazyColumn(
             state = lazyListState,
             modifier = Modifier
@@ -105,7 +107,7 @@ internal fun ProvidersSection(
                 .padding(horizontal = Spacing.lg),
             contentPadding = PaddingValues(
                 top = Spacing.sm,
-                bottom = if (selection.isActive) 88.dp else Spacing.xl
+                bottom = (if (selection.isActive) 88.dp else Spacing.xl) + navBottom
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {

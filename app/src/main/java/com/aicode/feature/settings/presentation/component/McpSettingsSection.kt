@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.ui.BatchDeleteConfirmDialog
 import com.aicode.core.ui.FloatingSelectionBar
 import com.aicode.core.ui.ListSelectionState
@@ -126,12 +127,13 @@ internal fun McpSection(
     val allSelected = selection.selectedCount > 0 && selection.selectedCount == visibleKeys.size
 
     Box(modifier = Modifier.fillMaxSize()) {
+        val navBottom = rememberNavigationBarBottomInset()
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = Spacing.lg,
                 end = Spacing.lg,
-                bottom = if (selection.isActive) 88.dp else Spacing.xl
+                bottom = (if (selection.isActive) 88.dp else Spacing.xl) + navBottom
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {

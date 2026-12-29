@@ -7,10 +7,12 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -52,6 +54,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.FloatingTabBar
 import com.aicode.core.ui.FloatingTabItem
@@ -98,6 +101,7 @@ fun RemoteServerScreen(
     }
     val mountScrollState = rememberScrollState()
     val ftpScrollState = rememberScrollState()
+    val navBottom = rememberNavigationBarBottomInset()
     val tabsScrolling by remember {
         derivedStateOf {
             connListState.isScrollInProgress ||
@@ -115,6 +119,7 @@ fun RemoteServerScreen(
 
     Scaffold(
         containerColor = settingsPageBackground(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -177,7 +182,7 @@ fun RemoteServerScreen(
                                 .fillMaxSize()
                                 .padding(horizontal = Spacing.lg),
                             // 底部预留 tab 栏高度，最后一行可完全滚到悬浮 tab 栏之上
-                            contentPadding = PaddingValues(top = Spacing.sm, bottom = 70.dp),
+                            contentPadding = PaddingValues(top = Spacing.sm, bottom = 70.dp + navBottom),
                             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             itemsIndexed(
@@ -289,7 +294,7 @@ fun RemoteServerScreen(
 
             uiState.error?.let { error ->
                 Snackbar(
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
                     action = {
                         TextButton(onClick = { viewModel.clearError() }) {
                             Text(stringResource(R.string.common_close))
@@ -474,6 +479,7 @@ private fun SettingsList(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
+            .navigationBarsPadding()
             .padding(horizontal = Spacing.lg)
             .padding(bottom = 70.dp)
     ) {

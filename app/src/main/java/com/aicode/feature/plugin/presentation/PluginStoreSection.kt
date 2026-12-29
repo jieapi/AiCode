@@ -59,6 +59,7 @@ import compose.icons.feathericons.ShoppingBag
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import com.aicode.core.ui.AppIcon
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 
 /** 商店列表在分类标签之外的快捷筛选。 */
 private enum class StoreQuickFilter { OFFICIAL, UPDATABLE, TRENDING }
@@ -161,6 +162,7 @@ internal fun PluginStoreSection(
         filteredItems.isEmpty() -> StoreListState.SearchEmpty
         else -> null
     }
+    val navBottom = rememberNavigationBarBottomInset()
 
     PullToRefreshBox(
         isRefreshing = state.refreshing,
@@ -170,7 +172,7 @@ internal fun PluginStoreSection(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = PLUGIN_LIST_BOTTOM_RESERVE),
+            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = PLUGIN_LIST_BOTTOM_RESERVE + navBottom),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             // 搜索框与分类栏在首次加载期间就显示：用户可以提前输入关键词，页面结构也不会在加载

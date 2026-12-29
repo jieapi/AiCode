@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.SettingsDivider
 import com.aicode.core.ui.SettingsGroup
@@ -417,10 +418,11 @@ internal fun BranchesTab(
     val localTree = remember(localBranches) { buildBranchTree(localBranches) }
     val remoteTree = remember(remoteBranches) { buildBranchTree(remoteBranches) }
 
+    val navBottom = rememberNavigationBarBottomInset()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
-        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = 70.dp),
+        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = 70.dp + navBottom),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         item { BranchesOverview(currentBranch, localBranches.size, remoteBranches.size, tags.size, hasCurrentBranch) }

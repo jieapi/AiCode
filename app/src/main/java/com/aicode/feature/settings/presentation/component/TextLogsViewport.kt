@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import com.aicode.R
 import com.aicode.core.theme.LogLevelColors
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.ui.AdaptiveModalBottomSheet
 import com.aicode.core.util.LogLevel
 import com.aicode.feature.settings.presentation.LogLevelFilter
@@ -104,12 +105,13 @@ internal fun TextLogsViewport(
         state.sourceFilter != null ||
         state.filterTag != null ||
         state.levelFilter != LogLevelFilter.ALL
+    val navBottom = rememberNavigationBarBottomInset()
 
     if (entries.isEmpty()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = 72.dp),
+                .padding(bottom = 72.dp + navBottom),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -277,7 +279,7 @@ internal fun TextLogsViewport(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = Spacing.xs, bottom = 76.dp)
+                contentPadding = PaddingValues(top = Spacing.xs, bottom = 76.dp + navBottom)
             ) {
                 itemsIndexed(entries) { index, entry ->
                     if (index > 0) {
@@ -322,7 +324,7 @@ internal fun TextLogsViewport(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = Spacing.md, bottom = 76.dp),
+                .padding(end = Spacing.md, bottom = 76.dp + navBottom),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             AnimatedVisibility(visible = showScrollTop, enter = fadeIn(), exit = fadeOut()) {

@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.aicode.R
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.AppSwitch
 import com.aicode.core.ui.BatchDeleteConfirmDialog
@@ -193,6 +194,7 @@ private fun PromptList(
         localFragments = localFragments.toMutableList().apply { add(to.index, removeAt(from.index)) }
     }
     val hapticFeedback = LocalHapticFeedback.current
+    val navBottom = rememberNavigationBarBottomInset()
 
     LazyColumn(
         state = listState,
@@ -201,7 +203,7 @@ private fun PromptList(
             .padding(horizontal = Spacing.lg),
         contentPadding = PaddingValues(
             top = Spacing.xs,
-            bottom = if (selection.isActive) 88.dp else Spacing.xl
+            bottom = (if (selection.isActive) 88.dp else Spacing.xl) + navBottom
         ),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {

@@ -18,7 +18,7 @@
 
 使用 `contributes.workspaceTools` 声明 `pageFile`，写法见[工作区工具字段](/advanced/plugin/manifest#workspacetools)。用户在右侧项目工具抽屉中添加后打开页面，再触发页面提供的操作。
 
-页面全屏显示，宿主不渲染标题栏；顶部栏与关闭按钮由插件页面自绘，关闭调用 `aicode.ui.close()`，系统返回键处理见[返回键](#返回键)。
+页面全屏显示，宿主不渲染标题栏；顶部栏与关闭按钮由插件页面自绘，关闭调用 `aicode.ui.close()`，系统返回键处理见[返回键](#返回键)。页面底部延伸到系统导航栏后面，贴底元素需按 `--aicode-safe-area-bottom` 留出安全区，见[页面样式、组件与事件](/advanced/plugin/ui-components#主题)。
 
 短命令使用 `aicode.bash`，持续任务使用共享终端，接口见[命令与终端](#命令与终端)。
 

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
+import com.aicode.core.ui.rememberNavigationBarBottomInset
 import com.aicode.core.theme.TokenStatsPalette
 import com.aicode.core.theme.semanticColors
 import com.aicode.core.ui.formatTokenCount
@@ -131,10 +132,11 @@ internal fun TokenStatsSection(
             }
         }
 
+        val navBottom = rememberNavigationBarBottomInset()
         LazyColumn(
             state = lazyListState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = Spacing.xl),
+            contentPadding = PaddingValues(bottom = Spacing.xl + navBottom),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
         // ── 周期切换 ──

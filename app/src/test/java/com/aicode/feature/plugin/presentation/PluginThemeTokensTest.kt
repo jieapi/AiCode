@@ -48,6 +48,15 @@ class PluginThemeTokensTest {
     }
 
     @Test
+    fun safeAreaBottom_defaultsToZeroAndUsesCssPixels() {
+        val defaults = PluginThemeTokens.variables(lightTheme.colorScheme, lightTheme.semanticColors, 1f)
+        val withInset = PluginThemeTokens.variables(lightTheme.colorScheme, lightTheme.semanticColors, 1f, 48)
+
+        assertEquals("0px", defaults["--aicode-safe-area-bottom"])
+        assertEquals("48px", withInset["--aicode-safe-area-bottom"])
+    }
+
+    @Test
     fun textFieldTokens_followCurrentColorSchemeAndCardSurface() {
         val scheme = lightTheme.colorScheme.copy(
             outlineVariant = Color(0xFF123456),
