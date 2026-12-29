@@ -430,6 +430,24 @@ test('chat methods forward session and message parameters', async () => {
   assert.deepEqual(harness.errors, []);
 });
 
+test('chat.getDraft forwards optional sessionId', async () => {
+  const harness = loadSdk();
+
+  const current = harness.sdk.chat.getDraft();
+  const first = harness.requests[0];
+  assert.equal(first.method, 'chat.getDraft');
+  assert.deepEqual(first.params, {});
+  harness.resolve(first, { sessionId: 'session-1', text: '当前草稿' });
+  assert.deepEqual(plain(await current), { sessionId: 'session-1', text: '当前草稿' });
+
+  const specific = harness.sdk.chat.getDraft({ sessionId: 42 });
+  const second = harness.requests[1];
+  assert.equal(second.method, 'chat.getDraft');
+  assert.deepEqual(second.params, { sessionId: '42' });
+  harness.resolve(second, { sessionId: '42', text: '' });
+  assert.deepEqual(plain(await specific), { sessionId: '42', text: '' });
+});
+
 test('chat.sendMessage forwards interject option', async () => {
   const harness = loadSdk();
 

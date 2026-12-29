@@ -365,6 +365,11 @@ export function createAicodeBridge(): AicodeBridge {
         if (options && options.append != null) params.append = !!options.append;
         return call('chat.setDraft', params);
       },
+      getDraft: (options) => {
+        const params: { sessionId?: string } = {};
+        if (options && options.sessionId != null) params.sessionId = String(options.sessionId);
+        return call('chat.getDraft', params);
+      },
       stop: (sessionId) => call('chat.stop', { sessionId: String(sessionId) }),
       openSession: (sessionId) => call('chat.openSession', { sessionId: String(sessionId) }),
       getSession: (sessionId) => call('chat.getSession', { sessionId: String(sessionId) }),

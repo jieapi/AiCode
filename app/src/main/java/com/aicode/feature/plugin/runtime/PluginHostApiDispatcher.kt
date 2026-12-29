@@ -181,6 +181,7 @@ class PluginHostApiDispatcher @Inject constructor(
             "chat.editMessage" -> chatService.editMessage(pluginId, params)
             "chat.sendFile" -> chatService.sendFile(pluginId, params)
             "chat.setDraft" -> chatService.setDraft(pluginId, params)
+            "chat.getDraft" -> chatService.getDraft(pluginId, params)
             "chat.stop" -> chatService.stop(pluginId, params)
             "chat.openSession" -> chatService.openSession(pluginId, params)
             "chat.getSession" -> chatService.getSession(pluginId, params)

@@ -4,6 +4,7 @@
     <p>先在「管理」页开启 Shizuku 权限，再点下面的按钮。提示条会出现在对话页底部。</p>
     <button type="button" @click="showTip">显示提示条</button>
     <button type="button" @click="runShizuku">执行 Shizuku 查询</button>
+    <button type="button" @click="readDraft">读取当前输入框草稿</button>
     <button type="button" @click="openConsole">打开调试控制台</button>
     <pre>{{ output }}</pre>
   </div>
@@ -50,6 +51,15 @@ async function runShizuku(): Promise<void> {
     output.value = JSON.stringify(result, null, 2);
   } catch (error) {
     output.value = 'Shizuku 失败：' + (error instanceof Error ? error.message : String(error));
+  }
+}
+
+async function readDraft(): Promise<void> {
+  try {
+    const result = await aicode.chat.getDraft();
+    output.value = JSON.stringify(result, null, 2);
+  } catch (error) {
+    output.value = '读取草稿失败：' + (error instanceof Error ? error.message : String(error));
   }
 }
 

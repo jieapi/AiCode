@@ -827,6 +827,13 @@ export interface AicodeBridge {
             sessionId?: string;
             accepted: boolean;
         }>;
+        /** 读取输入框文本草稿（不含附件）；`options.sessionId` 缺省当前会话，不要求聊天页存活。 */
+        getDraft(options?: {
+            sessionId?: string;
+        }): Promise<{
+            sessionId: string;
+            text: string;
+        }>;
         stop(sessionId: string): Promise<{
             sessionId: string;
             accepted: boolean;

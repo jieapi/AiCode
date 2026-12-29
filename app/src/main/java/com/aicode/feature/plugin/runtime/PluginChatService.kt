@@ -12,10 +12,12 @@ import com.aicode.feature.agent.domain.repository.ChatSessionRepository
 import com.aicode.feature.agent.domain.repository.MessageRepository
 import com.aicode.feature.agent.domain.session.AgentChatRequest
 import com.aicode.feature.agent.domain.session.AgentChatRequestBus
+import com.aicode.feature.agent.domain.session.ChatDraftPort
 import com.aicode.feature.agent.domain.session.ChatQueuePort
 import com.aicode.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicode.feature.agent.domain.session.AgentRunSnapshot
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
+import com.aicode.feature.agent.domain.session.SessionSelectionStore
 import com.aicode.feature.agent.domain.session.SessionUseCase
 import com.aicode.feature.agent.domain.tool.PendingToolPermission
 import com.aicode.feature.agent.domain.tool.ToolCall
@@ -80,6 +82,8 @@ class PluginChatService @Inject constructor(
     private val messageRepository: MessageRepository,
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
     private val chatQueuePort: ChatQueuePort,
+    private val chatDraftPort: ChatDraftPort,
+    private val sessionSelectionStore: SessionSelectionStore,
     private val fileAccess: FileAccessProvider,
     private val executionChannelResolver: PluginExecutionChannelResolver,
     private val homeResolver: PathHomeResolver,
@@ -371,6 +375,24 @@ class PluginChatService @Inject constructor(
             put("path", attachment.containerPath)
             put("sizeBytes", attachment.sizeBytes)
             put("accepted", true)
+        }
+    }
+
+    suspend fun getDraft(pluginId: String, params: JsonObject): JsonElement {
+        ensureActive(pluginId)
+        val workspace = requireWorkspace()
+        val requestedSessionId = optionalString(params, "sessionId")?.trim()?.takeIf { it.isNotEmpty() }
+        val targetSessionId = requestedSessionId ?: run {
+            val (savedSessionId, savedWorkspace) = sessionSelectionStore.load()
+            if (savedSessionId.isNullOrBlank() || savedWorkspace != workspace.path) {
+                throw PluginHostException("SESSION_NOT_FOUND", "no current session in active workspace")
+            }
+            savedSessionId
+        }
+        val session = requireSession(targetSessionId, workspace)
+        return buildJsonObject {
+            put("sessionId", session.id)
+            put("text", chatDraftPort.getText(session.id))
         }
     }
 

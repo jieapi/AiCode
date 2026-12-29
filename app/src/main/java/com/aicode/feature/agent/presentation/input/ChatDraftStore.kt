@@ -2,6 +2,7 @@ package com.aicode.feature.agent.presentation.input
 
 import android.content.Context
 import com.aicode.feature.agent.domain.model.AgentAttachment
+import com.aicode.feature.agent.domain.session.ChatDraftPort
 import com.aicode.feature.agent.presentation.component.PendingUploadAttachment
 import com.aicode.feature.agent.presentation.component.toAgentAttachments
 import com.aicode.feature.agent.presentation.component.toPendingAttachment
@@ -19,15 +20,17 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * 输入草稿存储：各会话各自的文本草稿与附件草稿，按会话持久化到磁盘（进程重启后仍保留），
  * 以内存流对外提供当前会话的草稿。文本草稿以前是全局单一一份，在 A 打了半截话切到 B 那半截话会跟着跑过去。
  */
+@Singleton
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatDraftStore @Inject constructor(
     @param:ApplicationContext private val context: Context
-) {
+) : ChatDraftPort {
     private val draftPrefs = context.getSharedPreferences("agent_input_drafts", Context.MODE_PRIVATE)
     private val _inputDrafts = MutableStateFlow<Map<String, String>>(
         draftPrefs.all.mapNotNull { (k, v) ->
@@ -64,6 +67,8 @@ class ChatDraftStore @Inject constructor(
         .flatMapLatest { id ->
             if (id == null) flowOf(emptyList()) else _attachmentDrafts.map { it[id].orEmpty() }
         }
+
+    override fun getText(sessionId: String): String = _inputDrafts.value[sessionId].orEmpty()
 
     fun updateText(sessionId: String, text: String) {
         val editor = draftPrefs.edit()

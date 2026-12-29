@@ -176,6 +176,7 @@ TypeScript SDK 负责消息收发；使用其他语言或自行接入协议时�
 | `host.chat.editMessage` | `{sessionId, messageId, text}` | 编辑排队消息，或编辑已落库的用户消息 |
 | `host.chat.sendFile` | `{sessionId, path, name?, mimeType?, text?, channel?}` | 把文件复制到目标会话的工作区并作为附件发送；默认跟随文件通道 |
 | `host.chat.setDraft` | `{text, sessionId?, append?}` | `{sessionId?, accepted}`；写入输入框，`append` 为 true 时追加，需要聊天页存活 |
+| `host.chat.getDraft` | `{sessionId?}` | `{sessionId, text}`；读取输入框文本草稿（不含附件），`sessionId` 缺省当前会话，不要求聊天页存活 |
 | `host.chat.stop` | `{sessionId}` | `{sessionId, accepted}`；停止该会话的 AI 轮次 |
 | `host.chat.openSession` | `{sessionId}` | `{sessionId, accepted}`；切换聊天页当前会话 |
 | `host.chat.getSession` | `{sessionId}` | `{session}` |
@@ -195,7 +196,8 @@ TypeScript SDK 负责消息收发；使用其他语言或自行接入协议时�
 - **状态通知**：`chat.queue.changed`（排队、取消、编辑）与 `chat.messages.changed`（消息落库）。
 - **受理语义**：`sendMessage` 仅表示请求已受理，不等待 AI 完成。
 - **插话**：`interject: true` 时目标会话忙碌不排队，改为用户插话搭车送达。
-- **页面依赖**：`sendMessage` / `stop` / `openSession` / `deleteSession` / `sendFile` 需要聊天页存活，否则返回 `CHAT_UI_UNAVAILABLE`。
+- **页面依赖**：`sendMessage` / `stop` / `openSession` / `deleteSession` / `sendFile` / `setDraft` 需要聊天页存活，否则返回 `CHAT_UI_UNAVAILABLE`。
+- **草稿读写**：`setDraft` 的 `accepted` 表示请求已入队，紧接写入调用 `getDraft` 可能读到执行前内容；指定非当前 `sessionId` 会把聊天页切到该会话。`getDraft` 直接读草稿存储，省略 `sessionId` 时解析当前工作区最近选中的会话，无法解析时返回 `SESSION_NOT_FOUND`。
 
 ### 系统、密钥与网络
 

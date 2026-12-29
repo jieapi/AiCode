@@ -3,6 +3,7 @@ import type {
   AgentHttpBeforePayload,
   AicodeErrorCode,
   AppInfo,
+  ChatDraftResult,
   ChatMessageDisplayHookPayload,
   ChatMessageDisplayHookResult,
   ChatMessageDisplayReplacement,
@@ -40,6 +41,10 @@ type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
 type Assert<T extends true> = T;
 
+export type ChatGetDraftResultShape = Assert<Equal<
+  HostResultOf<'host.chat.getDraft'>,
+  { sessionId: string; text: string }
+>>;
 export type ThemeManifestNoRuntime = Assert<Equal<ThemePluginManifest['runtime'], undefined>>;
 export type ThemeManifestContribution = Assert<Equal<keyof ThemePluginManifest['contributes'], 'themes'>>;
 export type ThemeTerminalAnsiLength = Assert<Equal<ThemePackTerminal['ansi']['length'], 16>>;
@@ -396,7 +401,11 @@ async function implicitInference(): Promise<void> {
   const sessLoadingOk: OkResult = await sessions.setLoading('src-1', true);
   const sessErrorOk: OkResult = await sessions.setError('src-1', null);
   const sessThinkingOk: OkResult = await sessions.setThinking('src-1', 'ext-1', true, 'thinking');
+  const draft: ChatDraftResult = await hostCall('host.chat.getDraft', { sessionId: 'session-1' });
+  const currentDraft: ChatDraftResult = await hostCall('host.chat.getDraft', {});
 
+  void draft;
+  void currentDraft;
   void read;
   void info;
   void foreground;

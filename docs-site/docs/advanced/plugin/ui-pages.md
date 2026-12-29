@@ -232,6 +232,7 @@ const file = await aicode.fs.read(ctx.workspace + '/README.md', {contextKey: ctx
 | `aicode.chat.editMessage(sessionId, messageId, text)` | 编辑排队消息；也支持编辑已落库的用户消息 |
 | `aicode.chat.sendFile(sessionId, path, options?)` | 把文件发送到会话；支持 `name`、`mimeType`、`text` 与 `channel`，文件上限跟随 sendFile 设置 |
 | `aicode.chat.setDraft(text, options?)` | 把文本写入输入框；`options.sessionId` 缺省当前会话，`options.append` 为 true 时追加。需要聊天页存活 |
+| `aicode.chat.getDraft(options?)` | 读取输入框文本草稿，返回 `{sessionId, text}`（不含附件）；`options.sessionId` 缺省当前会话，不要求聊天页存活，无当前会话时返回 `SESSION_NOT_FOUND` |
 | `aicode.chat.stop(sessionId)` | 停止该会话正在运行的 AI 轮次 |
 | `aicode.chat.openSession(sessionId)` | 把聊天页切换到该会话 |
 | `aicode.chat.getSession(sessionId)` | 返回单个会话 |

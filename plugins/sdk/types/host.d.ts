@@ -554,6 +554,12 @@ export interface ChatDraftAcceptedResult {
   accepted: boolean;
 }
 
+/** `chat.getDraft` 返回的输入框文本草稿。 */
+export interface ChatDraftResult {
+  sessionId: string;
+  text: string;
+}
+
 // ---------------------------------------------------------------------------
 // 模型句柄
 // ---------------------------------------------------------------------------
@@ -1464,6 +1470,10 @@ export interface HostMethodMap {
   'host.chat.setDraft': {
     params: { text: string; sessionId?: string; append?: boolean };
     result: ChatDraftAcceptedResult;
+  };
+  'host.chat.getDraft': {
+    params: { sessionId?: string };
+    result: ChatDraftResult;
   };
   'host.chat.stop': { params: { sessionId: string }; result: ChatAcceptedResult };
   'host.chat.openSession': { params: { sessionId: string }; result: ChatAcceptedResult };
