@@ -40,3 +40,4 @@
 | 构建样例插件验证（产物 `dist/`、`pages/` 不提交） | `npm --prefix plugins run build:plugins` |
 | 单独检查某一项对账 | `npm --prefix plugins run check:host-methods`（或 `check:page-bridge`、`check:manifests`、`check:theme-tokens`） |
 | 测脚手架模板 | `npm --prefix plugins run test:create` |
+| 测调试 CLI（假调试桥，无需真机） | `npm --prefix plugins run test:dev-cli` |

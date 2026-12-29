@@ -28,6 +28,7 @@ import com.aicode.feature.workspace.watch.WatchFilter
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +65,7 @@ private enum class ReloadDecision {
  *
  * 不持有协程作用域：开发开关的收集与目录监听由 ViewModel 调用 [observe] 启动；其余动作经 [scope] 参数在调用方作用域执行。
  */
+@Singleton
 class PluginDevProjectsCoordinator @Inject constructor(
     private val manager: PluginManager,
     private val fileChangeHub: FileChangeHub,
@@ -318,6 +320,11 @@ class PluginDevProjectsCoordinator @Inject constructor(
             pageServerRunning && hasBuild && !runtimeTouched -> ReloadDecision.PAGES_ONLY
             else -> ReloadDecision.RELOAD
         }
+    }
+
+    /** 立即重扫开发目录并刷新列表；供调试桥在未开始监听时补齐状态。 */
+    suspend fun refreshNow() {
+        scanDevChanges()
     }
 
     /** 启用中的开发插件有页面源码时启动页面开发服务器，不再符合条件时停止。 */

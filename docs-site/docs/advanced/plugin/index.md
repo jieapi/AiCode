@@ -14,7 +14,8 @@
 | --- | --- | --- |
 | 1. 跑通项目 | 创建模板项目、构建并侧载验证 | [快速开始](/advanced/plugin/quick-start) |
 | 2. 编写功能 | 了解源码结构、SDK、页面构建与类型提示 | [TypeScript + Vue 开发与构建](/advanced/plugin/source-build) |
-| 3. 交付发布 | 查看发布文件、安装限制、日志与检查清单 | [打包、导入与排错](/advanced/plugin/packaging) |
+| 3. 调试验证 | 用本地调试桥调用 handler / Hook、查看日志与测试页面 | [本地调试桥](/advanced/plugin/dev-debug) |
+| 4. 交付发布 | 查看发布文件、安装限制、日志与检查清单 | [打包、导入与排错](/advanced/plugin/packaging) |
 
 如果只是先看现成例子，可直接参考仓库 `plugins/samples/` 目录下的 Demo 插件。
 

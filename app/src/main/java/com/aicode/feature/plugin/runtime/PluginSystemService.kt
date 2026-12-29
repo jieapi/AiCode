@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import com.aicode.core.util.ApkInstaller
 import com.aicode.core.util.FileLogger
+import com.aicode.core.util.LogLevel
 import com.aicode.core.util.SentFileOpener
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
@@ -173,13 +174,21 @@ class PluginSystemService @Inject constructor(
             tag.length > MAX_LOG_TAG_CHARS -> throw PluginHostException("PARAM_INVALID", "log tag too long")
             else -> tag
         }
-        when (level) {
-            "debug" -> FileLogger.d(logTag, message)
-            "info" -> FileLogger.i(logTag, message)
-            "warn" -> FileLogger.w(logTag, message)
-            "error" -> FileLogger.e(logTag, message)
+        val logLevel = when (level) {
+            "debug" -> LogLevel.DEBUG
+            "info" -> LogLevel.INFO
+            "warn" -> LogLevel.WARN
+            "error" -> LogLevel.ERROR
             else -> throw PluginHostException("PARAM_INVALID", "unknown log level: $level")
         }
+        when (logLevel) {
+            LogLevel.DEBUG -> FileLogger.d(logTag, message)
+            LogLevel.INFO -> FileLogger.i(logTag, message)
+            LogLevel.WARN -> FileLogger.w(logTag, message)
+            LogLevel.ERROR -> FileLogger.e(logTag, message)
+            else -> Unit
+        }
+        PluginLog.observeExternal(pluginId, logLevel, message)
         return ok()
     }
 

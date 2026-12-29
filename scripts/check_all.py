@@ -9,10 +9,11 @@
   4. 插件页面主题变量对账            node scripts/check-theme-tokens.mjs
   5. 插件清单 schema 对账            node scripts/check-plugin-manifests.mjs
   6. 插件脚手架自测                  node scripts/test-plugin-create.cjs
-  7. hook 事件对账                   node scripts/sync-hook-events.mjs --check
-  8. 主题图标键对账                  node scripts/sync-theme-icons.mjs --check
-  9. 源码体积预警（非阻塞）          python3 scripts/check-file-growth.py
- 10. 容器镜像同步脚本自测            python3 scripts/sync-container-images.py --self-test
+  7. 插件调试 CLI 自测               node scripts/test-plugin-dev-cli.cjs
+  8. hook 事件对账                   node scripts/sync-hook-events.mjs --check
+  9. 主题图标键对账                  node scripts/sync-theme-icons.mjs --check
+ 10. 源码体积预警（非阻塞）          python3 scripts/check-file-growth.py
+ 11. 容器镜像同步脚本自测            python3 scripts/sync-container-images.py --self-test
 
 默认一项失败后继续跑完其余项，最后汇总失败项并返回非零退出码。
 
@@ -52,6 +53,7 @@ CHECKS = (
     Check("插件页面主题变量对账", (NODE, "scripts/check-theme-tokens.mjs")),
     Check("插件清单 schema 对账", (NODE, "scripts/check-plugin-manifests.mjs")),
     Check("插件脚手架自测", (NODE, "scripts/test-plugin-create.cjs")),
+    Check("插件调试 CLI 自测", (NODE, "scripts/test-plugin-dev-cli.cjs")),
     Check("hook 事件对账", (NODE, "scripts/sync-hook-events.mjs", "--check")),
     Check("主题图标键对账", (NODE, "scripts/sync-theme-icons.mjs", "--check")),
     Check("源码体积预警（非阻塞）", (PYTHON, "scripts/check-file-growth.py")),

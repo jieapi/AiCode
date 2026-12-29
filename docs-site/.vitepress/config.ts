@@ -211,6 +211,7 @@ export default defineConfig({
                     { text: '开发总览', link: '/advanced/plugin/' },
                     { text: '快速开始', link: '/advanced/plugin/quick-start' },
                     { text: 'TypeScript + Vue 开发与构建', link: '/advanced/plugin/source-build' },
+                    { text: '本地调试桥', link: '/advanced/plugin/dev-debug' },
                     { text: '打包、导入与排错', link: '/advanced/plugin/packaging' }
                   ]
                 },

@@ -15,6 +15,7 @@ import com.aicode.core.util.AILogger
 import com.aicode.core.util.FileLogger
 import com.aicode.core.ui.trimLatexBitmapMemoryCache
 import com.aicode.feature.editor.domain.lsp.LspCoordinator
+import com.aicode.feature.plugin.presentation.PluginDevDebugServer
 import com.aicode.feature.plugin.presentation.PluginWebViewCache
 import com.aicode.feature.plugin.presentation.PluginWebViewFactory
 import com.aicode.feature.settings.presentation.component.trimSponsorImageMemoryCache
@@ -206,6 +207,9 @@ class AIEditorApp : Application(), Configuration.Provider {
     /** 插件 AI 工具注册器：启动即把生效插件声明的工具同步进 ToolRegistry。 */
     @Inject
     lateinit var pluginToolManager: PluginToolManager
+
+    @Inject
+    lateinit var pluginDevDebugServer: PluginDevDebugServer
 
     /** 插件启动 hook：派发 app.started，拉起声明该事件的插件进程。 */
     @Inject

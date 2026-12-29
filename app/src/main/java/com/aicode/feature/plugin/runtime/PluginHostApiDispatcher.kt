@@ -72,6 +72,19 @@ class PluginHostApiDispatcher @Inject constructor(
         modelOrigin: String = origin.name.lowercase()
     ): JsonElement {
         try {
+            PluginDevHostMocks.find(pluginId, method)?.let { mocked ->
+                val envelope = mocked as? JsonObject
+                val error = envelope?.get("error") as? JsonObject
+                if (error != null) {
+                    val code = (error["code"] as? JsonPrimitive)?.contentOrNull ?: "HOST_ERROR"
+                    val message = (error["message"] as? JsonPrimitive)?.contentOrNull ?: ""
+                    throw PluginHostException(code, message)
+                }
+                if (envelope != null && envelope.containsKey("result")) {
+                    return envelope["result"] ?: kotlinx.serialization.json.JsonNull
+                }
+                return mocked
+            }
             val name = method.removePrefix("host.")
             return if (name in CHANNEL_BOUND_METHODS) {
                 executionChannelResolver.withChannel(params["channel"]) { channel ->

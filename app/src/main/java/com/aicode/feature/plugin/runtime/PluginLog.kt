@@ -13,6 +13,10 @@ import com.aicode.core.util.LogLevel
 internal object PluginLog {
     private const val TAG_PREFIX = "plugin:"
 
+    /** 调试桥监听；只在开发调试桥运行时非空，回调在记录日志的线程执行。 */
+    @Volatile
+    var observer: ((pluginId: String, level: LogLevel, line: String) -> Unit)? = null
+
     fun tag(pluginId: String): String = TAG_PREFIX + pluginId
 
     /** 与 [System.nanoTime] 起点配对，得到毫秒耗时；供调用日志标注延迟。 */
@@ -30,14 +34,24 @@ internal object PluginLog {
     fun e(pluginId: String, message: String, throwable: Throwable? = null) =
         log(LogLevel.ERROR, pluginId, throwable) { message }
 
+    /** 把外部写入宿主日志的插件日志（如 host.log）同步给调试桥监听。 */
+    fun observeExternal(pluginId: String, level: LogLevel, message: String) {
+        val listener = observer ?: return
+        runCatching { listener(pluginId, level, "[${pluginId}] $message") }
+    }
+
     private fun log(
         level: LogLevel,
         pluginId: String,
         throwable: Throwable? = null,
         message: () -> String
     ) {
-        if (!FileLogger.isEnabled(level)) return
+        val listener = observer
+        val enabled = FileLogger.isEnabled(level)
+        if (!enabled && listener == null) return
         val line = "[${pluginId}] ${message()}"
+        listener?.let { runCatching { it(pluginId, level, line) } }
+        if (!enabled) return
         val tag = tag(pluginId)
         when (level) {
             LogLevel.DEBUG -> FileLogger.d(tag, line)
