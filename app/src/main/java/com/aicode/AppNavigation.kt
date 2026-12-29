@@ -43,7 +43,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.aicode.core.ui.EndModalDrawer
+import com.aicode.core.ui.ImageSource
 import com.aicode.core.ui.ImageViewerHost
+import com.aicode.core.ui.ImageViewerRequest
 import com.aicode.core.ui.LocalImageViewer
 import com.aicode.core.ui.PAGE_MOTION_MS
 import com.aicode.core.ui.enterFade
@@ -54,8 +56,11 @@ import com.aicode.core.ui.pageExit
 import com.aicode.core.ui.rememberEndDrawerState
 import com.aicode.core.ui.rememberImageViewerState
 import com.aicode.core.ui.rememberViewerDecodeSpec
+import com.aicode.core.util.ApkInstaller
+import com.aicode.feature.agent.domain.model.AgentAttachment
 import com.aicode.feature.agent.presentation.AIAgentViewModel
 import com.aicode.feature.agent.presentation.component.chatImageLoader
+import com.aicode.feature.agent.presentation.component.openSentAttachment
 import com.aicode.feature.agent.presentation.dashboard.ChatPluginDashboardsViewModel
 import com.aicode.feature.editor.presentation.CodeEditorViewModel
 import com.aicode.feature.editor.presentation.EditorDocumentDialogs
@@ -92,6 +97,12 @@ import com.aicode.R
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+
+/** 点击即在内置查看器预览的图片格式（与 sendFile 的图片判定一致）。 */
+private val PREVIEWABLE_IMAGE_EXTS = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp")
+
+/** 点击即调系统安装器的安装包格式。 */
+private val INSTALLABLE_APK_EXTS = setOf("apk", "apks", "xapk")
 
 /**
  * 根导航容器。
@@ -344,20 +355,46 @@ fun AppNavigation(
         sidebarCollapsed = true
     }
 
-    // 打开文件：大屏进右栏，手机/竖屏在 chat 主页内容区切到编辑器。
+    // 文件树 / 聊天链接里点开的图片走根节点的查看器；聊天面板自带一个，两层互不影响。
+    val drawerImageViewerState = rememberImageViewerState()
+
+    // 打开文件：图片进查看器、APK 走系统安装器，其余大屏进右栏，手机/竖屏在 chat 主页内容区切到编辑器。
     // 用 remember 固定回调：NavHost 里独立 Git 页可能在旋转后仍持有旧组合，不能捕获旧 expanded。
     val openFile: (String, Int) -> Unit = remember {
         { filePath: String, line: Int ->
-            codeEditorViewModel.openFile(filePath, line)
-            // 从独立 Git 等路由打开差异时不堆叠新的 chat：无论当前宽度，都退回现有 chat 再显示编辑器。
-            if (navController.currentDestination?.route != "chat") {
-                if (!navController.popBackStack("chat", inclusive = false)) {
-                    navController.navigate("chat") { launchSingleTop = true }
+            val name = filePath.trimEnd('/').substringAfterLast('/')
+            val ext = name.substringAfterLast('.', "").lowercase()
+            when {
+                ext in PREVIEWABLE_IMAGE_EXTS -> drawerImageViewerState.show(
+                    ImageViewerRequest(listOf(ImageSource.ContainerPath(filePath)), name)
+                )
+                ext in INSTALLABLE_APK_EXTS -> scope.launch {
+                    openSentAttachment(
+                        context,
+                        AgentAttachment(
+                            fileName = name,
+                            containerPath = filePath,
+                            localPath = "",
+                            mimeType = ApkInstaller.APK_MIME_TYPE,
+                            sizeBytes = 0L,
+                            isImage = false
+                        ),
+                        agentViewModel.fileAccess
+                    )
                 }
-            }
-            if (codeEditorViewModel.tabs.value.isNotEmpty()) editorSurface.paneKind = WorkbenchPaneKind.EDITOR
-            if (!latestExpanded.value && (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open)) {
-                scope.launch { drawerState.close() }
+                else -> {
+                    codeEditorViewModel.openFile(filePath, line)
+                    // 从独立 Git 等路由打开差异时不堆叠新的 chat：无论当前宽度，都退回现有 chat 再显示编辑器。
+                    if (navController.currentDestination?.route != "chat") {
+                        if (!navController.popBackStack("chat", inclusive = false)) {
+                            navController.navigate("chat") { launchSingleTop = true }
+                        }
+                    }
+                    if (codeEditorViewModel.tabs.value.isNotEmpty()) editorSurface.paneKind = WorkbenchPaneKind.EDITOR
+                    if (!latestExpanded.value && (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open)) {
+                        scope.launch { drawerState.close() }
+                    }
+                }
             }
         }
     }
@@ -370,8 +407,6 @@ fun AppNavigation(
         }
     }
 
-    // 文件树里点开的图片走根节点的查看器；聊天面板自带一个，两层互不影响。
-    val drawerImageViewerState = rememberImageViewerState()
     val drawerDecodeSpec = rememberViewerDecodeSpec()
     val drawerImageLoad = remember(agentViewModel.fileAccess, drawerDecodeSpec) {
         chatImageLoader(agentViewModel.fileAccess, drawerDecodeSpec.maxEdge, drawerDecodeSpec.maxPixels)
@@ -488,7 +523,6 @@ fun AppNavigation(
             revealChatOnPhone = { editorSurface.revealChatOnPhone() },
             openWorkbench = openWorkbench,
             openFile = openFile,
-            imageViewerState = drawerImageViewerState,
             drawerFilesRequest = drawerFilesRequest,
             onOpenFilesRequestHandled = { drawerFilesRequest = null },
             drawerPluginEntries = drawerPluginEntries,

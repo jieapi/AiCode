@@ -14,17 +14,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
-import com.aicode.core.ui.ImageSource
-import com.aicode.core.ui.ImageViewerRequest
-import com.aicode.core.ui.ImageViewerState
-import com.aicode.core.util.ApkInstaller
 import com.aicode.feature.agent.presentation.AIAgentViewModel
 import com.aicode.feature.agent.presentation.ExternalSessionCreateOutcome
-import com.aicode.feature.agent.domain.model.AgentAttachment
 import com.aicode.feature.agent.presentation.WorkspaceSessionGroup
 import com.aicode.feature.agent.presentation.component.ChatDrawerContent
 import com.aicode.feature.agent.presentation.component.LocalChatAnimationsEnabled
-import com.aicode.feature.agent.presentation.component.openSentAttachment
 import com.aicode.core.plugin.PluginEntryContext
 import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.core.workspace.model.Workspace
@@ -33,12 +27,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** 文件树里点击即在内置查看器预览的图片格式（与 sendFile 的图片判定一致）。 */
-private val PREVIEWABLE_IMAGE_EXTS = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp")
-
-/** 文件树里点击即调系统安装器的安装包格式。 */
-private val INSTALLABLE_APK_EXTS = setOf("apk", "apks", "xapk")
 
 /** 侧边栏文件页写操作失败提示（新建 / 重命名 / 删除共用）。 */
 private fun toastFileOpFailed(context: android.content.Context, messageRes: Int) {
@@ -61,7 +49,6 @@ internal fun ChatDrawerBody(
     revealChatOnPhone: () -> Unit,
     openWorkbench: (WorkbenchPaneKind) -> Unit,
     openFile: (String, Int) -> Unit,
-    imageViewerState: ImageViewerState,
     drawerFilesRequest: Int?,
     onOpenFilesRequestHandled: () -> Unit,
     drawerPluginEntries: List<PluginUiEntry>,
@@ -118,32 +105,6 @@ internal fun ChatDrawerBody(
     val chatSearchQuery by agentViewModel.chatSearchQuery.collectAsStateWithLifecycle()
     val chatSearchState by agentViewModel.chatSearchState.collectAsStateWithLifecycle()
 
-    // 文件树里点文件：图片进内置全屏查看器、APK 走系统安装器，其余仍进编辑器。
-    val openTreeEntry: (String) -> Unit = { path ->
-        val name = path.trimEnd('/').substringAfterLast('/')
-        val ext = name.substringAfterLast('.', "").lowercase()
-        when {
-            ext in PREVIEWABLE_IMAGE_EXTS -> imageViewerState.show(
-                ImageViewerRequest(listOf(ImageSource.ContainerPath(path)), name)
-            )
-            ext in INSTALLABLE_APK_EXTS -> scope.launch {
-                openSentAttachment(
-                    context,
-                    AgentAttachment(
-                        fileName = name,
-                        containerPath = path,
-                        localPath = "",
-                        mimeType = ApkInstaller.APK_MIME_TYPE,
-                        sizeBytes = 0L,
-                        isImage = false
-                    ),
-                    agentViewModel.fileAccess
-                )
-            }
-            else -> openFile(path, 0)
-        }
-    }
-
     CompositionLocalProvider(LocalChatAnimationsEnabled provides animationsEnabled) {
         ChatDrawerContent(
             workspaceGroups = workspaceGroups,
@@ -180,7 +141,7 @@ internal fun ChatDrawerBody(
             pasteConflict = pasteConflict,
             workspaceName = currentWorkspace?.let { sidebarPreferences.alias(it.ref) ?: it.name }.orEmpty(),
             onToggleExpand = { agentViewModel.fileBrowse.toggleExpand(it) },
-            onOpenFile = openTreeEntry,
+            onOpenFile = { path -> openFile(path, 0) },
             onRefreshBrowse = { agentViewModel.refreshBrowse() },
             onCreateFile = { parent, name ->
                 agentViewModel.fileBrowse.createBrowseFile(parent, name) { ok ->
