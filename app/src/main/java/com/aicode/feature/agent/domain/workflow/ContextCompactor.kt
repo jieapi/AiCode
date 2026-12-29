@@ -2,6 +2,7 @@ package com.aicode.feature.agent.domain.workflow
 
 import android.os.SystemClock
 import com.aicode.core.util.FileLogger
+import com.aicode.core.util.runCancellationSafeTail
 import com.aicode.feature.agent.domain.model.AgentMessage
 import com.aicode.feature.agent.domain.model.AgentMessageRecord
 import com.aicode.feature.agent.domain.model.CONTEXT_COMPACTION_MARKER
@@ -19,7 +20,6 @@ import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.model.MessageRole
 import com.aicode.feature.agent.domain.provider.model.ModelContextPolicy
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -239,7 +239,7 @@ class ContextCompactor @Inject constructor(
             error = e.message ?: e.javaClass.simpleName
             throw e
         } finally {
-            withContext(NonCancellable) {
+            runCancellationSafeTail {
                 val status = if (error == null) "success" else "error"
                 val resolution = ContextTokenEstimator.resolveUsage(
                     reported = response,

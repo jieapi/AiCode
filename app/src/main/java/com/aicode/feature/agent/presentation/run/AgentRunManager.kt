@@ -3,6 +3,7 @@ package com.aicode.feature.agent.presentation.run
 import android.content.Context
 import com.aicode.R
 import com.aicode.core.util.FileLogger
+import com.aicode.core.util.runCancellationSafeTail
 import com.aicode.core.util.toUserMessage
 import com.aicode.core.workspace.model.WorkspaceRef
 import com.aicode.feature.agent.domain.command.SlashCommandContext
@@ -1046,7 +1047,7 @@ class AgentRunManager @Inject constructor(
                 stream.unmarkCompleted(sessionId)
             }
             if (goalActiveAtTurn) {
-                withContext(NonCancellable) {
+                runCancellationSafeTail {
                     runCatching { sessionUseCase.updateGoalStatus(sessionId, GoalStatus.PAUSED) }
                 }
             }
@@ -1251,7 +1252,7 @@ class AgentRunManager @Inject constructor(
                     if (activeSessionIds().isEmpty()) {
                         runKeepalive.release()
                     }
-                    withContext(NonCancellable) {
+                    runCancellationSafeTail {
                         runCatching { onFinished(turnSucceeded) }
                             .onFailure {
                                 FileLogger.w(TAG, "launchExternalTurn onFinished 回调失败: sid=$externalSessionId", it)
