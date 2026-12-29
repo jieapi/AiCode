@@ -142,6 +142,19 @@ for g in $(id -G 2>/dev/null); do
     grep -q ":x:$g:" /etc/group 2>/dev/null || echo "gid_$g:x:$g:" >> /etc/group 2>/dev/null
 done
 
+# ── 交互 shell PATH 修复：交互终端经 ENV=/etc/profile 进入登录环境，Debian 系 /etc/profile
+# 会按 uid 重置 PATH，把容器环境注入的 ~/.aicode/bin 丢掉，终端里 `aicode` 因此报 not found。
+# 写 profile.d 片段补回；与 gid 修复一样位于 MARKER 检查之前、每次进终端幂等覆盖，
+# rootfs 重置/重装后下次进终端自动重建。全部静默失败，不阻塞进入 shell。
+mkdir -p /etc/profile.d 2>/dev/null
+cat > /etc/profile.d/aicode-bin.sh <<'AICODE_BIN_EOF' 2>/dev/null
+case ":${PATH}:" in
+    *":${HOME}/.aicode/bin:"*) ;;
+    *) [ -d "${HOME}/.aicode/bin" ] && PATH="${HOME}/.aicode/bin:${PATH}" ;;
+esac
+export PATH
+AICODE_BIN_EOF
+
 # 已按当前版本完成或用户选择手动安装（跳过）则直接退出
 if [ -f "$MARKER" ]; then
     state=$(cat "$MARKER" 2>/dev/null)
