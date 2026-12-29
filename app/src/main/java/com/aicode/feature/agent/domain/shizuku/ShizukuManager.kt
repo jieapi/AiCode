@@ -25,7 +25,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.shizuku.server.IShizukuService
+import moe.shizuku.server.IShizukuServiceConnection
 import rikka.shizuku.Shizuku
+import rikka.shizuku.ShizukuApiConstants
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -83,6 +85,15 @@ class ShizukuManager @Inject constructor(
         /** 兜底通道读取输出的线程等待上限（毫秒）。 */
         const val READER_JOIN_TIMEOUT_MS = 2_000L
 
+        /** 「UserService 不可用」标记的保留时长：过期后重新探测，避免系统或服务端升级后一直停在兜底通道。 */
+        const val USER_SERVICE_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000L
+
+        const val PREFS_NAME = "shizuku_manager"
+
+        const val KEY_USER_SERVICE_UNAVAILABLE_AT = "user_service_unavailable_at"
+
+        const val KEY_USER_SERVICE_UNAVAILABLE_VERSION = "user_service_unavailable_version"
+
         /** 命令超时上限（毫秒），与 [com.aicode.feature.execution.domain.CommandEngine.MAX_TIMEOUT_MS] 对齐。 */
         const val MAX_TIMEOUT_MS = 1_800_000L
 
@@ -93,6 +104,10 @@ class ShizukuManager @Inject constructor(
     val state: StateFlow<ShizukuState> = _state.asStateFlow()
 
     private val bindMutex = Mutex()
+
+    private val prefs by lazy {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
 
     @Volatile
     private var shellService: IShizukuShellService? = null
@@ -105,13 +120,13 @@ class ShizukuManager @Inject constructor(
     private var userServiceUnavailable = false
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
-        userServiceUnavailable = false
         refreshState()
     }
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
         shellService = null
-        userServiceUnavailable = false
+        // 服务端进程已死，重连后是新实例，UserService 可以重新尝试。
+        clearUserServiceUnavailable()
         pendingBind?.completeExceptionally(IllegalStateException("Shizuku 服务已断开"))
         pendingBind = null
         refreshState()
@@ -125,6 +140,8 @@ class ShizukuManager @Inject constructor(
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val bound = IShizukuShellService.Stub.asInterface(service)
             shellService = bound
+            // 迟到的连接说明 UserService 实际可用，恢复该通道。
+            if (userServiceUnavailable) clearUserServiceUnavailable()
             pendingBind?.complete(bound)
             pendingBind = null
         }
@@ -166,6 +183,7 @@ class ShizukuManager @Inject constructor(
     }
 
     init {
+        restoreUserServiceUnavailable()
         runCatching {
             // Sticky：binder 已就绪时立即回调，无需额外探测首帧状态。
             Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
@@ -241,7 +259,7 @@ class ShizukuManager @Inject constructor(
     /** 执行 shell 命令。未就绪时抛异常，由调用方转成工具错误。 */
     suspend fun runCommand(command: String, timeoutMs: Long): ShizukuCommandResult {
         val timeout = timeoutMs.coerceIn(1_000L, MAX_TIMEOUT_MS).toInt()
-        val service = if (userServiceUnavailable) null else bindForCommand()
+        val service = bindForCommand()
         if (service == null) {
             return withContext(Dispatchers.IO) { runViaRemoteProcess(command, timeout) }
         }
@@ -270,17 +288,22 @@ class ShizukuManager @Inject constructor(
      * 准备 UserService。绑定失败但服务端仍可达时返回 null，改由 [runViaRemoteProcess] 兜底；
      * 服务端本身不可用（未就绪）时仍然抛错。
      */
-    private suspend fun bindForCommand(): IShizukuShellService? = try {
-        ensureBound()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        if (computeState() != ShizukuState.READY) throw e
-        // 部分 ROM 上 Shizuku 服务端实例化 UserService 进程会失败（framework 在 makeApplication 阶段抛异常），
-        // 这条通道永久不可用；退回服务端保留的 newProcess，避免整个工具失效。
-        userServiceUnavailable = true
-        FileLogger.w(TAG, "UserService 不可用，改用服务端 newProcess：${e.message}")
-        null
+    private suspend fun bindForCommand(): IShizukuShellService? {
+        if (userServiceUnavailable) return null
+        return try {
+            ensureBound()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (computeState() != ShizukuState.READY) throw e
+            // 部分 ROM 上 Shizuku 服务端实例化 UserService 进程会失败（framework 在 makeApplication 阶段抛异常），
+            // 这条通道在本机不可用；退回服务端保留的 newProcess，避免整个工具失效。
+            if (!userServiceUnavailable) {
+                markUserServiceUnavailable()
+                FileLogger.w(TAG, "UserService 不可用，改用服务端 newProcess：${e.message}")
+            }
+            null
+        }
     }
 
     /** 幂等绑定 UserService，返回可用的 AIDL 代理。 */
@@ -288,18 +311,83 @@ class ShizukuManager @Inject constructor(
         shellService?.let { return it }
         return bindMutex.withLock {
             shellService?.let { return@withLock it }
+            // 等锁期间其他协程已确认不可用，直接失败，避免重复等 30 秒绑定超时。
+            if (userServiceUnavailable) {
+                throw IllegalStateException("Shizuku UserService 不可用")
+            }
             if (computeState() != ShizukuState.READY) {
                 throw IllegalStateException("Shizuku 未就绪（${_state.value}）")
             }
             bindOnce()?.let { return@withLock it }
             // 服务端为启动失败的 UserService 保留记录到自身超时，重绑只会挂回死记录；
             // 先移除记录，下次（如 Shizuku 重启后）才可能重新拉起。
-            runCatching { Shizuku.unbindUserService(userServiceArgs, serviceConnection, true) }
-                .onFailure { FileLogger.w(TAG, "移除 Shizuku UserService 记录失败: ${it.message}") }
+            removeUserServiceRecord()
             throw IllegalStateException(
                 "绑定 Shizuku 服务超时（UserService 进程未能启动，Shizuku ${shizukuVersion()}）"
             )
         }
+    }
+
+    /**
+     * 移除服务端保留的 UserService 记录。
+     *
+     * 官方 API 的 unbindUserService(remove=true) 固定传 conn=null，部分兼容服务端（如 Stellar）
+     * 会以「conn or args is null」拒绝；remove=true 时服务端并不读取 conn，
+     * 直接用非空占位连接调用 AIDL，官方与兼容服务端都接受。
+     */
+    private fun removeUserServiceRecord() {
+        runCatching {
+            val service = IShizukuService.Stub.asInterface(Shizuku.getBinder())
+                ?: throw IllegalStateException("Shizuku binder 不可用")
+            val args = Bundle().apply {
+                putParcelable(
+                    ShizukuApiConstants.USER_SERVICE_ARG_COMPONENT,
+                    ComponentName(context.packageName, ShizukuShellService::class.java.name)
+                )
+                putString(ShizukuApiConstants.USER_SERVICE_ARG_TAG, SERVICE_TAG)
+                putBoolean(ShizukuApiConstants.USER_SERVICE_ARG_REMOVE, true)
+            }
+            service.removeUserService(
+                object : IShizukuServiceConnection.Stub() {
+                    override fun connected(p0: IBinder?) = Unit
+                    override fun died() = Unit
+                },
+                args
+            )
+        }.onFailure { FileLogger.w(TAG, "移除 Shizuku UserService 记录失败: ${it.message}") }
+    }
+
+    /** 恢复持久化的「UserService 不可用」标记；应用升级或超过重试间隔后重新探测。 */
+    private fun restoreUserServiceUnavailable() {
+        val savedAt = prefs.getLong(KEY_USER_SERVICE_UNAVAILABLE_AT, 0L)
+        if (savedAt <= 0L) return
+        val fresh = System.currentTimeMillis() - savedAt < USER_SERVICE_RETRY_INTERVAL_MS
+        val sameVersion = prefs.getInt(KEY_USER_SERVICE_UNAVAILABLE_VERSION, -1) == appVersionCode
+        if (fresh && sameVersion) {
+            userServiceUnavailable = true
+        } else {
+            clearSavedUserServiceUnavailable()
+        }
+    }
+
+    private fun markUserServiceUnavailable() {
+        userServiceUnavailable = true
+        prefs.edit()
+            .putLong(KEY_USER_SERVICE_UNAVAILABLE_AT, System.currentTimeMillis())
+            .putInt(KEY_USER_SERVICE_UNAVAILABLE_VERSION, appVersionCode)
+            .apply()
+    }
+
+    private fun clearUserServiceUnavailable() {
+        userServiceUnavailable = false
+        clearSavedUserServiceUnavailable()
+    }
+
+    private fun clearSavedUserServiceUnavailable() {
+        prefs.edit()
+            .remove(KEY_USER_SERVICE_UNAVAILABLE_AT)
+            .remove(KEY_USER_SERVICE_UNAVAILABLE_VERSION)
+            .apply()
     }
 
     /** 发起一次绑定并等待回调，超时或断开返回 null。 */
