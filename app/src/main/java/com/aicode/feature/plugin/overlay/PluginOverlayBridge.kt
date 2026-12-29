@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import com.aicode.feature.plugin.PluginJavaScriptBridge
+import com.aicode.feature.plugin.domain.PluginApi
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.core.plugin.PluginPage
 import com.aicode.feature.plugin.runtime.PluginLog
@@ -104,6 +105,7 @@ internal class PluginOverlayBridge(
             put("overlayId", overlayId)
             put("pageId", page.localId)
             put("version", page.pluginVersion)
+            put("pluginApi", PluginApi.VERSION.toString())
             put("density", density)
         }
 

@@ -10,6 +10,7 @@ import com.aicode.feature.agent.domain.session.AgentRunEvent
 import com.aicode.feature.agent.domain.session.AgentRunStateStore
 import com.aicode.feature.plugin.PluginJavaScriptBridge
 import com.aicode.feature.plugin.domain.HookEventSpec
+import com.aicode.feature.plugin.domain.PluginApi
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
 import com.aicode.feature.plugin.domain.PluginManager
@@ -401,6 +402,7 @@ class PluginWebBridge(
                 ctx.lineStart?.let { put("lineStart", it) }
                 ctx.lineEnd?.let { put("lineEnd", it) }
                 put("version", pluginVersion)
+                put("pluginApi", PluginApi.VERSION.toString())
                 put("languageTag", languageTag)
                 put("theme", theme())
                 put("workspaceName", environment.workspaceName())

@@ -211,7 +211,7 @@ TypeScript SDK 负责消息收发；使用其他语言或自行接入协议时�
 | `host.ui.openUrl` | `{url}` | 仅 http/https，最长 4096 字符 |
 | `host.ui.openFile` | `{path, name?, mimeType?, channel?}` | 用系统对应 App 打开文件；APK 走系统安装器，返回 `{ok, install}` |
 | `host.ui.pickFile` | `{multiple?, mimeTypes?}` | 拉起系统文件选择器，返回 `{files: [{name, path, size, mimeType}]}`；复制到 `data://picked/` |
-| `host.app.info` | 无 | 包名、版本、SDK、语言、前后台 |
+| `host.app.info` | 无 | 包名、版本、宿主插件 API 版本、SDK、语言、前后台 |
 | `host.log` | `{level, message, tag?}` | 写宿主日志；正文最多 2000 字符 |
 | `host.secrets.get` / `set` / `delete` | `{key}` / `{key, value}` / `{key}` | 加密键值；值最多 64 KiB |
 | `host.secrets.list` | 无 | `{keys}`，只返回键名 |

@@ -883,6 +883,8 @@ export interface AppInfo {
   packageName: string;
   versionName: string;
   versionCode: number;
+  /** 宿主插件 API 版本，如 `1.1.0`。 */
+  pluginApi: string;
   sdkInt: number;
   languageTag: string;
   isForeground: boolean;

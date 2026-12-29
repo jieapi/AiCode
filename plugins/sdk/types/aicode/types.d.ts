@@ -45,6 +45,8 @@ export interface AicodePageContext {
     lineEnd?: number;
     /** 插件版本号。 */
     version: string;
+    /** 宿主插件 API 版本，如 `1.1.0`。 */
+    pluginApi: string;
     /** 当前系统语言，如 `zh-CN`。 */
     languageTag: string;
     theme: AicodeTheme;
@@ -65,6 +67,8 @@ export interface AicodeOverlayContext {
     overlayId: string;
     pageId: string;
     version: string;
+    /** 宿主插件 API 版本，如 `1.1.0`。 */
+    pluginApi: string;
     density: number;
 }
 export type AicodeContext = AicodePageContext | AicodeOverlayContext;
@@ -626,6 +630,8 @@ export interface AppInfo {
     packageName: string;
     versionName: string;
     versionCode: number;
+    /** 宿主插件 API 版本，如 `1.1.0`。 */
+    pluginApi: string;
     sdkInt: number;
     languageTag: string;
     isForeground: boolean;

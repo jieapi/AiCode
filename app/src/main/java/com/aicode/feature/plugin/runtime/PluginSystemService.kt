@@ -12,6 +12,7 @@ import com.aicode.core.util.ApkInstaller
 import com.aicode.core.util.FileLogger
 import com.aicode.core.util.LogLevel
 import com.aicode.core.util.SentFileOpener
+import com.aicode.feature.plugin.domain.PluginApi
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.overlay.AppForegroundMonitor
@@ -157,6 +158,7 @@ class PluginSystemService @Inject constructor(
             put("packageName", context.packageName)
             put("versionName", info.versionName.orEmpty())
             put("versionCode", versionCode)
+            put("pluginApi", PluginApi.VERSION.toString())
             put("sdkInt", Build.VERSION.SDK_INT)
             put("languageTag", Locale.getDefault().toLanguageTag())
             put("isForeground", foreground.current())

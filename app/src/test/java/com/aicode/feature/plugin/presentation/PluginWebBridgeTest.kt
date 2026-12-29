@@ -13,6 +13,7 @@ import com.aicode.feature.plugin.data.PluginRecord
 import com.aicode.feature.plugin.domain.HookEventSpec
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.core.plugin.LocalizedText
+import com.aicode.feature.plugin.domain.PluginApi
 import com.aicode.feature.plugin.domain.PluginContent
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
@@ -160,6 +161,13 @@ class PluginWebBridgeTest {
         val failure = runCatching { bridge.dispatch(method, params) }.exceptionOrNull()
         assertTrue(failure is PluginHostException)
         assertEquals("PLUGIN_INACTIVE", (failure as PluginHostException).code)
+    }
+
+    @Test
+    fun contextExposesHostPluginApiVersion() = runBlocking {
+        val env = env()
+        val result = env.bridge.dispatch("context", JsonObject(emptyMap())) as JsonObject
+        assertEquals(PluginApi.VERSION.toString(), result.getValue("pluginApi").jsonPrimitive.content)
     }
 
     @Test

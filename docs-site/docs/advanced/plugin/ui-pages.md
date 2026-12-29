@@ -144,11 +144,11 @@ TypeScript 页面可直接使用 SDK 的 `@jieapi/plugin-sdk/page` 入口：它�
 
 `aicode.context()` 返回（未使用的字段不出现）：
 
-- 页面身份：`pluginId`、`pageId`、`slot`、`version`
+- 页面身份：`pluginId`、`pageId`、`slot`、`version`、`pluginApi`（宿主插件 API 版本）
 - 当前上下文：`sessionId`、`path`、`isDirectory`、`selection`、`language`、`lineStart`、`lineEnd`、`contextKey`、`visible`
 - 环境：`languageTag`、`theme`、`workspaceName`、`home`、`workspace`、`dataDir`
 
-普通页面的上下文类型为 `AicodePageContext`；浮层页面返回 `AicodeOverlayContext`，仅含 `pluginId`、`overlayId`、`pageId`、`version`、`density`。TypeScript 中可用 `'overlayId' in context` 区分两者，浮层能力见[浮层页面](/advanced/plugin/overlay#浮层页面)。
+普通页面的上下文类型为 `AicodePageContext`；浮层页面返回 `AicodeOverlayContext`，仅含 `pluginId`、`overlayId`、`pageId`、`version`、`pluginApi`、`density`。TypeScript 中可用 `'overlayId' in context` 区分两者，浮层能力见[浮层页面](/advanced/plugin/overlay#浮层页面)。
 
 ### 文件
 
@@ -318,7 +318,7 @@ await aicode.chat.sendMessage(created.session.id, '用一句话介绍当前项�
 | `aicode.ui.openUrl(url)` | 用系统浏览器打开 http/https 链接；最长 4096 字符 |
 | `aicode.ui.openFile(path, {name?, mimeType?, channel?})` | 用系统对应 App 打开文件；APK（含 .apks / .xapk）走系统安装器，返回 `{ok, install}` |
 | `aicode.ui.pickFile({multiple?, mimeTypes?})` | 拉起系统文件选择器；选中的文件复制到 `data://picked/`，返回 `{files: [{name, path, size, mimeType}]}`，用户取消时为空数组 |
-| `aicode.app.info()` | 返回包名、版本、SDK、语言与前后台状态 |
+| `aicode.app.info()` | 返回包名、版本、宿主插件 API 版本、SDK、语言与前后台状态 |
 | `aicode.log.write(level, message, {tag?})` | 写宿主日志；`level` 为 debug/info/warn/error，正文最多 2000 字符 |
 | `aicode.secrets.get(key)` / `set(key, value)` / `delete(key)` / `list()` | 插件私有加密键值存储；值最多 64 KiB，`list` 只返回键名 |
 | `aicode.http.request({url, method?, headers?, body?, timeout?})` | 宿主代理 HTTP 请求；仅 http/https，不跟随重定向，不注入宿主凭据；响应体上限 1 MiB |
