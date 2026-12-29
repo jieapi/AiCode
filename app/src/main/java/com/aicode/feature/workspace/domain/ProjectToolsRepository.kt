@@ -95,16 +95,17 @@ class ProjectToolsRepository @Inject constructor(
         }.onFailure {
             FileLogger.w(TAG, "读取 tools.json 失败: ${it.message}")
         }.getOrNull() ?: return@withContext
-        // 插件停用、卸载或更新后不再提供的工具，直接从项目配置里删掉，抽屉里不能留下失效项。
-        val activeKeys = if (pluginManager.isLoaded.value) {
-            pluginManager.activeWorkspaceTools().mapTo(HashSet()) { it.key }
-        } else {
-            null
-        }
-        val tools = if (activeKeys == null) loaded else loaded.filter { it.toolKey in activeKeys }
-        if (tools.size != loaded.size) write(tools)
-        lastLoaded = tools
-        _tools.value = tools
+        // 插件暂时未就绪（开发插件重建、登记中或启动早期）时只在展示层隐藏其工具，不写回删除：
+        // 配置保留在磁盘，插件恢复启用后 plugins 变化会再次触发 reload 把工具显示回来。
+        lastLoaded = loaded
+        _tools.value = visibleTools(loaded)
+    }
+
+    /** 按当前启用插件过滤展示列表；插件安装记录尚未读完时原样返回。 */
+    private fun visibleTools(items: List<ProjectToolItem>): List<ProjectToolItem> {
+        if (!pluginManager.isLoaded.value) return items
+        val activeKeys = pluginManager.activeWorkspaceTools().mapTo(HashSet()) { it.key }
+        return items.filter { it.toolKey in activeKeys }
     }
 
     /** 向当前项目添加一个工具；以最近一次成功加载的列表为基底，尚未成功加载时中止。 */
@@ -144,7 +145,7 @@ class ProjectToolsRepository @Inject constructor(
     private fun save(items: List<ProjectToolItem>) {
         if (write(items)) {
             lastLoaded = items
-            _tools.value = items
+            _tools.value = visibleTools(items)
         }
     }
 
