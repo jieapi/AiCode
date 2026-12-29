@@ -8,11 +8,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import com.aicode.core.util.ApkInstaller
 import com.aicode.core.util.FileLogger
+import com.aicode.core.util.SentFileOpener
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginManager
 import com.aicode.feature.plugin.overlay.AppForegroundMonitor
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import java.net.URI
 import java.net.URISyntaxException
 import java.util.Locale
@@ -109,6 +112,30 @@ class PluginSystemService @Inject constructor(
             }
         }
         return ok()
+    }
+
+    /**
+     * 用系统对应 App 打开本地文件：APK 走系统安装器，其余按 MIME 拉起 ACTION_VIEW。
+     * 缺少「安装未知应用」权限时跳转系统设置页并返回 `INSTALL_PERMISSION_REQUIRED`。
+     */
+    suspend fun openFile(pluginId: String, localFile: File, fileName: String, mimeType: String): JsonElement {
+        ensureActive(pluginId)
+        return when (val result = SentFileOpener.open(context, localFile, fileName, mimeType)) {
+            is SentFileOpener.Result.Opened -> buildJsonObject {
+                put("ok", true)
+                put("install", result.install)
+            }
+            SentFileOpener.Result.Missing ->
+                throw PluginHostException("NOT_FOUND", "file is missing")
+            SentFileOpener.Result.Unshareable ->
+                throw PluginHostException("FILE_UNSHAREABLE", "cannot share file")
+            SentFileOpener.Result.InstallPermissionRequired -> {
+                withContext(Dispatchers.Main) { ApkInstaller.openInstallPermissionSettings(context) }
+                throw PluginHostException("INSTALL_PERMISSION_REQUIRED", "allow installing unknown apps and retry")
+            }
+            SentFileOpener.Result.NoHandler ->
+                throw PluginHostException("NO_ACTIVITY", "no app can open this file")
+        }
     }
 
     /** 宿主 App 的包名、版本、系统 API 级别、界面语言与前后台状态。 */

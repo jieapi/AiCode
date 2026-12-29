@@ -1,5 +1,6 @@
 package com.aicode.feature.plugin.runtime
 
+import com.aicode.core.util.ApkInstaller
 import com.aicode.feature.execution.domain.CommandEngine
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
@@ -7,7 +8,10 @@ import com.aicode.feature.plugin.overlay.PluginOverlayException
 import com.aicode.feature.plugin.overlay.PluginOverlayManager
 import com.aicode.core.workspace.FileAccessProvider
 import com.aicode.feature.execution.domain.PathHomeResolver
+import java.net.URLConnection
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -44,6 +48,7 @@ class PluginHostApiDispatcher @Inject constructor(
     private val tipManager: PluginTipManager,
     private val overlayManager: PluginOverlayManager,
     private val chatService: PluginChatService,
+    private val filePickerService: PluginFilePickerService,
     private val modelService: PluginModelService,
     private val providerService: PluginProviderService,
     private val secretStore: PluginSecretStore,
@@ -226,6 +231,8 @@ class PluginHostApiDispatcher @Inject constructor(
                 pluginId,
                 PluginHostPaths.requireString(params, "url")
             )
+            "ui.openFile" -> openFile(pluginId, params, paths)
+            "ui.pickFile" -> filePickerService.pickFile(pluginId, params)
             "log", "log.write" -> systemService.log(
                 pluginId,
                 PluginHostPaths.requireString(params, "level"),
@@ -381,6 +388,35 @@ class PluginHostApiDispatcher @Inject constructor(
         return buildJsonObject { put("ok", written) }
     }
 
+    /**
+     * 用系统对应 App 打开插件指定的文件：APK 走系统安装器，其余由系统按 MIME 打开。
+     * 路径规则与 `host.fs.*` 相同，`channel` 决定从哪个执行后端取文件（远程文件先下载到本地副本）。
+     */
+    private suspend fun openFile(pluginId: String, params: JsonObject, paths: PluginHostPaths): JsonElement {
+        val rawPath = PluginHostPaths.requireString(params, "path").trim()
+        if (rawPath.isBlank()) throw PluginHostException("PARAM_INVALID", "path is blank")
+        val target = paths.resolveForAccess(rawPath)
+        if (!fileAccess.exists(target) || !fileAccess.isFile(target)) {
+            throw PluginHostException("NOT_FOUND", "not a file: $rawPath")
+        }
+        val fileName = (params["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            ?: rawPath.substringAfterLast('/').ifBlank { "file" }
+        val mimeType = (params["mimeType"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            ?: guessOpenFileMimeType(fileName)
+        val local = withContext(Dispatchers.IO) {
+            runCatching { fileAccess.copyToLocal(target) }.getOrNull()
+                ?.takeIf { it.isFile }
+                ?: throw PluginHostException("NOT_FOUND", "cannot read file: $rawPath")
+        }
+        return systemService.openFile(pluginId, local, fileName, mimeType)
+    }
+
+    private fun guessOpenFileMimeType(fileName: String): String {
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        if (ext == "apk" || ext == "apks" || ext == "xapk") return ApkInstaller.APK_MIME_TYPE
+        return URLConnection.guessContentTypeFromName(fileName) ?: "application/octet-stream"
+    }
+
     private suspend fun <T> processOnly(
         origin: PluginHostApiOrigin,
         method: String,
@@ -402,6 +438,7 @@ class PluginHostApiDispatcher @Inject constructor(
         val CHANNEL_BOUND_METHODS = setOf(
             "bash",
             "terminal.run",
+            "ui.openFile",
             "fs.read",
             "fs.write",
             "fs.list",

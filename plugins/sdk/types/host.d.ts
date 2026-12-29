@@ -72,6 +72,11 @@ export type AicodeErrorCode =
   | 'FILE_EXISTS'
   | 'STALE_CONTEXT'
   | 'IO_ERROR'
+  | 'FILE_UNSHAREABLE'
+  | 'INSTALL_PERMISSION_REQUIRED'
+  | 'FILE_PICKER_BUSY'
+  | 'FILE_PICKER_TIMEOUT'
+  | 'NO_ACTIVITY'
   | 'STORAGE_FAILED'
   | 'TOO_MANY_WATCHES'
   | 'WATCH_FAILED'
@@ -147,6 +152,25 @@ export type AicodeErrorCode =
 /** 宿主确认类方法的统一返回。 */
 export interface OkResult {
   ok: boolean;
+}
+
+/** `host.ui.openFile` 的返回；`install: true` 表示已拉起系统安装器而非普通打开。 */
+export interface OpenFileResult {
+  ok: boolean;
+  install: boolean;
+}
+
+/** `host.ui.pickFile` 返回的已选文件；`path` 为插件数据目录下的 `data://picked/…` 虚拟路径。 */
+export interface PickedFile {
+  name: string;
+  path: string;
+  size: number;
+  mimeType: string;
+}
+
+export interface PickFileResult {
+  /** 用户取消时为空数组。 */
+  files: PickedFile[];
 }
 
 /** 浮层的可见性策略。 */
@@ -1578,6 +1602,15 @@ export interface HostMethodMap {
   'host.clipboard.write': { params: { text: string }; result: OkResult };
   'host.share.text': { params: { text: string; title?: string }; result: OkResult };
   'host.ui.openUrl': { params: { url: string }; result: OkResult };
+  'host.ui.openFile': {
+    params: { path: string; name?: string; mimeType?: string; channel?: ExecutionChannel };
+    result: OpenFileResult;
+  };
+  /** 拉起系统文件选择器；用户取消返回空 `files`。 */
+  'host.ui.pickFile': {
+    params: { multiple?: boolean; mimeTypes?: string[] };
+    result: PickFileResult;
+  };
 
   // 日志
   'host.log': {

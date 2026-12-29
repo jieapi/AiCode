@@ -1,7 +1,6 @@
 package com.aicode.feature.agent.presentation.component
 
 import android.content.Context
-import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.Image as ComposeImage
 import androidx.compose.foundation.clickable
@@ -30,7 +29,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import com.aicode.R
 import com.aicode.core.theme.Brand
 import com.aicode.core.theme.Radius
@@ -38,6 +36,7 @@ import com.aicode.core.theme.Spacing
 import com.aicode.core.ui.LocalImageViewer
 import com.aicode.core.ui.ThumbnailCache
 import com.aicode.core.util.ApkInstaller
+import com.aicode.core.util.SentFileOpener
 import com.aicode.feature.agent.domain.model.AgentAttachment
 import com.aicode.core.workspace.FileAccessProvider
 import compose.icons.FeatherIcons
@@ -248,50 +247,25 @@ internal suspend fun openSentAttachment(
     fileAccess: FileAccessProvider
 ) {
     val local = withContext(Dispatchers.IO) { resolveLocalFile(attachment, fileAccess) }
-    if (local == null) {
-        Toast.makeText(context, context.getString(R.string.chat_open_file_missing), Toast.LENGTH_SHORT).show()
-        return
+    val result = if (local == null) {
+        SentFileOpener.Result.Missing
+    } else {
+        SentFileOpener.open(context, local, attachment.fileName, attachment.mimeType)
     }
-    // APK 安装包：统一走 ApkInstaller（含「允许安装未知应用」的授权判定与设置页引导）。
-    // 外部本地目录工作区、自定义挂载源的文件不在 FileProvider 目录树内，先拷进 cacheDir 再授权。
-    if (isApk(attachment)) {
-        val installable = withContext(Dispatchers.IO) {
-            if (isShareable(context, local)) local else copyToShareCache(context, local)
-        }
-        if (installable == null) {
+    when (result) {
+        is SentFileOpener.Result.Opened -> Unit
+        SentFileOpener.Result.Missing ->
+            Toast.makeText(context, context.getString(R.string.chat_open_file_missing), Toast.LENGTH_SHORT).show()
+        SentFileOpener.Result.Unshareable ->
             Toast.makeText(context, context.getString(R.string.chat_open_file_unshareable), Toast.LENGTH_SHORT).show()
-            return
-        }
-        when (ApkInstaller.install(context, installable)) {
-            ApkInstaller.Result.STARTED -> Unit
-            ApkInstaller.Result.NEED_PERMISSION -> {
-                Toast.makeText(context, context.getString(R.string.chat_open_apk_permission), Toast.LENGTH_LONG).show()
-                if (!ApkInstaller.openInstallPermissionSettings(context)) {
-                    Toast.makeText(context, context.getString(R.string.chat_open_file_no_app), Toast.LENGTH_SHORT).show()
-                }
-            }
-            ApkInstaller.Result.NO_HANDLER ->
+        SentFileOpener.Result.InstallPermissionRequired -> {
+            Toast.makeText(context, context.getString(R.string.chat_open_apk_permission), Toast.LENGTH_LONG).show()
+            if (!ApkInstaller.openInstallPermissionSettings(context)) {
                 Toast.makeText(context, context.getString(R.string.chat_open_file_no_app), Toast.LENGTH_SHORT).show()
+            }
         }
-        return
-    }
-    val shareable = withContext(Dispatchers.IO) {
-        if (isShareable(context, local)) local else copyToShareCache(context, local)
-    }
-    val uri = shareable?.let {
-        runCatching { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }.getOrNull()
-    }
-    if (uri == null) {
-        Toast.makeText(context, context.getString(R.string.chat_open_file_unshareable), Toast.LENGTH_SHORT).show()
-        return
-    }
-    val intent = Intent(Intent.ACTION_VIEW)
-        .setDataAndType(uri, attachment.mimeType.ifBlank { "*/*" })
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    try {
-        context.startActivity(intent)
-    } catch (e: Exception) {
-        Toast.makeText(context, context.getString(R.string.chat_open_file_no_app), Toast.LENGTH_SHORT).show()
+        SentFileOpener.Result.NoHandler ->
+            Toast.makeText(context, context.getString(R.string.chat_open_file_no_app), Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -303,26 +277,3 @@ private suspend fun resolveLocalFile(attachment: AgentAttachment, fileAccess: Fi
     return runCatching { fileAccess.copyToLocal(containerPath) }.getOrNull()?.takeIf { it.isFile }
 }
 
-/** 路径落在 FileProvider 声明的目录树内时可直接授权；不能就抛异常，故按能否取到 URI 判定。 */
-private fun isShareable(context: Context, file: File): Boolean =
-    runCatching { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file) }.isSuccess
-
-/**
- * 把无法直接授权的文件（外部本地目录工作区、自定义挂载源、SD 卡等）复制进 cacheDir 再分享。
- * 目标目录按源路径散列分隔：既避开同名文件互相覆盖，也不把散列值挂进分享出去的文件名。
- */
-private fun copyToShareCache(context: Context, source: File): File? = runCatching {
-    val dir = File(File(context.cacheDir, SHARE_CACHE_DIR), source.absolutePath.hashCode().toString())
-    dir.mkdirs()
-    val target = File(dir, source.name.ifBlank { "file" })
-    source.copyTo(target, overwrite = true)
-    target
-}.getOrNull()
-
-private const val SHARE_CACHE_DIR = "sent_files"
-
-private fun isApk(attachment: AgentAttachment): Boolean {
-    if (attachment.mimeType.equals("application/vnd.android.package-archive", ignoreCase = true)) return true
-    val name = attachment.fileName.lowercase()
-    return name.endsWith(".apk") || name.endsWith(".apks") || name.endsWith(".xapk")
-}

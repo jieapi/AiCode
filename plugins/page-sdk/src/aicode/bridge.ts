@@ -175,6 +175,22 @@ export function createAicodeBridge(): AicodeBridge {
       close: () => call('ui.close'),
       // 用系统浏览器打开 http/https 链接。
       openUrl: (url) => call('ui.openUrl', { url: String(url) }),
+      // 用系统对应 App 打开文件；APK 走系统安装器。
+      pickFile: (options) => {
+        const params: { multiple?: boolean; mimeTypes?: string[] } = {};
+        if (options && options.multiple != null) params.multiple = !!options.multiple;
+        if (options && options.mimeTypes != null) {
+          params.mimeTypes = Array.isArray(options.mimeTypes) ? options.mimeTypes.map((item) => String(item)) : [];
+        }
+        return call('ui.pickFile', params);
+      },
+      openFile: (path, options) => {
+        const params: { path: string; name?: string; mimeType?: string; channel?: string } = { path: String(path) };
+        if (options && options.name != null) params.name = String(options.name);
+        if (options && options.mimeType != null) params.mimeType = String(options.mimeType);
+        if (options && options.channel != null) params.channel = String(options.channel);
+        return call('ui.openFile', params);
+      },
       // 页面内全屏弹层开关：打开时宿主按矩形在全局背景图上挖洞，关闭后恢复。
       setOverlay: (visible, rect) => {
         const params: { visible: boolean; rect?: OverlayRect } = { visible: visible !== false };

@@ -316,10 +316,15 @@ await aicode.chat.sendMessage(created.session.id, '用一句话介绍当前项�
 | `aicode.clipboard.read()` / `write(text)` | 读取或写入系统剪贴板，上限 1 MiB |
 | `aicode.share.text(text, {title?})` | 拉起系统分享面板；文本最多 100000 字符 |
 | `aicode.ui.openUrl(url)` | 用系统浏览器打开 http/https 链接；最长 4096 字符 |
+| `aicode.ui.openFile(path, {name?, mimeType?, channel?})` | 用系统对应 App 打开文件；APK（含 .apks / .xapk）走系统安装器，返回 `{ok, install}` |
+| `aicode.ui.pickFile({multiple?, mimeTypes?})` | 拉起系统文件选择器；选中的文件复制到 `data://picked/`，返回 `{files: [{name, path, size, mimeType}]}`，用户取消时为空数组 |
 | `aicode.app.info()` | 返回包名、版本、SDK、语言与前后台状态 |
 | `aicode.log.write(level, message, {tag?})` | 写宿主日志；`level` 为 debug/info/warn/error，正文最多 2000 字符 |
 | `aicode.secrets.get(key)` / `set(key, value)` / `delete(key)` / `list()` | 插件私有加密键值存储；值最多 64 KiB，`list` 只返回键名 |
 | `aicode.http.request({url, method?, headers?, body?, timeout?})` | 宿主代理 HTTP 请求；仅 http/https，不跟随重定向，不注入宿主凭据；响应体上限 1 MiB |
+
+- **打开文件**：路径规则与 `aicode.fs.*` 相同，`options.channel` 决定从哪个执行环境取文件（远程文件会先下载本地副本）；`.apk` / `.apks` / `.xapk` 走系统安装器（`install: true`），其余按 MIME 交给系统打开。缺少「安装未知应用」权限时返回 `INSTALL_PERMISSION_REQUIRED` 并跳转系统设置页，没有可处理的应用返回 `NO_ACTIVITY`。
+- **文件选择器**：需要 App 在前台；`options.multiple` 默认 false，`options.mimeTypes` 默认 `["*/*"]`（最多 20 项）；选中的文件复制到插件数据目录 `data://picked/`（最多返回 20 个），返回的 `path` 可直接给 `aicode.fs.*` 或 `aicode.ui.openFile`。同一时间只允许一个待处理请求（`FILE_PICKER_BUSY`），120 秒未选择返回 `FILE_PICKER_TIMEOUT`。
 
 > 安全提示：密钥值由 Android Keystore 加密后存放在插件私有目录，明文只在请求瞬间存在于内存；不要在 `data://` 明文保存 API Key。HTTP 请求的 headers 由插件自行提供，插件应避免把密钥写进日志。
 

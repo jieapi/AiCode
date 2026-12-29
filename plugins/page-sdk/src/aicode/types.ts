@@ -389,6 +389,19 @@ export interface ChatFileResult {
   accepted: boolean;
 }
 
+/** `aicode.ui.pickFile` 返回的已选文件；`path` 为 `data://picked/…` 虚拟路径。 */
+export interface PickedFile {
+  name: string;
+  path: string;
+  size: number;
+  mimeType: string;
+}
+
+export interface PickFileResult {
+  /** 用户取消时为空数组。 */
+  files: PickedFile[];
+}
+
 export interface ChatRunStateResult {
   sessionId: string;
   run: ChatRun;
@@ -829,6 +842,19 @@ export interface AicodeBridge {
     close(): Promise<{ ok: boolean }>;
     /** 用系统浏览器打开 http/https 链接。 */
     openUrl(url: string): Promise<{ ok: boolean }>;
+    /**
+     * 用系统对应 App 打开文件：APK（含 .apks / .xapk）走系统安装器，其余按 MIME 打开。
+     * 返回 `install: true` 表示已拉起系统安装器。
+     */
+    openFile(
+      path: string,
+      options?: { name?: string; mimeType?: string; channel?: ExecutionChannel }
+    ): Promise<{ ok: boolean; install: boolean }>;
+    /**
+     * 拉起系统文件选择器，把选中的文件复制到插件数据目录 `data://picked/` 下。
+     * `options.multiple` 为 true 时允许多选（最多返回 20 个）；用户取消返回空数组。
+     */
+    pickFile(options?: { multiple?: boolean; mimeTypes?: string[] }): Promise<PickFileResult>;
     /** 打开或关闭页面内全屏弹层，并上报挖孔矩形。 */
     setOverlay(visible: boolean, rect?: OverlayRect): Promise<{ ok: boolean }>;
     /**

@@ -77,6 +77,8 @@ import com.aicode.core.plugin.PluginUiEntry
 import com.aicode.core.plugin.PluginUiEntryKind
 import com.aicode.core.plugin.PluginUiSlots
 import com.aicode.core.plugin.toFormValuesJson
+import com.aicode.feature.plugin.presentation.PluginFilePickerHost
+import com.aicode.feature.plugin.presentation.PluginFilePickerViewModel
 import com.aicode.feature.plugin.presentation.PluginPageHost
 import com.aicode.feature.plugin.presentation.PluginsViewModel
 import com.aicode.feature.plugin.presentation.currentLanguageTag
@@ -760,6 +762,9 @@ fun AppNavigation(
             }
         )
     }
+
+    val pluginFilePickerViewModel: PluginFilePickerViewModel = hiltViewModel()
+    PluginFilePickerHost(viewModel = pluginFilePickerViewModel)
 
     PluginActionCardSheetHost(
         state = actionCard,
