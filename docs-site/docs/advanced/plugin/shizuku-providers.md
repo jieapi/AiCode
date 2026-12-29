@@ -39,6 +39,28 @@ const result = await hostCall('host.shizuku.exec', {
 - **执行**：命令在 Android 系统上执行，输出与退出码按宿主返回值处理；权限缺失或服务未运行时会失败并记录日志。
 - **浮层页面**：调用限制见[系统浮层](/advanced/plugin/overlay#浮层页面)。
 
+### 与工作区互传文件
+
+Shizuku 命令跑在手机宿主上，看不到容器或远程服务器里的工作区文件。需要让命令处理工作区文件时，传可选的 `push` / `pull` 做临时中转：
+
+```ts
+const result = await aicode.shizuku.exec(
+  'sh /data/local/tmp/aicode-shizuku/check.sh > /data/local/tmp/aicode-shizuku/out.txt',
+  {
+    timeout: 30,
+    push: [{ path: '~/workspace/scripts/check.sh', name: 'check.sh' }],
+    pull: [{ path: '~/workspace/out/result.txt', name: 'out.txt' }]
+  }
+);
+```
+
+- **每一项**：`{ path, name? }`；`path` 支持工作区路径、`~`、相对工作区路径与 `data://`；`name` 省略时取文件名，不能含路径分隔符。
+- **命令引用**：临时文件位于 `/data/local/tmp/aicode-shizuku/<name>`，命令中统一写这个路径。
+- **限制**：单次最多 16 个文件，单文件上限 64MB；推送文件不存在或超限返回 `PARAM_INVALID`。
+- **清理**：成功调用后临时文件自动清理；拉回失败时宿主临时文件保留供重试。
+
+进程侧 `host.shizuku.exec` 的参数为 `{ command, timeout?, push?, pull? }`，字段语义相同。
+
 ## 插件提供商
 
 提供商由插件在运行时动态注册，不需要写进 `plugin.json`。插件启动本机服务或拿到上游地址后，调用 `host.providers.register`（页面用 `aicode.providers.register`）登记格式、地址与新端点选项；宿主据此创建「设置 → 提供商」中的普通条目，并复用现有上游适配器。

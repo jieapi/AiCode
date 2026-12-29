@@ -372,6 +372,14 @@ export interface BashResult {
   truncated: boolean;
 }
 
+/** Shizuku 宿主与工作区互传的文件；命令中用 `/data/local/tmp/aicode-shizuku/<name>` 引用。 */
+export interface ShizukuTransferFile {
+  /** 工作区文件路径，支持工作区路径、`~` 与 `data://`。 */
+  path: string;
+  /** 宿主临时目录下的文件名，不含路径分隔符；省略时取 path 的文件名。 */
+  name?: string;
+}
+
 export interface TerminalRunResult {
   tabId: string;
   state: TerminalState;
@@ -1416,7 +1424,12 @@ export interface HostMethodMap {
   /** `timeout` 单位秒，默认 30、上限 300。 */
   'host.bash': { params: { command: string; timeout?: number; channel?: ExecutionChannel }; result: BashResult };
   'host.shizuku.exec': {
-    params: { command: string; timeout?: number };
+    params: {
+      command: string;
+      timeout?: number;
+      push?: ShizukuTransferFile[];
+      pull?: ShizukuTransferFile[];
+    };
     result: BashResult;
   };
   'host.notify': { params: NotifyOptions; result: OkResult };

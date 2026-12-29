@@ -61,6 +61,45 @@ class ShizukuShellService : IShizukuShellService.Stub() {
         return result
     }
 
+    override fun putFile(name: String, source: ParcelFileDescriptor): Bundle {
+        val result = Bundle()
+        try {
+            val target = stagingFile(name)
+            target.parentFile?.mkdirs()
+            ParcelFileDescriptor.AutoCloseInputStream(source).use { input ->
+                FileOutputStream(target).use { out -> input.copyTo(out) }
+            }
+        } catch (e: Exception) {
+            result.putString(KEY_OUTPUT, e.message ?: "写入失败")
+        }
+        return result
+    }
+
+    override fun fetchFile(name: String): Bundle {
+        val result = Bundle()
+        try {
+            val file = stagingFile(name)
+            if (!file.isFile) throw IOException("宿主文件不存在：$name")
+            result.putParcelable(KEY_OUTPUT_FD, ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
+        } catch (e: Exception) {
+            result.putString(KEY_OUTPUT, e.message ?: "读取失败")
+        }
+        return result
+    }
+
+    override fun remove(name: String): Boolean = runCatching {
+        val file = stagingFile(name)
+        !file.exists() || file.deleteRecursively()
+    }.getOrDefault(false)
+
+    private fun stagingFile(name: String): File {
+        // 只允许临时目录下的单级文件名，拒绝路径分隔符与 . / ..，防止越出目录。
+        if (name.isBlank() || name == "." || name == ".." || name.contains('/')) {
+            throw IllegalArgumentException("非法文件名：$name")
+        }
+        return File(STAGING_DIR, name)
+    }
+
     private fun createOutputFile(): File {
         val dir = TEMP_DIRS.map(::File).firstOrNull { it.isDirectory && it.canWrite() }
             ?: throw IOException("没有可写的临时目录")
@@ -71,6 +110,9 @@ class ShizukuShellService : IShizukuShellService.Stub() {
         const val KEY_OUTPUT = "output"
         const val KEY_OUTPUT_FD = "outputFd"
         const val KEY_EXIT_CODE = "exitCode"
+
+        /** 工作区与宿主互传文件的临时目录（shell uid 可写）。 */
+        const val STAGING_DIR = "/data/local/tmp/aicode-shizuku"
 
         /** 命令超时（进程被强杀）时的退出码。 */
         const val EXIT_TIMEOUT = -1000

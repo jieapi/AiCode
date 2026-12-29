@@ -1,6 +1,9 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.core.util.ApkInstaller
+import com.aicode.feature.agent.domain.shizuku.ShizukuTransferFile
+import com.aicode.feature.agent.domain.shizuku.parseShizukuTransferSpecs
+import com.aicode.feature.agent.domain.shizuku.resolveShizukuTransferFiles
 import com.aicode.feature.execution.domain.CommandEngine
 import com.aicode.feature.plugin.domain.PluginHostException
 import com.aicode.feature.plugin.domain.PluginHostPaths
@@ -169,7 +172,9 @@ class PluginHostApiDispatcher @Inject constructor(
             "shizuku.exec" -> shizukuRunner.exec(
                 pluginId,
                 PluginHostPaths.requireString(params, "command"),
-                (params["timeout"] as? JsonPrimitive)?.longOrNull ?: DEFAULT_SHIZUKU_TIMEOUT_SECONDS
+                (params["timeout"] as? JsonPrimitive)?.longOrNull ?: DEFAULT_SHIZUKU_TIMEOUT_SECONDS,
+                parseShizukuTransfers(params, "push", paths),
+                parseShizukuTransfers(params, "pull", paths)
             ).toJson()
             "notify" -> processOnly(origin, name) { notifier.notify(pluginId, params) }
             "tip" -> tipManager.show(pluginId, params)
@@ -439,6 +444,19 @@ class PluginHostApiDispatcher @Inject constructor(
             throw PluginHostException("METHOD_UNKNOWN", "method is not available to this host API: $method")
         }
         return block()
+    }
+
+    private fun parseShizukuTransfers(
+        params: JsonObject,
+        key: String,
+        paths: PluginHostPaths
+    ): List<ShizukuTransferFile> {
+        return try {
+            val specs = parseShizukuTransferSpecs(params[key], key)
+            resolveShizukuTransferFiles(specs, key) { paths.resolveForAccess(it) }
+        } catch (e: IllegalArgumentException) {
+            throw PluginHostException("PARAM_INVALID", e.message ?: "invalid $key")
+        }
     }
 
     private fun PluginShizukuResult.toJson(): JsonObject = buildJsonObject {

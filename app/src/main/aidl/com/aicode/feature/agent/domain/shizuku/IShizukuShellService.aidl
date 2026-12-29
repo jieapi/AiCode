@@ -4,6 +4,7 @@
 package com.aicode.feature.agent.domain.shizuku;
 
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 
 interface IShizukuShellService {
     // Shizuku 保留的销毁入口：事务号固定（aidl 写 16777114，服务端实际按 16777115 调用），
@@ -11,4 +12,14 @@ interface IShizukuShellService {
     void destroy() = 16777114;
 
     Bundle exec(String command, int timeoutMs) = 1;
+
+    // 以下文件接口只在宿主临时目录内操作，name 为单级文件名（不含路径分隔符）。
+    // putFile 成功返回空 Bundle，失败含 output(String) 错误；source 为 App 侧只读 FD。
+    Bundle putFile(String name, in ParcelFileDescriptor source) = 2;
+
+    // fetchFile 成功返回 outputFd(ParcelFileDescriptor)，失败含 output(String) 错误。
+    Bundle fetchFile(String name) = 3;
+
+    // 删除指定文件或目录（递归），成功返回 true。
+    boolean remove(String name) = 4;
 }

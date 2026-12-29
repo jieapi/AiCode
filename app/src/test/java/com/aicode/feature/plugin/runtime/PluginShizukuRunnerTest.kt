@@ -1,8 +1,11 @@
 package com.aicode.feature.plugin.runtime
 
 import com.aicode.feature.agent.domain.shizuku.ShizukuCommandResult
+import com.aicode.feature.agent.domain.shizuku.ShizukuFileTransferRunner
 import com.aicode.feature.agent.domain.shizuku.ShizukuManager
 import com.aicode.feature.agent.domain.shizuku.ShizukuState
+import com.aicode.feature.agent.domain.shizuku.ShizukuTransferException
+import com.aicode.feature.agent.domain.shizuku.ShizukuTransferFile
 import com.aicode.feature.plugin.data.PluginShizukuPermissionRepository
 import com.aicode.feature.plugin.domain.InstalledPlugin
 import com.aicode.feature.plugin.domain.PluginContent
@@ -25,13 +28,20 @@ class PluginShizukuRunnerTest {
 
     private val pluginId = "demo.shizuku"
 
+    private data class Env(
+        val runner: PluginShizukuRunner,
+        val shizuku: ShizukuManager,
+        val permissions: PluginShizukuPermissionRepository,
+        val fileTransfer: ShizukuFileTransferRunner
+    )
+
     private fun runner(
         active: Boolean = true,
         granted: Boolean = true,
         declared: Boolean = true,
         state: ShizukuState = ShizukuState.READY,
         result: ShizukuCommandResult = ShizukuCommandResult("ok", 0)
-    ): Triple<PluginShizukuRunner, ShizukuManager, PluginShizukuPermissionRepository> {
+    ): Env {
         val plugin = mockk<InstalledPlugin> {
             every { id } returns pluginId
             every { isActive } returns active
@@ -49,12 +59,19 @@ class PluginShizukuRunnerTest {
         val permissions = mockk<PluginShizukuPermissionRepository>(relaxed = true) {
             coEvery { isGranted(any()) } returns granted
         }
-        return Triple(PluginShizukuRunner(pluginManager, shizukuManager, permissions), shizukuManager, permissions)
+        val fileTransfer = mockk<ShizukuFileTransferRunner>(relaxed = true)
+        coEvery { fileTransfer.run(any(), any(), any(), any()) } returns result
+        return Env(
+            PluginShizukuRunner(pluginManager, shizukuManager, permissions, fileTransfer),
+            shizukuManager,
+            permissions,
+            fileTransfer
+        )
     }
 
     @Test
     fun exec_runsAnyCommandAfterGrant() = runTest {
-        val (runner, shizuku, permissions) = runner()
+        val (runner, shizuku, permissions, _) = runner()
 
         val result = runner.exec(pluginId, "pm list packages", 30)
 
@@ -66,7 +83,7 @@ class PluginShizukuRunnerTest {
     @Test
     fun exec_returnsFullOutputWithoutTruncation() = runTest {
         val longOutput = "line\n".repeat(40_000)
-        val (runner, _, _) = runner(result = ShizukuCommandResult(longOutput, 0))
+        val (runner, _, _, _) = runner(result = ShizukuCommandResult(longOutput, 0))
 
         val result = runner.exec(pluginId, "logcat -d", 30)
 
@@ -76,7 +93,7 @@ class PluginShizukuRunnerTest {
 
     @Test
     fun exec_rejectsWithoutUserGrant() = runTest {
-        val (runner, shizuku, _) = runner(granted = false)
+        val (runner, shizuku, _, _) = runner(granted = false)
 
         val error = runCatching { runner.exec(pluginId, "settings get global zen_mode", 30) }.exceptionOrNull()
 
@@ -87,7 +104,7 @@ class PluginShizukuRunnerTest {
 
     @Test
     fun exec_rejectsWithoutDeclarationEvenWhenGranted() = runTest {
-        val (runner, shizuku, _) = runner(declared = false)
+        val (runner, shizuku, _, _) = runner(declared = false)
 
         val error = runCatching { runner.exec(pluginId, "settings get global zen_mode", 30) }.exceptionOrNull()
 
@@ -97,7 +114,7 @@ class PluginShizukuRunnerTest {
 
     @Test
     fun requireGrant_passesWhenDeclaredAndGranted() = runTest {
-        val (runner, _, permissions) = runner()
+        val (runner, _, permissions, _) = runner()
 
         runner.requireGrant(pluginId)
 
@@ -106,7 +123,7 @@ class PluginShizukuRunnerTest {
 
     @Test
     fun exec_rejectsInactivePlugin() = runTest {
-        val (runner, _, _) = runner(active = false)
+        val (runner, _, _, _) = runner(active = false)
 
         val error = runCatching { runner.exec(pluginId, "settings get global zen_mode", 30) }.exceptionOrNull()
 
@@ -115,10 +132,50 @@ class PluginShizukuRunnerTest {
 
     @Test
     fun exec_reportsNotReadyState() = runTest {
-        val (runner, _, _) = runner(state = ShizukuState.NOT_RUNNING)
+        val (runner, _, _, _) = runner(state = ShizukuState.NOT_RUNNING)
 
         val error = runCatching { runner.exec(pluginId, "settings get global zen_mode", 30) }.exceptionOrNull()
 
         assertEquals("SHIZUKU_NOT_READY", (error as PluginShizukuException).code)
+    }
+
+    @Test
+    fun exec_withPushPull_delegatesToFileTransferRunner() = runTest {
+        val env = runner(result = ShizukuCommandResult("transferred", 0))
+        val push = listOf(ShizukuTransferFile("/tmp/a.sh", "a.sh"))
+        val pull = listOf(ShizukuTransferFile("/tmp/out.txt", "out.txt"))
+
+        val result = env.runner.exec(
+            pluginId,
+            "sh /data/local/tmp/aicode-shizuku/a.sh",
+            30,
+            push,
+            pull
+        )
+
+        assertEquals("transferred", result.output)
+        coVerify {
+            env.fileTransfer.run("sh /data/local/tmp/aicode-shizuku/a.sh", 30_000L, push, pull)
+        }
+        coVerify(exactly = 0) { env.shizuku.runCommand(any(), any()) }
+    }
+
+    @Test
+    fun exec_mapsInvalidTransferFileToParamInvalid() = runTest {
+        val env = runner()
+        coEvery { env.fileTransfer.run(any(), any(), any(), any()) } throws
+            ShizukuTransferException("INVALID_FILE", "推送失败：工作区文件不存在")
+
+        val error = runCatching {
+            env.runner.exec(
+                pluginId,
+                "id",
+                30,
+                listOf(ShizukuTransferFile("/tmp/x", "x")),
+                emptyList()
+            )
+        }.exceptionOrNull()
+
+        assertEquals("PARAM_INVALID", (error as PluginShizukuException).code)
     }
 }

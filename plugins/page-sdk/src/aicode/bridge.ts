@@ -11,6 +11,7 @@ import type {
   OverlayRect,
   ProviderModelMetadata,
   ProviderRegisterOptions,
+  ShizukuTransferFile,
 } from './types';
 
 /** 宿主回传的 `{ ok, data | error }` 响应体。 */
@@ -166,8 +167,20 @@ export function createAicodeBridge(): AicodeBridge {
     // 通过 Shizuku 在 Android 系统执行命令；需插件声明范围且使用者已单独授权。
     shizuku: {
       exec: (command, options) => {
-        const params: { command: string; timeout?: number } = { command: String(command) };
+        const params: {
+          command: string;
+          timeout?: number;
+          push?: { path: string; name?: string }[];
+          pull?: { path: string; name?: string }[];
+        } = { command: String(command) };
         if (options && options.timeout != null) params.timeout = Number(options.timeout);
+        const normalize = (list: ShizukuTransferFile[] | undefined) =>
+          list?.map((item) => ({
+            path: String(item.path),
+            ...(item.name != null ? { name: String(item.name) } : {})
+          }));
+        if (options && options.push != null) params.push = normalize(options.push);
+        if (options && options.pull != null) params.pull = normalize(options.pull);
         return call('shizuku.exec', params);
       }
     },

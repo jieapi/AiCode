@@ -21,6 +21,7 @@ import com.aicode.feature.agent.domain.model.AgentImage
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.permission.PermissionRulesRepository
 import com.aicode.feature.agent.domain.permission.ToolPermissionPolicyEngine
+import com.aicode.feature.agent.domain.shizuku.ShizukuFileTransferRunner
 import com.aicode.feature.agent.domain.shizuku.ShizukuManager
 import com.aicode.feature.agent.domain.tool.AgentTool
 import com.aicode.feature.agent.domain.tool.PendingToolPermission
@@ -185,7 +186,8 @@ class PluginToolServiceTest {
         val shizukuRunner = PluginShizukuRunner(
             pluginManager = pluginManager,
             shizukuManager = mockk<ShizukuManager>(relaxed = true),
-            permissionRepository = shizukuPermissions
+            permissionRepository = shizukuPermissions,
+            fileTransfer = mockk<ShizukuFileTransferRunner>(relaxed = true)
         )
         val service = PluginToolService(
             pluginManager = pluginManager,

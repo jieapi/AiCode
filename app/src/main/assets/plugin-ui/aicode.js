@@ -131,6 +131,12 @@
         exec: (command, options) => {
           const params = { command: String(command) };
           if (options && options.timeout != null) params.timeout = Number(options.timeout);
+          const normalize = (list) => list == null ? void 0 : list.map((item) => ({
+            path: String(item.path),
+            ...item.name != null ? { name: String(item.name) } : {}
+          }));
+          if (options && options.push != null) params.push = normalize(options.push);
+          if (options && options.pull != null) params.pull = normalize(options.pull);
           return call("shizuku.exec", params);
         }
       },

@@ -163,6 +163,13 @@ export interface BashResult {
     exitCode: number | null;
     truncated: boolean;
 }
+/** Shizuku 宿主与工作区互传的文件；命令中用 `/data/local/tmp/aicode-shizuku/<name>` 引用。 */
+export interface ShizukuTransferFile {
+    /** 工作区文件路径，支持工作区路径、`~` 与 `data://`。 */
+    path: string;
+    /** 宿主临时目录下的文件名，不含路径分隔符；省略时取 path 的文件名。 */
+    name?: string;
+}
 export interface TerminalRunResult {
     tabId: string;
     state: TerminalState;
@@ -787,6 +794,10 @@ export interface AicodeBridge {
     shizuku: {
         exec(command: string, options?: {
             timeout?: number;
+            /** 执行命令前从工作区推送到宿主临时目录的文件。 */
+            push?: ShizukuTransferFile[];
+            /** 命令执行后从宿主临时目录拉回工作区的文件。 */
+            pull?: ShizukuTransferFile[];
         }): Promise<BashResult>;
     };
     terminal: {
